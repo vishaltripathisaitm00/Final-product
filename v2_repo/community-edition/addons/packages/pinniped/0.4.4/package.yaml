@@ -1,0 +1,26 @@
+apiVersion: data.packaging.carvel.dev/v1alpha1
+kind: Package
+metadata:
+  name: pinniped.community.tanzu.vmware.com.0.4.4
+spec:
+  refName: pinniped.community.tanzu.vmware.com
+  version: 0.4.4
+  releaseNotes: "pinniped 0.4.4 https://github.com/vmware-tanzu/pinniped/releases/tag/v0.4.4"
+  licenses:
+    - "Apache 2.0"
+  template:
+    spec:
+      fetch:
+        - imgpkgBundle:
+            image: projects.registry.vmware.com/tce/pinniped@sha256:d70e264601d27f57c4b860d412feda750501eeccea64b8a94c1576d505c6fffc
+      template:
+        - ytt:
+            paths:
+              - config/
+        - kbld:
+            paths:
+              - "-"
+              - kbld-config.yaml
+              - .imgpkg/images.yml
+      deploy:
+        - kapp: {}

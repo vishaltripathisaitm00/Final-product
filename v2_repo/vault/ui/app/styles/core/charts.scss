@@ -1,0 +1,37 @@
+@use '../utils/size_variables';
+
+/**
+ * Copyright IBM Corp. 2016, 2025
+ * SPDX-License-Identifier: BUSL-1.1
+ */
+
+:root {
+  --clients-chart-color-single: var(--token-color-palette-blue-500);
+
+  /* HDS Hue Cycle - Level 200 (Vibrant) */
+
+  --clients-chart-color-first: var(--token-color-palette-blue-200);
+  --clients-chart-color-second: var(--token-color-palette-purple-200);
+  --clients-chart-color-third: var(--token-color-palette-green-200);
+  --clients-chart-color-fourth: var(--token-color-palette-amber-200);
+  --clients-chart-color-fifth: var(--token-color-palette-red-200);
+
+  /* HDS Hue Cycle - Level 400 (Deep) */
+  --clients-chart-color-sixth: var(--token-color-palette-blue-400);
+  --clients-chart-color-seventh: var(--token-color-palette-purple-400);
+  --clients-chart-color-eighth: var(--token-color-palette-green-400);
+  --clients-chart-color-ninth: var(--token-color-palette-amber-400);
+  --clients-chart-color-tenth: var(--token-color-palette-red-400);
+}
+
+$single: var(--clients-chart-color-single);
+// stacked bar chart color scheme
+$first: var(--clients-chart-color-first);
+$second: var(--clients-chart-color-second);
+$third: var(--clients-chart-color-third);
+$fourth: var(--clients-chart-color-fourth);
+
+// Carbon Charts tooltip styling
+.carbon-chart-tooltip {
+  padding: 8px 12px;
+}

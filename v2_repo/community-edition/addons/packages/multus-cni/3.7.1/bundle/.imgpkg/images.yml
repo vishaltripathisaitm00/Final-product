@@ -1,0 +1,11 @@
+---
+apiVersion: imgpkg.carvel.dev/v1alpha1
+images:
+- annotations:
+    kbld.carvel.dev/id: ghcr.io/k8snetworkplumbingwg/multus-cni:v3.7.1
+    kbld.carvel.dev/origins: |
+      - resolved:
+          tag: v3.7.1
+          url: ghcr.io/k8snetworkplumbingwg/multus-cni:v3.7.1
+  image: ghcr.io/k8snetworkplumbingwg/multus-cni@sha256:e72aa733faf24d1f62b69ded1126b9b8da0144d35c8a410c4fa0a860006f9eed
+kind: ImagesLock

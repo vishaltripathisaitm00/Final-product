@@ -1,0 +1,25 @@
+apiVersion: data.packaging.carvel.dev/v1alpha1
+kind: Package
+metadata:
+  name: vsphere-cpi.community.tanzu.vmware.com.1.20.0
+spec:
+  refName: vsphere-cpi.community.tanzu.vmware.com
+  version: 1.20.0
+  releaseNotes: vsphere-cpi 1.20.0 https://github.com/kubernetes/cloud-provider-vsphere
+  licenses:
+  - Apache 2.0
+  template:
+    spec:
+      fetch:
+      - imgpkgBundle:
+          image: projects.registry.vmware.com/tce/vsphere-cpi@sha256:3bb4f83d57b02e3561cb0e9fd8e3b2e9b3fffe6dc03ae5330f978fe745a85e97
+      template:
+      - ytt:
+          paths:
+          - config/
+      - kbld:
+          paths:
+          - '-'
+          - .imgpkg/images.yml
+      deploy:
+      - kapp: {}

@@ -1,0 +1,28 @@
+apiVersion: data.packaging.carvel.dev/v1alpha1
+kind: Package
+metadata:
+  name: calico.community.tanzu.vmware.com.3.11.3
+spec:
+  refName: calico.community.tanzu.vmware.com
+  version: 3.11.3
+  releaseNotes: "calico 3.11.3 https://docs.projectcalico.org/archive/v3.11/release-notes/"
+  licenses:
+    - "Apache 2.0"
+  template:
+    spec:
+      syncPeriod: 5m
+      fetch:
+        - imgpkgBundle:
+            image: projects.registry.vmware.com/tce/calico@sha256:6a64577ef47ce4a1868d7c956cefbdeb3dd04ce80e229ff5da84a6f3c1603093
+      template:
+        - ytt:
+            paths:
+              - config/
+        - kbld:
+            paths:
+              - "-"
+              - .imgpkg/images.yml
+      deploy:
+      - kapp:
+          rawOptions:
+            - --wait-timeout=30s

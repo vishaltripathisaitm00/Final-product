@@ -1,0 +1,25 @@
+apiVersion: data.packaging.carvel.dev/v1alpha1
+kind: Package
+metadata:
+  name: load-balancer-and-ingress-service.community.tanzu.vmware.com.1.4.3
+spec:
+  refName: load-balancer-and-ingress-service.community.tanzu.vmware.com
+  version: 1.4.3
+  releaseNotes: "load-balancer-and-ingress-service 1.4.3"
+  licenses:
+    - "UNKNOWN"
+  template:
+    spec:
+      fetch:
+        - imgpkgBundle:
+            image: projects.registry.vmware.com/tce/load-balancer-and-ingress-service@sha256:2581df9a4eb246dcc9d4ee4a589079401b1fc4a19a20b01f520c22a2b5e94b71
+      template:
+        - ytt:
+            paths:
+              - config/
+        - kbld:
+            paths:
+              - "-"
+              - .imgpkg/images.yml
+      deploy:
+        - kapp: {}

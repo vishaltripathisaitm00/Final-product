@@ -1,0 +1,25 @@
+apiVersion: data.packaging.carvel.dev/v1alpha1
+kind: Package
+metadata:
+  name: vsphere-csi.community.tanzu.vmware.com.2.1.0
+spec:
+  refName: vsphere-csi.community.tanzu.vmware.com
+  version: 2.1.0
+  releaseNotes: "vsphere-csi 2.1.0 https://github.com/kubernetes-sigs/vsphere-csi-driver/releases/tag/v2.1.0"
+  licenses:
+    - "Apache 2.0"
+  template:
+    spec:
+      fetch:
+        - imgpkgBundle:
+            image: projects.registry.vmware.com/tce/vsphere-csi@sha256:ed4648e4f502cc91ec55ea99d988877e23aab171356683415ae09028387a058a
+      template:
+        - ytt:
+            paths:
+              - config/
+        - kbld:
+            paths:
+              - "-"
+              - .imgpkg/images.yml
+      deploy:
+        - kapp: {}

@@ -1,0 +1,14 @@
+apiVersion: data.packaging.carvel.dev/v1alpha1
+kind: PackageMetadata
+metadata:
+  name: vsphere-cpi.community.tanzu.vmware.com
+spec:
+  displayName: "vsphere-cpi"
+  longDescription: "vSphere Cloud Provider Interface, also known as vSphere Cloud Controller Manager"
+  shortDescription: "vSphere Cloud Provider Interface"
+  providerName: VMware
+  maintainers:
+    - name: Lubron Zhan
+    - name: Fang Han
+  categories:
+    - "cloud provider interface"

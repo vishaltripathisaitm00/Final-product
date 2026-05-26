@@ -1,0 +1,18 @@
+"jobs":
+  "check":
+    "uses": "grafana/loki-release/.github/workflows/check.yml@65e24dba101c1535cf29bab695e1b12855803e4a"
+    "with":
+      "build_image": "golang:1.26.2"
+      "golang_ci_lint_version": "v2.10.1"
+      "release_lib_ref": "65e24dba101c1535cf29bab695e1b12855803e4a"
+      "skip_validation": false
+      "use_github_app_token": true
+"name": "check"
+"on":
+  "pull_request": {}
+  "push":
+    "branches":
+    - "main"
+"permissions":
+  "contents": "read"
+  "pull-requests": "read"

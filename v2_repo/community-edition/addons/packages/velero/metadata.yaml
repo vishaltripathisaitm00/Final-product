@@ -1,0 +1,13 @@
+apiVersion: data.packaging.carvel.dev/v1alpha1
+kind: PackageMetadata
+metadata:
+  name: velero.community.tanzu.vmware.com
+spec:
+  displayName: "velero"
+  longDescription: "Disaster recovery capabilities"
+  shortDescription: "Disaster recovery capabilities"
+  providerName: VMware
+  maintainers:
+    - name: Xun Jiang
+  categories:
+    - "backup"

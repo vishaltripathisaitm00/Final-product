@@ -1,0 +1,10 @@
+---
+apiVersion: imgpkg.carvel.dev/v1alpha1
+images:
+- annotations:
+    kbld.carvel.dev/id: busybox
+  image: index.docker.io/library/busybox@sha256:b37dd066f59a4961024cf4bed74cae5e68ac26b48807292bd12198afa3ecb778
+- annotations:
+    kbld.carvel.dev/id: rancher/local-path-provisioner:v0.0.19
+  image: projects.registry.vmware.com/tce/local-path-provisioner@sha256:a2d213121067f0f3df26ec813eb752b4e4d5e9f590b51d0a922c4ecd71541d65
+kind: ImagesLock

@@ -1,0 +1,16 @@
+apiVersion: data.packaging.carvel.dev/v1alpha1
+kind: PackageMetadata
+metadata:
+  name: kapp-controller.community.tanzu.vmware.com
+spec:
+  displayName: "kapp-controller"
+  longDescription: "Kubernetes package manager for lifecycle management of packages and package repositories"
+  shortDescription: "Kubernetes package manager"
+  providerName: VMware
+  maintainers:
+    - name: Lucheng Bao
+    - name: Vijay Katam
+    - name: Shivaani Gupta
+    - name: Carvel team (see www.carvel.dev for team members)
+  categories:
+    - "package management"

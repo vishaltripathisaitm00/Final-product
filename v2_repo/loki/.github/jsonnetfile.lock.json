@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "dependencies": [
+    {
+      "source": {
+        "git": {
+          "remote": "https://github.com/grafana/loki-release.git",
+          "subdir": "workflows"
+        }
+      },
+      "version": "65e24dba101c1535cf29bab695e1b12855803e4a",
+      "sum": "GW4ryUe0e2ItKeepfxZnD6NrH64ffAagokjtq/qKm3M="
+    }
+  ],
+  "legacyImports": false
+}

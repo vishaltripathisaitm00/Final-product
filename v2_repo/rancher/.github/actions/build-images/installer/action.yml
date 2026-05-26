@@ -1,0 +1,43 @@
+name: "Build Rancher Installer"
+description: "Build and upload the Rancher installer image"
+runs:
+  using: "composite"
+  steps:
+    - name: Environment variables
+      shell: bash
+      run: |
+        if [[ "$ARCH" == "x64" ]]; then
+          echo "ARCH=amd64" >> $GITHUB_ENV
+        fi
+    - name: Setup Environment Variables
+      uses: ./.github/actions/setup-tag-env
+    - name: Docker meta
+      id: meta
+      uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
+      with:
+        images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/system-agent-installer-rancher
+        flavor: |
+          latest=false
+    - name: Login to Docker Registry
+      uses: docker/login-action@5e57cd118135c172c3672efd75eb46360885c0ef # v3
+      with:
+        username: ${{ env.DOCKER_USERNAME }}
+        password: ${{ env.DOCKER_PASSWORD }}
+        registry: ${{ env.REGISTRY }}
+    - name: Set up QEMU
+      uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+    - name: Build and export agent
+      id: build
+      uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5
+      with:
+        push:  true
+        build-args: |
+          "VERSION=${{ env.TAG }}"
+          "ARCH=${{ matrix.arch }}"
+        tags: ${{ env.REGISTRY }}/${{ github.repository_owner }}/system-agent-installer-rancher:${{ env.TAG }}-${{ env.ARCH }}
+        context: .
+        platforms: "${{ env.OS }}/${{ env.ARCH }}"
+        file: ./package/Dockerfile.installer
+        labels: "${{ steps.meta.outputs.labels }}"

@@ -1,0 +1,70 @@
+baseURL: "/"
+languageCode: "en-us"
+title: "Tanzu Community Edition"
+theme: "template"
+outputs:
+  home: [ "HTML", "REDIRECTS" ]
+pygmentsCodefences: true
+pygmentsStyle: "pygments"
+markup:
+  highlight:
+    anchorLineNos: false
+    codeFences: true
+    guessSyntax: false
+    hl_Lines: ""
+    lineAnchors: ""
+    lineNoStart: 1
+    lineNos: false
+    lineNumbersInTable: true
+    noClasses: true
+    style: native
+    tabWidth: 4
+  goldmark:
+    renderer:
+      unsafe: true
+menu:
+  docs:
+  - name: Overview
+    url: /docs/
+    weight: 100
+  - name: Getting Started
+    url: /docs/architecture/
+  - name: Demo
+    url: /docs/demo/
+  - name: Scope
+    url: /docs/scope/
+  - name: Update Images
+    url: /docs/contributing/
+params:
+  twitter_url: "https://twitter.com/VMwareTCE"
+  github_url: "https://github.com/vmware-tanzu/community-edition"
+  slack_url: "https://kubernetes.slack.com/archives/C02GY94A8KT"
+  google_group_url: "https://groups.google.com/g/tanzu-community-edition"
+  github_base_url: "https://github.com/vmware-tanzu/community-edition"
+  use_advanced_docs: true
+  docs_right_sidebar: true
+  docs_search: true
+  docs_search_index_name: tanzucommunityedition
+  docs_search_app_id: HUMOC8WHMY
+  docs_search_api_key: 24161bee0884121693145563b2a0122c
+  docs_versioning: true
+  docs_latest: v0.12
+  docs_versions:
+    - v0.12
+    - v0.11
+    - v0.10
+  release_latest: v0.11.0
+  release_latest_no_v: 0.11.0
+  pkg_repo_latest: 0.11.0
+  release_versions:
+    - v0.9.1
+    - v0.9.0
+    - v0.8.0
+    - v0.7.0
+mediaTypes:
+  "text/netlify":
+    delimiter: ""
+outputFormats:
+  REDIRECTS:
+    mediaType: "text/netlify"
+    baseName: "_redirects"

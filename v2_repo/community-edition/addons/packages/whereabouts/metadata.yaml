@@ -1,0 +1,15 @@
+apiVersion: data.packaging.carvel.dev/v1alpha1
+kind: PackageMetadata
+metadata:
+  name: whereabouts.community.tanzu.vmware.com
+spec:
+  displayName: "whereabouts"
+  longDescription: "A CNI IPAM plugin that assigns IP addresses cluster-wide"
+  shortDescription: "A CNI IPAM plugin that assigns IP addresses cluster-wide"
+  providerName: VMware
+  maintainers:
+    - name: "Jun Wang"
+    - name: "Chenrui Li"
+    - name: "Ke Zhou"
+  categories:
+    - "networking"

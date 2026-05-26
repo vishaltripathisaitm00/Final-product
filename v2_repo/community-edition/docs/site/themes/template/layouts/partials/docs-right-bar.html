@@ -1,0 +1,18 @@
+{{ if .Site.Params.docs_right_sidebar }}
+<div class="right-nav" id="right-nav">
+    <div class="right-nav-content">
+	<ul class="buttons">
+            {{ if (or .IsNode .IsPage) }}
+                {{ $issueBody := printf "[Docs] (%s) - ADD_DESCRIPTION_HERE" .RelPermalink | htmlEscape }}
+                {{ $issueQuery := (querify "title" $issueBody) }}
+		<li><a href="{{ $.Site.Params.github_base_url }}/issues/new?assignees=&labels=kind%2Fdocs%2C+triage%2Fneeds-triage&template=documentation.md&{{ $issueQuery | safeURL }}" target="_blank">Report Issues</a></li>
+		<li><img src="/img/github-blue.svg" height=20 style="vertical-align:middle"/></li>
+            {{ end }}
+	</ul>
+        {{ if ne .TableOfContents "<nav id=\"TableOfContents\"></nav>" }}
+            <h4 class="strong">On this page:</h4>
+            {{ .TableOfContents }}
+        {{ end }}
+    </div>
+</div>
+{{ end }}

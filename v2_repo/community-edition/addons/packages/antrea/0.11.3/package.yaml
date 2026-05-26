@@ -1,0 +1,113 @@
+apiVersion: data.packaging.carvel.dev/v1alpha1
+kind: Package
+metadata:
+  name: antrea.community.tanzu.vmware.com.0.11.3
+spec:
+  refName: antrea.community.tanzu.vmware.com
+  version: 0.11.3
+  releaseNotes: antrea 0.11.3 https://github.com/antrea-io/antrea/releases/tag/v0.11.3
+  licenses:
+  - Apache 2.0
+  template:
+    spec:
+      syncPeriod: 5m
+      fetch:
+      - imgpkgBundle:
+          image: projects.registry.vmware.com/tce/antrea@sha256:9fea0ee4a95caf7de553b3c262637624e1458b6c882854d4b958a6a9a2a3b21f
+      template:
+      - ytt:
+          paths:
+          - config/
+      - kbld:
+          paths:
+          - '-'
+          - .imgpkg/images.yml
+      deploy:
+      - kapp:
+          rawOptions:
+          - --wait-timeout=30s
+  valuesSchema:
+    openAPIv3:
+      type: object
+      additionalProperties: false
+      description: OpenAPIv3 Schema for antrea
+      properties:
+        namespace:
+          type: string
+          default: kube-system
+          description: The namespace in which to deploy antrea
+        infraProvider:
+          type: string
+          default: vsphere
+          description: The cloud provider in use. One of the following options => aws, azure, vsphere, docker
+        antrea:
+          type: object
+          additionalProperties: false
+          properties:
+            config:
+              type: object
+              additionalProperties: false
+              description: Configuration for antrea
+              properties:
+                serviceCIDR:
+                  type: string
+                  default: 10.96.0.0/12
+                  description: ClusterIP CIDR range for IPv4 Services
+                trafficEncapMode:
+                  type: string
+                  default: encap
+                  description: The traffic encapsulation mode. One of the following options => encap, noEncap, hybrid, networkPolicyOnly
+                noSNAT:
+                  type: boolean
+                  default: false
+                  description: Flag to enable/disable SNAT for the egress traffic from a Pod to the external network
+                defaultMTU:
+                  type: string
+                  default: null
+                  nullable: true
+                  description: Default MTU to use for the host gateway interface and the network interface of each Pod
+                featureGates:
+                  type: object
+                  additionalProperties: false
+                  description: FeatureGates is a map of feature names to flags that enable or disable experimental features
+                  properties:
+                    AntreaProxy:
+                      type: boolean
+                      default: false
+                      description: Flag to enable/disable antrea proxy
+                    AntreaPolicy:
+                      type: boolean
+                      default: true
+                      description: Flag to enable/disable antrea policy
+                    FlowExporter:
+                      type: boolean
+                      default: false
+                      description: Flag to enable/disable flow exporter
+                    AntreaTraceflow:
+                      type: boolean
+                      default: false
+                      description: Flag to enable/disable antrea traceflow
+                    NetworkPolicyStats:
+                      type: boolean
+                      default: false
+                      description: Flag to enable/disable network policy stats
+            image:
+              type: object
+              additionalProperties: false
+              properties:
+                repository:
+                  type: string
+                  default: ""
+                  description: The repository of antrea image
+                path:
+                  type: string
+                  default: ""
+                  description: The path of image
+                tag:
+                  type: string
+                  default: ""
+                  description: The image tag
+                pullPolicy:
+                  type: string
+                  default: IfNotPresent
+                  description: The pull policy of image
