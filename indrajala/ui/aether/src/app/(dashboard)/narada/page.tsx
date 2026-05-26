@@ -240,8 +240,8 @@ export default function NaradaPage() {
         console.log(`Narada Core: Attempting API fetch with provider: ${provider}, model: ${modelToUse}`);
         
         let endpoint = customUrl;
-        let headers: Record<string, string> = { "Content-Type": "application/json" };
-        let body: any = {};
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        let body: Record<string, unknown> = {};
 
         if (provider === "openai") {
           endpoint = endpoint || "https://api.openai.com/v1/chat/completions";
@@ -350,8 +350,9 @@ export default function NaradaPage() {
         }
 
         return true; // Stream complete and fully fetched!
-      } catch (err: any) {
-        console.warn(`Narada Fallback Loop: Provider ${provider} failed! Error:`, err.message || err);
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        console.warn(`Narada Fallback Loop: Provider ${provider} failed! Error:`, errMsg);
         toast.warning(`Provider ${provider} failed! Rolling down the fallback chain...`);
       }
     }

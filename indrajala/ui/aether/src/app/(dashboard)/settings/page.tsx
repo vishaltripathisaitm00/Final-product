@@ -11,7 +11,6 @@ import {
   Key,
   Check,
   AlertCircle,
-  ToggleLeft,
   Server,
   Sparkles,
   Save,
@@ -154,7 +153,7 @@ export default function SettingsPage() {
       toast.success("AI Vault settings saved securely!", {
         description: "Narada co-pilot was successfully re-wired with your latest credentials and models catalog.",
       });
-    } catch (err) {
+    } catch {
       toast.error("Failed to write to LocalStorage vault.");
     }
   };
