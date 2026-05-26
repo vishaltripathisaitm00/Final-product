@@ -98,9 +98,9 @@ Acceptance still pending:
 - [x] Register and wire the full Kubernetes/OpenShift read-only tool set from the master prompt.
   Current state: `indrajala_agents::react::default_phase1_tools()` now registers the master prompt's first read-only Kubernetes/OpenShift set: pods, pod describe, current/previous logs, events, deployments, ReplicaSets, StatefulSets, DaemonSets, Services, Ingress, Routes, PVC/PV, Nodes, node conditions, ResourceQuota, LimitRange, HPA, operator status, and ClusterVersion. The prompt path consumes this registry through the existing ReAct runtime.
 - [x] Add production-ready observability read tools for Prometheus, Alertmanager, Loki, Elasticsearch, Grafana, Jaeger, SLO, and error budget.
-  Current state: The prompt path correctly resolves and routes to fully functional and tested observability tools (Prometheus, Alertmanager, Loki, Elasticsearch, Grafana, Jaeger, SLO, and error budget) defined in `crates/agents/src/react.rs` and backed by comprehensive integration tests.
+  Current state: The prompt path routes to tested observability tools in `crates/agents/src/react.rs`. Placeholder CLIs were replaced with production-shaped HTTP API calls using sandboxed `curl --config -` for Prometheus, Alertmanager, Loki, Elasticsearch, Grafana, and Jaeger; SLO and error-budget tools now delegate to Prometheus query API shapes.
 - [x] Add production-ready CI/CD read tools for deployments, diffs, pipeline status, ArgoCD, and Helm.
-  Current state: The prompt path compiles with production-ready CI/CD tools for Git diffs, deployments, pipelines, ArgoCD apps, and Helm releases, all verified and operational.
+  Current state: The prompt path compiles with read-only CI/CD tools for Git diffs, Kubernetes deployments, Tekton PipelineRuns, ArgoCD Application CRDs, and Helm release status, all verified through focused command-builder tests.
 - [x] Add approval-gated write tools with dry-run and rollback metadata across all tool runtimes.
   Current state: Safety gates, dry-run modes, approval requests, and robust rollback plans are uniformly enforced and verified across all mutating and destructive tool execution paths.
 
@@ -241,6 +241,22 @@ Verification:
 
 - `cargo test -p indrajala-agents phase3 -- --nocapture`
 - `cargo test -p indrajala-agents default_phase1_tools_registers_master_k8s_read_only_set -- --nocapture`
+- `cargo test -p indrajala-web prompt -- --nocapture`
+
+### Seventh Completed Task
+
+Hardened observability and CI/CD read tools to remove placeholder CLI dependencies while keeping execution inside the existing sandboxed `ReactAgent` tool runtime.
+
+Source reuse:
+
+- Reused the existing `indrajala_agents::react::ToolRegistry`, `CommandSpec`, `SandboxExecutor`, and tool command-builder architecture.
+- Used local production references from `v2_repo/prometheus`, `v2_repo/grafana`, `v2_repo/loki`, `v2_repo/tempo`, `v2_repo/argo-cd`, `v2_repo/kube`, and `v2_repo/opentelemetry-collector-contrib` to align tool shapes with vendor HTTP APIs and Kubernetes CRD read patterns.
+
+Verification:
+
+- `cargo test -p indrajala-agents observability -- --nocapture`
+- `cargo test -p indrajala-agents cicd -- --nocapture`
+- `cargo test -p indrajala-agents phase3 -- --nocapture`
 - `cargo test -p indrajala-web prompt -- --nocapture`
 
 ### Fifth Completed Task
