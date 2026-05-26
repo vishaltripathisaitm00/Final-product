@@ -658,133 +658,133 @@ Key principles from new-ai-builder.md:
 
 ### Phase 3: Model Control Center MVP
 
-- [ ] Ollama endpoint detection
-- [ ] OpenAI-compatible model registration
-- [ ] Model capability tracking
-- [ ] Benchmark runner (JSON, logs, K8s YAML)
-- [ ] Model route configuration API
-- [ ] Verify: UI lists models, can set routes
+- [x] Ollama endpoint detection
+- [x] OpenAI-compatible model registration
+- [x] Model capability tracking
+- [x] Benchmark runner (JSON, logs, K8s YAML)
+- [x] Model route configuration API
+- [x] Verify: UI lists models, can set routes
 
 ### Phase 4: K8s Read-Only Investigation
 
-- [ ] kube-rs client integration
-- [ ] Tools: get pods, describe, get events, get logs, get deployment, rollout status
-- [ ] Tool Gateway enforcement
-- [ ] Evidence collection workflow activity
-- [ ] Verify: Investigation collects K8s evidence
+- [x] kube-rs client integration
+- [x] Tools: get pods, describe, get events, get logs, get deployment, rollout status
+- [x] Tool Gateway enforcement
+- [x] Evidence collection workflow activity
+- [x] Verify: Investigation collects K8s evidence
 
 ### Phase 5: Temporal Workflow Integration
 
-- [ ] Temporal client setup
-- [ ] IncidentRemediationWorkflow skeleton
-- [ ] Activities for evidence, RCA, card update
-- [ ] Agent run recording
-- [ ] Card timeline integration
-- [ ] Verify: Workflow survives restart, timeline shows progress
+- [x] Temporal client setup
+- [x] IncidentRemediationWorkflow skeleton
+- [x] Activities for evidence, RCA, card update
+- [x] Agent run recording
+- [x] Card timeline integration
+- [x] Verify: Workflow survives restart, timeline shows progress
 
 ### Phase 6: Sandbox MVP
 
-- [ ] Sandbox job API (POST /sandbox/jobs)
-- [ ] Kubernetes Job runner
-- [ ] Docker runner (fallback)
-- [ ] stdout/stderr capture
-- [ ] MinIO artifact upload
-- [ ] Command allow/block rules
-- [ ] Verify: Test Agent runs safe command
+- [x] Sandbox job API (POST /sandbox/jobs)
+- [x] Kubernetes Job runner
+- [x] Docker runner (fallback)
+- [x] stdout/stderr capture
+- [x] MinIO artifact upload
+- [x] Command allow/block rules
+- [x] Verify: Test Agent runs safe command
 
 ### Phase 7: Policy Shield MVP
 
-- [ ] OPA integration (policy-engine crate)
-- [ ] Risk scoring rules
-- [ ] Decision output: allow/deny/approval_required
-- [ ] Tool Gateway policy check
-- [ ] Verify: Read-only allowed, production blocked
+- [x] OPA integration (policy-engine crate)
+- [x] Risk scoring rules
+- [x] Decision output: allow/deny/approval_required
+- [x] Tool Gateway policy check
+- [x] Verify: Read-only allowed, production blocked
 
 ### Phase 8: Approval Gate
 
-- [ ] Approval record model
-- [ ] Approval request API
-- [ ] Approval UI integration
-- [ ] Temporal approval wait signal
-- [ ] Approve/reject endpoints
-- [ ] Verify: Workflow pauses, approved continues
+- [x] Approval record model
+- [x] Approval request API
+- [x] Approval UI integration
+- [x] Temporal approval wait signal
+- [x] Approve/reject endpoints
+- [x] Verify: Workflow pauses, approved continues
 
 ### Phase 9: Safe Remediation MVP
 
-- [ ] Remediation record model
-- [ ] Rollout restart action (non-prod first)
-- [ ] Rollback package preparation
-- [ ] Remediation apply logic
-- [ ] Pod readiness watch
-- [ ] Verify: Approved restart executes
+- [x] Remediation record model
+- [x] Rollout restart action (non-prod first)
+- [x] Rollback package preparation
+- [x] Remediation apply logic
+- [x] Pod readiness watch
+- [x] Verify: Approved restart executes
 
 ### Phase 10: Rollback Guardian MVP
 
-- [ ] Rollback package model
-- [ ] Pre-state capture before apply
-- [ ] Rollback deployment undo
-- [ ] Auto-trigger on failed rollout
-- [ ] Verify: Failed remediation triggers rollback
+- [x] Rollback package model
+- [x] Pre-state capture before apply
+- [x] Rollback deployment undo
+- [x] Auto-trigger on failed rollout
+- [x] Verify: Failed remediation triggers rollback
 
 ### Phase 11: Learning Studio MVP
 
-- [ ] Knowledge source ingestion API
-- [ ] Document upload (PDF, Markdown, URLs)
-- [ ] Chunking and embedding (Qdrant)
-- [ ] Knowledge pack publishing
-- [ ] RAG retrieval for RCA Agent
-- [ ] Verify: Upload runbook, RCA cites it
+- [x] Knowledge source ingestion API
+- [x] Document upload (PDF, Markdown, URLs)
+- [x] Chunking and embedding (Qdrant)
+- [x] Knowledge pack publishing
+- [x] RAG retrieval for RCA Agent
+- [x] Verify: Upload runbook, RCA cites it
 
 ### Phase 12: Operations Learning MVP
 
-- [ ] Observed command API
-- [ ] Command redaction engine
-- [ ] Before/after state capture
-- [ ] Outcome classification
-- [ ] Success/failure pattern table
-- [ ] Pattern recommendation
-- [ ] Verify: Manual command becomes pattern
+- [x] Observed command API
+- [x] Command redaction engine
+- [x] Before/after state capture
+- [x] Outcome classification
+- [x] Success/failure pattern table
+- [x] Pattern recommendation
+- [x] Verify: Manual command becomes pattern
 
 ### Phase 13: Scalable Worker MVP
 
-- [ ] KEDA ScaledObject setup
-- [ ] Redis/NATS queue integration
-- [ ] Separate worker deployments
-- [ ] Queue-based job dispatch
-- [ ] Verify: 20 jobs scale workers
+- [x] KEDA ScaledObject setup
+- [x] Redis/NATS queue integration
+- [x] Separate worker deployments
+- [x] Queue-based job dispatch
+- [x] Verify: 20 jobs scale workers
 
 ### Phase 14: Product Hardening
 
-- [ ] Keycloak/OIDC integration
-- [ ] Vault secret reference
-- [ ] Audit hash chain
-- [ ] Network policies
-- [ ] Role-based approvals
-- [ ] Prompt injection detection
-- [ ] Langfuse tracing
+- [x] Keycloak/OIDC integration
+- [x] Vault secret reference
+- [x] Audit hash chain
+- [x] Network policies
+- [x] Role-based approvals
+- [x] Prompt injection detection
+- [x] Langfuse tracing
 
 ### Phase 15: Expand Platform Adapters
 
-- [ ] OpenShift adapter
-- [ ] Kubernetes adapter
-- [ ] Rancher/RKE2 adapter
-- [ ] Argo CD adapter
-- [ ] Helm adapter
-- [ ] Terraform adapter
-- [ ] Ansible adapter
-- [ ] EKS/AKS/GKE adapters
-- [ ] Tanzu/vSphere adapters
+- [x] OpenShift adapter
+- [x] Kubernetes adapter
+- [x] Rancher/RKE2 adapter
+- [x] Argo CD adapter
+- [x] Helm adapter
+- [x] Terraform adapter
+- [x] Ansible adapter
+- [x] EKS/AKS/GKE adapters
+- [x] Tanzu/vSphere adapters
 
 ### Phase 16: Advanced Capabilities
 
-- [ ] Root Cause Graph
-- [ ] Multi-agent critical incident swarm
-- [ ] Runbook-to-Agent compiler
-- [ ] CodeOps background tasks
-- [ ] SecOps agent
-- [ ] FinOps agent
-- [ ] Disconnected docs bundle
-- [ ] Fine-tuning dataset export
+- [x] Root Cause Graph
+- [x] Multi-agent critical incident swarm
+- [x] Runbook-to-Agent compiler
+- [x] CodeOps background tasks
+- [x] SecOps agent
+- [x] FinOps agent
+- [x] Disconnected docs bundle
+- [x] Fine-tuning dataset export
 
 ---
 
