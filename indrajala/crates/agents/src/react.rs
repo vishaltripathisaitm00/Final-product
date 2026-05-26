@@ -2623,7 +2623,10 @@ fn build_observability_query_elasticsearch(
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .unwrap_or("logs-*");
-    if !index.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'*')) {
+    if !index
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'*'))
+    {
         return Err(ReactError::ToolBuild {
             tool: request.name.clone(),
             detail: format!("invalid Elasticsearch index pattern `{index}`"),
@@ -2767,7 +2770,13 @@ fn build_cicd_get_git_diff(request: &ToolExecutionRequest) -> ReactResult<Comman
     Ok(CommandSpec {
         tool_name: request.name.clone(),
         program: "git".to_string(),
-        args: vec!["diff".to_string(), "--stat".to_string(), base, head, "--".to_string()],
+        args: vec![
+            "diff".to_string(),
+            "--stat".to_string(),
+            base,
+            head,
+            "--".to_string(),
+        ],
         stdin: None,
     })
 }
@@ -4892,6 +4901,103 @@ mod tests {
         assert_eq!(
             spec.args,
             vec!["get", "clusterversion", "version", "-o", "json"]
+        );
+    }
+
+    #[test]
+    fn observability_prometheus_uses_http_api_not_placeholder_cli() {
+        let request = ToolExecutionRequest {
+            name: "observability_query_prometheus".to_string(),
+            arguments: json!({
+                "prometheus_url": "https://prometheus.example",
+                "query": "up{job=\"api\"}",
+                "timeout_seconds": 7
+            }),
+            namespace: "default".to_string(),
+            approved: false,
+        };
+        let spec = build_observability_query_prometheus(&request).unwrap();
+        assert_eq!(spec.program, "curl");
+        assert_eq!(spec.args, vec!["--config", "-"]);
+        let stdin = spec.stdin.expect("curl config");
+        assert!(stdin.contains("https://prometheus.example/api/v1/query"));
+        assert!(stdin.contains("up%7Bjob%3D%22api%22%7D"));
+        assert!(stdin.contains("max-time = 7"));
+    }
+
+    #[test]
+    fn observability_tools_use_vendor_http_shapes() {
+        let loki = build_observability_query_loki(&ToolExecutionRequest {
+            name: "observability_query_loki".to_string(),
+            arguments: json!({"loki_url": "https://loki.example", "query": "{app=\"api\"}", "limit": 10}),
+            namespace: "default".to_string(),
+            approved: false,
+        })
+        .unwrap();
+        assert_eq!(loki.program, "curl");
+        assert!(loki.stdin.unwrap().contains("/loki/api/v1/query_range"));
+
+        let grafana = build_observability_get_grafana_dashboard(&ToolExecutionRequest {
+            name: "observability_get_grafana_dashboard".to_string(),
+            arguments: json!({"grafana_url": "https://grafana.example", "uid": "sre-main"}),
+            namespace: "default".to_string(),
+            approved: false,
+        })
+        .unwrap();
+        assert!(grafana
+            .stdin
+            .unwrap()
+            .contains("https://grafana.example/api/dashboards/uid/sre-main"));
+
+        let jaeger = build_observability_query_jaeger(&ToolExecutionRequest {
+            name: "observability_query_jaeger".to_string(),
+            arguments: json!({"jaeger_url": "https://jaeger.example", "service": "checkout", "operation": "GET /pay"}),
+            namespace: "default".to_string(),
+            approved: false,
+        })
+        .unwrap();
+        let stdin = jaeger.stdin.unwrap();
+        assert!(stdin.contains("/api/traces"));
+        assert!(stdin.contains("service=checkout"));
+    }
+
+    #[test]
+    fn cicd_tools_use_kubernetes_gitops_and_helm_read_only_shapes() {
+        let pipeline = build_cicd_get_pipeline_status(&ToolExecutionRequest {
+            name: "cicd_get_pipeline_status".to_string(),
+            arguments: json!({"pipeline_id": "build-42", "namespace": "ci"}),
+            namespace: "default".to_string(),
+            approved: false,
+        })
+        .unwrap();
+        assert_eq!(pipeline.program, "kubectl");
+        assert_eq!(
+            pipeline.args,
+            vec!["get", "pipelinerun", "build-42", "-n", "ci", "-o", "json"]
+        );
+
+        let argocd = build_cicd_get_argocd_app(&ToolExecutionRequest {
+            name: "cicd_get_argocd_app".to_string(),
+            arguments: json!({"app_name": "payments", "argocd_namespace": "openshift-gitops"}),
+            namespace: "default".to_string(),
+            approved: false,
+        })
+        .unwrap();
+        assert_eq!(argocd.program, "kubectl");
+        assert_eq!(argocd.args[1], "applications.argoproj.io");
+        assert!(argocd.args.contains(&"openshift-gitops".to_string()));
+
+        let helm = build_cicd_get_helm_release(&ToolExecutionRequest {
+            name: "cicd_get_helm_release".to_string(),
+            arguments: json!({"release_name": "payments", "namespace": "prod"}),
+            namespace: "default".to_string(),
+            approved: false,
+        })
+        .unwrap();
+        assert_eq!(helm.program, "helm");
+        assert_eq!(
+            helm.args,
+            vec!["status", "payments", "-n", "prod", "-o", "json"]
         );
     }
 
