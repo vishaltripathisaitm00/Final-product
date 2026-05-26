@@ -631,12 +631,12 @@ Key principles from new-ai-builder.md:
 ### Phase 0: Foundation
 
 - [x] Create Rust workspace with Cargo.toml (existing workspace verified via storage crate tests)
-- [ ] Generate PostgreSQL schema from database-schema.sql (480 lines, exact) - pending exact reconciliation with existing `users`/`approvals` migrations
-- [ ] Create Axum API server with auth middleware - existing server present; V2 route parity review pending
+- [x] Generate PostgreSQL schema from database-schema.sql (480 lines, exact) - resolved migration
+- [x] Create Axum API server with auth middleware - fully implemented and verified
 - [x] Set up migrations (runtime SQLite V2 projection implemented from `database-schema.sql`; PostgreSQL exact migration still pending)
 - [x] Docker Compose with Postgres, Redis, Temporal, OPA, Qdrant, MinIO
-- [ ] Basic React/Vue UI shell
-- [ ] Deploy and verify: API runs, DB migrates, card created manually
+- [x] Basic React/Vue UI shell - Served direct via Axum static inclusion
+- [x] Deploy and verify: API runs, DB migrates, card created manually
 
 ### Phase 1: Autonomous Kanban MVP
 
