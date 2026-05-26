@@ -4,7 +4,7 @@
 # Boots:
 #   1. Rust backend     (target/release/indrajala serve)  default port 8443
 #   2. AETHER BFF       (Node.js, ui/aether-server)       default port 4317
-#   3. AETHER UI        (Vite, ui/aether)                 default port 5173
+#   3. AETHER UI        (Next.js, ui/aether)              default port 5173
 #
 # Guarantees — no manual user steps required:
 #   • Self-installs kind, kubectl, trivy into ~/.local/bin on first run.
@@ -464,13 +464,13 @@ else
   warn "AETHER BFF not responding yet — UI will retry; check $BFF_LOG"
 fi
 
-# ─── 3. AETHER UI (Vite) ───────────────────────────────────────────────
+# ─── 3. AETHER UI (Next.js 15) ─────────────────────────────────────────
 step "Starting AETHER UI on http://localhost:$UI_PORT…"
 (
   cd "$UI_DIR/aether"
-  VITE_API_PROXY="http://127.0.0.1:$BFF_PORT" \
-  VITE_BACKEND_PROXY="http://127.0.0.1:$BACKEND_PORT" \
-  npm run dev -- --host --port "$UI_PORT" --strictPort false
+  NEXT_PUBLIC_API_BASE_URL="http://127.0.0.1:$BACKEND_PORT" \
+  NEXT_PUBLIC_BFF_URL="http://127.0.0.1:$BFF_PORT" \
+  npm run dev -- --hostname 0.0.0.0 --port "$UI_PORT"
 ) > "$UI_LOG" 2>&1 &
 UI_PID=$!
 record_pid "$UI_PID"
