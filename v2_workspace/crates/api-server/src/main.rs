@@ -174,6 +174,10 @@ async fn health_check() -> impl IntoResponse {
     Json(response)
 }
 
+async fn index() -> axum::response::Html<&'static str> {
+    axum::response::Html(include_str!("../../../ui/index.html"))
+}
+
 // ============================================================================
 // SIGNAL INGESTION
 // ============================================================================
