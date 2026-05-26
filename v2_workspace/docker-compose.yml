@@ -1,0 +1,139 @@
+version: '3.8'
+
+services:
+  # PostgreSQL - Main database
+  postgres:
+    image: postgres:15-alpine
+    container_name: indrajala-postgres
+    environment:
+      POSTGRES_USER: indrajala
+      POSTGRES_PASSWORD: indrajala_secure_password
+      POSTGRES_DB: indrajala
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./migrations/001_initial_schema.sql:/docker-entrypoint-initdb.d/001_initial_schema.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U indrajala"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - indrajala-network
+
+  # Redis - Cache and queue
+  redis:
+    image: redis:7-alpine
+    container_name: indrajala-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - indrajala-network
+
+  # Temporal - Durable workflows
+  temporal:
+    image: temporalio/auto-setup:latest
+    container_name: indrajala-temporal
+    environment:
+      DB: postgres
+      DB_PORT: 5432
+      POSTGRES_USER: indrajala
+      POSTGRES_PWD: indrajala_secure_password
+      POSTGRES_SEEDS: postgres
+    ports:
+      - "7233:7233"  # gRPC
+      - "6233:6233"  # Frontend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:6233"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - indrajala-network
+
+  # Temporal UI
+  temporal-ui:
+    image: temporalio/ui:latest
+    container_name: indrajala-temporal-ui
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+    ports:
+      - "8080:8080"
+    depends_on:
+      - temporal
+    networks:
+      - indrajala-network
+
+  # OPA - Policy engine
+  opa:
+    image: openpolicyagent/opa:latest
+    container_name: indrajala-opa
+    ports:
+      - "8181:8181"
+    command: run --server --log-level debug
+    volumes:
+      - ./policies:/policies
+    networks:
+      - indrajala-network
+
+  # Qdrant - Vector database
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: indrajala-qdrant
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant_storage:/qdrant/storage
+    environment:
+      QDRANT_API_KEY: qdrant_api_key_123
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:6333/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - indrajala-network
+
+  # MinIO - S3-compatible object storage
+  minio:
+    image: minio/minio:latest
+    container_name: indrajala-minio
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin_secure_password
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - indrajala-network
+
+networks:
+  indrajala-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  qdrant_storage:
+  minio_data:
