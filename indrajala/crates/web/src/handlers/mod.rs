@@ -16,3 +16,4 @@ pub(crate) mod terminal_ops;
 pub(crate) mod thin_handlers;
 pub(crate) mod tools;
 pub(crate) mod wasm;
+pub(crate) mod safety;

@@ -8,7 +8,7 @@ use tower_http::services::{ServeDir, ServeFile};
 
 use crate::handlers::{
     admin, ai_engine, auth, backend, braincore_proxy, documentation, healing, oracle, platforms,
-    prompt_api, rag, sandbox, system, terminal_ops, thin_handlers, tools, wasm,
+    prompt_api, rag, sandbox, safety, system, terminal_ops, thin_handlers, tools, wasm,
 };
 use crate::AppState;
 use crate::{gateway, graphql};
@@ -857,6 +857,14 @@ fn orphan_routes() -> Router<Arc<AppState>> {
         .route("/resilience/chaos", get(thin_handlers::chaos_handler))
 }
 
+fn safety_routes() -> Router<Arc<AppState>> {
+    Router::new()
+        .route("/safety/evaluate", post(safety::evaluate_policy))
+        .route("/safety/redact", post(safety::redact_secrets))
+        .route("/safety/classify", post(safety::classify_risk))
+        .route("/safety/audit", post(safety::list_audit_logs))
+}
+
 pub fn build_routes(state: Arc<AppState>) -> Router {
     let dist = "ui/dist";
     let spa_fallback = format!("{}/index.html", dist);
@@ -918,6 +926,7 @@ pub fn build_routes(state: Arc<AppState>) -> Router {
         .nest("/api/v1/tools", tool_routes())
         .nest("/api/v1/sandbox", sandbox_routes())
         .nest("/api/v1/orphan", orphan_routes())
+        .nest("/api/v1", safety_routes())
         .route("/analytics.wasm", get(wasm::wasm_handler))
         .route("/analytics.js", get(wasm::wasm_js_handler))
         .fallback_service(ServeDir::new(dist).not_found_service(ServeFile::new(spa_fallback)))
