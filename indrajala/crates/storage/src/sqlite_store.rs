@@ -798,6 +798,451 @@ impl SqliteStore {
         Ok(())
     }
 
+    pub fn ensure_v2_incident_board(
+        &self,
+        tenant_id: &str,
+        tenant_name: &str,
+        tenant_slug: &str,
+    ) -> Result<(String, String)> {
+        let board_id = format!("{tenant_id}:incident-board");
+        let inbox_column_id = format!("{tenant_id}:signal-inbox");
+        self.conn.execute(
+            "INSERT OR IGNORE INTO tenants (id, name, slug) VALUES (?1, ?2, ?3)",
+            params![tenant_id, tenant_name, tenant_slug],
+        )?;
+        self.conn.execute(
+            "INSERT OR IGNORE INTO kanban_boards (id, tenant_id, name, board_type)
+             VALUES (?1, ?2, 'Incident Board', 'incident')",
+            params![board_id, tenant_id],
+        )?;
+
+        let columns = [
+            ("signal-inbox", "Signal Inbox"),
+            ("triaged", "Triaged"),
+            ("investigating", "Investigating"),
+            ("rca-found", "RCA Found"),
+            ("fix-planning", "Fix Planning"),
+            ("sandbox-testing", "Sandbox Testing"),
+            ("approval-needed", "Approval Needed"),
+            ("approved", "Approved"),
+            ("applying-fix", "Applying Fix"),
+            ("recovery-watch", "Recovery Watch"),
+            ("resolved", "Resolved"),
+            ("postmortem", "Postmortem"),
+            ("learning", "Learning"),
+        ];
+        for (index, (key, label)) in columns.iter().enumerate() {
+            self.conn.execute(
+                "INSERT OR IGNORE INTO kanban_columns (id, board_id, name, sort_order)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![
+                    format!("{tenant_id}:{key}"),
+                    board_id,
+                    label,
+                    index as i64
+                ],
+            )?;
+        }
+
+        Ok((board_id, inbox_column_id))
+    }
+
+    pub fn create_v2_board(&self, board: &V2Board, columns: &[V2BoardColumn]) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO kanban_boards (id, tenant_id, name, board_type, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                board.id,
+                board.tenant_id,
+                board.name,
+                board.board_type,
+                board.created_at
+            ],
+        )?;
+        for column in columns {
+            self.conn.execute(
+                "INSERT INTO kanban_columns (id, board_id, name, sort_order)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![column.id, column.board_id, column.name, column.sort_order],
+            )?;
+        }
+        Ok(())
+    }
+
+    pub fn list_v2_boards(&self) -> Result<Vec<V2Board>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, tenant_id, name, board_type, created_at
+             FROM kanban_boards ORDER BY created_at DESC",
+        )?;
+        let boards = stmt
+            .query_map([], |row| {
+                Ok(V2Board {
+                    id: row.get(0)?,
+                    tenant_id: row.get(1)?,
+                    name: row.get(2)?,
+                    board_type: row.get(3)?,
+                    created_at: row.get(4)?,
+                })
+            })?
+            .filter_map(|row| row.ok())
+            .collect();
+        Ok(boards)
+    }
+
+    pub fn list_v2_board_columns(&self, board_id: &str) -> Result<Vec<V2BoardColumn>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, board_id, name, sort_order
+             FROM kanban_columns WHERE board_id = ?1 ORDER BY sort_order ASC",
+        )?;
+        let columns = stmt
+            .query_map(params![board_id], |row| {
+                Ok(V2BoardColumn {
+                    id: row.get(0)?,
+                    board_id: row.get(1)?,
+                    name: row.get(2)?,
+                    sort_order: row.get(3)?,
+                })
+            })?
+            .filter_map(|row| row.ok())
+            .collect();
+        Ok(columns)
+    }
+
+    pub fn insert_v2_signal(&self, signal: &V2Signal) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO signals (
+                id, tenant_id, source, source_event_id, signal_type, severity,
+                platform_connection_id, cluster_name, namespace, service_name,
+                resource_kind, resource_name, title, body, labels, payload,
+                observed_at, created_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
+            params![
+                signal.id,
+                signal.tenant_id,
+                signal.source,
+                signal.source_event_id,
+                signal.signal_type,
+                signal.severity,
+                signal.platform_connection_id,
+                signal.cluster_name,
+                signal.namespace,
+                signal.service_name,
+                signal.resource_kind,
+                signal.resource_name,
+                signal.title,
+                signal.body,
+                serde_json::to_string(&signal.labels)?,
+                serde_json::to_string(&signal.payload)?,
+                signal.observed_at,
+                signal.created_at,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn upsert_v2_signal_correlation(
+        &self,
+        id: &str,
+        tenant_id: &str,
+        correlation_key: &str,
+        title: &str,
+        severity: &str,
+        signal_ids: &[String],
+        evidence: &serde_json::Value,
+    ) -> Result<String> {
+        let now = Utc::now().to_rfc3339();
+        let existing_id = self
+            .conn
+            .query_row(
+                "SELECT id FROM signal_correlations
+                 WHERE tenant_id = ?1 AND correlation_key = ?2 AND status = 'open'
+                 LIMIT 1",
+                params![tenant_id, correlation_key],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?;
+
+        let signal_ids_json = serde_json::to_string(signal_ids)?;
+        let evidence_json = serde_json::to_string(evidence)?;
+        if let Some(existing_id) = existing_id {
+            self.conn.execute(
+                "UPDATE signal_correlations
+                 SET title = ?1, severity = ?2, signal_ids = ?3, evidence = ?4, updated_at = ?5
+                 WHERE id = ?6",
+                params![
+                    title,
+                    severity,
+                    signal_ids_json,
+                    evidence_json,
+                    now,
+                    existing_id
+                ],
+            )?;
+            return Ok(existing_id);
+        }
+
+        self.conn.execute(
+            "INSERT INTO signal_correlations (
+                id, tenant_id, correlation_key, title, severity, status, confidence,
+                signal_ids, evidence, created_at, updated_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, 'open', 0.75, ?6, ?7, ?8, ?8)",
+            params![
+                id,
+                tenant_id,
+                correlation_key,
+                title,
+                severity,
+                signal_ids_json,
+                evidence_json,
+                now,
+            ],
+        )?;
+        Ok(id.to_string())
+    }
+
+    pub fn insert_v2_card(&self, card: &V2Card) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO kanban_cards (
+                id, tenant_id, board_id, column_id, external_card_id, card_type, title,
+                description, severity, priority, status, autonomy_level, risk_score,
+                affected_cluster, affected_namespace, affected_service, root_cause_hypothesis,
+                suggested_fix, rollback_plan, acceptance_criteria, evidence, metadata,
+                created_by, assigned_owner, created_at, updated_at, resolved_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
+                       ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27)",
+            params![
+                card.id,
+                card.tenant_id,
+                card.board_id,
+                card.column_id,
+                card.external_card_id,
+                card.card_type,
+                card.title,
+                card.description,
+                card.severity,
+                card.priority,
+                card.status,
+                card.autonomy_level,
+                card.risk_score,
+                card.affected_cluster,
+                card.affected_namespace,
+                card.affected_service,
+                card.root_cause_hypothesis,
+                card.suggested_fix,
+                card.rollback_plan,
+                serde_json::to_string(&card.acceptance_criteria)?,
+                serde_json::to_string(&card.evidence)?,
+                serde_json::to_string(&card.metadata)?,
+                card.created_by,
+                card.assigned_owner,
+                card.created_at,
+                card.updated_at,
+                card.resolved_at,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_v2_card(&self, card_id: &str) -> Result<Option<V2Card>> {
+        self.conn
+            .query_row(
+                Self::v2_card_select_sql("WHERE id = ?1").as_str(),
+                params![card_id],
+                Self::row_to_v2_card,
+            )
+            .optional()
+            .context("query V2 card")
+    }
+
+    pub fn list_v2_cards(
+        &self,
+        status: Option<&str>,
+        severity: Option<&str>,
+    ) -> Result<Vec<V2Card>> {
+        let cards = match (status, severity) {
+            (Some(status), Some(severity)) => {
+                let mut stmt = self.conn.prepare(
+                    Self::v2_card_select_sql(
+                        "WHERE status = ?1 AND severity = ?2 ORDER BY updated_at DESC",
+                    )
+                    .as_str(),
+                )?;
+                stmt.query_map(params![status, severity], Self::row_to_v2_card)?
+                    .filter_map(|row| row.ok())
+                    .collect()
+            }
+            (Some(status), None) => {
+                let mut stmt = self.conn.prepare(
+                    Self::v2_card_select_sql("WHERE status = ?1 ORDER BY updated_at DESC")
+                        .as_str(),
+                )?;
+                stmt.query_map(params![status], Self::row_to_v2_card)?
+                    .filter_map(|row| row.ok())
+                    .collect()
+            }
+            (None, Some(severity)) => {
+                let mut stmt = self.conn.prepare(
+                    Self::v2_card_select_sql("WHERE severity = ?1 ORDER BY updated_at DESC")
+                        .as_str(),
+                )?;
+                stmt.query_map(params![severity], Self::row_to_v2_card)?
+                    .filter_map(|row| row.ok())
+                    .collect()
+            }
+            (None, None) => {
+                let mut stmt = self
+                    .conn
+                    .prepare(Self::v2_card_select_sql("ORDER BY updated_at DESC").as_str())?;
+                stmt.query_map([], Self::row_to_v2_card)?
+                    .filter_map(|row| row.ok())
+                    .collect()
+            }
+        };
+        Ok(cards)
+    }
+
+    pub fn patch_v2_card(
+        &self,
+        card_id: &str,
+        status: Option<&str>,
+        column_id: Option<&str>,
+        evidence: Option<&serde_json::Value>,
+        suggested_fix: Option<&str>,
+        rollback_plan: Option<&str>,
+    ) -> Result<Option<V2Card>> {
+        let Some(mut card) = self.get_v2_card(card_id)? else {
+            return Ok(None);
+        };
+        if let Some(status) = status {
+            card.status = status.to_string();
+        }
+        if let Some(column_id) = column_id {
+            card.column_id = Some(column_id.to_string());
+        }
+        if let Some(evidence) = evidence {
+            card.evidence = evidence.clone();
+        }
+        if let Some(suggested_fix) = suggested_fix {
+            card.suggested_fix = Some(suggested_fix.to_string());
+        }
+        if let Some(rollback_plan) = rollback_plan {
+            card.rollback_plan = Some(rollback_plan.to_string());
+        }
+        card.updated_at = Utc::now().to_rfc3339();
+
+        self.conn.execute(
+            "UPDATE kanban_cards
+             SET status = ?1, column_id = ?2, evidence = ?3, suggested_fix = ?4,
+                 rollback_plan = ?5, updated_at = ?6
+             WHERE id = ?7",
+            params![
+                card.status,
+                card.column_id,
+                serde_json::to_string(&card.evidence)?,
+                card.suggested_fix,
+                card.rollback_plan,
+                card.updated_at,
+                card_id,
+            ],
+        )?;
+        Ok(Some(card))
+    }
+
+    pub fn insert_v2_card_event(&self, event: &V2CardEvent) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO card_events (id, card_id, event_type, actor_type, actor_id, message, payload, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                event.id,
+                event.card_id,
+                event.event_type,
+                event.actor_type,
+                event.actor_id,
+                event.message,
+                serde_json::to_string(&event.payload)?,
+                event.created_at,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_v2_card_events(&self, card_id: &str) -> Result<Vec<V2CardEvent>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, card_id, event_type, actor_type, actor_id, message, payload, created_at
+             FROM card_events WHERE card_id = ?1 ORDER BY created_at ASC",
+        )?;
+        let events = stmt
+            .query_map(params![card_id], |row| {
+                let payload_raw: String = row.get(6)?;
+                Ok(V2CardEvent {
+                    id: row.get(0)?,
+                    card_id: row.get(1)?,
+                    event_type: row.get(2)?,
+                    actor_type: row.get(3)?,
+                    actor_id: row.get(4)?,
+                    message: row.get(5)?,
+                    payload: serde_json::from_str(&payload_raw).unwrap_or_else(|_| {
+                        serde_json::json!({
+                            "decode_warning": "invalid payload json"
+                        })
+                    }),
+                    created_at: row.get(7)?,
+                })
+            })?
+            .filter_map(|row| row.ok())
+            .collect();
+        Ok(events)
+    }
+
+    fn v2_card_select_sql(where_clause: &str) -> String {
+        format!(
+            "SELECT id, tenant_id, board_id, column_id, external_card_id, card_type, title,
+                    description, severity, priority, status, autonomy_level, risk_score,
+                    affected_cluster, affected_namespace, affected_service, root_cause_hypothesis,
+                    suggested_fix, rollback_plan, acceptance_criteria, evidence, metadata,
+                    created_by, assigned_owner, created_at, updated_at, resolved_at
+             FROM kanban_cards {where_clause}"
+        )
+    }
+
+    fn row_to_v2_card(row: &rusqlite::Row<'_>) -> rusqlite::Result<V2Card> {
+        let acceptance_raw: String = row.get(19)?;
+        let evidence_raw: String = row.get(20)?;
+        let metadata_raw: String = row.get(21)?;
+        Ok(V2Card {
+            id: row.get(0)?,
+            tenant_id: row.get(1)?,
+            board_id: row.get(2)?,
+            column_id: row.get(3)?,
+            external_card_id: row.get(4)?,
+            card_type: row.get(5)?,
+            title: row.get(6)?,
+            description: row.get(7)?,
+            severity: row.get(8)?,
+            priority: row.get(9)?,
+            status: row.get(10)?,
+            autonomy_level: row.get(11)?,
+            risk_score: row.get(12)?,
+            affected_cluster: row.get(13)?,
+            affected_namespace: row.get(14)?,
+            affected_service: row.get(15)?,
+            root_cause_hypothesis: row.get(16)?,
+            suggested_fix: row.get(17)?,
+            rollback_plan: row.get(18)?,
+            acceptance_criteria: serde_json::from_str(&acceptance_raw)
+                .unwrap_or_else(|_| serde_json::json!([])),
+            evidence: serde_json::from_str(&evidence_raw)
+                .unwrap_or_else(|_| serde_json::json!({})),
+            metadata: serde_json::from_str(&metadata_raw)
+                .unwrap_or_else(|_| serde_json::json!({})),
+            created_by: row.get(22)?,
+            assigned_owner: row.get(23)?,
+            created_at: row.get(24)?,
+            updated_at: row.get(25)?,
+            resolved_at: row.get(26)?,
+        })
+    }
+
     pub fn record_audit(&self, entry: &AuditEntry) -> Result<()> {
         self.conn.execute(
             "INSERT OR IGNORE INTO audit_log (id, timestamp, action, resource, user, outcome, details)

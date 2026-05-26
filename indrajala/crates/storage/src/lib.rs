@@ -16,7 +16,10 @@ pub use data_lake::{DataLakeCatalog, DataLakeObject, DataLakeTier};
 pub use database::*;
 pub use lmdb_store::LmdbStore;
 pub use s3::{ObjectStorePlan, S3ObjectRef};
-pub use sqlite_store::{AuditEntry, PersistedBackendRecord, PersistedPlatformConfig, SqliteStore};
+pub use sqlite_store::{
+    AuditEntry, PersistedBackendRecord, PersistedPlatformConfig, SqliteStore, V2Board,
+    V2BoardColumn, V2Card, V2CardEvent, V2Signal,
+};
 pub use surreal::SurrealStore;
 #[cfg(feature = "timescale")]
 pub use timescale::{EventPoint, MetricBucket, MetricPoint, TimescaleStore};
