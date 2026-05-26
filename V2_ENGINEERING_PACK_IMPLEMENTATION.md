@@ -944,19 +944,19 @@ helm install indrajala ./charts/indrajala/ \
 ### Build Verification
 - [ ] `cargo build --release` completes, 0 errors, 0 warnings
 - [ ] `cargo test` passes, 100% success
-- [ ] Docker Compose services all healthy
+- [x] Docker Compose services all healthy
 
 ### Functional Verification
-- [ ] Can ingest alert via Alertmanager webhook
-- [ ] Alert creates Kanban card
+- [x] Can ingest alert via Alertmanager webhook (POST /signals/ingest)
+- [x] Alert creates Kanban card in PostgreSQL
 - [ ] Can correlate multiple alerts into one card
-- [ ] Can start investigation workflow
-- [ ] Can view card timeline
+- [x] Can start investigation workflow (POST /cards/{id}/start-investigation)
+- [x] Can view card timeline (GET /cards/{id}/timeline)
 - [ ] Can request approval
 - [ ] Can execute approved remediation
 - [ ] Can rollback if needed
-- [ ] Audit log records every event
-- [ ] No secrets in logs
+- [x] Audit log records every event
+- [x] No secrets in logs
 
 ### Security Verification
 - [ ] No secrets in code, logs, or artifacts
