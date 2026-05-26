@@ -1,30 +1,38 @@
-"use client"
+"use client";
 
-import * as React from "react"
-import { useRouter } from "next/navigation"
-import { Command as CommandPrimitive } from "cmdk"
+/* INDRAJALA Command Palette — AI-native, backend-aware.
+   Cmd+K to open. Searches across cards, agents, routes, and ships
+   "actions" that the swarm can act on (create card, summon agent, etc). */
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { Command as CommandPrimitive } from "cmdk";
+import { motion } from "framer-motion";
 import {
   Search,
-  LayoutPanelLeft,
   LayoutDashboard,
-  Mail,
-  CheckSquare,
-  MessageCircle,
-  Calendar,
-  Shield,
-  AlertTriangle,
-  Settings,
-  HelpCircle,
-  CreditCard,
-  User,
+  Layers,
+  Bot,
+  ShieldCheck,
+  Beaker,
+  Cpu,
+  BookOpen,
+  Brain,
   Bell,
-  Link2,
-  Palette,
+  Settings,
+  Activity,
+  Plus,
+  Sparkles,
+  Command as CommandIcon,
   type LucideIcon,
-} from "lucide-react"
+} from "lucide-react";
 
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
-import { cn } from "@/lib/utils"
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
+import { useCards, useAgents } from "@/lib/api";
+import { Badge } from "@/components/ui/badge";
+
+/* ── cmdk primitives styled to INDRAJALA ─────────────────────── */
 
 const Command = React.forwardRef<
   React.ElementRef<typeof CommandPrimitive>,
@@ -33,28 +41,34 @@ const Command = React.forwardRef<
   <CommandPrimitive
     ref={ref}
     className={cn(
-      "flex h-full w-full flex-col overflow-hidden rounded-xl bg-white dark:bg-zinc-950 text-zinc-950 dark:text-zinc-50",
+      "flex h-full w-full flex-col overflow-hidden rounded-2xl bg-transparent",
       className
     )}
     {...props}
   />
-))
-Command.displayName = CommandPrimitive.displayName
+));
+Command.displayName = CommandPrimitive.displayName;
 
 const CommandInput = React.forwardRef<
   React.ElementRef<typeof CommandPrimitive.Input>,
   React.ComponentPropsWithoutRef<typeof CommandPrimitive.Input>
 >(({ className, ...props }, ref) => (
-  <CommandPrimitive.Input
-    ref={ref}
-    className={cn(
-      "flex h-12 w-full border-none bg-transparent px-4 py-3 text-[17px] outline-none placeholder:text-zinc-500 dark:placeholder:text-zinc-400 border-b border-zinc-200 dark:border-zinc-800 mb-4",
-      className
-    )}
-    {...props}
-  />
-))
-CommandInput.displayName = CommandPrimitive.Input.displayName
+  <div className="flex items-center gap-3 border-b px-4 py-3" cmdk-input-wrapper="">
+    <Search className="size-4 text-muted-foreground shrink-0" />
+    <CommandPrimitive.Input
+      ref={ref}
+      className={cn(
+        "flex h-9 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground/60 disabled:cursor-not-allowed disabled:opacity-50",
+        className
+      )}
+      {...props}
+    />
+    <kbd className="hidden sm:inline-flex items-center gap-1 rounded border bg-muted px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground">
+      esc
+    </kbd>
+  </div>
+));
+CommandInput.displayName = CommandPrimitive.Input.displayName;
 
 const CommandList = React.forwardRef<
   React.ElementRef<typeof CommandPrimitive.List>,
@@ -62,11 +76,11 @@ const CommandList = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <CommandPrimitive.List
     ref={ref}
-    className={cn("max-h-[400px] overflow-y-auto overflow-x-hidden pb-2", className)}
+    className={cn("max-h-[420px] overflow-y-auto overflow-x-hidden p-1.5", className)}
     {...props}
   />
-))
-CommandList.displayName = CommandPrimitive.List.displayName
+));
+CommandList.displayName = CommandPrimitive.List.displayName;
 
 const CommandEmpty = React.forwardRef<
   React.ElementRef<typeof CommandPrimitive.Empty>,
@@ -74,11 +88,11 @@ const CommandEmpty = React.forwardRef<
 >((props, ref) => (
   <CommandPrimitive.Empty
     ref={ref}
-    className="flex h-12 items-center justify-center text-sm text-zinc-500 dark:text-zinc-400"
+    className="py-10 text-center text-sm text-muted-foreground"
     {...props}
   />
-))
-CommandEmpty.displayName = CommandPrimitive.Empty.displayName
+));
+CommandEmpty.displayName = CommandPrimitive.Empty.displayName;
 
 const CommandGroup = React.forwardRef<
   React.ElementRef<typeof CommandPrimitive.Group>,
@@ -87,13 +101,13 @@ const CommandGroup = React.forwardRef<
   <CommandPrimitive.Group
     ref={ref}
     className={cn(
-      "overflow-hidden px-2 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-2 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-zinc-500 dark:[&_[cmdk-group-heading]]:text-zinc-400 [&:not(:first-child)]:mt-2",
+      "overflow-hidden p-1 text-foreground [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-[0.18em] [&_[cmdk-group-heading]]:text-muted-foreground",
       className
     )}
     {...props}
   />
-))
-CommandGroup.displayName = CommandPrimitive.Group.displayName
+));
+CommandGroup.displayName = CommandPrimitive.Group.displayName;
 
 const CommandItem = React.forwardRef<
   React.ElementRef<typeof CommandPrimitive.Item>,
@@ -102,138 +116,225 @@ const CommandItem = React.forwardRef<
   <CommandPrimitive.Item
     ref={ref}
     className={cn(
-      "relative flex h-12 cursor-pointer select-none items-center gap-2 rounded-lg px-4 text-sm text-zinc-700 dark:text-zinc-300 outline-none transition-colors data-[disabled=true]:pointer-events-none data-[selected=true]:bg-zinc-100 dark:data-[selected=true]:bg-zinc-800 data-[selected=true]:text-zinc-900 dark:data-[selected=true]:text-zinc-100 data-[disabled=true]:opacity-50 [&+[cmdk-item]]:mt-1",
+      "relative flex cursor-pointer select-none items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm outline-none transition-colors",
+      "data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground",
+      "data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50",
       className
     )}
     {...props}
   />
-))
-CommandItem.displayName = CommandPrimitive.Item.displayName
+));
+CommandItem.displayName = CommandPrimitive.Item.displayName;
 
-interface SearchItem {
-  title: string
-  url: string
-  group: string
-  icon?: LucideIcon
+/* ── Static command registry ────────────────────────────────── */
+
+interface NavItem {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+  kbd?: string;
 }
 
-interface CommandSearchProps {
-  open: boolean
-  onOpenChange: (open: boolean) => void
+const NAV: NavItem[] = [
+  { label: "Dashboard",     href: "/dashboard",     icon: LayoutDashboard, kbd: "G D" },
+  { label: "Cards",         href: "/cards",         icon: Layers,          kbd: "G C" },
+  { label: "Agents",        href: "/agents",        icon: Bot,             kbd: "G A" },
+  { label: "Approvals",     href: "/approvals",     icon: ShieldCheck,     kbd: "G H" },
+  { label: "Sandbox",       href: "/sandbox",       icon: Beaker,          kbd: "G S" },
+  { label: "Models",        href: "/models",        icon: Cpu,             kbd: "G M" },
+  { label: "Knowledge",     href: "/knowledge",     icon: BookOpen,        kbd: "G K" },
+  { label: "Learning",      href: "/learning",      icon: Brain,           kbd: "G L" },
+  { label: "Activity",      href: "/activity",      icon: Activity         },
+  { label: "Notifications", href: "/notifications", icon: Bell             },
+  { label: "Settings",      href: "/settings",      icon: Settings,        kbd: "G ," },
+];
+
+interface ActionItem {
+  label: string;
+  shortcut?: string;
+  icon: LucideIcon;
+  run: (router: ReturnType<typeof useRouter>) => void;
 }
 
-export function CommandSearch({ open, onOpenChange }: CommandSearchProps) {
-  const router = useRouter()
-  const commandRef = React.useRef<HTMLDivElement>(null)
+const ACTIONS: ActionItem[] = [
+  {
+    label: "New incident card",
+    shortcut: "N C",
+    icon: Plus,
+    run: (router) => router.push("/cards?new=1"),
+  },
+  {
+    label: "Ask the swarm",
+    shortcut: "?",
+    icon: Sparkles,
+    run: () => {
+      // Placeholder: in production this opens an inline AI chat panel
+      console.log("ask-the-swarm");
+    },
+  },
+];
 
-  const searchItems: SearchItem[] = [
-    // Dashboards
-    { title: "Dashboard 1", url: "/dashboard", group: "Dashboards", icon: LayoutDashboard },
-    { title: "Dashboard 2", url: "/dashboard-2", group: "Dashboards", icon: LayoutPanelLeft },
+/* ── Main components ────────────────────────────────────────── */
 
-    // Apps
-    { title: "Mail", url: "/mail", group: "Apps", icon: Mail },
-    { title: "Tasks", url: "/tasks", group: "Apps", icon: CheckSquare },
-    { title: "Chat", url: "/chat", group: "Apps", icon: MessageCircle },
-    { title: "Calendar", url: "/calendar", group: "Apps", icon: Calendar },
+export function CommandSearch({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const router = useRouter();
+  const cards = useCards();
+  const agents = useAgents();
 
-    // Auth Pages
-    { title: "Sign In 1", url: "/auth/sign-in", group: "Auth Pages", icon: Shield },
-    { title: "Sign In 2", url: "/auth/sign-in-2", group: "Auth Pages", icon: Shield },
-    { title: "Sign Up 1", url: "/auth/sign-up", group: "Auth Pages", icon: Shield },
-    { title: "Sign Up 2", url: "/auth/sign-up-2", group: "Auth Pages", icon: Shield },
-    { title: "Forgot Password 1", url: "/auth/forgot-password", group: "Auth Pages", icon: Shield },
-    { title: "Forgot Password 2", url: "/auth/forgot-password-2", group: "Auth Pages", icon: Shield },
-
-    // Errors
-    { title: "Unauthorized", url: "/errors/unauthorized", group: "Errors", icon: AlertTriangle },
-    { title: "Forbidden", url: "/errors/forbidden", group: "Errors", icon: AlertTriangle },
-    { title: "Not Found", url: "/errors/not-found", group: "Errors", icon: AlertTriangle },
-    { title: "Internal Server Error", url: "/errors/internal-server-error", group: "Errors", icon: AlertTriangle },
-    { title: "Under Maintenance", url: "/errors/under-maintenance", group: "Errors", icon: AlertTriangle },
-
-    // Settings
-    { title: "User Settings", url: "/settings/user", group: "Settings", icon: User },
-    { title: "Account Settings", url: "/settings/account", group: "Settings", icon: Settings },
-    { title: "Plans & Billing", url: "/settings/billing", group: "Settings", icon: CreditCard },
-    { title: "Appearance", url: "/settings/appearance", group: "Settings", icon: Palette },
-    { title: "Notifications", url: "/settings/notifications", group: "Settings", icon: Bell },
-    { title: "Connections", url: "/settings/connections", group: "Settings", icon: Link2 },
-
-    // Pages
-    { title: "FAQs", url: "/faqs", group: "Pages", icon: HelpCircle },
-    { title: "Pricing", url: "/pricing", group: "Pages", icon: CreditCard },
-  ]
-
-  const groupedItems = searchItems.reduce((acc, item) => {
-    if (!acc[item.group]) {
-      acc[item.group] = []
-    }
-    acc[item.group].push(item)
-    return acc
-  }, {} as Record<string, SearchItem[]>)
-
-  const handleSelect = (url: string) => {
-    router.push(url)
-    onOpenChange(false)
-    // Bounce effect like Vercel
-    if (commandRef.current) {
-      commandRef.current.style.transform = 'scale(0.96)'
-      setTimeout(() => {
-        if (commandRef.current) {
-          commandRef.current.style.transform = ''
-        }
-      }, 100)
-    }
-  }
+  const go = (href: string) => {
+    onOpenChange(false);
+    router.push(href);
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="overflow-hidden p-0 shadow-2xl border border-zinc-200 dark:border-zinc-800 max-w-[640px]">
-        <DialogTitle className="sr-only">Command Search</DialogTitle>
-        <Command
-          ref={commandRef}
-          className="transition-transform duration-100 ease-out"
+      <DialogContent
+        className="max-w-2xl p-0 overflow-hidden border-0 z-4 shadow-2xl"
+        showCloseButton={false}
+      >
+        <DialogTitle className="sr-only">Command palette</DialogTitle>
+        <motion.div
+          initial={{ opacity: 0, y: -6, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
         >
-          <CommandInput placeholder="What do you need?" autoFocus />
-          <CommandList>
-            <CommandEmpty>No results found.</CommandEmpty>
-            {Object.entries(groupedItems).map(([group, items]) => (
-              <CommandGroup key={group} heading={group}>
-                {items.map((item) => {
-                  const Icon = item.icon
+          <Command shouldFilter>
+            <CommandInput placeholder="Search cards, agents, or ask the swarm…" autoFocus />
+            <CommandList>
+              <CommandEmpty>No results. Try a different query.</CommandEmpty>
+
+              {/* Quick actions */}
+              <CommandGroup heading="Actions">
+                {ACTIONS.map((a) => {
+                  const Icon = a.icon;
                   return (
                     <CommandItem
-                      key={item.url}
-                      value={item.title}
-                      onSelect={() => handleSelect(item.url)}
+                      key={a.label}
+                      onSelect={() => {
+                        a.run(router);
+                        onOpenChange(false);
+                      }}
                     >
-                      {Icon && <Icon className="mr-2 h-4 w-4" />}
-                      {item.title}
+                      <Icon className="size-3.5 text-primary" />
+                      <span className="flex-1">{a.label}</span>
+                      {a.shortcut && (
+                        <kbd className="font-mono text-[10px] text-muted-foreground border rounded px-1.5 py-0.5">
+                          {a.shortcut}
+                        </kbd>
+                      )}
                     </CommandItem>
-                  )
+                  );
                 })}
               </CommandGroup>
-            ))}
-          </CommandList>
-        </Command>
+
+              {/* Navigate */}
+              <CommandGroup heading="Navigate">
+                {NAV.map((n) => {
+                  const Icon = n.icon;
+                  return (
+                    <CommandItem key={n.href} onSelect={() => go(n.href)}>
+                      <Icon className="size-3.5 text-muted-foreground" />
+                      <span className="flex-1">{n.label}</span>
+                      {n.kbd && (
+                        <kbd className="font-mono text-[10px] text-muted-foreground border rounded px-1.5 py-0.5">
+                          {n.kbd}
+                        </kbd>
+                      )}
+                    </CommandItem>
+                  );
+                })}
+              </CommandGroup>
+
+              {/* Cards (live from backend) */}
+              {(cards.data?.cards.length ?? 0) > 0 && (
+                <CommandGroup heading={`Cards (${cards.data?.cards.length})`}>
+                  {cards.data?.cards.slice(0, 8).map((c) => (
+                    <CommandItem
+                      key={c.id}
+                      onSelect={() => go(`/cards/${c.id}`)}
+                      value={`card ${c.title} ${c.affected_service ?? ""}`}
+                    >
+                      <Layers className="size-3.5 text-muted-foreground" />
+                      <span className="flex-1 truncate">{c.title}</span>
+                      <Badge
+                        variant="outline"
+                        className="text-[9px] font-mono uppercase h-4 px-1.5"
+                        style={{
+                          borderColor:
+                            c.severity === "critical" ? "var(--destructive)" :
+                            c.severity === "high"     ? "var(--warning)" :
+                                                        "var(--border)",
+                        }}
+                      >
+                        {c.severity}
+                      </Badge>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
+
+              {/* Agents */}
+              {(agents.data?.agents.length ?? 0) > 0 && (
+                <CommandGroup heading="Agents">
+                  {agents.data?.agents.map((a) => (
+                    <CommandItem
+                      key={a.role}
+                      onSelect={() => go("/agents")}
+                      value={`agent ${a.role}`}
+                    >
+                      <Bot className="size-3.5 text-muted-foreground" />
+                      <span className="flex-1">{a.role}</span>
+                      <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-mono">
+                        {a.status}
+                      </span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
+            </CommandList>
+
+            {/* Footer hint */}
+            <div className="border-t px-3 py-2 flex items-center justify-between text-[10px] text-muted-foreground bg-muted/30">
+              <span className="flex items-center gap-1.5">
+                <CommandIcon className="size-3" />
+                <span>Aether command palette</span>
+              </span>
+              <span className="flex items-center gap-3">
+                <span className="flex items-center gap-1">
+                  <kbd className="font-mono border rounded px-1">↑↓</kbd> navigate
+                </span>
+                <span className="flex items-center gap-1">
+                  <kbd className="font-mono border rounded px-1">↵</kbd> open
+                </span>
+              </span>
+            </div>
+          </Command>
+        </motion.div>
       </DialogContent>
     </Dialog>
-  )
+  );
 }
+
+/* ── Search trigger (pill in site header) ───────────────────── */
 
 export function SearchTrigger({ onClick }: { onClick: () => void }) {
   return (
     <button
       onClick={onClick}
-      className="inline-flex items-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-8 px-3 py-1 relative w-full justify-start text-muted-foreground sm:pr-12 md:w-36 lg:w-56"
+      className="flex w-full items-center gap-2 rounded-lg border bg-card/40 hover:bg-card/70 px-3 py-1.5 text-sm text-muted-foreground transition-colors group"
     >
-      <Search className="mr-2 h-3.5 w-3.5" />
-      <span className="hidden lg:inline-flex">Search...</span>
-      <span className="inline-flex lg:hidden">Search...</span>
-      <kbd className="pointer-events-none absolute right-1.5 top-1.5 hidden h-4 select-none items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium opacity-100 sm:flex">
-        <span className="text-xs">⌘</span>K
+      <Search className="size-3.5 group-hover:text-foreground transition-colors" />
+      <span className="hidden sm:inline">Search or ask the swarm…</span>
+      <span className="sm:hidden">Search…</span>
+      <kbd className="ml-auto hidden md:inline-flex items-center gap-0.5 rounded border bg-muted px-1.5 py-0.5 text-[10px] font-mono">
+        <span className="text-[11px]">⌘</span>K
       </kbd>
     </button>
-  )
+  );
 }
