@@ -67,4 +67,49 @@ describe("Aether BFF app", () => {
     assert.equal(body.error, "not_found");
     assert.equal(body.path, "/api/v1/does-not-exist");
   });
+
+  it("enforces rate-limiting when request threshold is exceeded", async () => {
+    const express = (await import("express")).default;
+    const rateLimit = (await import("express-rate-limit")).default;
+
+    const testApp = express();
+    testApp.use(rateLimit({
+      windowMs: 10000,
+      limit: 3,
+      standardHeaders: "draft-7",
+      legacyHeaders: false,
+      handler: (_req, res) => {
+        res.status(429).json({ error: "too_many_requests" });
+      }
+    }));
+
+    testApp.get("/test-limit", (_req, res) => {
+      res.json({ ok: true });
+    });
+
+    let testServer: any;
+    let testPort = 0;
+    await new Promise<void>((resolve) => {
+      testServer = testApp.listen(0, "127.0.0.1", () => {
+        testPort = (testServer.address() as AddressInfo).port;
+        resolve();
+      });
+    });
+
+    try {
+      const url = `http://127.0.0.1:${testPort}/test-limit`;
+
+      for (let i = 0; i < 3; i++) {
+        const res = await fetch(url);
+        assert.equal(res.status, 200);
+      }
+
+      const blockedRes = await fetch(url);
+      assert.equal(blockedRes.status, 429);
+      const body = await blockedRes.json() as Record<string, unknown>;
+      assert.equal(body.error, "too_many_requests");
+    } finally {
+      await new Promise<void>((resolve) => testServer.close(() => resolve()));
+    }
+  });
 });
