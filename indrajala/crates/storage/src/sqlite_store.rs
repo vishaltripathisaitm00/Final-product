@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use tracing::info;
@@ -42,6 +42,88 @@ pub struct PersistedBackendRecord {
     pub payload_json: String,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct V2Board {
+    pub id: String,
+    pub tenant_id: String,
+    pub name: String,
+    pub board_type: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct V2BoardColumn {
+    pub id: String,
+    pub board_id: String,
+    pub name: String,
+    pub sort_order: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct V2Card {
+    pub id: String,
+    pub tenant_id: String,
+    pub board_id: Option<String>,
+    pub column_id: Option<String>,
+    pub external_card_id: Option<String>,
+    pub card_type: String,
+    pub title: String,
+    pub description: Option<String>,
+    pub severity: String,
+    pub priority: String,
+    pub status: String,
+    pub autonomy_level: String,
+    pub risk_score: i64,
+    pub affected_cluster: Option<String>,
+    pub affected_namespace: Option<String>,
+    pub affected_service: Option<String>,
+    pub root_cause_hypothesis: Option<String>,
+    pub suggested_fix: Option<String>,
+    pub rollback_plan: Option<String>,
+    pub acceptance_criteria: serde_json::Value,
+    pub evidence: serde_json::Value,
+    pub metadata: serde_json::Value,
+    pub created_by: String,
+    pub assigned_owner: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+    pub resolved_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct V2CardEvent {
+    pub id: String,
+    pub card_id: String,
+    pub event_type: String,
+    pub actor_type: String,
+    pub actor_id: Option<String>,
+    pub message: Option<String>,
+    pub payload: serde_json::Value,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct V2Signal {
+    pub id: String,
+    pub tenant_id: String,
+    pub source: String,
+    pub source_event_id: Option<String>,
+    pub signal_type: String,
+    pub severity: String,
+    pub platform_connection_id: Option<String>,
+    pub cluster_name: Option<String>,
+    pub namespace: Option<String>,
+    pub service_name: Option<String>,
+    pub resource_kind: Option<String>,
+    pub resource_name: Option<String>,
+    pub title: Option<String>,
+    pub body: Option<String>,
+    pub labels: serde_json::Value,
+    pub payload: serde_json::Value,
+    pub observed_at: String,
+    pub created_at: String,
 }
 
 pub struct SqliteStore {
