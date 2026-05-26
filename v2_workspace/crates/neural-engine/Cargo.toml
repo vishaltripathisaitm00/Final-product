@@ -11,3 +11,6 @@ tracing = { workspace = true }
 anyhow = { workspace = true }
 thiserror = { workspace = true }
 chrono = { workspace = true }
+agent-core = { path = "../agent-core" }
+uuid = { workspace = true }
+
