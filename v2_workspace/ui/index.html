@@ -8,21 +8,24 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
     <!-- FontAwesome icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js CDN for stunning dashboard charts -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     
     <style>
         :root {
-            --bg-primary: #0a0b10;
-            --bg-glass: rgba(15, 17, 26, 0.7);
-            --bg-glass-hover: rgba(22, 25, 38, 0.8);
-            --border-glow: rgba(0, 168, 255, 0.15);
-            --border-glow-active: rgba(0, 168, 255, 0.4);
+            --bg-primary: #06070a;
+            --bg-secondary: #0c0e14;
+            --bg-glass: rgba(12, 14, 20, 0.75);
+            --bg-glass-hover: rgba(20, 24, 35, 0.85);
+            --border-glow: rgba(0, 210, 255, 0.12);
+            --border-glow-active: rgba(0, 210, 255, 0.35);
             --accent-blue: #00d2ff;
             --accent-purple: #9d4edd;
             --accent-green: #3aedb8;
             --accent-orange: #ff9100;
             --accent-red: #ff3838;
             --text-primary: #f1f2f6;
-            --text-secondary: #a4b0be;
+            --text-secondary: #8e9bb0;
             --font-display: 'Outfit', sans-serif;
             --font-sans: 'Inter', sans-serif;
             --font-mono: 'Fira Code', monospace;
@@ -40,8 +43,8 @@
             font-family: var(--font-sans);
             overflow-x: hidden;
             background-image: 
-                radial-gradient(at 10% 20%, rgba(93, 63, 211, 0.15) 0px, transparent 50%),
-                radial-gradient(at 90% 80%, rgba(0, 210, 255, 0.12) 0px, transparent 50%);
+                radial-gradient(at 10% 20%, rgba(93, 63, 211, 0.12) 0px, transparent 50%),
+                radial-gradient(at 90% 80%, rgba(0, 210, 255, 0.1) 0px, transparent 50%);
             background-attachment: fixed;
             min-height: 100vh;
         }
@@ -103,6 +106,39 @@
             -webkit-text-fill-color: transparent;
         }
 
+        /* Navigation Tabs */
+        .nav-tabs {
+            display: flex;
+            gap: 8px;
+            background: rgba(255, 255, 255, 0.03);
+            padding: 4px;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .nav-tab {
+            background: transparent;
+            border: none;
+            color: var(--text-secondary);
+            font-family: var(--font-display);
+            font-size: 13.5px;
+            font-weight: 600;
+            padding: 8px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .nav-tab.active {
+            background: rgba(0, 210, 255, 0.1);
+            color: var(--accent-blue);
+            border: 1px solid rgba(0, 210, 255, 0.2);
+            text-shadow: 0 0 10px rgba(0, 210, 255, 0.3);
+        }
+
         .system-status {
             display: flex;
             align-items: center;
@@ -111,8 +147,8 @@
         }
 
         .status-pill {
-            background: rgba(58, 237, 184, 0.1);
-            border: 1px solid rgba(58, 237, 184, 0.2);
+            background: rgba(58, 237, 184, 0.08);
+            border: 1px solid rgba(58, 237, 184, 0.18);
             color: var(--accent-green);
             padding: 6px 14px;
             border-radius: 20px;
@@ -122,9 +158,17 @@
             font-weight: 500;
         }
 
-        /* Main Workspace Grid */
-        .workspace {
+        /* Views */
+        .view-content {
+            display: none;
+        }
+
+        .view-content.active {
             display: grid;
+        }
+
+        /* View 1: Main Kanban Workspace Grid */
+        #view-kanban.view-content {
             grid-template-columns: 280px 1fr 340px;
             height: calc(100vh - 65px);
             overflow: hidden;
@@ -132,7 +176,7 @@
 
         /* Left Side-Panel (Signals & Categories) */
         .left-panel {
-            background: rgba(10, 11, 16, 0.6);
+            background: rgba(8, 9, 13, 0.65);
             border-right: 1px solid rgba(255, 255, 255, 0.05);
             display: flex;
             flex-direction: column;
@@ -226,26 +270,17 @@
             overflow: hidden;
         }
 
-        .board-header {
-            padding: 16px 24px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            background: rgba(10, 11, 16, 0.3);
-            border-bottom: 1px solid rgba(255, 255, 255, 0.03);
-        }
-
         .board-columns-scroll {
             display: flex;
             gap: 20px;
-            padding: 20px 24px;
+            padding: 0 24px 20px 24px;
             overflow-x: auto;
             height: 100%;
         }
 
         .board-column {
             flex: 0 0 280px;
-            background: rgba(15, 17, 26, 0.4);
+            background: rgba(10, 12, 18, 0.4);
             border: 1px solid rgba(255, 255, 255, 0.03);
             border-radius: 12px;
             display: flex;
@@ -354,7 +389,7 @@
 
         /* Right Panel (Incident Cortex & Approvals) */
         .right-panel {
-            background: rgba(10, 11, 16, 0.6);
+            background: rgba(8, 9, 13, 0.65);
             border-left: 1px solid rgba(255, 255, 255, 0.05);
             display: flex;
             flex-direction: column;
@@ -419,7 +454,7 @@
 
         .btn-success {
             background: var(--accent-green);
-            color: #0a0b10;
+            color: #06070a;
         }
 
         .btn-success:hover {
@@ -483,22 +518,6 @@
             color: var(--text-secondary);
         }
 
-        /* Glow Animations */
-        @keyframes pulse-glow {
-            0% {
-                transform: scale(0.9);
-                box-shadow: 0 0 4px var(--accent-blue);
-            }
-            50% {
-                transform: scale(1.1);
-                box-shadow: 0 0 16px var(--accent-blue);
-            }
-            100% {
-                transform: scale(0.9);
-                box-shadow: 0 0 4px var(--accent-blue);
-            }
-        }
-
         /* Modal / Form */
         .prompt-input-box {
             background: rgba(15, 17, 26, 0.5);
@@ -520,6 +539,343 @@
             font-size: 14px;
             font-family: var(--font-sans);
         }
+
+
+        /* ============================================================================
+           VIEW 2: INTEGRATED GRAFANA LIVE DASHBOARD PANEL
+           ============================================================================ */
+        #view-dashboard.view-content {
+            grid-template-columns: 340px 1fr;
+            height: calc(100vh - 65px);
+            overflow: hidden;
+        }
+
+        /* Left Column (Connector Registration & Registry) */
+        .connector-panel {
+            background: rgba(8, 9, 13, 0.7);
+            border-right: 1px solid rgba(255, 255, 255, 0.05);
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            padding: 24px;
+            gap: 28px;
+        }
+
+        .connector-form {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid rgba(255, 255, 255, 0.04);
+            border-radius: 12px;
+            padding: 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .form-title {
+            font-family: var(--font-display);
+            font-size: 14px;
+            font-weight: 700;
+            color: var(--accent-blue);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 4px;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .form-label {
+            font-size: 11.5px;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+
+        .form-input, .form-select {
+            background: rgba(10, 11, 16, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 6px;
+            padding: 10px 12px;
+            color: var(--text-primary);
+            font-size: 13px;
+            outline: none;
+            font-family: var(--font-sans);
+            transition: all 0.3s;
+        }
+
+        .form-input:focus, .form-select:focus {
+            border-color: var(--accent-blue);
+            box-shadow: 0 0 10px rgba(0, 210, 255, 0.2);
+        }
+
+        .targets-registry {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .target-node {
+            background: var(--bg-glass);
+            border: 1px solid rgba(255, 255, 255, 0.03);
+            border-radius: 10px;
+            padding: 14px;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .target-node:hover, .target-node.active {
+            border-color: var(--accent-blue);
+            background: var(--bg-glass-hover);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+        }
+
+        .target-info {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .target-name {
+            font-size: 13.5px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .target-status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: var(--accent-green);
+            box-shadow: 0 0 8px var(--accent-green);
+        }
+
+        .target-status-dot.offline {
+            background-color: var(--text-secondary);
+            box-shadow: none;
+        }
+
+        .target-details {
+            font-size: 11px;
+            color: var(--text-secondary);
+            font-family: var(--font-mono);
+        }
+
+        /* Right Column (Live Dashboard Panel Display) */
+        .dashboard-canvas {
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            padding: 24px;
+            gap: 24px;
+        }
+
+        .dashboard-header-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid rgba(255, 255, 255, 0.04);
+            border-radius: 12px;
+            padding: 16px 20px;
+        }
+
+        .dashboard-active-title {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .active-platform-name {
+            font-family: var(--font-display);
+            font-size: 18px;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .dashboard-controls {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn-outline {
+            background: transparent;
+            border: 1px solid rgba(0, 210, 255, 0.3);
+            color: var(--accent-blue);
+            padding: 10px 18px;
+            border-radius: 6px;
+            font-family: var(--font-display);
+            font-weight: 600;
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn-outline:hover {
+            background: rgba(0, 210, 255, 0.08);
+            border-color: var(--accent-blue);
+            box-shadow: 0 0 10px rgba(0, 210, 255, 0.2);
+        }
+
+        /* Dashboard Grid Layout */
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 20px;
+        }
+
+        .dashboard-card {
+            background: rgba(12, 14, 20, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.03);
+            border-radius: 14px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            backdrop-filter: blur(12px);
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+            transition: border-color 0.3s;
+        }
+
+        .dashboard-card:hover {
+            border-color: rgba(0, 210, 255, 0.15);
+        }
+
+        .card-header-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .card-title-text {
+            font-family: var(--font-display);
+            font-size: 14px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            color: var(--text-secondary);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .chart-box {
+            flex: 1;
+            min-height: 220px;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Progress Bars & Metrics List */
+        .metrics-list {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            justify-content: center;
+            height: 100%;
+        }
+
+        .metric-progress-item {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .progress-label-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .progress-container-bar {
+            width: 100%;
+            height: 8px;
+            background: rgba(255, 255, 255, 0.04);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            border-radius: 4px;
+            background: linear-gradient(90deg, var(--accent-blue), var(--accent-purple));
+            width: 0%;
+            transition: width 1s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        /* Spinning Overlay Animation */
+        .dashboard-spinner-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(6, 7, 10, 0.95);
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 16px;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.4s;
+            border-radius: 14px;
+        }
+
+        .dashboard-spinner-overlay.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .spinning-ring {
+            width: 50px;
+            height: 50px;
+            border: 4px solid rgba(0, 210, 255, 0.1);
+            border-top: 4px solid var(--accent-blue);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            box-shadow: 0 0 15px rgba(0, 210, 255, 0.2);
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Glow Animations */
+        @keyframes pulse-glow {
+            0% {
+                transform: scale(0.9);
+                box-shadow: 0 0 4px var(--accent-blue);
+            }
+            50% {
+                transform: scale(1.1);
+                box-shadow: 0 0 16px var(--accent-blue);
+            }
+            100% {
+                transform: scale(0.9);
+                box-shadow: 0 0 4px var(--accent-blue);
+            }
+        }
     </style>
 </head>
 <body>
@@ -530,6 +886,16 @@
             <div class="logo-glowing-dot"></div>
             <h1>INDRAJĀLA V2</h1>
             <span style="color: var(--text-secondary); font-size: 13px; font-weight: 500;">/ neural-control-plane</span>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <div class="nav-tabs">
+            <button id="tab-kanban-btn" class="nav-tab active" onclick="switchView('kanban')">
+                <i class="fa-solid fa-square-kanban"></i> Neural Kanban Board
+            </button>
+            <button id="tab-dashboard-btn" class="nav-tab" onclick="switchView('dashboard')">
+                <i class="fa-solid fa-chart-line"></i> Grafana Live Dashboard
+            </button>
         </div>
         
         <div class="system-status">
@@ -542,8 +908,8 @@
         </div>
     </header>
 
-    <!-- Main Content Workspace Grid -->
-    <div class="workspace">
+    <!-- VIEW 1: KANBAN WORKSPACE (Active by default) -->
+    <div id="view-kanban" class="view-content active">
         
         <!-- Left Side Panel (Signals Inbox) -->
         <div class="left-panel">
@@ -756,7 +1122,250 @@
 
     </div>
 
+
+    <!-- VIEW 2: INTEGRATED GRAFANA LIVE DASHBOARD PANEL -->
+    <div id="view-dashboard" class="view-content">
+        
+        <!-- Left Side: Connector Registries -->
+        <div class="connector-panel">
+            
+            <!-- Target Connector Registration Form -->
+            <div class="connector-form">
+                <div class="form-title">
+                    <i class="fa-solid fa-plug"></i> Connect Platform Target
+                </div>
+                
+                <div class="form-group">
+                    <label class="form-label">Platform Service Name</label>
+                    <input type="text" id="conn-name" class="form-input" placeholder="e.g. payment-api">
+                </div>
+                
+                <div class="form-group">
+                    <label class="form-label">Endpoint Target Type</label>
+                    <select id="conn-type" class="form-select">
+                        <option value="k8s">Kubernetes Pod Container</option>
+                        <option value="jvm">Microservice (JVM)</option>
+                        <option value="db">PostgreSQL Database Target</option>
+                        <option value="node">Bare Node / Host System</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Prometheus Scrape Endpoint (URL)</label>
+                    <input type="text" id="conn-url" class="form-input" placeholder="e.g. http://localhost:8080/metrics">
+                </div>
+
+                <button class="btn" onclick="registerNewPlatform()"><i class="fa-solid fa-circle-plus"></i> Connect Platform</button>
+            </div>
+
+            <!-- Registry List of Connected Platform Targets -->
+            <div>
+                <div class="panel-title" style="margin-bottom: 14px;">
+                    <i class="fa-solid fa-folder-tree"></i> Connected Targets
+                </div>
+                <div class="targets-registry" id="platform-targets-list">
+                    <div class="target-node active" id="node-payment-api" onclick="selectDashboardTarget('payment-api')">
+                        <div class="target-info">
+                            <span class="target-name"><div class="target-status-dot"></div> payment-api</span>
+                            <span class="target-details">TYPE: k8s-container | INTERVAL: 2s</span>
+                        </div>
+                        <i class="fa-solid fa-circle-chevron-right" style="color: var(--accent-blue)"></i>
+                    </div>
+
+                    <div class="target-node" id="node-postgresql-replica" onclick="selectDashboardTarget('postgresql-replica')">
+                        <div class="target-info">
+                            <span class="target-name"><div class="target-status-dot"></div> postgresql-replica</span>
+                            <span class="target-details">TYPE: postgres-db | INTERVAL: 2s</span>
+                        </div>
+                        <i class="fa-solid fa-circle-chevron-right" style="color: var(--text-secondary)"></i>
+                    </div>
+
+                    <div class="target-node" id="node-auth-server" onclick="selectDashboardTarget('auth-server')">
+                        <div class="target-info">
+                            <span class="target-name"><div class="target-status-dot"></div> auth-server</span>
+                            <span class="target-details">TYPE: jvm-microservice | INTERVAL: 2s</span>
+                        </div>
+                        <i class="fa-solid fa-circle-chevron-right" style="color: var(--text-secondary)"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Inbuilt Prometheus Telemetry -->
+            <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid rgba(255, 255, 255, 0.04); border-radius: 12px; padding: 16px;">
+                <div class="panel-title" style="margin-bottom: 12px; font-size: 12px;">
+                    <i class="fa-solid fa-database"></i> Inbuilt Prometheus Engine
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 8px; font-size: 12.5px;">
+                    <div class="detail-row">
+                        <span class="detail-label">Local Host Status</span>
+                        <span class="detail-value" style="color: var(--accent-green)">Connected (Scraping)</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="detail-label">Active Scrapers</span>
+                        <span class="detail-value" id="active-scraper-count">3 active</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="detail-label">Last Scrape Duration</span>
+                        <span class="detail-value">0.14 ms</span>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Right Side: Live Dashboard Canvas Grid -->
+        <div class="dashboard-canvas">
+            
+            <!-- Dashboard Controls Header -->
+            <div class="dashboard-header-bar">
+                <div class="dashboard-active-title">
+                    <span class="active-platform-name" id="dashboard-target-heading">
+                        <i class="fa-solid fa-chart-line" style="color: var(--accent-blue)"></i> payment-api Live Telemetry
+                    </span>
+                    <span style="color: var(--text-secondary); font-size: 12.5px;" id="dashboard-target-subheading">
+                        Auto-connected to internal Prometheus scraper (http://localhost:9090/metrics)
+                    </span>
+                </div>
+                <div class="dashboard-controls">
+                    <button class="btn-outline" onclick="spinDashboard()"><i class="fa-solid fa-wand-magic-sparkles"></i> Spin Grafana Dashboard</button>
+                    <button class="btn" style="padding: 10px 18px;" onclick="forceScrape()"><i class="fa-solid fa-rotate"></i> Force Scrape</button>
+                </div>
+            </div>
+
+            <!-- Live Panels Grid -->
+            <div class="dashboard-grid">
+                
+                <!-- Panel 1: CPU Utilization Line Chart -->
+                <div class="dashboard-card">
+                    <div class="dashboard-spinner-overlay" id="spinner-cpu">
+                        <div class="spinning-ring"></div>
+                        <span style="font-family: var(--font-display); font-size: 13px; color: var(--accent-blue)">Spinning CPU telemetry...</span>
+                    </div>
+                    <div class="card-header-bar">
+                        <span class="card-title-text"><i class="fa-solid fa-microchip" style="color: var(--accent-blue)"></i> CPU Utilization (%)</span>
+                        <span class="column-count" id="val-cpu">48.2%</span>
+                    </div>
+                    <div class="chart-box">
+                        <canvas id="chart-cpu"></canvas>
+                    </div>
+                </div>
+
+                <!-- Panel 2: Memory Usage Gauge -->
+                <div class="dashboard-card">
+                    <div class="dashboard-spinner-overlay" id="spinner-mem">
+                        <div class="spinning-ring"></div>
+                        <span style="font-family: var(--font-display); font-size: 13px; color: var(--accent-blue)">Spinning memory buffers...</span>
+                    </div>
+                    <div class="card-header-bar">
+                        <span class="card-title-text"><i class="fa-solid fa-memory" style="color: var(--accent-purple)"></i> Memory Utilization (%)</span>
+                        <span class="column-count" id="val-mem">74.5%</span>
+                    </div>
+                    <div class="chart-box">
+                        <canvas id="chart-mem"></canvas>
+                    </div>
+                </div>
+
+                <!-- Panel 3: Inbound Request Rate (HTTP ops/sec) -->
+                <div class="dashboard-card">
+                    <div class="dashboard-spinner-overlay" id="spinner-traffic">
+                        <div class="spinning-ring"></div>
+                        <span style="font-family: var(--font-display); font-size: 13px; color: var(--accent-blue)">Spinning traffic listeners...</span>
+                    </div>
+                    <div class="card-header-bar">
+                        <span class="card-title-text"><i class="fa-solid fa-chart-simple" style="color: var(--accent-green)"></i> Traffic Rate (HTTP req/s)</span>
+                        <span class="column-count" id="val-traffic">450 req/s</span>
+                    </div>
+                    <div class="chart-box">
+                        <canvas id="chart-traffic"></canvas>
+                    </div>
+                </div>
+
+                <!-- Panel 4: Autonomic Health Status -->
+                <div class="dashboard-card">
+                    <div class="dashboard-spinner-overlay" id="spinner-health">
+                        <div class="spinning-ring"></div>
+                        <span style="font-family: var(--font-display); font-size: 13px; color: var(--accent-blue)">Spinning health indices...</span>
+                    </div>
+                    <div class="card-header-bar">
+                        <span class="card-title-text"><i class="fa-solid fa-heart-pulse" style="color: var(--accent-orange)"></i> Connector Health Index</span>
+                        <span class="column-count" id="val-health">98 / 100</span>
+                    </div>
+                    <div class="metrics-list">
+                        <div class="metric-progress-item">
+                            <div class="progress-label-row">
+                                <span style="color: var(--text-secondary)">Active Connection Pools</span>
+                                <span id="val-progress-conn">85 / 100</span>
+                            </div>
+                            <div class="progress-container-bar">
+                                <div class="progress-fill" id="fill-conn" style="width: 85%;"></div>
+                            </div>
+                        </div>
+
+                        <div class="metric-progress-item">
+                            <div class="progress-label-row">
+                                <span style="color: var(--text-secondary)">Thread Pool Capacity</span>
+                                <span id="val-progress-threads">92%</span>
+                            </div>
+                            <div class="progress-container-bar">
+                                <div class="progress-fill" id="fill-threads" style="width: 92%; background: linear-gradient(90deg, var(--accent-purple), var(--accent-red));"></div>
+                            </div>
+                        </div>
+
+                        <div class="metric-progress-item">
+                            <div class="progress-label-row">
+                                <span style="color: var(--text-secondary)">HTTP Request Success Ratio</span>
+                                <span id="val-progress-success">99.8%</span>
+                            </div>
+                            <div class="progress-container-bar">
+                                <div class="progress-fill" id="fill-success" style="width: 99.8%; background: linear-gradient(90deg, var(--accent-green), var(--accent-blue));"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
     <script>
+        // Global State
+        let activeView = 'kanban';
+        let activeTarget = 'payment-api';
+        
+        // Chart Instances
+        let chartCpu, chartMem, chartTraffic;
+
+        // Initialize Charts
+        window.addEventListener('DOMContentLoaded', () => {
+            initCharts();
+            // Start real-time metrics update cycle
+            setInterval(updateRealTimeMetrics, 2000);
+        });
+
+        function switchView(view) {
+            document.querySelectorAll('.view-content').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.nav-tab').forEach(el => el.classList.remove('active'));
+            
+            if (view === 'kanban') {
+                document.getElementById('view-kanban').classList.add('active');
+                document.getElementById('tab-kanban-btn').classList.add('active');
+                activeView = 'kanban';
+            } else {
+                document.getElementById('view-dashboard').classList.add('active');
+                document.getElementById('tab-dashboard-btn').classList.add('active');
+                activeView = 'dashboard';
+                // Trigger chart resizing/render on show
+                setTimeout(() => {
+                    if (chartCpu) chartCpu.resize();
+                    if (chartMem) chartMem.resize();
+                    if (chartTraffic) chartTraffic.resize();
+                }, 100);
+            }
+        }
+
+        // Incident selection in Kanban View
         function selectIncident(type) {
             const titleEl = document.getElementById('detail-title');
             const riskEl = document.getElementById('detail-risk');
@@ -779,6 +1388,298 @@
 
         function rejectAction() {
             alert('Action blocked and incident quarantined. OPA shield rules updated.');
+        }
+
+        // ============================================================================
+        // CONNECTOR & DASHBOARD LOGIC
+        // ============================================================================
+
+        const mockTargetData = {
+            'payment-api': {
+                subheading: 'Auto-connected to internal Prometheus scraper (http://localhost:9090/metrics)',
+                cpu: [45, 52, 49, 62, 58, 48, 51, 46],
+                mem: 74.5,
+                traffic: [380, 420, 390, 480, 460, 450, 440, 455],
+                health: 98,
+                conn: 85,
+                threads: 92,
+                success: 99.8
+            },
+            'postgresql-replica': {
+                subheading: 'PostgreSQL instance metrics fetched via pg_stat_activity connector (http://localhost:5432)',
+                cpu: [72, 85, 92, 88, 79, 83, 81, 78],
+                mem: 89.2,
+                traffic: [120, 140, 155, 130, 160, 145, 150, 158],
+                health: 94,
+                conn: 96,
+                threads: 85,
+                success: 100.0
+            },
+            'auth-server': {
+                subheading: 'JVM runtime diagnostics connected via Micrometer endpoints (http://localhost:8081/actuator)',
+                cpu: [22, 28, 25, 30, 34, 29, 27, 26],
+                mem: 45.1,
+                traffic: [850, 920, 890, 980, 1050, 990, 970, 965],
+                health: 99,
+                conn: 48,
+                threads: 60,
+                success: 99.9
+            }
+        };
+
+        function registerNewPlatform() {
+            const name = document.getElementById('conn-name').value.trim();
+            const type = document.getElementById('conn-type').value;
+            const url = document.getElementById('conn-url').value.trim();
+
+            if (!name || !url) {
+                alert('Please provide both service name and scrape target endpoint URL.');
+                return;
+            }
+
+            // Create new registry target element
+            const id = name.toLowerCase().replace(/\s+/g, '-');
+            const targetContainer = document.getElementById('platform-targets-list');
+            
+            const newNode = document.createElement('div');
+            newNode.className = 'target-node';
+            newNode.id = `node-${id}`;
+            newNode.onclick = () => selectDashboardTarget(id);
+            newNode.innerHTML = `
+                <div class="target-info">
+                    <span class="target-name"><div class="target-status-dot"></div> ${name}</span>
+                    <span class="target-details">TYPE: ${type.toUpperCase()} | INTERVAL: 2s</span>
+                </div>
+                <i class="fa-solid fa-circle-chevron-right" style="color: var(--text-secondary)"></i>
+            `;
+            
+            targetContainer.appendChild(newNode);
+
+            // Seed mock metrics data for this new target dynamically
+            mockTargetData[id] = {
+                subheading: `Dynamic target connected directly to telemetry port (${url})`,
+                cpu: [10, 15, 18, 12, 14, 16, 15, 15],
+                mem: 35.0,
+                traffic: [50, 65, 80, 75, 70, 90, 85, 88],
+                health: 100,
+                conn: 25,
+                threads: 40,
+                success: 100.0
+            };
+
+            // Increment scraper count
+            const scrapersEl = document.getElementById('active-scraper-count');
+            const currentCount = Object.keys(mockTargetData).length;
+            scrapersEl.textContent = `${currentCount} active`;
+
+            alert(`Connected Target '${name}' registered in built-in Prometheus successfully!`);
+            
+            // Switch selection
+            selectDashboardTarget(id);
+            spinDashboard();
+
+            // Clear inputs
+            document.getElementById('conn-name').value = '';
+            document.getElementById('conn-url').value = '';
+        }
+
+        function selectDashboardTarget(target) {
+            activeTarget = target;
+            
+            // Toggle active visual class in registry lists
+            document.querySelectorAll('.target-node').forEach(el => {
+                el.classList.remove('active');
+                const icon = el.querySelector('.fa-circle-chevron-right');
+                if (icon) icon.style.color = 'var(--text-secondary)';
+            });
+
+            const activeNode = document.getElementById(`node-${target}`);
+            if (activeNode) {
+                activeNode.classList.add('active');
+                const icon = activeNode.querySelector('.fa-circle-chevron-right');
+                if (icon) icon.style.color = 'var(--accent-blue)';
+            }
+
+            // Update headings
+            const heading = document.getElementById('dashboard-target-heading');
+            const subheading = document.getElementById('dashboard-target-subheading');
+            
+            heading.innerHTML = `<i class="fa-solid fa-chart-line" style="color: var(--accent-blue)"></i> ${target} Live Telemetry`;
+            subheading.textContent = mockTargetData[target].subheading;
+
+            // Load new datasets into charts
+            const data = mockTargetData[target];
+            
+            chartCpu.data.datasets[0].data = [...data.cpu];
+            chartCpu.update();
+
+            chartTraffic.data.datasets[0].data = [...data.traffic];
+            chartTraffic.update();
+
+            chartMem.data.datasets[0].data = [data.mem, 100 - data.mem];
+            chartMem.update();
+
+            // Update numeric values and fills
+            updateDashboardFills(data);
+        }
+
+        function updateDashboardFills(data) {
+            document.getElementById('val-cpu').textContent = `${data.cpu[data.cpu.length - 1].toFixed(1)}%`;
+            document.getElementById('val-mem').textContent = `${data.mem.toFixed(1)}%`;
+            document.getElementById('val-traffic').textContent = `${data.traffic[data.traffic.length - 1]} req/s`;
+            document.getElementById('val-health').textContent = `${data.health} / 100`;
+
+            document.getElementById('val-progress-conn').textContent = `${data.conn} / 100`;
+            document.getElementById('fill-conn').style.width = `${data.conn}%`;
+
+            document.getElementById('val-progress-threads').textContent = `${data.threads}%`;
+            document.getElementById('fill-threads').style.width = `${data.threads}%`;
+
+            document.getElementById('val-progress-success').textContent = `${data.success.toFixed(1)}%`;
+            document.getElementById('fill-success').style.width = `${data.success}%`;
+        }
+
+        function spinDashboard() {
+            // Activate overlays to represent Grafana building its panels
+            const overlays = ['spinner-cpu', 'spinner-mem', 'spinner-traffic', 'spinner-health'];
+            overlays.forEach(id => {
+                document.getElementById(id).classList.add('active');
+            });
+
+            setTimeout(() => {
+                overlays.forEach(id => {
+                    document.getElementById(id).classList.remove('active');
+                });
+            }, 1200);
+        }
+
+        function forceScrape() {
+            alert('Scraping metrics target now from built-in Prometheus engine...');
+            updateRealTimeMetrics();
+        }
+
+        // Initialize Charts with High-Fidelity configurations
+        function initCharts() {
+            const ctxCpu = document.getElementById('chart-cpu').getContext('2d');
+            const gradientCpu = ctxCpu.createLinearGradient(0, 0, 0, 200);
+            gradientCpu.addColorStop(0, 'rgba(0, 210, 255, 0.4)');
+            gradientCpu.addColorStop(1, 'rgba(0, 210, 255, 0.0)');
+
+            chartCpu = new Chart(ctxCpu, {
+                type: 'line',
+                data: {
+                    labels: ['T-14s', 'T-12s', 'T-10s', 'T-8s', 'T-6s', 'T-4s', 'T-2s', 'Now'],
+                    datasets: [{
+                        label: 'CPU Utilization',
+                        data: [...mockTargetData[activeTarget].cpu],
+                        borderColor: '#00d2ff',
+                        borderWidth: 2,
+                        backgroundColor: gradientCpu,
+                        fill: true,
+                        tension: 0.4,
+                        pointRadius: 4,
+                        pointBackgroundColor: '#00d2ff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { min: 0, max: 100, grid: { color: 'rgba(255, 255, 255, 0.05)' }, ticks: { color: '#8e9bb0' } },
+                        x: { grid: { display: false }, ticks: { color: '#8e9bb0' } }
+                    }
+                }
+            });
+
+            const ctxMem = document.getElementById('chart-mem').getContext('2d');
+            chartMem = new Chart(ctxMem, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Used', 'Free'],
+                    datasets: [{
+                        data: [74.5, 25.5],
+                        backgroundColor: ['#9d4edd', 'rgba(255, 255, 255, 0.04)'],
+                        borderWidth: 0,
+                        hoverOffset: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    cutout: '80%'
+                }
+            });
+
+            const ctxTraffic = document.getElementById('chart-traffic').getContext('2d');
+            const gradientTraffic = ctxTraffic.createLinearGradient(0, 0, 0, 200);
+            gradientTraffic.addColorStop(0, 'rgba(58, 237, 184, 0.4)');
+            gradientTraffic.addColorStop(1, 'rgba(58, 237, 184, 0.0)');
+
+            chartTraffic = new Chart(ctxTraffic, {
+                type: 'line',
+                data: {
+                    labels: ['T-14s', 'T-12s', 'T-10s', 'T-8s', 'T-6s', 'T-4s', 'T-2s', 'Now'],
+                    datasets: [{
+                        label: 'Request Volatility',
+                        data: [...mockTargetData[activeTarget].traffic],
+                        borderColor: '#3aedb8',
+                        borderWidth: 2,
+                        backgroundColor: gradientTraffic,
+                        fill: true,
+                        tension: 0.1,
+                        pointRadius: 3,
+                        pointBackgroundColor: '#3aedb8'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { grid: { color: 'rgba(255, 255, 255, 0.05)' }, ticks: { color: '#8e9bb0' } },
+                        x: { grid: { display: false }, ticks: { color: '#8e9bb0' } }
+                    }
+                }
+            });
+        }
+
+        // Real-Time Metics loop to animate metrics dynamically
+        function updateRealTimeMetrics() {
+            // Update CPU dataset for all targets dynamically
+            Object.keys(mockTargetData).forEach(key => {
+                const target = mockTargetData[key];
+                
+                // Jitter CPU
+                let currentCpu = target.cpu[target.cpu.length - 1];
+                let change = (Math.random() - 0.5) * 8;
+                let nextCpu = Math.max(5, Math.min(99, currentCpu + change));
+                target.cpu.shift();
+                target.cpu.push(nextCpu);
+
+                // Jitter Traffic
+                let currentTraffic = target.traffic[target.traffic.length - 1];
+                let trafficChange = Math.round((Math.random() - 0.5) * 30);
+                let nextTraffic = Math.max(10, currentTraffic + trafficChange);
+                target.traffic.shift();
+                target.traffic.push(nextTraffic);
+            });
+
+            // If active view is Dashboard, update active target charts
+            if (activeView === 'dashboard') {
+                const activeData = mockTargetData[activeTarget];
+                
+                // Update charts
+                chartCpu.data.datasets[0].data = [...activeData.cpu];
+                chartCpu.update('none'); // silent update
+
+                chartTraffic.data.datasets[0].data = [...activeData.traffic];
+                chartTraffic.update('none');
+
+                // Update text fields
+                updateDashboardFills(activeData);
+            }
         }
     </script>
 </body>
