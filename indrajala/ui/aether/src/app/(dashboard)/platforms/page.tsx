@@ -50,6 +50,7 @@ interface PlatformKind {
 }
 
 const KINDS: PlatformKind[] = [
+  /* ── Container Orchestration ───────────────────────── */
   {
     id: "kubernetes",
     name: "Kubernetes",
@@ -61,6 +62,190 @@ const KINDS: PlatformKind[] = [
       { name: "token", label: "Service-account token", type: "password", required: true },
     ],
   },
+  {
+    id: "openshift",
+    name: "OpenShift",
+    category: "container",
+    description: "Connect a Red Hat OpenShift cluster (OCP / OKD).",
+    fields: [
+      { name: "name", label: "Cluster name", placeholder: "ocp-prod", required: true },
+      { name: "server", label: "OpenShift API URL", placeholder: "https://api.ocp.internal:6443", required: true },
+      { name: "token", label: "OAuth token", type: "password", required: true },
+    ],
+  },
+  {
+    id: "rancher",
+    name: "Rancher",
+    category: "container",
+    description: "Connect Rancher for multi-cluster K8s management.",
+    fields: [
+      { name: "name", label: "Rancher label", required: true },
+      { name: "server", label: "Rancher URL", placeholder: "https://rancher.internal", required: true },
+      { name: "token", label: "Bearer token", type: "password", required: true },
+    ],
+  },
+  {
+    id: "eks",
+    name: "Amazon EKS",
+    category: "container",
+    description: "Connect an AWS EKS cluster via IAM role assumption.",
+    fields: [
+      { name: "name", label: "Cluster name", required: true },
+      { name: "region", label: "Region", placeholder: "us-east-1", required: true },
+      { name: "clusterArn", label: "Cluster ARN", required: true },
+      { name: "roleArn", label: "Assume-role ARN", required: true },
+    ],
+  },
+  {
+    id: "gke",
+    name: "Google GKE",
+    category: "container",
+    description: "Connect a Google Kubernetes Engine cluster.",
+    fields: [
+      { name: "name", label: "Cluster name", required: true },
+      { name: "projectId", label: "GCP project ID", required: true },
+      { name: "location", label: "Location", placeholder: "us-central1", required: true },
+      { name: "saJson", label: "Service-account JSON", type: "textarea", required: true },
+    ],
+  },
+  {
+    id: "aks",
+    name: "Azure AKS",
+    category: "container",
+    description: "Connect an Azure Kubernetes Service cluster.",
+    fields: [
+      { name: "name", label: "Cluster name", required: true },
+      { name: "subscriptionId", label: "Subscription ID", required: true },
+      { name: "resourceGroup", label: "Resource group", required: true },
+      { name: "tenantId", label: "Tenant ID", required: true },
+      { name: "clientId", label: "Client ID", required: true },
+      { name: "clientSecret", label: "Client secret", type: "password", required: true },
+    ],
+  },
+  {
+    id: "ecs",
+    name: "AWS ECS",
+    category: "container",
+    description: "Connect Amazon Elastic Container Service (Fargate or EC2 launch type).",
+    fields: [
+      { name: "name", label: "Cluster label", required: true },
+      { name: "region", label: "Region", placeholder: "us-east-1", required: true },
+      { name: "clusterArn", label: "Cluster ARN", required: true },
+      { name: "roleArn", label: "Assume-role ARN", required: true },
+    ],
+  },
+  {
+    id: "nomad",
+    name: "HashiCorp Nomad",
+    category: "container",
+    description: "Connect a Nomad orchestrator for jobs, services, and batch workloads.",
+    fields: [
+      { name: "name", label: "Region label", required: true },
+      { name: "address", label: "Nomad address", placeholder: "https://nomad.internal:4646", required: true },
+      { name: "token", label: "ACL token", type: "password" },
+    ],
+  },
+  {
+    id: "docker-swarm",
+    name: "Docker Swarm",
+    category: "container",
+    description: "Connect a Docker Swarm cluster via manager API.",
+    fields: [
+      { name: "name", label: "Swarm label", required: true },
+      { name: "host", label: "Manager host", placeholder: "tcp://swarm-mgr:2376", required: true },
+      { name: "tlsCert", label: "TLS client cert", type: "textarea", required: true },
+      { name: "tlsKey",  label: "TLS client key",  type: "textarea", required: true },
+    ],
+  },
+  {
+    id: "k3s",
+    name: "K3s",
+    category: "container",
+    description: "Connect a lightweight K3s edge cluster.",
+    fields: [
+      { name: "name", label: "Cluster name", required: true },
+      { name: "server", label: "K3s API URL", placeholder: "https://edge.internal:6443", required: true },
+      { name: "token", label: "Service-account token", type: "password", required: true },
+    ],
+  },
+  {
+    id: "k3d",
+    name: "K3d / kind (local)",
+    category: "container",
+    description: "Connect a local development cluster (k3d, kind, minikube).",
+    fields: [
+      { name: "name", label: "Cluster name", required: true },
+      { name: "server", label: "API URL", placeholder: "https://127.0.0.1:6443", required: true },
+      { name: "token", label: "Service-account token", type: "password" },
+    ],
+  },
+  {
+    id: "microk8s",
+    name: "MicroK8s",
+    category: "container",
+    description: "Connect a Canonical MicroK8s installation.",
+    fields: [
+      { name: "name", label: "Cluster name", required: true },
+      { name: "server", label: "API URL", required: true },
+      { name: "token", label: "Service-account token", type: "password", required: true },
+    ],
+  },
+  {
+    id: "talos",
+    name: "Talos Linux",
+    category: "container",
+    description: "Connect a Talos-managed Kubernetes cluster.",
+    fields: [
+      { name: "name", label: "Cluster name", required: true },
+      { name: "endpoint", label: "Talos endpoint", required: true },
+      { name: "talosconfig", label: "talosconfig", type: "textarea", required: true },
+    ],
+  },
+  {
+    id: "portainer",
+    name: "Portainer",
+    category: "container",
+    description: "Connect Portainer for visual container management.",
+    fields: [
+      { name: "name", label: "Instance label", required: true },
+      { name: "url", label: "Portainer URL", placeholder: "https://portainer.internal", required: true },
+      { name: "apiKey", label: "API key", type: "password", required: true },
+    ],
+  },
+  {
+    id: "mesos",
+    name: "Apache Mesos / DC/OS",
+    category: "container",
+    description: "Connect a Mesos / DC/OS cluster.",
+    fields: [
+      { name: "name", label: "Cluster name", required: true },
+      { name: "master", label: "Master URL", placeholder: "https://leader.mesos:5050", required: true },
+      { name: "token", label: "ACL token", type: "password" },
+    ],
+  },
+  {
+    id: "doks",
+    name: "DigitalOcean Kubernetes",
+    category: "container",
+    description: "Connect a managed DigitalOcean Kubernetes cluster.",
+    fields: [
+      { name: "name", label: "Cluster name", required: true },
+      { name: "clusterId", label: "Cluster ID", required: true },
+      { name: "token", label: "API token", type: "password", required: true },
+    ],
+  },
+  {
+    id: "lke",
+    name: "Linode Kubernetes Engine",
+    category: "container",
+    description: "Connect a managed Linode Kubernetes cluster.",
+    fields: [
+      { name: "name", label: "Cluster name", required: true },
+      { name: "clusterId", label: "Cluster ID", required: true },
+      { name: "token", label: "API token", type: "password", required: true },
+    ],
+  },
+  /* ── Cloud Providers ───────────────────────────────── */
   {
     id: "aws",
     name: "AWS",
@@ -97,6 +282,39 @@ const KINDS: PlatformKind[] = [
     ],
   },
   {
+    id: "digitalocean",
+    name: "DigitalOcean",
+    category: "cloud",
+    description: "Connect a DigitalOcean team for droplets, spaces, and load balancers.",
+    fields: [
+      { name: "name", label: "Team label", required: true },
+      { name: "token", label: "API token", type: "password", required: true },
+    ],
+  },
+  {
+    id: "oracle-cloud",
+    name: "Oracle Cloud (OCI)",
+    category: "cloud",
+    description: "Connect an OCI tenancy via API key auth.",
+    fields: [
+      { name: "name", label: "Tenancy label", required: true },
+      { name: "tenancyOcid", label: "Tenancy OCID", required: true },
+      { name: "userOcid", label: "User OCID", required: true },
+      { name: "region", label: "Region", placeholder: "us-ashburn-1", required: true },
+      { name: "privateKey", label: "Private key (PEM)", type: "textarea", required: true },
+    ],
+  },
+  {
+    id: "ibm-cloud",
+    name: "IBM Cloud",
+    category: "cloud",
+    description: "Connect an IBM Cloud account via API key.",
+    fields: [
+      { name: "name", label: "Account label", required: true },
+      { name: "apiKey", label: "API key", type: "password", required: true },
+    ],
+  },
+  {
     id: "github",
     name: "GitHub",
     category: "scm",
@@ -104,6 +322,40 @@ const KINDS: PlatformKind[] = [
     fields: [
       { name: "name", label: "Connection label", placeholder: "indrajala-org", required: true },
       { name: "org", label: "Organization", required: true },
+      { name: "token", label: "Personal access token", type: "password", required: true },
+    ],
+  },
+  {
+    id: "gitlab",
+    name: "GitLab",
+    category: "scm",
+    description: "Connect a GitLab group for code, CI, and merge requests.",
+    fields: [
+      { name: "name", label: "Connection label", required: true },
+      { name: "url", label: "GitLab URL", placeholder: "https://gitlab.com", required: true },
+      { name: "token", label: "Personal access token", type: "password", required: true },
+    ],
+  },
+  {
+    id: "bitbucket",
+    name: "Bitbucket",
+    category: "scm",
+    description: "Connect a Bitbucket workspace.",
+    fields: [
+      { name: "name", label: "Workspace label", required: true },
+      { name: "workspace", label: "Workspace", required: true },
+      { name: "username", label: "Username", required: true },
+      { name: "appPassword", label: "App password", type: "password", required: true },
+    ],
+  },
+  {
+    id: "gitea",
+    name: "Gitea",
+    category: "scm",
+    description: "Connect a self-hosted Gitea instance.",
+    fields: [
+      { name: "name", label: "Connection label", required: true },
+      { name: "url", label: "Gitea URL", required: true },
       { name: "token", label: "Personal access token", type: "password", required: true },
     ],
   },
@@ -126,6 +378,80 @@ const KINDS: PlatformKind[] = [
     fields: [
       { name: "name", label: "Instance label", required: true },
       { name: "url", label: "Prometheus URL", placeholder: "http://prom.internal:9090", required: true },
+    ],
+  },
+  {
+    id: "loki",
+    name: "Grafana Loki",
+    category: "observability",
+    description: "Connect Loki for log aggregation queries.",
+    fields: [
+      { name: "name", label: "Instance label", required: true },
+      { name: "url", label: "Loki URL", placeholder: "http://loki.internal:3100", required: true },
+    ],
+  },
+  {
+    id: "tempo",
+    name: "Grafana Tempo",
+    category: "observability",
+    description: "Connect Tempo for distributed tracing.",
+    fields: [
+      { name: "name", label: "Instance label", required: true },
+      { name: "url", label: "Tempo URL", required: true },
+    ],
+  },
+  {
+    id: "elastic",
+    name: "Elastic / Elasticsearch",
+    category: "observability",
+    description: "Connect an Elastic / Elasticsearch cluster for logs & search.",
+    fields: [
+      { name: "name", label: "Cluster label", required: true },
+      { name: "url", label: "Cluster URL", placeholder: "https://es.internal:9200", required: true },
+      { name: "username", label: "Username" },
+      { name: "password", label: "Password", type: "password" },
+    ],
+  },
+  {
+    id: "splunk",
+    name: "Splunk",
+    category: "observability",
+    description: "Connect Splunk for enterprise log and event search.",
+    fields: [
+      { name: "name", label: "Instance label", required: true },
+      { name: "host", label: "Splunk host", required: true },
+      { name: "token", label: "HEC token", type: "password", required: true },
+    ],
+  },
+  {
+    id: "newrelic",
+    name: "New Relic",
+    category: "observability",
+    description: "Connect New Relic for full-stack observability.",
+    fields: [
+      { name: "name", label: "Account label", required: true },
+      { name: "accountId", label: "Account ID", required: true },
+      { name: "apiKey", label: "User API key", type: "password", required: true },
+    ],
+  },
+  {
+    id: "honeycomb",
+    name: "Honeycomb",
+    category: "observability",
+    description: "Connect Honeycomb for high-cardinality tracing.",
+    fields: [
+      { name: "name", label: "Team label", required: true },
+      { name: "apiKey", label: "API key", type: "password", required: true },
+    ],
+  },
+  {
+    id: "otel",
+    name: "OpenTelemetry Collector",
+    category: "observability",
+    description: "Point Indrajāla at an OTLP-compatible collector.",
+    fields: [
+      { name: "name", label: "Collector label", required: true },
+      { name: "endpoint", label: "OTLP endpoint", placeholder: "otel-collector.internal:4317", required: true },
     ],
   },
   {
