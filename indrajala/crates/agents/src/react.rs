@@ -4433,6 +4433,8 @@ mod tests {
             "job",
             "cronjob",
             "namespace",
+            "ingress",
+            "route",
         ] {
             assert!(validate_k8s_kind(kind).is_ok(), "kind={kind}");
         }
@@ -4440,7 +4442,7 @@ mod tests {
 
     #[test]
     fn validate_k8s_kind_rejects_unknown_kind() {
-        assert!(validate_k8s_kind("ingress").is_err());
+        assert!(validate_k8s_kind("unknown-kind").is_err());
         assert!(validate_k8s_kind("").is_err());
     }
 
