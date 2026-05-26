@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { motion } from "framer-motion";
 import {
   Layers,
@@ -250,9 +251,8 @@ export default function DashboardPage() {
           ) : (
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {cards.data?.cards.slice(0, 6).map((c, i) => (
-                <motion.a
+                <motion.div
                   key={c.id}
-                  href={`/cards/${c.id}`}
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: i * 0.04 }}
