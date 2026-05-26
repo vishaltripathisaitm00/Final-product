@@ -1183,7 +1183,7 @@
                         <span style="font-family: var(--font-display); font-size: 13px; color: var(--accent-blue)">Spinning CPU telemetry...</span>
                     </div>
                     <div class="card-header-bar">
-                        <span class="card-title-text"><i class="fa-solid fa-microchip" style="color: var(--accent-blue)"></i> CPU Utilization (%)</span>
+                        <span class="card-title-text" id="label-cpu-title"><i class="fa-solid fa-microchip" style="color: var(--accent-blue)"></i> CPU Utilization (%)</span>
                         <span class="column-count" id="val-cpu">0.0%</span>
                     </div>
                     <div class="chart-box">
@@ -1198,7 +1198,7 @@
                         <span style="font-family: var(--font-display); font-size: 13px; color: var(--accent-blue)">Spinning memory buffers...</span>
                     </div>
                     <div class="card-header-bar">
-                        <span class="card-title-text"><i class="fa-solid fa-memory" style="color: var(--accent-purple)"></i> Memory Utilization (%)</span>
+                        <span class="card-title-text" id="label-mem-title"><i class="fa-solid fa-memory" style="color: var(--accent-purple)"></i> Memory Utilization (%)</span>
                         <span class="column-count" id="val-mem">0.0%</span>
                     </div>
                     <div class="chart-box">
@@ -1213,7 +1213,7 @@
                         <span style="font-family: var(--font-display); font-size: 13px; color: var(--accent-blue)">Spinning traffic listeners...</span>
                     </div>
                     <div class="card-header-bar">
-                        <span class="card-title-text"><i class="fa-solid fa-chart-simple" style="color: var(--accent-green)"></i> Traffic Rate (HTTP req/s)</span>
+                        <span class="card-title-text" id="label-traffic-title"><i class="fa-solid fa-chart-simple" style="color: var(--accent-green)"></i> Traffic Rate (HTTP req/s)</span>
                         <span class="column-count" id="val-traffic">0 req/s</span>
                     </div>
                     <div class="chart-box">
@@ -1228,13 +1228,13 @@
                         <span style="font-family: var(--font-display); font-size: 13px; color: var(--accent-blue)">Spinning health indices...</span>
                     </div>
                     <div class="card-header-bar">
-                        <span class="card-title-text"><i class="fa-solid fa-heart-pulse" style="color: var(--accent-orange)"></i> Connector Health Index</span>
+                        <span class="card-title-text" id="label-health-title"><i class="fa-solid fa-heart-pulse" style="color: var(--accent-orange)"></i> Connector Health Index</span>
                         <span class="column-count" id="val-health">100 / 100</span>
                     </div>
                     <div class="metrics-list">
                         <div class="metric-progress-item">
                             <div class="progress-label-row">
-                                <span style="color: var(--text-secondary)">Active Connection Pools</span>
+                                <span style="color: var(--text-secondary)" id="label-progress-1">Active Connection Pools</span>
                                 <span id="val-progress-conn">85 / 100</span>
                             </div>
                             <div class="progress-container-bar">
@@ -1244,7 +1244,7 @@
 
                         <div class="metric-progress-item">
                             <div class="progress-label-row">
-                                <span style="color: var(--text-secondary)">Thread Pool Capacity</span>
+                                <span style="color: var(--text-secondary)" id="label-progress-2">Thread Pool Capacity</span>
                                 <span id="val-progress-threads">92%</span>
                             </div>
                             <div class="progress-container-bar">
@@ -1254,7 +1254,7 @@
 
                         <div class="metric-progress-item">
                             <div class="progress-label-row">
-                                <span style="color: var(--text-secondary)">HTTP Request Success Ratio</span>
+                                <span style="color: var(--text-secondary)" id="label-progress-3">HTTP Request Success Ratio</span>
                                 <span id="val-progress-success">99.8%</span>
                             </div>
                             <div class="progress-container-bar">
@@ -1720,8 +1720,171 @@
         // CONNECTOR & DASHBOARD TELEMETRY (Direct Prometheus metrics)
         // ============================================================================
 
+        // ============================================================================
+        // PLATFORM SPECIFIC GRAFANA JSON TEMPLATE REGISTRY
+        // ============================================================================
+        const GRAFANA_TEMPLATES = {
+            'k8s': {
+                "dashboard": {
+                    "id": null,
+                    "uid": "k8s-pod-container-dashboard",
+                    "title": "Kubernetes Pod & Container Microlevel Telemetry",
+                    "tags": ["kubernetes", "prometheus", "aether-control"],
+                    "timezone": "browser",
+                    "schemaVersion": 36,
+                    "panels": [
+                        {
+                            "id": 1,
+                            "type": "timeseries",
+                            "title": "Pod CPU Core Limit vs Usage (%)",
+                            "datasource": { "type": "prometheus", "uid": "prom-k8s-data" },
+                            "targets": [
+                                { "expr": "sum(rate(container_cpu_usage_seconds_total{container!=\"\"}[5m])) by (pod)", "legendFormat": "{{pod}}" }
+                            ]
+                        },
+                        {
+                            "id": 2,
+                            "type": "gauge",
+                            "title": "Container Memory RSS Consumption (MB)",
+                            "datasource": { "type": "prometheus", "uid": "prom-k8s-data" },
+                            "targets": [
+                                { "expr": "container_memory_rss{container!=\"\"}", "legendFormat": "{{container}}" }
+                            ]
+                        },
+                        {
+                            "id": 3,
+                            "type": "timeseries",
+                            "title": "Pod Container Resource Throttled Cycles",
+                            "datasource": { "type": "prometheus", "uid": "prom-k8s-data" },
+                            "targets": [
+                                { "expr": "rate(container_cpu_cfs_throttled_seconds_total[5m])" }
+                            ]
+                        }
+                    ]
+                }
+            },
+            'db': {
+                "dashboard": {
+                    "id": null,
+                    "uid": "postgres-db-engine-dashboard",
+                    "title": "PostgreSQL DB Engine Diagnostics & Locks",
+                    "tags": ["postgres", "pg_stat_activity", "db-ops"],
+                    "timezone": "browser",
+                    "schemaVersion": 36,
+                    "panels": [
+                        {
+                            "id": 1,
+                            "type": "timeseries",
+                            "title": "Active PostgreSQL pg_stat Locks",
+                            "datasource": { "type": "postgres", "uid": "pg-database-data" },
+                            "targets": [
+                                { "expr": "SELECT count(*) FROM pg_locks WHERE granted = true" }
+                            ]
+                        },
+                        {
+                            "id": 2,
+                            "type": "gauge",
+                            "title": "Shared Buffers Cache Hit Ratio (%)",
+                            "datasource": { "type": "postgres", "uid": "pg-database-data" },
+                            "targets": [
+                                { "expr": "SELECT (sum(heap_blks_read) / (sum(heap_blks_read) + sum(heap_blks_hit))) * 100 FROM pg_statio_user_tables" }
+                            ]
+                        },
+                        {
+                            "id": 3,
+                            "type": "timeseries",
+                            "title": "Active Deadlocks & Transaction Write Rates (tps)",
+                            "datasource": { "type": "postgres", "uid": "pg-database-data" },
+                            "targets": [
+                                { "expr": "SELECT pg_stat_get_db_xact_commit(d.oid) + pg_stat_get_db_xact_rollback(d.oid) FROM pg_database d" }
+                            ]
+                        }
+                    ]
+                }
+            },
+            'jvm': {
+                "dashboard": {
+                    "id": null,
+                    "uid": "jvm-runtime-dashboard",
+                    "title": "Microservice JVM Telemetry & GC Pauses",
+                    "tags": ["jvm", "micrometer", "java-spring"],
+                    "timezone": "browser",
+                    "schemaVersion": 36,
+                    "panels": [
+                        {
+                            "id": 1,
+                            "type": "timeseries",
+                            "title": "JVM Garbage Collection Pause Duration (ms)",
+                            "datasource": { "type": "prometheus", "uid": "prom-jvm-data" },
+                            "targets": [
+                                { "expr": "sum(increase(jvm_gc_pause_seconds_sum[1m])) * 1000" }
+                            ]
+                        },
+                        {
+                            "id": 2,
+                            "type": "gauge",
+                            "title": "JVM Eden/Survivor/Tenured Space heap ratio (%)",
+                            "datasource": { "type": "prometheus", "uid": "prom-jvm-data" },
+                            "targets": [
+                                { "expr": "jvm_memory_used_bytes{area=\"heap\"} / jvm_memory_max_bytes{area=\"heap\"}" }
+                            ]
+                        },
+                        {
+                            "id": 3,
+                            "type": "timeseries",
+                            "title": "JVM Active Thread Pools & Contention States",
+                            "datasource": { "type": "prometheus", "uid": "prom-jvm-data" },
+                            "targets": [
+                                { "expr": "jvm_threads_live_threads" }
+                            ]
+                        }
+                    ]
+                }
+            },
+            'node': {
+                "dashboard": {
+                    "id": null,
+                    "uid": "linux-host-dashboard",
+                    "title": "Bare Node / Host System Performance Metrics",
+                    "tags": ["linux", "node-exporter", "hardware"],
+                    "timezone": "browser",
+                    "schemaVersion": 36,
+                    "panels": [
+                        {
+                            "id": 1,
+                            "type": "timeseries",
+                            "title": "Disk I/O Wait Queue Load Index",
+                            "datasource": { "type": "prometheus", "uid": "prom-node-data" },
+                            "targets": [
+                                { "expr": "rate(node_disk_io_time_seconds_total[5m])" }
+                            ]
+                        },
+                        {
+                            "id": 2,
+                            "type": "gauge",
+                            "title": "Host Memory Cache Utilization (%)",
+                            "datasource": { "type": "prometheus", "uid": "prom-node-data" },
+                            "targets": [
+                                { "expr": "(node_memory_Cached_bytes + node_memory_Buffers_bytes) / node_memory_MemTotal_bytes * 100" }
+                            ]
+                        },
+                        {
+                            "id": 3,
+                            "type": "timeseries",
+                            "title": "Host Network Interface Tx/Rx Throughput (bps)",
+                            "datasource": { "type": "prometheus", "uid": "prom-node-data" },
+                            "targets": [
+                                { "expr": "rate(node_network_transmit_bytes_total[5m]) + rate(node_network_receive_bytes_total[5m])" }
+                            ]
+                        }
+                    ]
+                }
+            }
+        };
+
         const mockTargetDetails = {
             'payment-api': {
+                type: 'k8s',
                 subheading: 'Auto-connected to internal Prometheus scraper (http://localhost:9090/metrics)',
                 cpu: [45, 52, 49, 62, 58, 48, 51, 46],
                 mem: 74.5,
@@ -1732,6 +1895,7 @@
                 success: 99.8
             },
             'postgresql-replica': {
+                type: 'db',
                 subheading: 'PostgreSQL instance metrics fetched via pg_stat_activity connector (http://localhost:5432)',
                 cpu: [72, 85, 92, 88, 79, 83, 81, 78],
                 mem: 89.2,
@@ -1742,6 +1906,7 @@
                 success: 100.0
             },
             'auth-server': {
+                type: 'jvm',
                 subheading: 'JVM runtime diagnostics connected via Micrometer endpoints (http://localhost:8081/actuator)',
                 cpu: [22, 28, 25, 30, 34, 29, 27, 26],
                 mem: 45.1,
@@ -1781,6 +1946,7 @@
             targetContainer.appendChild(newNode);
 
             mockTargetDetails[id] = {
+                type: type,
                 subheading: `Dynamic target connected directly to telemetry port (${url})`,
                 cpu: [10, 15, 18, 12, 14, 16, 15, 15],
                 mem: 35.0,
@@ -1827,11 +1993,63 @@
             subheading.textContent = mockTargetDetails[target].subheading;
 
             const data = mockTargetDetails[target];
-            
+            const targetType = data.type || 'k8s';
+
+            // 1. Inject JSON Template into the schema details display
+            const jsonText = JSON.stringify(GRAFANA_TEMPLATES[targetType], null, 4);
+            document.getElementById('grafana-json-template-code').textContent = jsonText;
+            document.getElementById('schema-status-text').textContent = `SCHEMA: ${targetType.toUpperCase()} JSON Injected`;
+
+            // 2. Dynamically rename Dashboard titles depending on target platform type
+            const labelCpu = document.getElementById('label-cpu-title');
+            const labelMem = document.getElementById('label-mem-title');
+            const labelTraffic = document.getElementById('label-traffic-title');
+            const labelHealth = document.getElementById('label-health-title');
+            const labelProg1 = document.getElementById('label-progress-1');
+            const labelProg2 = document.getElementById('label-progress-2');
+            const labelProg3 = document.getElementById('label-progress-3');
+
+            if (targetType === 'k8s') {
+                labelCpu.innerHTML = `<i class="fa-solid fa-microchip" style="color: var(--accent-blue)"></i> Pod CPU Core Limit vs Usage (%)`;
+                labelMem.innerHTML = `<i class="fa-solid fa-memory" style="color: var(--accent-purple)"></i> Container Memory RSS usage (MB)`;
+                labelTraffic.innerHTML = `<i class="fa-solid fa-chart-simple" style="color: var(--accent-green)"></i> Pod Container Resource Throttled Cycles`;
+                labelHealth.innerHTML = `<i class="fa-solid fa-heart-pulse" style="color: var(--accent-orange)"></i> Pod Operational Health Score`;
+                labelProg1.textContent = "Container Restarts Ratio";
+                labelProg2.textContent = "OOM Kills Status";
+                labelProg3.textContent = "Quota Throttling Ratio";
+            } else if (targetType === 'db') {
+                labelCpu.innerHTML = `<i class="fa-solid fa-database" style="color: var(--accent-blue)"></i> Active PostgreSQL pg_stat Locks`;
+                labelMem.innerHTML = `<i class="fa-solid fa-memory" style="color: var(--accent-purple)"></i> Shared Buffers Cache Hit Ratio (%)`;
+                labelTraffic.innerHTML = `<i class="fa-solid fa-chart-simple" style="color: var(--accent-green)"></i> Deadlocks & Transaction Write Rates (tps)`;
+                labelHealth.innerHTML = `<i class="fa-solid fa-heart-pulse" style="color: var(--accent-orange)"></i> Database Cluster Replication Status`;
+                labelProg1.textContent = "Deadlocks Detected Count";
+                labelProg2.textContent = "Replica Lag Bytes";
+                labelProg3.textContent = "Index Scan Hit Ratio";
+            } else if (targetType === 'jvm') {
+                labelCpu.innerHTML = `<i class="fa-solid fa-circle-nodes" style="color: var(--accent-blue)"></i> JVM GC Pause Duration (ms)`;
+                labelMem.innerHTML = `<i class="fa-solid fa-memory" style="color: var(--accent-purple)"></i> JVM Eden/Survivor Heap Ratio (%)`;
+                labelTraffic.innerHTML = `<i class="fa-solid fa-chart-simple" style="color: var(--accent-green)"></i> JVM Active Threads Pool Size`;
+                labelHealth.innerHTML = `<i class="fa-solid fa-heart-pulse" style="color: var(--accent-orange)"></i> JVM Microservice Health Index`;
+                labelProg1.textContent = "Garbage Collection Cycles";
+                labelProg2.textContent = "Active Classloader Counts";
+                labelProg3.textContent = "Thread Contention Gating";
+            } else if (targetType === 'node') {
+                labelCpu.innerHTML = `<i class="fa-solid fa-server" style="color: var(--accent-blue)"></i> Disk IO Wait Queue Load Index`;
+                labelMem.innerHTML = `<i class="fa-solid fa-memory" style="color: var(--accent-purple)"></i> Host Memory Cache Utilization (%)`;
+                labelTraffic.innerHTML = `<i class="fa-solid fa-chart-simple" style="color: var(--accent-green)"></i> Network Interface Tx/Rx Throughput (Kbps)`;
+                labelHealth.innerHTML = `<i class="fa-solid fa-heart-pulse" style="color: var(--accent-orange)"></i> Linux Bare-metal Host Score`;
+                labelProg1.textContent = "Host Disk Space Remaining";
+                labelProg2.textContent = "System Load Averages";
+                labelProg3.textContent = "CPU Temperature index";
+            }
+
+            // 3. Update Chart datasets
             chartCpu.data.datasets[0].data = [...data.cpu];
+            chartCpu.data.datasets[0].label = targetType === 'db' ? 'Active locks' : (targetType === 'jvm' ? 'GC Pauses (ms)' : 'CPU (%)');
             chartCpu.update();
 
             chartTraffic.data.datasets[0].data = [...data.traffic];
+            chartTraffic.data.datasets[0].label = targetType === 'db' ? 'tps' : (targetType === 'node' ? 'Kbps throughput' : 'req/s');
             chartTraffic.update();
 
             chartMem.data.datasets[0].data = [data.mem, 100 - data.mem];
@@ -1841,9 +2059,10 @@
         }
 
         function updateDashboardFills(data) {
-            document.getElementById('val-cpu').textContent = `${data.cpu[data.cpu.length - 1].toFixed(1)}%`;
+            const targetType = mockTargetDetails[activeTarget].type || 'k8s';
+            document.getElementById('val-cpu').textContent = `${data.cpu[data.cpu.length - 1].toFixed(1)}${targetType === 'db' ? ' locks' : (targetType === 'jvm' ? ' ms' : '%')}`;
             document.getElementById('val-mem').textContent = `${data.mem.toFixed(1)}%`;
-            document.getElementById('val-traffic').textContent = `${data.traffic[data.traffic.length - 1]} req/s`;
+            document.getElementById('val-traffic').textContent = `${data.traffic[data.traffic.length - 1]} ${targetType === 'db' ? 'tps' : (targetType === 'node' ? 'Kbps' : 'req/s')}`;
             document.getElementById('val-health').textContent = `${data.health} / 100`;
 
             document.getElementById('val-progress-conn').textContent = `${data.conn} / 100`;
@@ -1858,15 +2077,100 @@
 
         function spinDashboard() {
             const overlays = ['spinner-cpu', 'spinner-mem', 'spinner-traffic', 'spinner-health'];
+            const labels = [
+                'Phase 1/4: Analyzing platform connection schemas...',
+                'Phase 2/4: Injecting Grafana Dashboard JSON template...',
+                'Phase 3/4: Registering custom Prometheus scrapers...',
+                'Phase 4/4: Dashboard active! Live streaming enabled.'
+            ];
+
             overlays.forEach(id => {
                 document.getElementById(id).classList.add('active');
             });
 
-            setTimeout(() => {
-                overlays.forEach(id => {
-                    document.getElementById(id).classList.remove('active');
-                });
-            }, 1200);
+            let currentPhase = 0;
+            const phaseTimer = setInterval(() => {
+                if (currentPhase < overlays.length) {
+                    const spanEl = document.getElementById(overlays[currentPhase]).querySelector('span');
+                    if (spanEl) {
+                        spanEl.textContent = labels[currentPhase];
+                        spanEl.style.color = 'var(--accent-green)';
+                    }
+                    currentPhase++;
+                } else {
+                    clearInterval(phaseTimer);
+                    overlays.forEach(id => {
+                        document.getElementById(id).classList.remove('active');
+                    });
+                }
+            }, 500);
+        }
+
+        // Dropdown Menu Toggles
+        function toggleExportMenu() {
+            const menu = document.getElementById('export-dropdown-menu');
+            if (menu.style.display === 'none' || !menu.style.display) {
+                menu.style.display = 'flex';
+            } else {
+                menu.style.display = 'none';
+            }
+        }
+
+        // Hide export dropdown when clicking outside
+        window.addEventListener('click', (e) => {
+            const dropdown = document.getElementById('export-dropdown-menu');
+            const toggleBtn = e.target.closest('.btn');
+            if (dropdown && dropdown.style.display === 'flex' && (!toggleBtn || !toggleBtn.outerHTML.includes('Export Report'))) {
+                dropdown.style.display = 'none';
+            }
+        });
+
+        // Exporter 1: Export Complete JSON Template Configuration
+        function exportDashboardJSON() {
+            const data = mockTargetDetails[activeTarget];
+            const targetType = data.type || 'k8s';
+            const template = GRAFANA_TEMPLATES[targetType];
+            
+            // Build rich JSON payload combining template with current runtime target state
+            const payload = {
+                exported_at: new Date().toISOString(),
+                target_service: activeTarget,
+                target_type: targetType,
+                telemetry_state: {
+                    active_cpu_points: data.cpu,
+                    current_memory_ratio: data.mem,
+                    active_traffic_points: data.traffic,
+                    last_health_score: data.health
+                },
+                grafana_dashboard_schema: template
+            };
+
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(payload, null, 4));
+            const dlAnchorElem = document.createElement('a');
+            dlAnchorElem.setAttribute("href", dataStr);
+            dlAnchorElem.setAttribute("download", `aether-grafana-${activeTarget}-${targetType}.json`);
+            dlAnchorElem.click();
+        }
+
+        // Exporter 2: Export active scraping telemetry as CSV log
+        function exportTelemetryCSV() {
+            const data = mockTargetDetails[activeTarget];
+            const targetType = data.type || 'k8s';
+            
+            // Build SRE formatted CSV rows
+            let csvContent = "data:text/csv;charset=utf-8,";
+            csvContent += "Timestamp,Target,Type,CPU_Telemetry,Memory_Telemetry_Percent,Traffic_Telemetry_Rate,Overall_Health\n";
+            
+            for (let i = 0; i < data.cpu.length; i++) {
+                const dummyTime = new Date(Date.now() - (data.cpu.length - 1 - i) * 2000).toISOString();
+                csvContent += `${dummyTime},${activeTarget},${targetType},${data.cpu[i].toFixed(2)},${data.mem.toFixed(2)},${data.traffic[i]},${data.health}\n`;
+            }
+
+            const encodedUri = encodeURI(csvContent);
+            const dlAnchorElem = document.createElement('a');
+            dlAnchorElem.setAttribute("href", encodedUri);
+            dlAnchorElem.setAttribute("download", `aether-telemetry-log-${activeTarget}.csv`);
+            dlAnchorElem.click();
         }
 
         async function forceScrape() {
