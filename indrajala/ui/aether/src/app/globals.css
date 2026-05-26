@@ -57,6 +57,13 @@
 :root {
   --radius: 0.625rem;
 
+  /* INDRAJĀLA Sigil — theme-aware accents */
+  --sigil-sky: #0ea5e9;
+  --sigil-violet: #8b5cf6;
+  --sigil-mint: #10b981;
+  --sigil-sky-soft: rgba(14, 165, 233, 0.3);
+  --sigil-violet-soft: rgba(139, 92, 246, 0.25);
+
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -96,6 +103,13 @@
 }
 
 .dark {
+  /* Brighter Sigil tones in dark mode */
+  --sigil-sky: #38bdf8;
+  --sigil-violet: #a78bfa;
+  --sigil-mint: #34d399;
+  --sigil-sky-soft: rgba(56, 189, 248, 0.35);
+  --sigil-violet-soft: rgba(167, 139, 250, 0.3);
+
   --background: oklch(0.13 0.005 264);
   --foreground: oklch(0.97 0 0);
   --card: oklch(0.17 0.008 264);
@@ -235,6 +249,12 @@
 
 /* ── Smooth scrolling ──────────────────────────────────────── */
 html { scroll-behavior: smooth; }
+
+/* ── Sigil spin keyframes ──────────────────────────────────── */
+@keyframes aurora-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
 
 /* ── Premium card hover (used on KPI/widget cards) ─────────── */
 .card-premium {
