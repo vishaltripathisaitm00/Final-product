@@ -1,0 +1,46 @@
+{{- if .Values.evidenceWorker.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: evidence-worker
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: evidence-worker
+    {{- include "braincore.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: evidence-worker
+  template:
+    metadata:
+      labels:
+        app: evidence-worker
+        {{- include "braincore.labels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: evidence-worker
+          image: "{{ .Values.evidenceWorker.image.repository }}:{{ .Values.evidenceWorker.image.tag }}"
+          imagePullPolicy: {{ .Values.evidenceWorker.image.pullPolicy }}
+          command: ["sleep", "infinity"]
+          env:
+            - name: EVIDENCE_WORKDIR
+              value: {{ .Values.evidenceWorker.workdir | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: work
+              mountPath: {{ .Values.evidenceWorker.workdir }}
+          resources:
+            {{- toYaml .Values.evidenceWorker.resources | nindent 12 }}
+      volumes:
+        - name: work
+          emptyDir: {}
+{{- end }}

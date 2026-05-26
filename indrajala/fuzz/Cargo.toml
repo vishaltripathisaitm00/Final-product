@@ -1,0 +1,45 @@
+[package]
+name = "indrajala-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "=0.4.10"
+axum = "0.7.9"
+chrono = { version = "0.4.44", features = ["serde"] }
+futures = "0.3.32"
+serde_yaml = "0.9.34"
+tempfile = "=3.27.0"
+tokio = { version = "1.52.1", features = ["rt-multi-thread"] }
+tower = { version = "0.5.2", features = ["util"] }
+indrajala-core = { path = "../crates/core" }
+indrajala-storage = { path = "../crates/storage" }
+indrajala-security = { path = "../crates/security" }
+indrajala-narada = { path = "../crates/narada" }
+indrajala-oracle = { path = "../crates/oracle" }
+indrajala-healing = { path = "../crates/healing" }
+indrajala-web = { path = "../crates/web" }
+
+[[bin]]
+name = "yaml_config"
+path = "fuzz_targets/yaml_config.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "input_parser"
+path = "fuzz_targets/input_parser.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "api_router"
+path = "fuzz_targets/api_router.rs"
+test = false
+doc = false

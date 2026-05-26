@@ -1,0 +1,6 @@
+apiVersion: v2
+name: braincore
+description: INDRAJALA BrainCore - Local AI Brain for Kubernetes Infrastructure
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

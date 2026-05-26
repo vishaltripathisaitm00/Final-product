@@ -1,0 +1,12 @@
+[package]
+name = "indrajala-security-guard"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+thiserror = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# Pinned to the version the vendored Armorer-Guard scanner was written against:
+# sha2 0.11 changed `finalize()`'s return type and dropped its `LowerHex` impl.
+sha2 = "0.10"

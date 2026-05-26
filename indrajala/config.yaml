@@ -1,0 +1,100 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  INDRAJĀLA — Active Runtime Configuration
+# ─────────────────────────────────────────────────────────────────────────────
+# This is the file used by `indrajala serve`. It must stay in sync with the
+# security posture promised in README.md / ARCHITECTURE.md / docs/SECURITY.md.
+#
+# IMPORTANT — Production hardening checklist (set before going live):
+#   1. server.tls_enabled = true (and provide cert/key paths).
+#   2. security.self_destruct_enabled = true (irreversible — be sure).
+#   3. security.master_key_path on a TPM 2.0 / YubiKey-backed mount.
+#   4. logging.audit_log_enabled = true (kept on by default for compliance).
+#   5. Bind server.host to a private interface, not 0.0.0.0.
+# ─────────────────────────────────────────────────────────────────────────────
+
+server:
+  host: "127.0.0.1"                        # Local-only by default. Set to 0.0.0.0 behind a TLS-terminating proxy.
+  port: 8443
+  tls_enabled: false                       # MUST be true in production.
+  tls_cert_path: ~
+  tls_key_path: ~
+  max_connections: 10000
+
+security:
+  master_key_path: "/var/lib/indrajala/master.key"
+  master_key_expiry_days: 365
+  # Documented value: 3 failures → permanent lockout. Aligning runtime to docs.
+  max_auth_attempts: 3
+  # Documented value: 1-hour JWT TTL.
+  session_ttl_seconds: 3600
+  # Self-destruct enabled by default to match the documented security posture.
+  # Pair it with a backup of the master-key recovery passphrase. See ARCHITECTURE.md.
+  self_destruct_enabled: true
+  # Anti-tamper (binary SHA-3 + ptrace block + chassis intrusion) — ON by default
+  # to match the documented security posture. Disable only on dev workstations
+  # that run `indrajala` under a debugger.
+  anti_tamper_enabled: true
+  # Documented value: 60-second integrity check interval.
+  integrity_check_interval_seconds: 60
+
+storage:
+  lmdb_path: "/var/lib/indrajala/lmdb"
+  sqlite_path: "/var/lib/indrajala/indrajala.db"
+  lmdb_max_size_mb: 1024
+  # 7-year retention window (SOC 2 / FedRAMP / HIPAA).
+  audit_retention_days: 2555
+
+logging:
+  level: "info"
+  json_format: true
+  log_dir: "/var/log/indrajala"
+  # Audit logging ON by default — compliance promise (SOC 2, FedRAMP, HIPAA).
+  audit_log_enabled: true
+
+platforms:
+  scan_interval_seconds: 300
+  discovery_timeout_seconds: 30
+  max_concurrent_scans: 5
+
+narada:
+  kb_sync_interval_hours: 24
+  max_context_tokens: 4096
+  confidence_threshold: 0.7
+  redhat_offline_token: ~
+
+performance:
+  low_spec_mode: false
+  worker_threads: ~
+  max_memory_mb: 2048
+  simd_enabled: true
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  INDRAJĀLA — Resilient Distributed & Supervision Configuration
+# ─────────────────────────────────────────────────────────────────────────────
+cluster:
+  enabled: false                    # Set true for multi-node
+  node_id: "node-1"                 # Unique per node
+  seed_nodes: []                    # ["http://node1:8443", "http://node2:8443"]
+  raft_port: 9090                   # Internal Raft communication
+  gossip_port: 9091                 # SWIM membership gossip
+  min_nodes_for_quorum: 2           # Minimum for Raft consensus
+  degradation_tier: 0               # Current degradation tier (auto-managed)
+
+supervision:
+  enabled: true
+  restart_strategy: "OneForOne"     # Default restart strategy
+  max_restarts_per_minute: 10       # Prevent restart storms
+  checkpoint_interval_seconds: 5    # How often to checkpoint agent state
+
+resilience_internal:
+  circuit_breaker_threshold: 5      # Failures before circuit opens
+  circuit_breaker_window_seconds: 60
+  bulkhead_llm_max_concurrent: 10
+  bulkhead_storage_max_concurrent: 50
+  bulkhead_healing_max_concurrent: 3
+
+distributed_braincore:
+  instances: []                     # ["http://node1:8000", "http://node2:8000"]
+  health_check_interval_seconds: 5
+  fallback_to_local_gguf: true      # Air-gapped safety net
+

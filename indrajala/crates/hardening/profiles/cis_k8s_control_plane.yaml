@@ -1,0 +1,44 @@
+id: cis_k8s_control_plane
+name: CIS Kubernetes Control Plane Benchmark v1.8
+version: "1.8"
+target_os:
+  - k8s_control_plane
+description: |
+  CIS Kubernetes control-plane hardening (API server, controller manager,
+  scheduler). Idempotent — only flags that are missing are added.
+
+steps:
+  - id: apiserver-anonymous-auth-false
+    description: kube-apiserver --anonymous-auth=false
+    severity: critical
+    requires_approval: true
+    files_affected: [/etc/kubernetes/manifests/kube-apiserver.yaml]
+    commands:
+      - "grep -q -- '--anonymous-auth=false' /etc/kubernetes/manifests/kube-apiserver.yaml || sed -i '/- kube-apiserver/a\\    - --anonymous-auth=false' /etc/kubernetes/manifests/kube-apiserver.yaml"
+    rollback_cmd:
+      - "sed -i '/- --anonymous-auth=false/d' /etc/kubernetes/manifests/kube-apiserver.yaml"
+    checks:
+      - id: anonymous-auth-false
+        description: API server has anonymous-auth disabled
+        check_cmd: "grep -q -- '--anonymous-auth=false' /etc/kubernetes/manifests/kube-apiserver.yaml"
+        cis_id: "1.2.1"
+
+  - id: apiserver-audit-log
+    description: kube-apiserver has audit log enabled
+    severity: high
+    files_affected: [/etc/kubernetes/manifests/kube-apiserver.yaml]
+    commands:
+      - "grep -q -- '--audit-log-path=' /etc/kubernetes/manifests/kube-apiserver.yaml || sed -i '/- kube-apiserver/a\\    - --audit-log-path=/var/log/kubernetes/audit.log' /etc/kubernetes/manifests/kube-apiserver.yaml"
+    rollback_cmd:
+      - "sed -i '/--audit-log-path=/d' /etc/kubernetes/manifests/kube-apiserver.yaml"
+    checks:
+      - id: audit-log-configured
+        description: audit-log-path is set
+        check_cmd: "grep -q -- '--audit-log-path=' /etc/kubernetes/manifests/kube-apiserver.yaml"
+        cis_id: "1.2.22"
+
+checks:
+  - id: kubeadm-config-permissions
+    description: /etc/kubernetes/admin.conf mode <= 600
+    check_cmd: "test \"$(stat -c '%a' /etc/kubernetes/admin.conf 2>/dev/null || echo 600)\" -le 600"
+    cis_id: "1.1.13"

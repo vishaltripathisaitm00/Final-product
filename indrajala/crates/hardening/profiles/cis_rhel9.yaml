@@ -1,0 +1,59 @@
+id: cis_rhel9
+name: CIS Red Hat Enterprise Linux 9 Benchmark v1.0
+version: "1.0"
+target_os:
+  - rhel9
+description: |
+  CIS Level 1 server hardening subset for RHEL 9. Validated against
+  Rocky 9 and AlmaLinux 9 as well (identical control plane).
+
+steps:
+  - id: selinux-enforcing
+    description: SELinux is enforcing
+    severity: critical
+    files_affected: [/etc/selinux/config]
+    skip_if: "getenforce | grep -qx Enforcing"
+    commands:
+      - "sed -i 's/^SELINUX=.*/SELINUX=enforcing/' /etc/selinux/config"
+      - "setenforce 1 || true"
+    rollback_cmd:
+      - "sed -i 's/^SELINUX=enforcing/SELINUX=permissive/' /etc/selinux/config"
+      - "setenforce 0 || true"
+    checks:
+      - id: selinux-enforcing-runtime
+        description: getenforce returns Enforcing
+        check_cmd: "getenforce | grep -qx Enforcing"
+        cis_id: "1.6.1.2"
+
+  - id: firewalld-running
+    description: firewalld service is enabled and running
+    severity: high
+    commands:
+      - "systemctl enable --now firewalld"
+    rollback_cmd:
+      - "systemctl disable --now firewalld"
+    checks:
+      - id: firewalld-active
+        description: firewalld is active
+        check_cmd: "systemctl is-active --quiet firewalld"
+        cis_id: "3.4.1"
+
+  - id: passwd-min-len-14
+    description: Minimum password length is 14
+    severity: medium
+    files_affected: [/etc/security/pwquality.conf]
+    commands:
+      - "grep -q '^minlen' /etc/security/pwquality.conf && sed -i 's/^minlen.*/minlen = 14/' /etc/security/pwquality.conf || echo 'minlen = 14' >> /etc/security/pwquality.conf"
+    rollback_cmd:
+      - "sed -i '/^minlen = 14/d' /etc/security/pwquality.conf"
+    checks:
+      - id: pwquality-minlen-14
+        description: pwquality minlen >= 14
+        check_cmd: "awk -F= '/^minlen/ {gsub(/ /,\"\",$2); exit ($2<14)}' /etc/security/pwquality.conf"
+        cis_id: "5.4.1"
+
+checks:
+  - id: no-rsh-server
+    description: rsh-server package is not installed
+    check_cmd: "! rpm -q rsh-server"
+    cis_id: "2.3.2"

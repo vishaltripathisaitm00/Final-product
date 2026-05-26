@@ -1,0 +1,7 @@
+{
+  "metric": "routing_accuracy",
+  "model": "llama-3.3-70b-versatile",
+  "optimized_prompt": "Classify lightweight infrastructure requests quickly and return compact structured JSON.",
+  "signature": "query -> task_type, complexity, route"
+}
+

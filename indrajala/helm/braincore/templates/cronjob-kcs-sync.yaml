@@ -1,0 +1,49 @@
+{{- if .Values.kcsSync.enabled }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: braincore-kcs-sync
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "braincore.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.kcsSync.schedule | quote }}
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          serviceAccountName: braincore-sa
+          restartPolicy: OnFailure
+          containers:
+            - name: trigger
+              image: curlimages/curl:latest
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  if [ "{{ len .Values.kcsSync.urls }}" = "0" ]; then
+                    echo "No kcsSync.urls configured; skipping KCS sync."
+                    exit 0
+                  fi
+                  TOKEN="$(cat /var/run/secrets/braincore/token)"
+                  PAYLOAD='{"urls": {{ toJson .Values.kcsSync.urls }}, "depth": {{ .Values.kcsSync.depth }}, "max_pages_per_url": {{ .Values.kcsSync.maxPagesPerUrl }}}'
+                  RESPONSE="$(curl -sS -X POST http://braincore-service.{{ .Release.Namespace }}.svc.cluster.local:8000/api/v1/ingest/kcs \
+                    -H "X-Internal-Token: $TOKEN" \
+                    -H "Content-Type: application/json" \
+                    --data "$PAYLOAD" || true)"
+                  echo "$RESPONSE"
+                  if echo "$RESPONSE" | grep -q '"status"[[:space:]]*:[[:space:]]*"completed'; then
+                    echo "KCS sync completed."
+                  else
+                    echo "KCS sync did not complete; BrainCore will keep existing local knowledge and retry on next schedule."
+                  fi
+                  exit 0
+              volumeMounts:
+                - name: braincore-token
+                  mountPath: /var/run/secrets/braincore
+                  readOnly: true
+          volumes:
+            - name: braincore-token
+              secret:
+                secretName: {{ .Values.auth.tokenSecret }}
+{{- end }}

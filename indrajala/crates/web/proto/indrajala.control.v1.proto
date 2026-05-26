@@ -1,0 +1,46 @@
+syntax = "proto3";
+
+package indrajala.control.v1;
+
+service ControlPlane {
+  rpc Health(HealthRequest) returns (HealthResponse);
+  rpc Query(QueryRequest) returns (QueryResponse);
+  rpc PlanHealing(HealingPlanRequest) returns (HealingPlanResponse);
+}
+
+message HealthRequest {
+  string component = 1;
+}
+
+message HealthResponse {
+  string status = 1;
+  string checked_at = 2;
+  uint32 platform_count = 3;
+  uint32 runtime_event_count = 4;
+}
+
+message QueryRequest {
+  string text = 1;
+  string user = 2;
+  uint32 max_tokens = 3;
+}
+
+message QueryResponse {
+  string answer = 1;
+  double confidence = 2;
+  repeated string sources = 3;
+}
+
+message HealingPlanRequest {
+  string target = 1;
+  string action = 2;
+  string requested_by = 3;
+  bool dry_run = 4;
+  string reason = 5;
+}
+
+message HealingPlanResponse {
+  string plan_id = 1;
+  string approval_status = 2;
+  string rollback_id = 3;
+}

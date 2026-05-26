@@ -1,0 +1,42 @@
+[package]
+name        = "indrajala-cli"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "INDRAJĀLA CLI – Clap commands and Ratatui TUI dashboard"
+
+[[bin]]
+name = "indrajala"
+path = "src/main.rs"
+
+[dependencies]
+tokio.workspace          = true
+clap.workspace           = true
+ratatui.workspace        = true
+crossterm.workspace      = true
+serde.workspace          = true
+serde_json.workspace     = true
+serde_yaml.workspace     = true
+anyhow.workspace         = true
+thiserror.workspace      = true
+tracing.workspace        = true
+tracing-subscriber.workspace = true
+chrono.workspace         = true
+uuid.workspace           = true
+futures.workspace        = true
+axum.workspace           = true
+tower-http.workspace     = true
+indrajala-core              = { path = "../core" }
+indrajala-storage           = { path = "../storage" }
+indrajala-security          = { path = "../security" }
+indrajala-adapters          = { path = "../adapters" }
+indrajala-narada            = { path = "../narada" }
+indrajala-predict           = { path = "../predict" }
+indrajala-oracle            = { path = "../oracle" }
+indrajala-web               = { path = "../web" }
+indrajala-healing           = { path = "../healing" }
+indrajala-mcp-gateway       = { path = "../mcp-gateway" }
+indrajala-orchestrator      = { path = "../orchestrator" }
+rustls.workspace         = true
+rpassword                = "7"

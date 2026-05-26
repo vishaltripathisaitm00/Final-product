@@ -1,0 +1,23 @@
+[package]
+name        = "indrajala-model-router"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "INDRAJALA model routing: capability matrix, multi-provider dispatch, fallback chains, latency/cost tracking, and critical-action ensemble voting"
+
+[dependencies]
+serde.workspace       = true
+serde_json.workspace  = true
+thiserror.workspace   = true
+tokio.workspace       = true
+reqwest.workspace     = true
+tracing.workspace     = true
+async-trait.workspace = true
+anyhow.workspace      = true
+futures.workspace     = true
+async-stream.workspace = true
+ai-model-directory-router = { path = "../ai-model-directory-router" }
+prometheus = { version = "0.13", default-features = false }
+lazy_static = { workspace = true }
+

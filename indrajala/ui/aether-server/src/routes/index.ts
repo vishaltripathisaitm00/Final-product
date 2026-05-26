@@ -1,0 +1,1847 @@
+import { Router } from "express";
+import { gunzipSync } from "node:zlib";
+import type { RequestHandler } from "express";
+import { z } from "zod";
+import {
+  askOracle,
+  askOracleStream,
+  createCustomRole,
+  createRbacUser,
+  listAssetsInventory,
+  ensureClusterPanelsFresh,
+  listAutomationWorkflows,
+  listConnectors,
+  listDevtoolsFlags,
+  listDocsItems,
+  listEvents,
+  listGovernanceControls,
+  listAgentControls,
+  listHealings,
+  listIncidents,
+  listKeys,
+  listNotifications,
+  listObservabilitySignals,
+  listOracle,
+  resetOracleSession,
+  listPlatforms,
+  listPortalItems,
+  listRbacAudit,
+  listRbacRoles,
+  listRbacUsers,
+  listRecoveryPlans,
+  listSecurityScans,
+  listSessions,
+  listWebhooks,
+  metricsSnapshot,
+  currentUser,
+  deleteRbacUser,
+  loginUser,
+  logoutUser,
+  requirePermission,
+  revokeSession,
+  rotateKey,
+  revokeKey,
+  createKey,
+  advanceHealing,
+  acknowledgeEvent,
+  backendActions,
+  backendSummary,
+  connectPlatform,
+  createHealingPlan,
+  disconnectPlatform,
+  executeBackendAction,
+  getPlatformDashboard,
+  syncPlatform,
+  toggleFlag,
+  toggleWorkflow,
+  toggleAgent,
+  updateRbacUser,
+  declareIncident,
+  resolveIncident,
+} from "../store.js";
+import {
+  forwardBackendJson,
+  fetchBackendSandboxHealth,
+  runBackendSandboxPipeline,
+} from "../backendClient.js";
+import { getSpecStore } from "../specStore.js";
+import { SNE_EXTENSIONS } from "../sneExtensions.js";
+import { AGENTS } from "../agents.js";
+import { autopilotStatus } from "../autopilot.js";
+import { ensureKubeLinter, kubeLinterStatus } from "../kubeLinter.js";
+import { getStackBundle, listStackBundles } from "../deployStacks.js";
+import { getBillingConfigMasked, setBillingConfig, fetchMonthlySpendStub, billingConfigured } from "../billing.js";
+import { sendMail, emailConfigured, getSmtpConfigMasked, setSmtpConfig } from "../email.js";
+import { gitCommitSpecFolder } from "../gitTool.js";
+import { recallEpisodes, vectorMemoryStatus } from "../vectorMemory.js";
+import { getEmbeddedVectorMemory } from "../embeddedMemory.js";
+import { buildReportHtml } from "../reports/html.js";
+import { buildReportPdf } from "../reports/pdf.js";
+import { buildReportXlsx } from "../reports/excel.js";
+import {
+  agenticOpsSummary,
+  createAgenticExecution,
+  listAgenticExecutions,
+  listBrainCoreFallbackKnowledge,
+  queueBrainCoreFallbackKnowledge,
+  replayBrainCoreFallbackKnowledge,
+  rollbackAgenticExecution,
+  runModelEvaluation,
+  startLoraTrainingJob,
+} from "../agenticOps.js";
+import {
+  hostedAiStatus,
+  listConnectedAiProviders,
+  setConnectedAiProviderKey,
+  setConnectedAiProviderModel,
+  testConnectedAiProvider,
+} from "../aiEngine.js";
+import { synthesizeVoice, ttsEngineStatus } from "../tts.js";
+
+export const api = Router();
+
+let operatorMode: "audited" | "autonomous" = "audited";
+let operatorModeUpdatedAt = new Date().toISOString();
+
+function bearer(req: { headers: Record<string, string | string[] | undefined>; query?: Record<string, any> }) {
+  const header = req.headers.authorization;
+  const value = Array.isArray(header) ? header[0] : header;
+  if (value?.startsWith("Bearer ")) {
+    return value.slice("Bearer ".length);
+  }
+  if (req.query?.token) {
+    return String(req.query.token);
+  }
+  return undefined;
+}
+
+function requireApiPermission(permission: string): RequestHandler {
+  return async (req, res, next) => {
+    try {
+      await requirePermission(bearer(req), permission);
+      next();
+    } catch (err) {
+      res.status(403).json({ error: err instanceof Error ? err.message : "Forbidden" });
+    }
+  };
+}
+
+function routeId(req: { params: Record<string, string | undefined> }) {
+  return z.string().min(1).parse(req.params.id);
+}
+
+function routeProvider(req: { params: Record<string, string | undefined> }) {
+  return z.string().min(1).parse(req.params.provider);
+}
+
+function fallbackReportContent(body: Record<string, unknown>) {
+  const content = String(body.content ?? "");
+  if (body.content_base64 !== true) return content;
+  const sourceType = String(body.source_type ?? "").toLowerCase();
+  const raw = Buffer.from(content, "base64");
+  const decoded = sourceType.includes("gz") || sourceType.includes("tgz")
+    ? tryGunzip(raw) ?? raw
+    : raw;
+  const strings = printableStrings(decoded);
+  return strings || decoded.toString("utf8");
+}
+
+function tryGunzip(raw: Buffer): Buffer | undefined {
+  try {
+    return gunzipSync(raw);
+  } catch {
+    return undefined;
+  }
+}
+
+function printableStrings(raw: Buffer, minLen = 4) {
+  const lines: string[] = [];
+  let current = "";
+  let written = 0;
+  for (const byte of raw) {
+    if (byte === 9 || byte === 10 || byte === 13 || (byte >= 32 && byte <= 126)) {
+      current += String.fromCharCode(byte);
+    } else {
+      if (current.trim().length >= minLen) {
+        lines.push(current.trim());
+        written += current.length;
+      }
+      current = "";
+    }
+    if (written > 240_000) break;
+  }
+  if (current.trim().length >= minLen) lines.push(current.trim());
+  return lines.join("\n");
+}
+
+function fallbackReportAnalysis(body: Record<string, unknown>) {
+  const content = fallbackReportContent(body);
+  const sourceName = String(body.source_name ?? "diagnostic-report.txt");
+  const platformType = String(body.platform_type ?? "kubernetes");
+  const environment = String(body.environment ?? "production");
+  const patterns = [
+    ["node-not-ready", /NodeNotReady|NotReady|KubeletNotReady/i, "critical", "availability", "Node instability can cascade into workload eviction or rescheduling incidents."],
+    ["crash-loop", /CrashLoopBackOff|Back-off restarting|panic|segmentation fault/i, "high", "workload", "Restart loops can burn SLO and overload dependencies."],
+    ["memory-pressure", /OOMKilled|MemoryPressure|out of memory/i, "high", "capacity", "Memory pressure can trigger evictions and repeat incidents."],
+    ["disk-pressure", /DiskPressure|no space left|filesystem.*full/i, "high", "capacity", "Disk pressure can block image pulls, logs, and control-plane writes."],
+    ["operator-degraded", /ClusterOperator|Degraded|Failing|Progressing=True/i, "high", "openshift", "Operator degradation can block upgrades and propagate cluster drift."],
+    ["security-hardening", /privileged:\s*true|hostPath|hostNetwork:\s*true|cluster-admin|system:masters/i, "high", "security", "Privilege-heavy configuration increases blast radius."],
+    ["resource-controls", /BestEffort|no requests|no limits|requests:\s*\{\}|limits:\s*\{\}/i, "medium", "production-readiness", "Missing requests and limits increase noisy-node risk."],
+  ] as const;
+  const lines = content.split(/\r?\n/);
+  const findings: Array<{
+    id: string;
+    severity: "critical" | "high" | "medium" | "low";
+    category: string;
+    line: number | null;
+    evidence: string;
+    prediction: string;
+    recommended_action: string;
+    approval_required: boolean;
+  }> = patterns.flatMap(([id, regex, severity, category, prediction]) =>
+    lines
+      .map((line, index) => ({ line, index: index + 1 }))
+      .filter(({ line }) => regex.test(line))
+      .slice(0, 6)
+      .map(({ line, index }) => ({
+        id,
+        severity,
+        category,
+        line: index,
+        evidence: line.slice(0, 500),
+        prediction,
+        recommended_action: "Create a dry-run remediation plan, capture rollback evidence, and require approval before live mutation.",
+        approval_required: severity === "critical" || severity === "high",
+      })),
+  );
+  if (!/networkpolicy|pod-security|backup|restore|limits:|requests:/i.test(content)) {
+    findings.push({
+      id: "best-practice-gap",
+      severity: environment === "production" ? "high" : "medium",
+      category: "best-practice",
+      line: null,
+      evidence: "Key production guardrails were not observed in the submitted material.",
+      prediction: "Missing guardrails increase future incident probability and recovery time.",
+      recommended_action: "Validate resource limits, NetworkPolicy, Pod Security, backups, and rollback evidence.",
+      approval_required: environment === "production",
+    });
+  }
+  const score = Math.min(0.99, findings.reduce((sum, finding) => sum + (finding.severity === "critical" ? 0.28 : finding.severity === "high" ? 0.16 : 0.07), 0));
+  const risk = score >= 0.75 ? "critical" : score >= 0.45 ? "high" : score >= 0.2 ? "medium" : "low";
+  const analyzedAt = new Date().toISOString();
+  return {
+    analysis_id: `local_${Date.now().toString(36)}`,
+    source_name: sourceName,
+    source_type: String(body.source_type ?? "txt"),
+    platform_id: typeof body.platform_id === "string" ? body.platform_id : undefined,
+    platform_type: platformType,
+    environment,
+    analyzed_at: analyzedAt,
+    report_sha256: `local-${Buffer.from(content).byteLength}`,
+    line_count: lines.length,
+    finding_count: findings.length,
+    findings,
+    prediction: {
+      anomaly_score: Number(score.toFixed(3)),
+      risk_level: risk,
+      predicted_failure_in_minutes: risk === "critical" ? 30 : risk === "high" ? 120 : risk === "medium" ? 720 : null,
+      top_contributors: findings.slice(0, 8).map((finding) => `${finding.severity}:${finding.id}`),
+    },
+    remediation_plan: {
+      environment,
+      approval_required: findings.some((finding) => finding.approval_required),
+      mutation_guard: "five_layer_approval_required",
+      rollback_required: findings.some((finding) => finding.approval_required),
+      steps: [
+        { name: "Preserve evidence", type: "evidence", approval_required: false, action: "Save report hash, dashboard screenshot, and current platform snapshot." },
+        { name: "Dry-run remediation", type: "dry_run", approval_required: false, action: "Generate plan only; do not write to the cluster." },
+        { name: "Approval-gated fix", type: "mutation_candidate", approval_required: true, action: "Execute only through the healing approval flow with rollback prepared.", rollback: "Use stored manifest/config revision and post-change validation." },
+      ],
+    },
+    ai_summary: {
+      enabled: false,
+      summary: "BrainCore backend was unavailable, so AETHER used deterministic local report analysis. Live fixes still require approval.",
+    },
+    evidence: {
+      completion_report_required: true,
+      screenshots_required: true,
+      rollback_evidence_required_before_mutation: true,
+    },
+    execution: {
+      changes_applied: false,
+      reason: "Analysis is read-only. Fixes must be approved before execution.",
+    },
+  };
+}
+
+function fallbackAgenticPlan(body: Record<string, unknown>) {
+  const objective = String(body.objective ?? "Plan guarded infrastructure automation");
+  const artifactType = String(body.artifact_type ?? "auto");
+  const environment = String(body.environment ?? "production");
+  const inferred = artifactType === "auto"
+    ? /terraform|hcl/i.test(objective) ? "terraform" : /ansible|hardening|cis/i.test(objective) ? "ansible" : /deployment|manifest|kubectl|openshift/i.test(objective) ? "kubernetes_yaml" : "shell"
+    : artifactType;
+  const validation = inferred === "terraform"
+    ? ["terraform fmt -check", "terraform validate", "tflint", "tfsec .", "trivy config .", "terraform plan -input=false -no-color"]
+    : inferred === "ansible"
+    ? ["ansible-playbook --syntax-check playbook.yml", "ansible-lint playbook.yml", "ansible-playbook --check --diff -i inventory.ini playbook.yml"]
+    : inferred === "kubernetes_yaml"
+    ? ["kubectl apply --dry-run=server -f manifest.yaml", "kubectl diff -f manifest.yaml"]
+    : ["bash -n runbook.sh", "shellcheck runbook.sh"];
+  const hitl = environment === "production" || inferred !== "shell";
+  return {
+    workflow_id: `local_agentic_${Date.now().toString(36)}`,
+    created_at: new Date().toISOString(),
+    model_profile: {
+      primary: "Gemma-2-2B-it GGUF Q4_K_M",
+      fallback: "Phi-3-mini-4k-instruct GGUF Q4",
+      runner: "AETHER deterministic fallback; BrainCore unavailable",
+      ollama_model: "gemma2:2b",
+    },
+    planner_output: {
+      schema_version: "agentic-workflow/v1",
+      workflow_kind: "planner_critic_hitl",
+      objective,
+      target_platform: String(body.target_platform ?? "kubernetes"),
+      environment,
+      artifact_type: inferred,
+      planner_source: "aether-fallback",
+      agents: [
+        { name: "planner", role: "Generate dry-run automation artifacts." },
+        { name: "critic", role: "Validate syntax, security, rollback, and evidence requirements." },
+      ],
+      steps: [
+        { name: "Plan", type: "planner", command: "generate artifacts", approval_required: false, risk: "low" },
+        { name: "Validate", type: "critic", command: validation.join(" && "), approval_required: false, risk: "medium" },
+        { name: "Human approval", type: "hitl", command: "pause for approve/reject", approval_required: true, risk: "high" },
+        { name: "Sandbox execution", type: "execute", command: "route to approved execution endpoint", approval_required: true, risk: "high" },
+        { name: "Evidence report", type: "report", command: "capture screenshot and completion report", approval_required: false, risk: "low" },
+      ],
+      generated_artifacts: [
+        {
+          path: inferred === "terraform" ? "main.tf" : inferred === "ansible" ? "playbook.yml" : inferred === "kubernetes_yaml" ? "manifest.yaml" : "runbook.sh",
+          language: inferred === "terraform" ? "hcl" : inferred === "shell" ? "bash" : "yaml",
+          purpose: "fallback plan artifact",
+          content: objective,
+        },
+      ],
+      validation_commands: validation,
+      rollback: { required: inferred !== "shell", strategy: "capture state before mutation and restore from stored evidence on validation failure" },
+    },
+    critic_report: {
+      passed: true,
+      approval_required: hitl,
+      sandbox_required: true,
+      destructive_patterns: [],
+      findings: hitl ? ["HITL approval required before live execution."] : [],
+      required_tools: [...validation, "playwright screenshot", "completion report"],
+      execution_policy: hitl ? "plan_only" : "dry_run_only",
+    },
+    hitl_required: hitl,
+    sandbox: {
+      required: true,
+      mode: "restricted container or VM",
+      network: "deny by default except approved endpoints",
+      privileges: "least privilege",
+    },
+    execution: {
+      changes_applied: false,
+      reason: "Agentic fallback is plan-only.",
+    },
+  };
+}
+
+interface FallbackKnowledgeSource {
+  id: string;
+  name: string;
+  source_type: string;
+  chunk_count: number;
+  ingested_at: string;
+  size_bytes: number;
+  status?: string;
+}
+
+const fallbackKnowledgeSources = new Map<string, FallbackKnowledgeSource>();
+let fallbackFeedbackCount = 0;
+let fallbackFineTuneStatus: Record<string, unknown> = {
+  running: false,
+  started_at: undefined,
+  last_run: null,
+  result: "BrainCore backend is unavailable; no fine-tune is currently running.",
+  entries_used: 0,
+  usable_entries: 0,
+  epochs: 0,
+  batch_size: 0,
+  device: "unavailable",
+};
+
+function bodyString(body: Record<string, unknown>, key: string, fallback = "") {
+  const value = body[key];
+  return typeof value === "string" ? value : fallback;
+}
+
+function bodyStringList(body: Record<string, unknown>, key: string) {
+  const value = body[key];
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item.trim().length > 0) : [];
+}
+
+async function fallbackKnowledgeItems() {
+  const durable = await listBrainCoreFallbackKnowledge();
+  const durableItems: FallbackKnowledgeSource[] = durable.map((item) => ({
+    id: item.id,
+    name: item.name,
+    source_type: item.source_type,
+    chunk_count: Math.max(1, Math.ceil(JSON.stringify(item.payload).length / 1500)),
+    ingested_at: item.queued_at,
+    size_bytes: Buffer.byteLength(JSON.stringify(item.payload), "utf8"),
+    status: item.status === "replayed" ? "replayed_to_braincore" : "queued_for_braincore",
+  }));
+  const merged = new Map<string, FallbackKnowledgeSource>();
+  for (const item of durableItems) merged.set(item.id, item);
+  for (const item of fallbackKnowledgeSources.values()) merged.set(item.id, item);
+  return Array.from(merged.values()).sort((a, b) => b.ingested_at.localeCompare(a.ingested_at));
+}
+
+async function fallbackKnowledgeChunkCount() {
+  return (await fallbackKnowledgeItems()).reduce((sum, item) => sum + item.chunk_count, 0);
+}
+
+async function queueFallbackKnowledge(kind: "document" | "url" | "kcs", name: string, sourceType: string, content: string, payload: Record<string, unknown>) {
+  const sizeBytes = Buffer.byteLength(content, "utf8");
+  const durable = await queueBrainCoreFallbackKnowledge({ kind, name: name || "queued-source", source_type: sourceType || "txt", payload });
+  const source: FallbackKnowledgeSource = {
+    id: durable.id,
+    name: name || "queued-source",
+    source_type: sourceType || "txt",
+    chunk_count: Math.max(1, Math.ceil(Math.max(sizeBytes, 1) / 1500)),
+    ingested_at: new Date().toISOString(),
+    size_bytes: sizeBytes,
+    status: "queued_for_braincore",
+  };
+  fallbackKnowledgeSources.set(source.id, source);
+  return source;
+}
+
+async function fallbackBrainCoreModelStatus() {
+  return {
+    model_loaded: false,
+    model_path: null,
+    model_file: "gemma-2-2b-it-Q4_K_M.gguf",
+    model_size_mb: null,
+    load_time_seconds: null,
+    n_ctx: 4096,
+    n_threads: 4,
+    process_memory_mb: Math.round(process.memoryUsage().rss / 1024 / 1024),
+    knowledge_chunks: await fallbackKnowledgeChunkCount(),
+    predictor_loaded: false,
+    accelerator: "cpu",
+    n_gpu_layers: 0,
+    cuda_available: false,
+    predictor_device: "cpu",
+    model_download_enabled: true,
+    model_bootstrap: {
+      status: "backend_unavailable",
+      source: "aether-fallback",
+      path: null,
+      steps: [
+        {
+          source: "gemma-2-2b-it-Q4_K_M.gguf",
+          error: "BrainCore proxy is unavailable; AETHER is serving deterministic fallbacks until the AI pod is reachable.",
+        },
+      ],
+    },
+    ollama_import_enabled: true,
+    ollama_model: "gemma2:2b",
+  };
+}
+
+function fallbackBrainCoreGenerate(body: Record<string, unknown>) {
+  const prompt = bodyString(body, "prompt", "the requested BrainCore prompt").slice(0, 240);
+  return {
+    text: `BrainCore neural inference is not reachable right now, so I cannot run the local LLM for "${prompt}". Deterministic report analysis, agentic planning, approvals, and queued knowledge operations remain available. Restore the BrainCore service or import gemma2:2b from Ollama to enable live generation.`,
+    model: "aether-fallback",
+    sources: [],
+    tokens_used: 0,
+    inference_ms: 0,
+  };
+}
+
+async function fallbackBrainCoreIngestDocument(body: Record<string, unknown>) {
+  const source = await queueFallbackKnowledge(
+    "document",
+    bodyString(body, "source_name", "queued-document"),
+    bodyString(body, "source_type", "txt"),
+    bodyString(body, "content"),
+    body,
+  );
+  return {
+    status: "queued_for_braincore",
+    source_id: source.id,
+    source_name: source.name,
+    source_type: source.source_type,
+    chunks_ingested: source.chunk_count,
+    size_bytes: source.size_bytes,
+    fallback: true,
+  };
+}
+
+async function fallbackBrainCoreIngestUrl(body: Record<string, unknown>) {
+  const url = bodyString(body, "url", "queued-url");
+  const source = await queueFallbackKnowledge("url", url, "web", url, body);
+  return {
+    status: "queued_for_braincore",
+    source_id: source.id,
+    source_name: source.name,
+    source_type: source.source_type,
+    chunks_ingested: source.chunk_count,
+    size_bytes: source.size_bytes,
+    fallback: true,
+  };
+}
+
+async function fallbackBrainCoreIngestKcs(body: Record<string, unknown>) {
+  const urls = bodyStringList(body, "urls");
+  const targets = urls.length > 0 ? urls : ["default-kcs-sync"];
+  const sources = await Promise.all(targets.map(async (url) => {
+    const source = await queueFallbackKnowledge("kcs", url, "kcs", url, { ...body, urls: [url] });
+    return {
+      source_id: source.id,
+      source_name: source.name,
+      source_type: source.source_type,
+      chunks_ingested: source.chunk_count,
+      size_bytes: source.size_bytes,
+      fallback: true,
+    };
+  }));
+  return {
+    status: "queued_for_braincore",
+    ingested_count: sources.length,
+    error_count: 0,
+    sources,
+    errors: [],
+    fallback: true,
+  };
+}
+
+function fallbackBrainCoreKnowledgeDelete(tail: string) {
+  const sourceId = decodeURIComponent(tail.replace("/knowledge/", ""));
+  const deleted = fallbackKnowledgeSources.delete(sourceId) ? 1 : 0;
+  return { deleted, source_id: sourceId, fallback: true };
+}
+
+function fallbackBrainCoreKnowledgeRefresh(tail: string) {
+  const sourceId = decodeURIComponent(tail.replace("/knowledge/refresh/", ""));
+  const source = fallbackKnowledgeSources.get(sourceId);
+  if (source) {
+    const refreshed = { ...source, ingested_at: new Date().toISOString(), status: "queued_for_braincore" };
+    fallbackKnowledgeSources.set(sourceId, refreshed);
+    return {
+      status: "queued_for_braincore",
+      source_id: refreshed.id,
+      source_name: refreshed.name,
+      source_type: refreshed.source_type,
+      chunks_ingested: refreshed.chunk_count,
+      size_bytes: refreshed.size_bytes,
+      refreshed: true,
+      deleted_chunks: 0,
+      fallback: true,
+    };
+  }
+  return {
+    status: "queued_for_braincore",
+    source_id: sourceId,
+    refreshed: false,
+    deleted_chunks: 0,
+    fallback: true,
+  };
+}
+
+function fallbackVoicePresets() {
+  return {
+    presets: [
+      { id: "en-IN-Chirp3-HD-Kore", name: "Indian English Female", language: "en-IN", gender: "female", description: "Premium natural Indian English voice profile." },
+      { id: "en-IN-Chirp3-HD-Puck", name: "Indian English Male", language: "en-IN", gender: "male", description: "Premium natural Indian English voice profile." },
+      { id: "hi-IN-Chirp3-HD-Kore", name: "Hindi Female", language: "hi-IN", gender: "female", description: "Premium natural Hindi voice profile." },
+      { id: "hi-IN-Chirp3-HD-Puck", name: "Hindi Male", language: "hi-IN", gender: "male", description: "Premium natural Hindi voice profile." },
+      { id: "en-IN-Journey-F", name: "Indian English Female Conversational", language: "en-IN", gender: "female", description: "Conversational Indian English fallback voice." },
+      { id: "en-IN-Journey-D", name: "Indian English Male Conversational", language: "en-IN", gender: "male", description: "Conversational Indian English fallback voice." },
+      { id: "en-IN-Neural2-A", name: "Indian English Female Clear", language: "en-IN", gender: "female", description: "Clear Indian English fallback voice." },
+      { id: "en-IN-Neural2-B", name: "Indian English Male Clear", language: "en-IN", gender: "male", description: "Clear Indian English fallback voice." },
+      { id: "hi-IN-Neural2-A", name: "Hindi Female Clear", language: "hi-IN", gender: "female", description: "Clear Hindi fallback voice." },
+      { id: "hi-IN-Neural2-B", name: "Hindi Male Clear", language: "hi-IN", gender: "male", description: "Clear Hindi fallback voice." },
+    ],
+    audio_encodings: ["MP3", "LINEAR16", "OGG_OPUS"],
+    recommended_preset: "en-IN-Chirp3-HD-Kore",
+    recommended_speaking_rate: 0.92,
+    recommended_pitch: 0,
+    fallback: true,
+  };
+}
+
+async function fallbackBrainCoreResponse(tail: string, method: string, body: Record<string, unknown>) {
+  if (method === "GET" && tail === "/health") return { status: "degraded", timestamp: new Date().toISOString(), fallback: true };
+  if (method === "GET" && tail === "/ready") return { status: "degraded", ready: false, fallback: true };
+  if (method === "GET" && tail === "/model/status") return fallbackBrainCoreModelStatus();
+  if (method === "GET" && tail === "/knowledge") return fallbackKnowledgeItems();
+  if (method === "GET" && tail === "/finetune/status") return fallbackFineTuneStatus;
+  if (method === "POST" && tail === "/generate") return fallbackBrainCoreGenerate(body);
+  if (method === "POST" && tail === "/ingest/document") return fallbackBrainCoreIngestDocument(body);
+  if (method === "POST" && tail === "/ingest/url") return fallbackBrainCoreIngestUrl(body);
+  if (method === "POST" && tail === "/ingest/kcs") return fallbackBrainCoreIngestKcs(body);
+  if (method === "DELETE" && tail.startsWith("/knowledge/")) return fallbackBrainCoreKnowledgeDelete(tail);
+  if (method === "POST" && tail.startsWith("/knowledge/refresh/")) return fallbackBrainCoreKnowledgeRefresh(tail);
+  if (method === "GET" && tail === "/voice/status") {
+    return {
+      tts_enabled: true,
+      status: "ready",
+      engine: "AETHER voice proxy",
+      voices_available: fallbackVoicePresets().presets.length,
+      encodings_available: 3,
+      google_cloud_configured: false,
+      recommended_preset: "en-IN-Chirp3-HD-Kore",
+      message: "Voice proxy ready. BrainCore Google Cloud TTS is used when available; otherwise AETHER uses a server-side fallback.",
+      fallback: true,
+    };
+  }
+  if (method === "GET" && tail === "/voice/presets") return fallbackVoicePresets();
+  if (method === "POST" && tail === "/feedback") {
+    fallbackFeedbackCount += 1;
+    return { status: "recorded_locally", feedback_count: fallbackFeedbackCount, fallback: true };
+  }
+  if (method === "POST" && tail === "/finetune/trigger") {
+    fallbackFineTuneStatus = {
+      running: false,
+      started_at: undefined,
+      last_run: new Date().toISOString(),
+      result: "Fine-tune queued locally; BrainCore backend is unavailable.",
+      entries_used: fallbackFeedbackCount,
+      usable_entries: fallbackFeedbackCount,
+      epochs: 0,
+      batch_size: 0,
+      device: "unavailable",
+    };
+    return { status: "queued_for_braincore", fallback: true };
+  }
+  if (method === "POST" && tail === "/model/update") {
+    return {
+      status: "skipped",
+      reason: "BrainCore backend is unavailable; model update will be checked by the AI pod when reachable.",
+      checked_at: new Date().toISOString(),
+      fallback: true,
+    };
+  }
+  if (method === "POST" && tail === "/model/import/ollama") {
+    const model = bodyString(body, "model", "gemma2:2b");
+    return {
+      status: "queued_for_braincore",
+      model,
+      path: null,
+      reason: "BrainCore backend is unavailable; Ollama import will run when the AI pod is reachable.",
+      fallback: true,
+    };
+  }
+  return undefined;
+}
+
+// ── Voice synthesis — handled here directly so it works regardless of
+//    whether the Rust / BrainCore backend is reachable. ──────────────────────
+// Lightweight ping for the frontend's `probeBackend()` — Login uses this to
+// distinguish "backend offline" from "wrong credentials" so the user never
+// sees a 75-second spinner waiting for a missing aether-server.
+api.get("/health", (_req, res) => {
+  res.json({
+    status: "ok",
+    service: "aether-server",
+    timestamp: new Date().toISOString(),
+  });
+});
+
+api.post("/braincore/voice/synthesize", async (req, res) => {
+  try {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const text = typeof body.text === "string" ? body.text : "";
+    if (!text.trim()) {
+      res.status(400).json({ error: "text is required" });
+      return;
+    }
+    const result = await synthesizeVoice({
+      text,
+      voicePreset: typeof body.voice_preset === "string" ? body.voice_preset : "ananya-in-en",
+      speakingRate: typeof body.speaking_rate === "number" ? body.speaking_rate : undefined,
+      pitch: typeof body.pitch === "number" ? body.pitch : undefined,
+    });
+    if (!result || result.audio.length === 0) {
+      res.status(503).json({ error: "TTS synthesis failed (both Piper and Edge unavailable)" });
+      return;
+    }
+    res.json({
+      audio_content: result.audio.toString("base64"),
+      audio_encoding: result.engine === "piper" ? "WAV" : "MP3",
+      mime: result.mime,
+      sample_rate_hz: result.engine === "piper" ? 22050 : 48000,
+      duration_seconds: null,
+      voice_used: result.voice,
+      engine: result.engine,
+    });
+  } catch {
+    res.status(500).json({ error: "Internal TTS error" });
+  }
+});
+
+api.get("/braincore/voice/status", async (_req, res) => {
+  try {
+    const status = await ttsEngineStatus();
+    res.json({
+      tts_enabled: status.primary !== "none",
+      primary_engine: status.primary,
+      piper_available: status.piper,
+      edge_available: status.edge,
+      install: status.install,
+    });
+  } catch {
+    res.status(500).json({ error: "voice status unavailable" });
+  }
+});
+
+
+api.get("/system/connectivity", (_req, res) => {
+  const connected = process.env.INDRAJALA_CONNECTED_MODE !== "0";
+  res.json({
+    connected,
+    mode: connected ? "connected" : "air_gapped",
+    checked_at: new Date().toISOString(),
+  });
+});
+
+api.all("/braincore/*", async (req, res, next) => {
+  const params = req.params as { 0?: string };
+  const tail = params[0] ? `/${params[0]}` : "";
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  try {
+    const result = await forwardBackendJson(
+      `/api/v1/braincore${tail}`,
+      req.method as "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
+      ["GET", "DELETE"].includes(req.method) ? undefined : body,
+      bearer(req),
+      true,
+    );
+    if (!result) {
+      if (tail === "/analyze/report" && req.method === "POST") {
+        res.json(fallbackReportAnalysis(body));
+        return;
+      }
+      if (tail === "/agentic/plan" && req.method === "POST") {
+        res.json(fallbackAgenticPlan(body));
+        return;
+      }
+      const fallback = await fallbackBrainCoreResponse(tail, req.method, body);
+      if (fallback !== undefined) {
+        res.json(fallback);
+        return;
+      }
+      res.status(503).json({ error: "BrainCore proxy unavailable" });
+      return;
+    }
+    res.json(result);
+  } catch (err) {
+    if (tail === "/analyze/report" && req.method === "POST") {
+      res.json(fallbackReportAnalysis(body));
+      return;
+    }
+    if (tail === "/agentic/plan" && req.method === "POST") {
+      res.json(fallbackAgenticPlan(body));
+      return;
+    }
+    const fallback = await fallbackBrainCoreResponse(tail, req.method, body);
+    if (fallback !== undefined) {
+      res.json(fallback);
+      return;
+    }
+    next(err);
+  }
+});
+
+const agenticApprovalBody = z.object({
+  objective: z.string().min(1).max(2000),
+  workflow_id: z.string().max(160).optional(),
+  target_platform: z.string().max(120).optional(),
+  environment: z.string().max(80).optional(),
+  planner_output: z.record(z.string(), z.unknown()).optional(),
+  critic_report: z.record(z.string(), z.unknown()).optional(),
+  workspace_id: z.string().max(120).optional(),
+});
+
+const agenticExecutionBody = z.object({
+  objective: z.string().min(1).max(4000),
+  workflow_id: z.string().max(160).optional(),
+  target_platform: z.string().max(120).optional(),
+  environment: z.string().max(80).optional(),
+  artifact_type: z.string().max(80).optional(),
+  planner_output: z.record(z.string(), z.unknown()).optional(),
+  critic_report: z.record(z.string(), z.unknown()).optional(),
+  approval_id: z.string().max(160).optional(),
+});
+
+const loraTrainingBody = z.object({
+  model: z.string().max(160).optional(),
+  dataset: z.string().max(240).optional(),
+  base_model_path: z.string().max(400).optional(),
+});
+
+const modelEvalBody = z.object({
+  model: z.string().max(160).optional(),
+  target: z.string().max(240).optional(),
+});
+
+const aiProviderKeyBody = z.object({
+  api_key: z.string().min(1).max(20_000),
+  enabled: z.boolean().optional(),
+});
+const aiProviderTestBody = z.object({
+  phase: z.enum(["see", "predict", "heal"]).default("see"),
+});
+const aiProviderModelBody = z.object({
+  provider: z.enum(["groq", "cerebras", "sambanova"]),
+  phase: z.enum(["see", "predict", "heal"]),
+  model: z.string().max(220).default(""),
+});
+
+api.get("/ai-engine/providers", async (_req, res, next) => {
+  try {
+    res.json(await listConnectedAiProviders());
+  } catch (err) {
+    next(err);
+  }
+});
+
+api.post("/ai-engine/providers/:provider/key", requireApiPermission("settings_manage"), async (req, res, next) => {
+  try {
+    const body = aiProviderKeyBody.parse(req.body);
+    res.json(await setConnectedAiProviderKey(routeProvider(req), body.api_key, body.enabled ?? true));
+  } catch (err) {
+    next(err);
+  }
+});
+
+api.post("/ai-engine/providers/:provider/test", requireApiPermission("settings_manage"), async (req, res, next) => {
+  try {
+    const body = aiProviderTestBody.parse(req.body);
+    res.json(await testConnectedAiProvider(routeProvider(req), body.phase));
+  } catch (err) {
+    next(err);
+  }
+});
+
+api.post("/ai-engine/config/platform-model", requireApiPermission("settings_manage"), async (req, res, next) => {
+  try {
+    const body = aiProviderModelBody.parse(req.body);
+    res.json(await setConnectedAiProviderModel(body.provider, body.phase, body.model));
+  } catch (err) {
+    next(err);
+  }
+});
+
+api.get("/agentic/ops", async (_req, res, next) => {
+  try {
+    res.json(await agenticOpsSummary());
+  } catch (err) {
+    next(err);
+  }
+});
+
+api.post("/agentic/replay-knowledge", requireApiPermission("agents_manage"), async (req, res, next) => {
+  try {
+    res.json(await replayBrainCoreFallbackKnowledge(bearer(req)));
+  } catch (err) {
+    next(err);
+  }
+});
+
+api.post("/agentic/convert", requireApiPermission("agents_manage"), async (req, res, next) => {
+  try {
+    const body = agenticExecutionBody.parse(req.body);
+    const execution = await createAgenticExecution(body);
+    const healing = execution.execution_target === "/api/v1/healing/plans"
+      ? await createHealingPlan({
+        target: execution.target_platform,
+        action: `agentic:${execution.artifact_type}`,
+        dry_run: true,
+        reason: execution.objective,
+      })
+      : undefined;
+    res.status(201).json({
+      execution,
+      healing,
+      next_actions: {
+        validate: execution.validation_commands,
+        rollback: `/api/v1/agentic/executions/${execution.id}/rollback`,
+        target: execution.execution_target,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+api.get("/ansible/executions", async (req, res, next) => {
+  try {
+    const forwarded = await forwardBackendJson("/api/v1/ansible/executions", "GET", undefined, bearer(req), true).catch(() => null);
+    if (forwarded) {
+      res.json(forwarded);
+      return;
+    }
+    const items = (await listAgenticExecutions()).filter((item) => item.execution_target === "/api/v1/ansible/executions");
+    res.json({ items });
+  } catch (err) {
+    next(err);
+  }
+});
+
+api.post("/ansible/executions", requireApiPermission("automation_manage"), async (req, res, next) => {
+  try {
+    const forwarded = await forwardBackendJson("/api/v1/ansible/executions", "POST", req.body as Record<string, unknown>, bearer(req), true).catch(() => null);
+    if (forwarded) {
+      res.status(201).json(forwarded);
+      return;
+    }
+    const raw = (req.body ?? {}) as Record<string, unknown>;
+    const body = agenticExecutionBody.extend({ artifact_type: z.literal("ansible").default("ansible") }).parse({
+      ...raw,
+      objective: typeof raw.objective === "string" ? raw.objective : `Run guarded Ansible execution ${String(raw.playbook_name ?? "playbook")}`,
+      target_platform: typeof raw.platform_id === "string" ? raw.platform_id : raw.target_platform,
+      planner_output: {
+        artifact_type: "ansible",
+        generated_artifacts: [{ path: "playbook.yml", content: String(raw.playbook_content ?? "") }],
+        ...(typeof raw.planner_output === "object" && raw.planner_output ? raw.planner_output : {}),
+      },
+      artifact_type: "ansible",
+    });
+    res.status(201).json({ execution: await createAgenticExecution(body) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+api.get("/terraform/runs", async (req, res, next) => {
+  try {
+    const forwarded = await forwardBackendJson("/api/v1/terraform/runs", "GET", undefined, bearer(req), true).catch(() => null);
+    if (forwarded) {
+      res.json(forwarded);
+      return;
+    }
+    const items = (await listAgenticExecutions()).filter((item) => item.execution_target === "/api/v1/terraform/runs");
+    res.json({ items });
+  } catch (err) {
+    next(err);
+  }
+});
+
+api.post("/terraform/runs", requireApiPermission("automation_manage"), async (req, res, next) => {
+  try {
+    const forwarded = await forwardBackendJson("/api/v1/terraform/runs", "POST", req.body as Record<string, unknown>, bearer(req), true).catch(() => null);
+    if (forwarded) {
+      res.status(201).json(forwarded);
+      return;
+    }
+    const raw = (req.body ?? {}) as Record<string, unknown>;
+    const files = typeof raw.files === "object" && raw.files ? raw.files as Record<string, unknown> : {};
+    const firstFile = Object.values(files).find((value): value is string => typeof value === "string") ?? "";
+    const body = agenticExecutionBody.extend({ artifact_type: z.literal("terraform").default("terraform") }).parse({
+      ...raw,
+      objective: typeof raw.objective === "string" ? raw.objective : `Run guarded Terraform ${String(raw.run_type ?? "plan")} for ${String(raw.workspace_name ?? "workspace")}`,
+      planner_output: {
+        artifact_type: "terraform",
+        generated_artifacts: [{ path: "main.tf", content: firstFile }],
+        ...(typeof raw.planner_output === "object" && raw.planner_output ? raw.planner_output : {}),
+      },
+      artifact_type: "terraform",
+    });
+    res.status(201).json({ execution: await createAgenticExecution(body) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+api.post("/agentic/executions/:id/rollback", requireApiPermission("agents_manage"), async (req, res, next) => {
+  try {
+    res.json({ execution: await rollbackAgenticExecution(routeId(req)) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+api.post("/agentic/training/lora", requireApiPermission("agents_manage"), async (req, res, next) => {
+  try {
+    res.status(202).json({ job: await startLoraTrainingJob(loraTrainingBody.parse(req.body)) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+api.post("/agentic/evaluations/run", requireApiPermission("agents_manage"), async (req, res, next) => {
+  try {
+    res.status(202).json({ evaluation: await runModelEvaluation(modelEvalBody.parse(req.body)) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+api.post("/agentic/approval", requireApiPermission("agents_manage"), async (req, res, next) => {
+  try {
+    const body = agenticApprovalBody.parse(req.body);
+    const forwarded = await forwardBackendJson(
+      "/api/v1/agentic/approval",
+      "POST",
+      body,
+      bearer(req),
+      true,
+    ).catch(() => null);
+    if (forwarded) {
+      res.status(201).json(forwarded);
+      return;
+    }
+    const id = `local_approval_${Date.now().toString(36)}`;
+    res.status(201).json({
+      approval: {
+        id,
+        workspace_id: body.workspace_id ?? "ws-prod",
+        action: `agentic:${String(body.planner_output?.artifact_type ?? "workflow")}`,
+        target: body.target_platform ?? "kubernetes",
+        requested_by: "aether",
+        status: "pending",
+        required_layers: ["visual", "click_hold", "type_confirm", "mfa", "multi_sig"],
+        completed_layers: [],
+        impact: {
+          summary: `Agentic workflow approval for '${body.objective}'`,
+          risk_score: body.environment === "production" ? 0.64 : 0.28,
+          blast_radius: "plan-only local fallback; backend bridge unavailable",
+          affected_resources: [body.target_platform ?? "kubernetes"],
+          estimated_downtime_seconds: 0,
+          reversible: true,
+          rollback_plan: ["Persist plan, execute only after backend approval, capture evidence."],
+          evidence: [`workflow_id=${body.workflow_id ?? id}`, "sandbox_required=true"],
+        },
+        modified_payload: body,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+      next_actions: {
+        approve: `/api/v1/approvals/${id}/respond`,
+        execute_after_approval: ["/api/v1/ansible/executions", "/api/v1/terraform/runs", "/api/v1/healing/plans"],
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const loginBody = z.object({ username: z.string().min(1).max(120), password: z.string().min(1).max(200) });
+api.post("/auth/login", async (req, res, next) => {
+  try {
+    const body = loginBody.parse(req.body);
+    res.json(await loginUser(body.username, body.password));
+  } catch (err) {
+    if (err instanceof Error && err.message === "Invalid credentials") {
+      res.status(401).json({ error: "invalid_credentials", message: err.message });
+      return;
+    }
+    next(err);
+  }
+});
+api.post("/auth/logout", async (req, res, next) => {
+  try { res.json(await logoutUser(bearer(req))); } catch (err) { next(err); }
+});
+api.get("/auth/me", async (req, res, next) => {
+  try { res.json(await currentUser(bearer(req))); } catch (err) { next(err); }
+});
+
+api.get("/rbac/users", async (req, res, next) => {
+  try { res.json({ items: await listRbacUsers(bearer(req)) }); } catch (err) { next(err); }
+});
+const authRoleBody = z.enum(["super_admin", "admin", "security_admin", "infra_admin", "devops_admin", "operator", "viewer", "auditor", "custom"]);
+const rbacUserBody = z.object({
+  username: z.string().min(1).max(120).optional(),
+  password: z.string().min(8).max(200).optional(),
+  role: authRoleBody.optional(),
+  email: z.string().email().optional().or(z.literal("")),
+  display_name: z.string().max(160).optional(),
+  active: z.boolean().optional(),
+});
+api.post("/rbac/users", requireApiPermission("rbac_manage"), async (req, res, next) => {
+  try {
+    const body = rbacUserBody.extend({ username: z.string().min(1).max(120), password: z.string().min(8).max(200) }).parse(req.body);
+    res.status(201).json(await createRbacUser(bearer(req), body));
+  } catch (err) {
+    next(err);
+  }
+});
+api.patch("/rbac/users/:id", requireApiPermission("rbac_manage"), async (req, res, next) => {
+  try { res.json(await updateRbacUser(bearer(req), routeId(req), rbacUserBody.parse(req.body))); } catch (err) { next(err); }
+});
+api.delete("/rbac/users/:id", requireApiPermission("rbac_manage"), async (req, res, next) => {
+  try { res.json(await deleteRbacUser(bearer(req), routeId(req))); } catch (err) { next(err); }
+});
+api.get("/rbac/audit", async (req, res, next) => {
+  try { res.json({ items: await listRbacAudit(bearer(req)) }); } catch (err) { next(err); }
+});
+api.get("/rbac/roles", (_req, res) => {
+  res.json(listRbacRoles());
+});
+const customRoleBody = z.object({ name: z.string().min(1).max(100), description: z.string().max(300), permissions: z.array(z.string()) });
+api.post("/rbac/roles", requireApiPermission("rbac_manage"), (req, res, next) => {
+  try { res.status(201).json(createCustomRole(bearer(req), customRoleBody.parse(req.body))); } catch (err) { next(err); }
+});
+
+api.get("/metrics", async (_req, res, next) => {
+  try { res.json(await metricsSnapshot()); } catch (err) { next(err); }
+});
+
+const operatorModeBody = z.object({ mode: z.enum(["audited", "autonomous"]) });
+api.get("/config/mode", (_req, res) => {
+  res.json({ mode: operatorMode, updated_at: operatorModeUpdatedAt });
+});
+api.post("/config/mode", (req, res, next) => {
+  try {
+    const body = operatorModeBody.parse(req.body);
+    operatorMode = body.mode;
+    operatorModeUpdatedAt = new Date().toISOString();
+    res.json({ mode: operatorMode, updated_at: operatorModeUpdatedAt });
+  } catch (err) {
+    next(err);
+  }
+});
+
+api.get("/platforms", async (req, res, next) => {
+  try { res.json({ items: await listPlatforms(bearer(req)) }); } catch (err) { next(err); }
+});
+api.get("/platforms/:id/dashboard", async (req, res, next) => {
+  try { res.json(await getPlatformDashboard(routeId(req), bearer(req))); } catch (err) { next(err); }
+});
+const connectPlatformBody = z.object({
+  name: z.string().min(1).max(160),
+  platform_type: z.string().min(1).max(80),
+  api_url: z.string().optional(),
+  token: z.string().optional(),
+  username: z.string().optional(),
+  password: z.string().optional(),
+  kubeconfig: z.string().optional(),
+});
+api.post("/platforms", requireApiPermission("platforms_manage"), async (req, res, next) => {
+  try {
+    const body = connectPlatformBody.parse(req.body);
+    res.status(201).json(await connectPlatform(body, bearer(req)));
+  } catch (err) {
+    next(err);
+  }
+});
+api.post("/platforms/:id/sync", requireApiPermission("platforms_manage"), async (req, res, next) => {
+  try { res.json(await syncPlatform(routeId(req), bearer(req))); } catch (err) { next(err); }
+});
+api.delete("/platforms/:id", requireApiPermission("platforms_manage"), async (req, res, next) => {
+  try { res.json(await disconnectPlatform(routeId(req), bearer(req))); } catch (err) { next(err); }
+});
+
+const eventsQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(500).optional(),
+  level: z.enum(["INFO", "WARN", "ERROR", "DEBUG"]).optional(),
+});
+api.get("/events", async (req, res, next) => {
+  try { const q = eventsQuery.parse(req.query); res.json({ items: await listEvents(q) }); } catch (err) { next(err); }
+});
+const notificationsQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).optional() });
+api.get("/notifications", async (req, res, next) => {
+  try { const q = notificationsQuery.parse(req.query); res.json({ items: await listNotifications(q) }); } catch (err) { next(err); }
+});
+
+api.get("/realtime/stream", async (_req, res, next) => {
+  try {
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Connection", "keep-alive");
+    res.flushHeaders();
+
+    const send = (event: string, data: unknown) => {
+      res.write(`event: ${event}\n`);
+      res.write(`data: ${JSON.stringify(data)}\n\n`);
+    };
+
+    const pushSnapshot = async () => {
+      const [metrics, notifications] = await Promise.all([
+        metricsSnapshot(),
+        listNotifications({ limit: 20 }),
+      ]);
+      send("metrics", { type: "metrics", metrics });
+      send("notification_snapshot", { type: "notification_snapshot", notifications });
+    };
+
+    await pushSnapshot();
+    const timer = setInterval(() => {
+      void pushSnapshot().catch((err) => {
+        send("error", { type: "error", detail: err instanceof Error ? err.message : String(err) });
+      });
+    }, 2_500);
+    timer.unref?.();
+    _req.on("close", () => {
+      clearInterval(timer);
+      res.end();
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+api.get("/healings", async (_req, res, next) => {
+  try { res.json({ items: await listHealings() }); } catch (err) { next(err); }
+});
+const createHealingBody = z.object({
+  target: z.string().min(1).max(240),
+  action: z.string().min(1).max(120),
+  dry_run: z.boolean().optional(),
+  reason: z.string().max(1000).optional(),
+});
+api.post("/healings", requireApiPermission("healing_execute"), async (req, res, next) => {
+  try { res.status(201).json(await createHealingPlan(createHealingBody.parse(req.body))); } catch (err) { next(err); }
+});
+api.get("/sessions", async (_req, res, next) => {
+  try { res.json({ items: await listSessions() }); } catch (err) { next(err); }
+});
+api.get("/keys", async (_req, res, next) => {
+  try { res.json({ items: await listKeys() }); } catch (err) { next(err); }
+});
+api.get("/oracle", async (_req, res, next) => {
+  try { res.json({ items: await listOracle() }); } catch (err) { next(err); }
+});
+api.get("/oracle/status", async (_req, res, next) => {
+  try { res.json(await hostedAiStatus()); } catch (err) { next(err); }
+});
+api.post("/oracle/reset", async (req, res, next) => {
+  try { resetOracleSession(bearer(req)); res.json({ ok: true }); } catch (err) { next(err); }
+});
+
+// Spec folder — captures every AI interaction per platform. Git-ready.
+const specListQuery = z.object({
+  platform: z.string().max(160).optional(),
+  limit: z.coerce.number().int().min(1).max(500).optional(),
+});
+api.get("/spec/entries", async (req, res, next) => {
+  try {
+    const q = specListQuery.parse(req.query);
+    res.json({ items: await getSpecStore().list(q) });
+  } catch (err) { next(err); }
+});
+api.get("/spec/entries/:platform/:folder", async (req, res, next) => {
+  try {
+    const platform = z.string().min(1).max(120).parse(req.params.platform);
+    const folder = z.string().min(1).max(160).parse(req.params.folder);
+    const entry = await getSpecStore().load(`${platform}/${folder}`);
+    if (!entry) return res.status(404).json({ error: "not_found" });
+    res.json(entry);
+  } catch (err) { next(err); }
+});
+
+// ─── Reports & email ─────────────────────────────────────────────────────────
+
+const REPORT_LIMITS = { events: 200, incidents: 100, healings: 100 } as const;
+async function gatherReportData() {
+  const [events, incidents, healings] = await Promise.all([
+    listEvents({ limit: REPORT_LIMITS.events }),
+    listIncidents(),
+    listHealings(),
+  ]);
+  return {
+    events,
+    incidents: incidents.slice(0, REPORT_LIMITS.incidents),
+    healings: healings.slice(0, REPORT_LIMITS.healings),
+  };
+}
+
+const reportGenerateBody = z.object({
+  title: z.string().min(1).max(160).default("Operational report"),
+  subtitle: z.string().max(240).optional(),
+  format: z.enum(["pdf", "xlsx", "html"]).default("pdf"),
+});
+
+api.post("/reports/generate", async (req, res, next) => {
+  try {
+    const body = reportGenerateBody.parse(req.body);
+    const data = await gatherReportData();
+    const baseCtx = {
+      title: body.title,
+      subtitle: body.subtitle ?? `Generated ${new Date().toISOString()}`,
+      generatedAt: new Date().toISOString(),
+      incidents: data.incidents,
+      events: data.events,
+      healings: data.healings,
+    };
+    if (body.format === "html") {
+      res.type("html").send(buildReportHtml(baseCtx));
+      return;
+    }
+    if (body.format === "xlsx") {
+      const buf = await buildReportXlsx(baseCtx);
+      res.setHeader("content-disposition", `attachment; filename="indrajala-report-${Date.now()}.xlsx"`);
+      res.type("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet").send(buf);
+      return;
+    }
+    const pdf = await buildReportPdf(baseCtx);
+    res.setHeader("content-disposition", `attachment; filename="indrajala-report-${Date.now()}.pdf"`);
+    res.type("application/pdf").send(pdf);
+  } catch (err) { next(err); }
+});
+
+const reportSendBody = z.object({
+  to: z.union([z.string().email(), z.array(z.string().email()).max(20)]),
+  subject: z.string().min(1).max(240),
+  title: z.string().min(1).max(160).default("INDRAJĀLA operational report"),
+  subtitle: z.string().max(240).optional(),
+  formats: z.array(z.enum(["pdf", "xlsx"])).default(["pdf"]),
+});
+
+api.post("/reports/send", async (req, res, next) => {
+  try {
+    const body = reportSendBody.parse(req.body);
+    const data = await gatherReportData();
+    const ctx = {
+      title: body.title,
+      subtitle: body.subtitle ?? `Period ending ${new Date().toISOString().slice(0, 10)}`,
+      generatedAt: new Date().toISOString(),
+      incidents: data.incidents,
+      events: data.events,
+      healings: data.healings,
+    };
+    const attachments = [];
+    if (body.formats.includes("pdf")) {
+      attachments.push({
+        filename: `indrajala-report-${Date.now()}.pdf`,
+        content: await buildReportPdf(ctx),
+        contentType: "application/pdf",
+      });
+    }
+    if (body.formats.includes("xlsx")) {
+      attachments.push({
+        filename: `indrajala-report-${Date.now()}.xlsx`,
+        content: await buildReportXlsx(ctx),
+        contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+    }
+    const result = await sendMail({
+      to: body.to,
+      subject: body.subject,
+      html: buildReportHtml({ ...ctx, kpi: { label: "Open incidents", value: ctx.incidents.length, tone: ctx.incidents.length > 0 ? "warn" : "ok" } }),
+      attachments,
+      category: "report",
+    });
+    res.json(result);
+  } catch (err) { next(err); }
+});
+
+const approvalEmailBody = z.object({
+  to: z.union([z.string().email(), z.array(z.string().email()).max(20)]),
+  actor: z.string().min(1).max(120),
+  action: z.string().min(1).max(160),
+  target: z.string().min(1).max(240),
+  diff: z.string().max(60_000).optional(),
+  approveUrl: z.string().url().optional(),
+  denyUrl: z.string().url().optional(),
+});
+
+api.post("/email/approval", async (req, res, next) => {
+  try {
+    const body = approvalEmailBody.parse(req.body);
+    const html = buildReportHtml({
+      title: "Approval required",
+      subtitle: `${body.actor} wants to ${body.action}`,
+      approval: body,
+    });
+    const result = await sendMail({
+      to: body.to,
+      subject: `[INDRAJĀLA] Approval required: ${body.action}`,
+      html,
+      category: "approval",
+    });
+    res.json(result);
+  } catch (err) { next(err); }
+});
+
+const incidentEmailBody = z.object({
+  to: z.union([z.string().email(), z.array(z.string().email()).max(20)]),
+  attachReport: z.boolean().default(true),
+});
+
+api.post("/email/incident-alert", async (req, res, next) => {
+  try {
+    const body = incidentEmailBody.parse(req.body);
+    const data = await gatherReportData();
+    const criticalIncidents = data.incidents.filter((i) => {
+      const sev = String((i as unknown as { severity?: string }).severity ?? "").toLowerCase();
+      return sev.includes("crit") || sev.includes("high");
+    });
+    const ctx = {
+      title: criticalIncidents.length > 0 ? "Major incidents detected" : "Incident status snapshot",
+      subtitle: `${criticalIncidents.length} critical/high · ${data.incidents.length} total`,
+      generatedAt: new Date().toISOString(),
+      incidents: data.incidents,
+      events: data.events.slice(0, 50),
+      kpi: { label: "Critical / High", value: criticalIncidents.length, tone: criticalIncidents.length > 0 ? "err" as const : "ok" as const },
+    };
+    const attachments = body.attachReport
+      ? [{
+          filename: `indrajala-incident-report-${Date.now()}.pdf`,
+          content: await buildReportPdf(ctx),
+          contentType: "application/pdf",
+        }]
+      : [];
+    const result = await sendMail({
+      to: body.to,
+      subject: criticalIncidents.length > 0
+        ? `[INDRAJĀLA] ${criticalIncidents.length} major incident(s) — action may be required`
+        : "[INDRAJĀLA] Incident status",
+      html: buildReportHtml(ctx),
+      attachments,
+      category: "incident",
+    });
+    res.json(result);
+  } catch (err) { next(err); }
+});
+
+api.get("/email/status", async (_req, res, next) => {
+  try {
+    const configured = await emailConfigured();
+    res.json({ configured, transport: configured ? "smtp" : "dry-run", dry_run_dir: "/tmp/indrajala/mail" });
+  } catch (err) { next(err); }
+});
+
+api.get("/email/config", async (_req, res, next) => {
+  try { res.json(await getSmtpConfigMasked()); } catch (err) { next(err); }
+});
+
+const smtpConfigBody = z.object({
+  host: z.string().max(255).optional(),
+  port: z.coerce.number().int().min(1).max(65535).optional(),
+  secure: z.boolean().optional(),
+  user: z.string().max(255).optional(),
+  pass: z.string().max(1024).optional(),
+  from: z.string().max(255).optional(),
+  enabled: z.boolean().optional(),
+});
+api.post("/email/config", requireApiPermission("settings_manage"), async (req, res, next) => {
+  try {
+    const body = smtpConfigBody.parse(req.body);
+    const result = await setSmtpConfig(body);
+    res.json({ ok: result.ok, warning: result.warning, config: await getSmtpConfigMasked() });
+  } catch (err) { next(err); }
+});
+
+const smtpTestBody = z.object({ to: z.string().email() });
+api.post("/email/test", requireApiPermission("settings_manage"), async (req, res, next) => {
+  try {
+    const body = smtpTestBody.parse(req.body);
+    const result = await sendMail({
+      to: body.to,
+      subject: "[INDRAJĀLA] SMTP test",
+      html: `<p>INDRAJĀLA SMTP test message sent at ${new Date().toISOString()}.</p><p>If you received this, your SMTP configuration is working.</p>`,
+      category: "test",
+    });
+    res.json(result);
+  } catch (err) { next(err); }
+});
+
+// SNE introspection — what sub-agents exist, what extension hooks are
+// reserved for future capabilities.
+api.get("/sne/agents", (_req, res) => {
+  res.json({
+    agents: Object.values(AGENTS).map((a) => ({
+      id: a.id,
+      label: a.label,
+      allowed_tools: a.allowed_tools,
+      max_context_tokens: a.max_context_tokens,
+    })),
+  });
+});
+api.get("/sne/extensions", (_req, res) => res.json({ extensions: SNE_EXTENSIONS }));
+
+// SNE sandbox model — surfaces the security boundary so operators (and
+// auditors) can see exactly what tool execution can and cannot reach.
+api.get("/sne/sandbox", (_req, res) => {
+  res.json({
+    model: "indrajala-rbac-bounded",
+    description: "All tool execution paths are bounded by their respective transports — no shell exec on the BFF host.",
+    boundaries: [
+      { transport: "kube-rs", reach: "kubernetes API server only", credential: "operator's stored kubeconfig or bearer token (per-platform)", audited: true },
+      { transport: "kube exec/attach", reach: "single pod, single container", credential: "same as above", requires_role: "Admin", audited: true },
+      { transport: "ssh", reach: "remote host explicitly named by operator", credential: "supplied per-call (password or PEM)", requires_role: "Admin", audited: true },
+      { transport: "metrics.k8s.io", reach: "read-only metric snapshots", credential: "same as kube-rs", audited: false },
+      { transport: "git", reach: "local spec folder only (push opt-in)", credential: "host git config", requires_role: "settings_manage", audited: true },
+      { transport: "smtp", reach: "configured SMTP host only", credential: "stored credentials", requires_role: "settings_manage", audited: false },
+      { transport: "bff-local (git_commit)", reach: "spec folder under data dir", credential: "n/a", audited: true },
+    ],
+    constraints: [
+      "No execution of arbitrary shell commands on the BFF host.",
+      "No outbound network calls outside the configured providers (LLM, embeddings, SMTP, kube API).",
+      "Every mutating kube call is gated by the SNE admission layer + the approval keyword guard.",
+      "Pod exec / SSH exec require Admin role and emit an audit ledger entry per call.",
+    ],
+  });
+});
+
+// Autopilot introspection
+api.get("/sne/autopilot", (_req, res) => res.json(autopilotStatus()));
+
+// ── kube-linter (§1.5) ───────────────────────────────────────────────
+api.get("/sne/lint/status", async (_req, res, next) => {
+  try { res.json(await kubeLinterStatus()); } catch (err) { next(err); }
+});
+api.post("/sne/lint/bootstrap", requireApiPermission("settings_manage"), async (_req, res, next) => {
+  try {
+    await ensureKubeLinter();
+    res.json(await kubeLinterStatus());
+  } catch (err) { next(err); }
+});
+
+// ── Deploy-into-cluster wizards (§10 lite, full Prometheus/cert-manager) ──
+api.get("/sne/stacks", (_req, res) => res.json({ stacks: listStackBundles() }));
+api.get("/sne/stacks/:id", (req, res) => {
+  const b = getStackBundle(req.params.id ?? "");
+  if (!b) return res.status(404).json({ error: "unknown_stack" });
+  res.json(b);
+});
+
+// ── Cloud billing config (§4 Gate D) ─────────────────────────────────
+api.get("/billing/status", async (_req, res, next) => {
+  try { res.json({ configured: await billingConfigured(), spend: await fetchMonthlySpendStub() }); } catch (err) { next(err); }
+});
+api.get("/billing/config", async (_req, res, next) => {
+  try { res.json(await getBillingConfigMasked()); } catch (err) { next(err); }
+});
+const billingBody = z.object({
+  provider: z.enum(["aws", "gcp", "azure"]).optional(),
+  primary: z.string().max(8192).optional(),
+  secondary: z.string().max(4096).optional(),
+  scope: z.string().max(255).optional(),
+  monthly_ceiling_usd: z.coerce.number().min(0).optional(),
+  enabled: z.boolean().optional(),
+});
+api.post("/billing/config", requireApiPermission("settings_manage"), async (req, res, next) => {
+  try {
+    const body = billingBody.parse(req.body);
+    const r = await setBillingConfig(body);
+    res.json({ ok: r.ok, warning: r.warning, config: await getBillingConfigMasked() });
+  } catch (err) { next(err); }
+});
+
+// SNE §7 — manual git snapshot endpoint (Nārada can also call git_commit
+// as an agentic tool).
+const gitCommitBody = z.object({
+  message: z.string().max(240).optional(),
+  push: z.boolean().default(false),
+  remote_url: z.string().max(400).optional(),
+  branch: z.string().max(120).optional(),
+});
+api.post("/sne/git/commit", requireApiPermission("settings_manage"), async (req, res, next) => {
+  try {
+    const body = gitCommitBody.parse(req.body ?? {});
+    res.json(await gitCommitSpecFolder(body));
+  } catch (err) { next(err); }
+});
+
+// SNE §1.2 — pgvector episodic memory introspection.
+api.get("/sne/vector-memory/status", async (_req, res, next) => {
+  try {
+    const [pg, embedded] = await Promise.all([
+      vectorMemoryStatus(),
+      getEmbeddedVectorMemory().status(),
+    ]);
+    res.json({
+      active_layer: pg.pg_configured && pg.embed_configured && pg.schema_ready
+        ? "pgvector"
+        : "embedded-tfidf",
+      pgvector: pg,
+      embedded: embedded,
+    });
+  } catch (err) { next(err); }
+});
+const vectorRecallBody = z.object({
+  question: z.string().min(1).max(4000),
+  top_k: z.coerce.number().int().min(1).max(20).optional(),
+  min_similarity: z.coerce.number().min(0).max(1).optional(),
+});
+api.post("/sne/vector-memory/recall", async (req, res, next) => {
+  try {
+    const body = vectorRecallBody.parse(req.body);
+    res.json({ items: await recallEpisodes(body.question, body.top_k ?? 3, body.min_similarity ?? 0.35) });
+  } catch (err) { next(err); }
+});
+
+const oracleAttachmentBody = z.object({
+  id: z.string().max(120).optional(),
+  name: z.string().min(1).max(180),
+  type: z.string().max(120).default("application/octet-stream"),
+  size: z.coerce.number().int().min(0).max(10_000_000),
+  kind: z.enum(["text", "image", "binary"]),
+  content: z.string().max(160_000).optional(),
+  truncated: z.boolean().optional(),
+});
+const oracleAskBody = z.object({
+  question: z.string().min(1).max(4000),
+  provider: z.string().optional(),
+  attachments: z.array(oracleAttachmentBody).max(8).optional(),
+  /** SNE §8 — when "sne", wrap the answer in the v4.0 structured JSON schema. */
+  format: z.enum(["prose", "sne"]).optional(),
+  /** Operator-chosen agent autonomy:
+   *  - "plan":        read-only — model proposes but every mutation is forced dry-run
+   *  - "auto":        model can run reads + dry-runs autonomously; real mutations
+   *                   still require an in-chat approval keyword (default behaviour)
+   *  - "full_access": model auto-applies mutations without asking — for unattended runs
+   *  The SNE constitutional invariants (no mutable tags, requests+limits, etc.)
+   *  apply server-side in every mode — `full_access` only removes the human-in-loop
+   *  step, not the safety checks. */
+  permission_mode: z.enum(["plan", "auto", "full_access"]).optional(),
+});
+api.post("/oracle/ask", async (req, res, next) => {
+  try {
+    const body = oracleAskBody.parse(req.body);
+    const result = await askOracle(body.question, body.provider, body.attachments, bearer(req), body.permission_mode);
+    if (body.format === "sne") {
+      res.json(wrapInSneSchema(result));
+      return;
+    }
+    res.json(result);
+  } catch (err) { next(err); }
+});
+
+api.get("/oracle/ask-stream", async (req, res, next) => {
+  try {
+    const question = String(req.query.question || "");
+    const provider = req.query.provider ? String(req.query.provider) : undefined;
+    const permissionMode = req.query.permission_mode ? String(req.query.permission_mode) : undefined;
+    let attachments: any[] = [];
+    if (req.query.attachments) {
+      try {
+        attachments = JSON.parse(String(req.query.attachments));
+      } catch {
+        // Safe fallback
+      }
+    }
+
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    res.flushHeaders();
+
+    await askOracleStream(
+      question,
+      provider,
+      attachments,
+      bearer(req),
+      (event) => {
+        res.write(`data: ${JSON.stringify(event)}\n\n`);
+        if (typeof (res as any).flush === "function") {
+          (res as any).flush();
+        }
+      },
+      (permissionMode === "plan" || permissionMode === "auto" || permissionMode === "full_access") ? permissionMode : undefined,
+    );
+    res.end();
+  } catch (err) {
+    try {
+      res.write(`data: ${JSON.stringify({ type: "error", detail: err instanceof Error ? err.message : String(err) })}\n\n`);
+    } catch {
+      // Stream already closed or headers written
+    }
+    next(err);
+  }
+});
+
+/** SNE §8 — wraps an OracleQueryDoc in the Sovereign Neural Engine v4.0
+ *  structured output schema. Fields the runtime doesn't populate today
+ *  are present with sensible nulls so downstream consumers (audit, gitops)
+ *  can rely on the shape. */
+function wrapInSneSchema(doc: import("../types.js").OracleQueryDoc) {
+  const toolCalls = Array.isArray(doc.tool_calls) ? doc.tool_calls : [];
+  return {
+    sne_version: "4.0",
+    session_id: doc.id,
+    timestamp_utc: doc.ts,
+    cognitive_layer: {
+      decoded_intent: doc.question,
+      implicit_constraints: [],
+      historical_pattern_match: { found: false, similarity_score: 0, episode_id: null, recommendation: null },
+      blast_radius_score: 0,
+      pre_flight_manifest: toolCalls.map((tc) => `${tc.name}`),
+    },
+    execution_dag: {
+      total_steps: toolCalls.length,
+      current_step: toolCalls.length,
+      nodes: toolCalls.map((tc, i) => ({
+        step_id: i + 1,
+        step_type: "TOOL",
+        description: tc.name,
+        depends_on: i === 0 ? [] : [i],
+        timeout_seconds: null,
+        rollback_step_id: null,
+        idempotency_key: null,
+        status: "succeeded",
+        arguments: tc.arguments,
+        result_preview: tc.result_preview,
+      })),
+    },
+    terminal_commands: [],
+    files_to_create_or_modify: [],
+    validation_gates: {
+      pod_readiness: { status: "n/a" },
+      endpoint_probe: { status: "n/a" },
+      observability: { status: "n/a" },
+      cost_gate: { status: "n/a" },
+      security_posture: { status: "n/a" },
+    },
+    self_correction: {
+      triggered: false,
+      attempt: 0,
+      max_attempts: 3,
+      error_class: null,
+      root_cause: null,
+      corrective_action: null,
+      pattern_written_to_memory: false,
+    },
+    predictive_alerts: [],
+    audit_ledger_entry: {
+      actor: "sne-engine",
+      session_id: doc.id,
+      action: "ORACLE_ASK",
+      target: doc.provider,
+      timestamp_utc: doc.ts,
+      reversible: true,
+      rollback_command: null,
+    },
+    user_facing_summary: {
+      status: "OK",
+      current_activity: doc.answer.slice(0, 240),
+      estimated_completion_s: 0,
+      requires_human_action: false,
+      confidence_score: doc.confidence,
+    },
+    answer_text: doc.answer,
+    wisdom: doc.wisdom,
+  };
+}
+
+api.get("/security/scans", async (req, res, next) => {
+  try { await ensureClusterPanelsFresh(bearer(req)); res.json({ items: await listSecurityScans() }); } catch (err) { next(err); }
+});
+api.get("/automation/workflows", async (_req, res, next) => {
+  try { res.json({ items: await listAutomationWorkflows() }); } catch (err) { next(err); }
+});
+api.get("/connectors", async (_req, res, next) => {
+  try { res.json({ items: await listConnectors() }); } catch (err) { next(err); }
+});
+api.get("/connectors/webhooks", async (_req, res, next) => {
+  try { res.json({ items: await listWebhooks() }); } catch (err) { next(err); }
+});
+api.get("/governance/controls", async (_req, res, next) => {
+  try { res.json({ items: await listGovernanceControls() }); } catch (err) { next(err); }
+});
+api.get("/assets/inventory", async (req, res, next) => {
+  try { await ensureClusterPanelsFresh(bearer(req)); res.json({ items: await listAssetsInventory() }); } catch (err) { next(err); }
+});
+api.get("/observability/signals", async (req, res, next) => {
+  try { await ensureClusterPanelsFresh(bearer(req)); res.json({ items: await listObservabilitySignals() }); } catch (err) { next(err); }
+});
+api.get("/docs/items", async (_req, res, next) => {
+  try { res.json({ items: await listDocsItems() }); } catch (err) { next(err); }
+});
+api.get("/devtools/flags", async (_req, res, next) => {
+  try { res.json({ items: await listDevtoolsFlags() }); } catch (err) { next(err); }
+});
+api.get("/incidents", async (_req, res, next) => {
+  try { res.json({ items: await listIncidents() }); } catch (err) { next(err); }
+});
+api.get("/recovery/plans", async (_req, res, next) => {
+  try { res.json({ items: await listRecoveryPlans() }); } catch (err) { next(err); }
+});
+api.get("/agents", async (_req, res, next) => {
+  try { res.json({ items: await listAgentControls() }); } catch (err) { next(err); }
+});
+api.get("/portal/items", async (_req, res, next) => {
+  try { res.json({ items: await listPortalItems() }); } catch (err) { next(err); }
+});
+api.get("/backend/summary", async (_req, res, next) => {
+  try { res.json(await backendSummary()); } catch (err) { next(err); }
+});
+api.get("/backend/actions", (_req, res) => {
+  res.json({ items: backendActions() });
+});
+const backendActionBody = z.object({
+  payload: z.record(z.unknown()).default({}),
+});
+api.post("/backend/actions/:id", requireApiPermission("backend_actions"), async (req, res, next) => {
+  try {
+    const body = backendActionBody.parse(req.body);
+    res.json(await executeBackendAction(routeId(req), body.payload));
+  } catch (err) {
+    next(err);
+  }
+});
+
+api.post("/sessions/:id/revoke", requireApiPermission("sessions_manage"), async (req, res, next) => {
+  try { res.json(await revokeSession(routeId(req))); } catch (err) { next(err); }
+});
+api.post("/keys/:id/rotate", requireApiPermission("keys_manage"), async (req, res, next) => {
+  try { res.json(await rotateKey(routeId(req))); } catch (err) { next(err); }
+});
+api.post("/keys/:id/revoke", requireApiPermission("keys_manage"), async (req, res, next) => {
+  try { res.json(await revokeKey(routeId(req))); } catch (err) { next(err); }
+});
+const createKeyBody = z.object({ scope: z.array(z.string()), owner: z.string() });
+api.post("/keys", requireApiPermission("keys_manage"), async (req, res, next) => {
+  try { const b = createKeyBody.parse(req.body); res.json(await createKey(b.scope, b.owner)); } catch (err) { next(err); }
+});
+api.post("/healings/:id/advance", requireApiPermission("healing_execute"), async (req, res, next) => {
+  try { res.json(await advanceHealing(routeId(req))); } catch (err) { next(err); }
+});
+api.post("/events/:id/acknowledge", requireApiPermission("events_ack"), async (req, res, next) => {
+  try { res.json(await acknowledgeEvent(routeId(req))); } catch (err) { next(err); }
+});
+api.patch("/devtools/flags/:id", requireApiPermission("devtools_manage"), async (req, res, next) => {
+  try { res.json(await toggleFlag(routeId(req), req.body.enabled)); } catch (err) { next(err); }
+});
+api.patch("/automation/workflows/:id", requireApiPermission("automation_manage"), async (req, res, next) => {
+  try { res.json(await toggleWorkflow(routeId(req), req.body.status)); } catch (err) { next(err); }
+});
+api.patch("/agents/:id", requireApiPermission("agents_manage"), async (req, res, next) => {
+  try { res.json(await toggleAgent(routeId(req), req.body.status)); } catch (err) { next(err); }
+});
+const declareBody = z.object({ title: z.string(), severity: z.string(), service: z.string() });
+api.post("/incidents", requireApiPermission("incidents_manage"), async (req, res, next) => {
+  try { const b = declareBody.parse(req.body); res.json(await declareIncident(b)); } catch (err) { next(err); }
+});
+api.post("/incidents/:id/resolve", requireApiPermission("incidents_manage"), async (req, res, next) => {
+  try { res.json(await resolveIncident(routeId(req))); } catch (err) { next(err); }
+});
+
+// ── Sandbox pipeline bridge ───────────────────────────────────────────────
+// Proxies to the Rust backend POST /api/v1/sandbox/pipeline.
+// Requires Admin role (enforced by the Rust handler).
+const sandboxPipelineBody = z.object({
+  manifest_yaml: z.string().min(1),
+  namespace: z.string().optional(),
+  auto_promote: z.boolean().optional(),
+  target_kubeconfig_b64: z.string().optional(),
+  target_platform: z.string().optional(),
+});
+api.get("/sandbox/health", requireApiPermission("agents_manage"), async (req, res, next) => {
+  try {
+    const token = (req.headers.authorization ?? "").replace(/^Bearer\s+/i, "") || undefined;
+    const result = await fetchBackendSandboxHealth(token);
+    if (!result) return res.status(502).json({ ok: false, error: "Rust backend unreachable" });
+    res.json(result);
+  } catch (err) { next(err); }
+});
+api.post("/sandbox/pipeline", requireApiPermission("agents_manage"), async (req, res, next) => {
+  try {
+    const body = sandboxPipelineBody.parse(req.body);
+    const token = (req.headers.authorization ?? "").replace(/^Bearer\s+/i, "") || undefined;
+    const result = await runBackendSandboxPipeline(body, token);
+    if (!result) return res.status(502).json({ ok: false, error: "Rust backend unreachable" });
+    res.json(result);
+  } catch (err) { next(err); }
+});

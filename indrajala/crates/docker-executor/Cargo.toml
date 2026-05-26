@@ -1,0 +1,12 @@
+[package]
+name = "indrajala-docker-executor"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+thiserror = { workspace = true }
+tokio = { workspace = true }
+futures = { workspace = true }
+tracing = { workspace = true }
+# Async Docker daemon API — vendored copy of `bollard` (Neural.md Phase 8).
+bollard = { path = "../../third-party/bollard" }

@@ -1,0 +1,170 @@
+replicaCount: 1
+
+image:
+  repository: indrajala/braincore
+  tag: "1.0.0"
+  pullPolicy: IfNotPresent
+
+model:
+  autoDownload: true
+  name: "gemma-2-2b-it-Q4_K_M.gguf"
+  downloadUrl: "https://huggingface.co/bartowski/gemma-2-2b-it-GGUF/resolve/main/gemma-2-2b-it-Q4_K_M.gguf"
+  sha256: ""
+  fallbackName: "Phi-3-mini-4k-instruct-q4.gguf"
+  fallbackDownloadUrl: "https://huggingface.co/microsoft/Phi-3-mini-4k-instruct-gguf/resolve/main/Phi-3-mini-4k-instruct-q4.gguf"
+  fallbackSha256: ""
+  mirrorUrl: ""
+  customPath: ""
+
+ollamaImport:
+  enabled: false
+  model: "gemma2:2b"
+  modelsPath: "/ollama/models"
+  ollamaHost: "http://ollama:11434"
+  autoPull: true
+  pullTimeoutSeconds: 1800
+  existingClaim: ""
+  hostPath: ""
+
+config:
+  nThreads: 4
+  accelerator: "auto"
+  nGpuLayers: -1
+  nCtx: 4096
+  maxTokens: 512
+  temperature: 0.7
+  topP: 0.95
+  chunkSize: 512
+  chunkOverlap: 64
+  topKRetrieval: 5
+  agenticRuntimeBackend: "native"
+  agenticRuntimeUrl: ""
+  agenticRuntimeTimeoutSeconds: 20
+
+resources:
+  requests:
+    cpu: "2000m"
+    memory: "4Gi"
+  limits:
+    cpu: "4000m"
+    memory: "8Gi"
+
+gpu:
+  enabled: false
+  vendor: "nvidia.com/gpu"
+  count: 1
+  nodeSelector: {}
+  tolerations: []
+
+persistence:
+  models:
+    size: "5Gi"
+    storageClass: ""
+  chromadb:
+    size: "10Gi"
+    storageClass: ""
+  training:
+    size: "2Gi"
+    storageClass: ""
+  logs:
+    size: "1Gi"
+    storageClass: ""
+
+auth:
+  tokenSecret: "braincore-auth-token"
+  token: ""
+
+modelUpdater:
+  enabled: true
+  schedule: "0 3 * * 0"
+  manifestUrl: ""
+
+fineTuner:
+  enabled: true
+  schedule: "0 2 * * *"
+  minFeedbackEntries: 100
+  epochs: 8
+  batchSize: 32
+
+kcsSync:
+  enabled: true
+  schedule: "0 4 * * *"
+  urls:
+    - "https://kubernetes.io/docs/home/"
+    - "https://docs.redhat.com/en/documentation/openshift_container_platform/latest"
+  depth: 1
+  maxPagesPerUrl: 20
+
+openshift:
+  enabled: false
+  securityContextConstraints: true
+  runAsUser: 1000
+
+livenessProbe:
+  initialDelaySeconds: 60
+  periodSeconds: 30
+  timeoutSeconds: 10
+
+readinessProbe:
+  initialDelaySeconds: 90
+  periodSeconds: 15
+  timeoutSeconds: 10
+  failureThreshold: 10
+
+service:
+  type: ClusterIP
+  port: 8000
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 1
+  targetCPUUtilizationPercentage: 80
+
+sandboxRunner:
+  enabled: true
+  image:
+    repository: indrajala/sandbox-runner
+    tag: "1.0.0"
+    pullPolicy: IfNotPresent
+  port: 8080
+  maxSeconds: 300
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "512Mi"
+    limits:
+      cpu: "2000m"
+      memory: "2Gi"
+
+evidenceWorker:
+  enabled: true
+  image:
+    repository: indrajala/evidence-worker
+    tag: "1.0.0"
+    pullPolicy: IfNotPresent
+  workdir: "/evidence/work"
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "512Mi"
+    limits:
+      cpu: "2000m"
+      memory: "2Gi"
+
+vllm:
+  enabled: false
+  image:
+    repository: vllm/vllm-openai
+    tag: "v0.5.4"
+    pullPolicy: IfNotPresent
+  model: "google/gemma-2-2b-it"
+  port: 8000
+  tensorParallelSize: 1
+  resources:
+    requests:
+      cpu: "2000m"
+      memory: "12Gi"
+    limits:
+      cpu: "8000m"
+      memory: "24Gi"

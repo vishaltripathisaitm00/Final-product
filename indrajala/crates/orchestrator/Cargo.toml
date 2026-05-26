@@ -1,0 +1,32 @@
+[package]
+name        = "indrajala-orchestrator"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "INDRAJALA multi-agent orchestration — Planner/Executor/Critic graph on graph-flow"
+
+[dependencies]
+serde.workspace       = true
+serde_json.workspace  = true
+thiserror.workspace   = true
+async-trait.workspace = true
+tokio.workspace       = true
+anyhow.workspace      = true
+tracing.workspace     = true
+
+indrajala-core                = { path = "../core" }
+indrajala-model-router      = { path = "../model-router" }
+indrajala-platform-adapters = { path = "../platform-adapters" }
+indrajala-meta-critic       = { path = "../meta-critic" }
+indrajala-confidence        = { path = "../confidence" }
+indrajala-counterfactual    = { path = "../counterfactual" }
+indrajala-curiosity         = { path = "../curiosity" }
+indrajala-tool-composer     = { path = "../tool-composer" }
+uuid.workspace              = true
+tiktoken-rs.workspace       = true
+chrono.workspace            = true
+
+# Rust-native graph workflow engine (LangGraph's execution model, no Python).
+# Vendored in new-repo/, consumed as a path dependency.
+graph-flow = { path = "../../../new-repo/github-repo/graph-flow/graph-flow" }

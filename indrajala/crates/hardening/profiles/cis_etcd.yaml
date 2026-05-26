@@ -1,0 +1,48 @@
+id: cis_etcd
+name: CIS etcd Benchmark v1.0
+version: "1.0"
+target_os:
+  - etcd
+description: |
+  etcd-specific hardening. ALL steps require multi-admin approval and
+  automatic rollback via etcdctl snapshot restore on health failure.
+
+steps:
+  - id: etcd-client-cert-auth
+    description: etcd requires client cert auth
+    severity: critical
+    requires_approval: true
+    files_affected: [/etc/etcd/etcd.conf.yml]
+    commands:
+      - "grep -q 'client-cert-auth: true' /etc/etcd/etcd.conf.yml || echo 'client-cert-auth: true' >> /etc/etcd/etcd.conf.yml"
+      - "systemctl restart etcd"
+    rollback_cmd:
+      - "sed -i '/^client-cert-auth: true$/d' /etc/etcd/etcd.conf.yml"
+      - "systemctl restart etcd"
+    checks:
+      - id: etcd-client-cert-auth-on
+        description: client-cert-auth = true
+        check_cmd: "grep -q 'client-cert-auth: true' /etc/etcd/etcd.conf.yml"
+        cis_id: "2.1"
+
+  - id: etcd-peer-client-cert-auth
+    description: etcd requires peer client cert auth
+    severity: critical
+    requires_approval: true
+    files_affected: [/etc/etcd/etcd.conf.yml]
+    commands:
+      - "grep -q 'peer-client-cert-auth: true' /etc/etcd/etcd.conf.yml || echo 'peer-client-cert-auth: true' >> /etc/etcd/etcd.conf.yml"
+      - "systemctl restart etcd"
+    rollback_cmd:
+      - "sed -i '/^peer-client-cert-auth: true$/d' /etc/etcd/etcd.conf.yml"
+      - "systemctl restart etcd"
+    checks:
+      - id: etcd-peer-cert-auth-on
+        description: peer-client-cert-auth = true
+        check_cmd: "grep -q 'peer-client-cert-auth: true' /etc/etcd/etcd.conf.yml"
+        cis_id: "2.2"
+
+checks:
+  - id: etcd-health
+    description: etcd cluster reports healthy
+    check_cmd: "ETCDCTL_API=3 etcdctl endpoint health 2>&1 | grep -q 'is healthy'"

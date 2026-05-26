@@ -1,0 +1,25 @@
+services:
+  chaos-eater:
+    image: ghcr.io/ntt-dkiku/chaos-eater:latest
+    profiles: ["chaos"]
+    ports:
+      - "3000:3000"
+      - "8000:8000"
+    environment:
+      CHAOS_TARGET: indrajala
+      CHAOS_MODE: dry-run-first
+
+  krkn:
+    image: quay.io/krkn-chaos/krkn:latest
+    profiles: ["chaos"]
+    environment:
+      SCENARIO_TYPE: pod-scenarios
+      CERBERUS_ENABLED: "true"
+    volumes:
+      - ./reports:/reports
+
+  kind-k8s:
+    image: kindest/node:v1.30.0
+    profiles: ["kind"]
+    privileged: true
+

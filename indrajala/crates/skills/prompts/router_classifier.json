@@ -1,0 +1,7 @@
+{
+  "metric": "routing_accuracy",
+  "model": "deterministic-router",
+  "optimized_prompt": "Map queries to simple, complex, critical, diagnostic, code, long_context, or tool_use before model selection.",
+  "signature": "query -> task_type, model_role, minimum_context"
+}
+

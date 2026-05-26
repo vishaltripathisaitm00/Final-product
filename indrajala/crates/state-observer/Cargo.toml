@@ -1,0 +1,20 @@
+[package]
+name        = "indrajala-state-observer"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "INDRAJALA fresh-state observation guard"
+
+[dependencies]
+serde.workspace = true
+chrono.workspace = true
+kube = { workspace = true, features = ["runtime", "derive"] }
+k8s-openapi = { workspace = true }
+futures = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+indrajala-core = { path = "../core" }
+uuid = { workspace = true }
+anyhow = { workspace = true }
+

@@ -1,0 +1,26 @@
+[package]
+name        = "indrajala-mcp-gateway"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "INDRAJALA MCP server — exposes platform tools over the Model Context Protocol (rmcp)"
+
+[dependencies]
+serde.workspace      = true
+serde_json.workspace = true
+thiserror.workspace  = true
+tokio.workspace      = true
+tracing.workspace    = true
+anyhow.workspace     = true
+
+indrajala-sandbox      = { path = "../sandbox" }
+indrajala-model-router = { path = "../model-router" }
+
+# Official Rust MCP SDK — vendored in github-repo/, used as a path dependency
+# the same way the documentation engine consumes doc-repo crates.
+rmcp = { path = "../../../github-repo/rmcp/crates/rmcp", features = [
+    "server",
+    "macros",
+    "transport-io",
+] }

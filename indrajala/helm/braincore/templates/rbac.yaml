@@ -1,0 +1,38 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: braincore-sa
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "braincore.labels" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: braincore-role
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "braincore.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "services", "configmaps", "secrets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: braincore-rolebinding
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "braincore.labels" . | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: braincore-sa
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: braincore-role
+  apiGroup: rbac.authorization.k8s.io

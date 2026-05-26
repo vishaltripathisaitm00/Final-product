@@ -1,0 +1,45 @@
+id: sbi_banking_policy
+name: SBI / Indian Banking Hardening Policy v2024
+version: "2024.1"
+target_os:
+  - rhel9
+  - ubuntu2204
+description: |
+  Compliance baseline for Indian banking infrastructure: TLS 1.2+ only,
+  account lockout after 3 failed attempts, audit retention 365 days.
+
+steps:
+  - id: faillock-deny-3
+    description: Lock accounts after 3 failed auth attempts
+    severity: high
+    requires_approval: true
+    files_affected: [/etc/security/faillock.conf]
+    commands:
+      - "grep -q '^deny' /etc/security/faillock.conf && sed -i 's/^deny.*/deny = 3/' /etc/security/faillock.conf || echo 'deny = 3' >> /etc/security/faillock.conf"
+      - "grep -q '^unlock_time' /etc/security/faillock.conf && sed -i 's/^unlock_time.*/unlock_time = 900/' /etc/security/faillock.conf || echo 'unlock_time = 900' >> /etc/security/faillock.conf"
+    rollback_cmd:
+      - "sed -i '/^deny = 3$/d;/^unlock_time = 900$/d' /etc/security/faillock.conf"
+    checks:
+      - id: faillock-deny-3-set
+        description: deny = 3 in faillock.conf
+        check_cmd: "awk -F= '/^deny/ {gsub(/ /,\"\",$2); exit ($2!=\"3\")}' /etc/security/faillock.conf"
+
+  - id: auditd-retention-365
+    description: auditd log retention >= 365 days
+    severity: medium
+    files_affected: [/etc/audit/auditd.conf]
+    commands:
+      - "sed -i 's/^max_log_file_action.*/max_log_file_action = KEEP_LOGS/' /etc/audit/auditd.conf"
+      - "systemctl restart auditd"
+    rollback_cmd:
+      - "sed -i 's/^max_log_file_action.*/max_log_file_action = ROTATE/' /etc/audit/auditd.conf"
+      - "systemctl restart auditd"
+    checks:
+      - id: auditd-keep-logs
+        description: auditd KEEP_LOGS policy
+        check_cmd: "grep -q '^max_log_file_action = KEEP_LOGS' /etc/audit/auditd.conf"
+
+checks:
+  - id: tls-12-only
+    description: System OpenSSL policy disables TLS < 1.2
+    check_cmd: "openssl s_client -connect localhost:443 -tls1_1 </dev/null 2>&1 | grep -q 'no protocols available'"

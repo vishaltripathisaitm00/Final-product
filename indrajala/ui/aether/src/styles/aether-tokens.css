@@ -1,0 +1,566 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   AETHER · DESIGN TOKEN LAYER (v5)
+   Apple HIG × Material 3 fused tokens. Loaded AFTER index.css and
+   sovereign.css so it wins specificity ties. Existing CSS variables are
+   preserved as aliases — every one of the 192 components keeps working.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* ── Motion curves (functional + expressive) ────────────────────── */
+  --ae-ease-standard:    cubic-bezier(0.16, 1, 0.30, 1);
+  --ae-ease-emphasized:  cubic-bezier(0.20, 0, 0, 1);
+  --ae-ease-decel:       cubic-bezier(0, 0, 0.20, 1);
+  --ae-ease-spring:      cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --ae-dur-instant: 75ms;
+  --ae-dur-fast:    150ms;
+  --ae-dur-normal:  250ms;
+  --ae-dur-slow:    400ms;
+  --ae-dur-grand:   600ms;
+
+  /* ── Elevation (5-tier) ──────────────────────────────────────────── */
+  --ae-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.32), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --ae-shadow-2: 0 4px 14px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --ae-shadow-3: 0 10px 30px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --ae-shadow-4: 0 24px 56px rgba(0, 0, 0, 0.62), 0 6px 14px rgba(0, 0, 0, 0.34), 0 0 0 1px rgba(255, 255, 255, 0.10);
+  --ae-shadow-glow-brand: 0 0 0 1px rgba(99, 102, 241, 0.55), 0 8px 26px -8px rgba(99, 102, 241, 0.45);
+
+  /* ── Hairline reflections (top-edge highlights) ─────────────────── */
+  --ae-hairline-top: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14), transparent);
+  --ae-hairline-side: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.06), transparent);
+
+  /* ── Brand ramp (Indigo → Violet → Pink) ─────────────────────────── */
+  --ae-brand-50:  #EEF0FF;
+  --ae-brand-100: #DDE0FF;
+  --ae-brand-200: #B8BEFF;
+  --ae-brand-300: #8E96FF;
+  --ae-brand-400: #818CF8;
+  --ae-brand-500: #6366F1;
+  --ae-brand-600: #4F46E5;
+  --ae-brand-700: #4338CA;
+  --ae-brand-800: #3730A3;
+  --ae-brand-900: #312E81;
+
+  --ae-violet-400: #A78BFA;
+  --ae-violet-500: #8B5CF6;
+  --ae-violet-600: #7C3AED;
+
+  --ae-pink-400: #F472B6;
+  --ae-pink-500: #EC4899;
+  --ae-pink-600: #DB2777;
+
+  /* ── Semantic ramps ──────────────────────────────────────────────── */
+  --ae-success: #22C55E;
+  --ae-warning: #F59E0B;
+  --ae-error:   #EF4444;
+  --ae-info:    #38BDF8;
+
+  /* ── Premium gradients ───────────────────────────────────────────── */
+  --ae-grad-brand:    linear-gradient(135deg, #6366F1 0%, #8B5CF6 50%, #A78BFA 100%);
+  --ae-grad-brand-x:  linear-gradient(135deg, #6366F1 0%, #8B5CF6 38%, #EC4899 100%);
+  --ae-grad-soft-up:  linear-gradient(180deg, rgba(255,255,255,0.08), transparent 50%);
+  --ae-grad-soft-dn:  linear-gradient(0deg,   rgba(0,0,0,0.18), transparent 50%);
+  --ae-grad-aurora:   conic-gradient(from 200deg at 60% 30%, #6366F1 0deg, #8B5CF6 144deg, #EC4899 252deg, #6366F1 360deg);
+
+  /* ── Type scale (re-declared for safety) ────────────────────────── */
+  --ae-text-xs:   11px;
+  --ae-text-sm:   12px;
+  --ae-text-md:   14px;
+  --ae-text-lg:   16px;
+  --ae-text-xl:   18px;
+  --ae-text-2xl:  22px;
+  --ae-text-3xl:  28px;
+  --ae-text-4xl:  36px;
+  --ae-text-5xl:  48px;
+
+  /* ── Spacing grid (4px base) ─────────────────────────────────────── */
+  --ae-space-1:  4px;
+  --ae-space-2:  8px;
+  --ae-space-3:  12px;
+  --ae-space-4:  16px;
+  --ae-space-5:  20px;
+  --ae-space-6:  24px;
+  --ae-space-8:  32px;
+  --ae-space-10: 40px;
+  --ae-space-12: 48px;
+
+  /* ── Radii (optical roundness) ───────────────────────────────────── */
+  --ae-radius-xs:   4px;
+  --ae-radius-sm:   6px;
+  --ae-radius-md:   10px;
+  --ae-radius-lg:   14px;
+  --ae-radius-xl:   20px;
+  --ae-radius-2xl:  28px;
+  --ae-radius-full: 9999px;
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   DARK MODE — additive luminance ramp (engineered for long sessions)
+   ════════════════════════════════════════════════════════════════════ */
+:root,
+[data-theme="dark"] {
+  --ae-canvas:    #050507;   /* page void */
+  --ae-bg-1:      #0A0B10;   /* primary surface */
+  --ae-bg-2:      #10121A;   /* card */
+  --ae-bg-3:      #171A24;   /* elevated card */
+  --ae-bg-4:      #1F2330;   /* overlay (modals, popovers) */
+  --ae-bg-glass:        rgba(16, 18, 26, 0.72);
+  --ae-bg-glass-heavy:  rgba(10, 11, 16, 0.86);
+
+  --ae-border-1: rgba(255, 255, 255, 0.05);
+  --ae-border-2: rgba(255, 255, 255, 0.09);
+  --ae-border-3: rgba(255, 255, 255, 0.16);
+  --ae-border-focus: rgba(99, 102, 241, 0.65);
+
+  --ae-text-1: #F4F5F9;   /* primary */
+  --ae-text-2: #A2AAC0;   /* secondary */
+  --ae-text-3: #6A7088;   /* tertiary / placeholder */
+  --ae-text-4: #444A60;   /* disabled */
+
+  --ae-accent:        #6366F1;
+  --ae-accent-hover:  #818CF8;
+  --ae-accent-glow:   rgba(99, 102, 241, 0.22);
+  --ae-accent-strong: rgba(99, 102, 241, 0.60);
+
+  /* Map legacy aliases so all 192 components inherit the new palette */
+  --bg-void:        var(--ae-canvas);
+  --bg-base:        var(--ae-bg-1);
+  --bg-surface:     var(--ae-bg-2);
+  --bg-elevated:    var(--ae-bg-3);
+  --bg-overlay-solid: var(--ae-bg-4);
+  --bg-glass:       var(--ae-bg-glass);
+  --bg-glass-heavy: var(--ae-bg-glass-heavy);
+  --bg-deep:        var(--ae-canvas);
+  --bg-raised:      var(--ae-bg-3);
+  --bg-glass-hi:    var(--ae-bg-glass-heavy);
+
+  --border-subtle:    var(--ae-border-1);
+  --border-default:   var(--ae-border-2);
+  --border-strong-v4: var(--ae-border-3);
+  --border-focus:     var(--ae-border-focus);
+  --border:           var(--ae-border-2);
+  --border-strong:    var(--ae-border-3);
+  --hairline:         var(--ae-border-1);
+
+  --text-primary:   var(--ae-text-1);
+  --text-secondary: var(--ae-text-2);
+  --text-tertiary:  var(--ae-text-3);
+  --text-hi:        var(--ae-text-1);
+  --text:           var(--ae-text-1);
+  --text-muted:     var(--ae-text-2);
+  --text-faint:     var(--ae-text-3);
+
+  --accent-primary: var(--ae-accent);
+  --accent-hover:   var(--ae-accent-hover);
+  --accent-glow:    var(--ae-accent-glow);
+  --accent-strong:  var(--ae-accent-strong);
+
+  --shadow-1: var(--ae-shadow-1);
+  --shadow-2: var(--ae-shadow-2);
+  --shadow-3: var(--ae-shadow-3);
+  --shadow-4: var(--ae-shadow-4);
+
+  color-scheme: dark;
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   LIGHT MODE — engineered for daylight readability + macOS Big-Sur feel
+   ════════════════════════════════════════════════════════════════════ */
+[data-theme="light"] {
+  --ae-canvas:    #D6DBEB;   /* Luxurious, soft macOS slate blue-gray canvas to reduce brightness */
+  --ae-bg-1:      rgba(255, 255, 255, 0.22); /* Ultra-translucent base mirror layer */
+  --ae-bg-2:      rgba(255, 255, 255, 0.38); /* Reflective glass surface */
+  --ae-bg-3:      rgba(255, 255, 255, 0.50); /* Slightly denser mirror glass */
+  --ae-bg-4:      rgba(255, 255, 255, 0.65); /* Modal overlay glass */
+  --ae-bg-glass:        rgba(255, 255, 255, 0.28);
+  --ae-bg-glass-heavy:  rgba(255, 255, 255, 0.55);
+
+  --ae-border-1: rgba(13, 15, 26, 0.06);
+  --ae-border-2: rgba(13, 15, 26, 0.12);
+  --ae-border-3: rgba(13, 15, 26, 0.20);
+  --ae-border-focus: rgba(99, 102, 241, 0.70);
+
+  --ae-text-1: #0D0F1A;
+  --ae-text-2: #4F5773;
+  --ae-text-3: #8B92A7;
+  --ae-text-4: #C2C7D5;
+
+  --ae-accent:        #4F46E5;
+  --ae-accent-hover:  #4338CA;
+  --ae-accent-glow:   rgba(99, 102, 241, 0.16);
+  --ae-accent-strong: rgba(99, 102, 241, 0.55);
+
+  /* Legacy aliases for 192-component inheritance */
+  --bg-void:        var(--ae-canvas);
+  --bg-base:        var(--ae-bg-1);
+  --bg-surface:     var(--ae-bg-2);
+  --bg-elevated:    var(--ae-bg-3);
+  --bg-overlay-solid: var(--ae-bg-4);
+  --bg-glass:       var(--ae-bg-glass);
+  --bg-glass-heavy: var(--ae-bg-glass-heavy);
+  --bg-deep:        var(--ae-canvas);
+  --bg-raised:      var(--ae-bg-3);
+  --bg-glass-hi:    var(--ae-bg-glass-heavy);
+
+  --border-subtle:    var(--ae-border-1);
+  --border-default:   var(--ae-border-2);
+  --border-strong-v4: var(--ae-border-3);
+  --border-focus:     var(--ae-border-focus);
+  --border:           var(--ae-border-2);
+  --border-strong:    var(--ae-border-3);
+  --hairline:         var(--ae-border-1);
+
+  --text-primary:   var(--ae-text-1);
+  --text-secondary: var(--ae-text-2);
+  --text-tertiary:  var(--ae-text-3);
+  --text-hi:        var(--ae-text-1);
+  --text:           var(--ae-text-1);
+  --text-muted:     var(--ae-text-2);
+  --text-faint:     var(--ae-text-3);
+
+  --accent-primary: var(--ae-accent);
+  --accent-hover:   var(--ae-accent-hover);
+  --accent-glow:    var(--ae-accent-glow);
+  --accent-strong:  var(--ae-accent-strong);
+
+  /* Light-mode shadows (cooler, softer) */
+  --ae-shadow-1: 0 1px 2px rgba(15, 23, 60, 0.06), 0 0 0 1px rgba(13, 15, 26, 0.05);
+  --ae-shadow-2: 0 4px 14px rgba(15, 23, 60, 0.10), 0 0 0 1px rgba(13, 15, 26, 0.07);
+  --ae-shadow-3: 0 10px 30px rgba(15, 23, 60, 0.14), 0 2px 6px rgba(15, 23, 60, 0.08), 0 0 0 1px rgba(13, 15, 26, 0.08);
+  --ae-shadow-4: 0 24px 56px rgba(15, 23, 60, 0.20), 0 6px 14px rgba(15, 23, 60, 0.10), 0 0 0 1px rgba(13, 15, 26, 0.10);
+
+  --shadow-1: var(--ae-shadow-1);
+  --shadow-2: var(--ae-shadow-2);
+  --shadow-3: var(--ae-shadow-3);
+  --shadow-4: var(--ae-shadow-4);
+
+  color-scheme: light;
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   GLOBAL TRANSITION (theme switch is silky, not jarring)
+   ════════════════════════════════════════════════════════════════════ */
+html,
+body {
+  transition: background-color var(--ae-dur-slow) var(--ae-ease-standard),
+              color var(--ae-dur-slow) var(--ae-ease-standard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html,
+  body {
+    transition: none;
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   VIEW-TRANSITION wipe (Chrome 111+, Edge, Safari TP)
+   Triggered by setting document.startViewTransition in ThemeProvider.
+   ════════════════════════════════════════════════════════════════════ */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--ae-dur-grand);
+  animation-timing-function: var(--ae-ease-emphasized);
+}
+
+::view-transition-old(root) {
+  animation-name: ae-theme-fade-out;
+}
+
+::view-transition-new(root) {
+  animation-name: ae-theme-fade-in;
+  z-index: 1;
+}
+
+@keyframes ae-theme-fade-out {
+  to { opacity: 0; }
+}
+
+@keyframes ae-theme-fade-in {
+  from {
+    clip-path: circle(0% at var(--ae-tx, 50%) var(--ae-ty, 50%));
+  }
+  to {
+    clip-path: circle(150% at var(--ae-tx, 50%) var(--ae-ty, 50%));
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   LEGACY-PANEL UPGRADE — rewrite the existing `.panel` with v5 quality
+   Higher specificity (html prefix) so we win the cascade.
+   ════════════════════════════════════════════════════════════════════ */
+html .panel {
+  background: var(--ae-bg-glass);
+  border: 1px solid var(--ae-border-2);
+  border-radius: var(--ae-radius-lg);
+  box-shadow: var(--ae-shadow-2);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  transition: border-color var(--ae-dur-normal) var(--ae-ease-standard),
+              box-shadow var(--ae-dur-normal) var(--ae-ease-standard),
+              transform var(--ae-dur-normal) var(--ae-ease-standard),
+              background var(--ae-dur-normal) var(--ae-ease-standard);
+  isolation: isolate;
+}
+
+/* The legacy `.panel::after` (in index.css) already paints a top-edge
+   hairline gradient — we don't redefine it here to avoid double-painting.
+   We only upgrade the hover treatment (no transform: lifting every panel
+   in the app caused list-row jitter; shadow-only is the safer default). */
+html .panel:hover {
+  border-color: var(--ae-border-3);
+  box-shadow: var(--ae-shadow-3);
+}
+
+html[data-theme="light"] .panel {
+  background: rgba(255, 255, 255, 0.84);
+  box-shadow: var(--ae-shadow-2);
+}
+
+html[data-theme="light"] .panel:hover {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(99, 102, 241, 0.32);
+  box-shadow: var(--ae-shadow-3);
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   LEGACY-CARD UPGRADE — `.stat-card` & `.dash-panel` polished
+   ════════════════════════════════════════════════════════════════════ */
+html .stat-card,
+html .dash-panel,
+html .dash-summary-kpi {
+  border-radius: var(--ae-radius-lg);
+  border: 1px solid var(--ae-border-2);
+  box-shadow: var(--ae-shadow-2);
+  transition: transform var(--ae-dur-normal) var(--ae-ease-standard),
+              border-color var(--ae-dur-normal) var(--ae-ease-standard),
+              box-shadow var(--ae-dur-normal) var(--ae-ease-standard);
+}
+
+html .stat-card:hover,
+html .dash-panel:hover,
+html .dash-summary-kpi:hover {
+  transform: translateY(-2px);
+  border-color: var(--ae-border-3);
+  box-shadow: var(--ae-shadow-3);
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   LEGACY-BUTTON UPGRADE — `.btn` family with shine, lift, ripple
+   ════════════════════════════════════════════════════════════════════ */
+html .btn {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--ae-radius-md);
+  transition: transform var(--ae-dur-fast) var(--ae-ease-standard),
+              box-shadow var(--ae-dur-fast) var(--ae-ease-standard),
+              background var(--ae-dur-fast) var(--ae-ease-standard),
+              border-color var(--ae-dur-fast) var(--ae-ease-standard),
+              color var(--ae-dur-fast) var(--ae-ease-standard);
+  font-weight: 500;
+  letter-spacing: -0.005em;
+}
+
+html .btn-primary {
+  background: var(--ae-grad-brand);
+  color: #FFFFFF;
+  border-color: transparent;
+  box-shadow: var(--ae-shadow-glow-brand);
+}
+
+html .btn-primary:hover {
+  background: linear-gradient(135deg, #4F46E5 0%, #7C3AED 50%, #8B5CF6 100%);
+  color: #FFFFFF;
+  border-color: transparent;
+  box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.70), 0 14px 32px -10px rgba(99, 102, 241, 0.55);
+  transform: translateY(-2px);
+}
+
+html .btn-primary:active {
+  transform: translateY(0) scale(0.97);
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   LEGACY-INPUT UPGRADE — refined focus ring
+   ════════════════════════════════════════════════════════════════════ */
+html .input {
+  border-radius: var(--ae-radius-md);
+  transition: border-color var(--ae-dur-fast) var(--ae-ease-standard),
+              box-shadow var(--ae-dur-fast) var(--ae-ease-standard),
+              background var(--ae-dur-fast) var(--ae-ease-standard);
+}
+
+html .input:focus {
+  border-color: var(--ae-accent);
+  box-shadow: 0 0 0 3px var(--ae-accent-glow), 0 4px 12px -4px rgba(99, 102, 241, 0.30);
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   LEGACY-CHIP UPGRADE — refined breathing dot, sharper colors
+   ════════════════════════════════════════════════════════════════════ */
+html .chip {
+  border-radius: var(--ae-radius-full);
+  transition: background var(--ae-dur-fast) var(--ae-ease-standard),
+              border-color var(--ae-dur-fast) var(--ae-ease-standard),
+              color var(--ae-dur-fast) var(--ae-ease-standard);
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   FOCUS-VISIBLE — premium ring (matches Apple's 3px halo)
+   ════════════════════════════════════════════════════════════════════ */
+html *:focus-visible {
+  outline: 2px solid var(--ae-accent);
+  outline-offset: 2px;
+  border-radius: var(--ae-radius-sm);
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   SCROLLBAR — slim, theme-aware, branded thumb
+   ════════════════════════════════════════════════════════════════════ */
+html ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+html ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html ::-webkit-scrollbar-thumb {
+  background: rgba(99, 102, 241, 0.22);
+  border-radius: var(--ae-radius-full);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  transition: background var(--ae-dur-fast) var(--ae-ease-standard);
+}
+
+html ::-webkit-scrollbar-thumb:hover {
+  background: rgba(99, 102, 241, 0.45);
+  background-clip: padding-box;
+}
+
+html[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background: rgba(13, 15, 26, 0.18);
+  background-clip: padding-box;
+}
+
+html[data-theme="light"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(99, 102, 241, 0.55);
+  background-clip: padding-box;
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   SELECTION — branded highlight
+   ════════════════════════════════════════════════════════════════════ */
+html ::selection {
+  background: rgba(99, 102, 241, 0.32);
+  color: var(--ae-text-1);
+}
+
+html[data-theme="light"] ::selection {
+  background: rgba(99, 102, 241, 0.20);
+  color: var(--ae-text-1);
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   APPLE HIG GLASSMORPHISM & PREMIUM COMPONENT OVERRIDES
+   ════════════════════════════════════════════════════════════════════ */
+
+/* Global roundness upgrade for Apple feel */
+:root {
+  --ae-radius-md: 12px;
+  --ae-radius-lg: 18px;
+  --ae-radius-xl: 24px;
+}
+
+/* Force rounder sovereign elements */
+html .sovereign-shell button:not([class*="rounded"]):not(.tab):not([class*="rail-"]) {
+  border-radius: var(--ae-radius-full) !important; /* capsule buttons! */
+}
+
+/* Upgrade .glass to premium Apple frosted look */
+html .glass,
+html .panel,
+html .drawer,
+html .sov-card {
+  background: var(--ae-bg-glass) !important;
+  backdrop-filter: blur(30px) saturate(210%) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(210%) !important;
+  border: 1px solid var(--ae-border-2) !important;
+  border-radius: var(--ae-radius-lg) !important;
+  box-shadow: var(--ae-shadow-2) !important;
+  transition: all var(--ae-dur-normal) var(--ae-ease-standard) !important;
+}
+
+/* Light mode specific enhancements for Apple aesthetic (reflective mirror glass) */
+html[data-theme="light"] .glass,
+html[data-theme="light"] .panel,
+html[data-theme="light"] .drawer,
+html[data-theme="light"] .sov-card,
+html[data-theme="light"] .sov-sidebar,
+html[data-theme="light"] aside {
+  background: rgba(255, 255, 255, 0.38) !important;
+  backdrop-filter: blur(28px) saturate(230%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(230%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.45) !important;
+  box-shadow: 0 10px 30px rgba(15, 23, 60, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.45) !important;
+}
+
+/* Hover effects for premium feeling */
+html .glass:hover,
+html .panel:hover,
+html .sov-card:hover {
+  border-color: var(--ae-border-3) !important;
+  box-shadow: var(--ae-shadow-3) !important;
+}
+
+html[data-theme="light"] .glass:hover,
+html[data-theme="light"] .panel:hover,
+html[data-theme="light"] .sov-card:hover {
+  background: rgba(255, 255, 255, 0.50) !important;
+  border-color: rgba(99, 102, 241, 0.32) !important;
+  box-shadow: 0 14px 40px rgba(15, 23, 60, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.6) !important;
+}
+
+/* Drawer-specific slide-in layout */
+html .drawer {
+  background: var(--ae-bg-glass-heavy) !important;
+  border-left: 1px solid var(--ae-border-2) !important;
+  border-radius: 24px 0 0 24px !important;
+  box-shadow: var(--ae-shadow-4) !important;
+}
+
+html[data-theme="light"] .drawer {
+  background: rgba(255, 255, 255, 0.48) !important;
+  backdrop-filter: blur(35px) saturate(240%) !important;
+  -webkit-backdrop-filter: blur(35px) saturate(240%) !important;
+  border-left: 1px solid rgba(255, 255, 255, 0.4) !important;
+  box-shadow: 0 20px 50px rgba(15, 23, 60, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
+}
+
+/* Apple-style Right Context Panel (RightSlidePanel) */
+html aside[key="right-slide-panel"],
+html aside {
+  background: var(--ae-bg-glass-heavy) !important;
+  backdrop-filter: blur(30px) saturate(210%) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(210%) !important;
+  border-left: 1px solid var(--ae-border-2) !important;
+  box-shadow: var(--ae-shadow-3) !important;
+}
+
+html[data-theme="light"] aside[key="right-slide-panel"],
+html[data-theme="light"] aside {
+  background: rgba(255, 255, 255, 0.48) !important;
+  backdrop-filter: blur(35px) saturate(240%) !important;
+  -webkit-backdrop-filter: blur(35px) saturate(240%) !important;
+  border-left: 1px solid rgba(255, 255, 255, 0.4) !important;
+  box-shadow: 0 20px 50px rgba(15, 23, 60, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
+}
+
+/* Sleek Capsule buttons for TopStrip & workspace triggers */
+.sovereign-shell button,
+.sov-canvas button {
+  font-weight: 600 !important;
+  letter-spacing: -0.01em !important;
+}
+

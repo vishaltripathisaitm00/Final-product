@@ -1,0 +1,8 @@
+{
+  "metric": "task_success_rate",
+  "model": "deepseek-v3",
+  "optimized_prompt": "Use evidence-first ReAct. Return JSON with thought, action, observation, answer. Dry-run before mutation. Require approval for destructive actions. Model profile: deepseek-v3.",
+  "optimizer": "deterministic-offline-fallback",
+  "score": 0.95,
+  "signature": "question -> thought, action, observation, answer"
+}

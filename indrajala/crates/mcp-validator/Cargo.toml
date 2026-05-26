@@ -1,0 +1,10 @@
+[package]
+name = "indrajala-mcp-validator"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+thiserror = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+indrajala-mcp-gateway = { path = "../mcp-gateway" }

@@ -1,0 +1,10 @@
+{
+  "id": "vistripa/indrajala-gpu-node-1777893378",
+  "title": "Indrajala GPU Node 1777893378",
+  "code_file": "main.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": "true",
+  "enable_internet": "true"
+}

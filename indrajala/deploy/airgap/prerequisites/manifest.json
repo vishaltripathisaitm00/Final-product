@@ -1,0 +1,64 @@
+{
+  "bundle_version": 1,
+  "runtime_prerequisites": {
+    "tpm2-tools": [
+      "tpm2-tools*.deb",
+      "tpm2-tools*.rpm",
+      "tpm2-tools*.pkg.tar*",
+      "tpm2-tools*"
+    ],
+    "yubikey-manager": [
+      "yubikey-manager*.deb",
+      "yubikey-manager*.rpm",
+      "yubikey-manager*.pkg.tar*",
+      "ykman*"
+    ],
+    "brainflow": [
+      "brainflow*.whl",
+      "brainflow*.tar.gz",
+      "brainflow-cli*"
+    ],
+    "tobii-sdk": [
+      "tobii*.whl",
+      "tobii*.tar.gz",
+      "tobii*.zip"
+    ],
+    "pupil-labs-sdk": [
+      "pupil*.whl",
+      "pupil*.tar.gz",
+      "pupil_capture*"
+    ],
+    "openxr-runtime": [
+      "monado*.deb",
+      "openxr*.deb",
+      "monado*.rpm",
+      "openxr*.rpm",
+      "monado*.pkg.tar*"
+    ],
+    "whisper": [
+      "openai_whisper*.whl",
+      "whisper*.whl",
+      "whisper*.tar.gz",
+      "whisper*"
+    ],
+    "tesseract": [
+      "tesseract*.deb",
+      "tesseract*.rpm",
+      "tesseract*.pkg.tar*",
+      "tesseract*"
+    ],
+    "piper": [
+      "piper*.whl",
+      "piper*.tar.gz",
+      "piper*.zip",
+      "piper*"
+    ],
+    "ollama": [
+      "ollama*.deb",
+      "ollama*.rpm",
+      "ollama*.pkg.tar*",
+      "ollama*.tar.gz",
+      "ollama*"
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+# Allowed domains configuration for Agent Smart Internet Access
+allowed_domains = [
+    "example.com",
+    "*.example.com",
+    "docs.kubernetes.io",
+    "github.com",
+    "crates.io",
+    "docs.rs",
+    "google.com",
+    "*.google.com",
+    "yahoo.com",
+    "*.yahoo.com",
+    "duckduckgo.com",
+    "*.duckduckgo.com"
+]

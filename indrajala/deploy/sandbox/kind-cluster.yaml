@@ -1,0 +1,24 @@
+---
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+# Ephemeral sandbox cluster — spun up per pipeline run, deleted on completion.
+# The cluster name is set dynamically by SandboxCluster::create().
+nodes:
+  - role: control-plane
+    # Bind a random host port so multiple sandbox clusters can coexist.
+    kubeadmConfigPatches:
+      - |
+        kind: InitConfiguration
+        nodeRegistration:
+          kubeletExtraArgs:
+            node-labels: "indrajala.io/role=sandbox"
+  - role: worker
+    labels:
+      indrajala.io/role: task-worker
+
+networking:
+  # Disable kube-proxy; not needed for pure validate→promote workloads.
+  kubeProxyMode: "none"
+  podSubnet: "10.244.0.0/16"
+  serviceSubnet: "10.96.0.0/16"
+  disableDefaultCNI: false

@@ -1,0 +1,36 @@
+{{- if .Values.fineTuner.enabled }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: braincore-finetuner
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "braincore.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.fineTuner.schedule | quote }}
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          serviceAccountName: braincore-sa
+          restartPolicy: OnFailure
+          containers:
+            - name: trigger
+              image: curlimages/curl:latest
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  TOKEN="$(cat /var/run/secrets/braincore/token)"
+                  curl -fsS -X POST http://braincore-service.{{ .Release.Namespace }}.svc.cluster.local:8000/api/v1/finetune/trigger \
+                    -H "X-Internal-Token: $TOKEN" \
+                    -H "Content-Type: application/json"
+              volumeMounts:
+                - name: braincore-token
+                  mountPath: /var/run/secrets/braincore
+                  readOnly: true
+          volumes:
+            - name: braincore-token
+              secret:
+                secretName: {{ .Values.auth.tokenSecret }}
+{{- end }}

@@ -1,0 +1,68 @@
+id: cis_ubuntu2204
+name: CIS Ubuntu 22.04 LTS Benchmark v1.0
+version: "1.0"
+target_os:
+  - ubuntu2204
+description: |
+  CIS Level 1 server hardening for Ubuntu 22.04 LTS. Subset focused on
+  high-impact controls; commands are idempotent and safe to re-run.
+
+steps:
+  - id: ssh-permit-root-no
+    description: Disable root SSH login
+    severity: high
+    files_affected: [/etc/ssh/sshd_config]
+    skip_if: "grep -E '^PermitRootLogin\\s+no' /etc/ssh/sshd_config"
+    commands:
+      - "sed -i 's/^#\\?PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config"
+      - "systemctl reload sshd"
+    rollback_cmd:
+      - "sed -i 's/^PermitRootLogin no/PermitRootLogin prohibit-password/' /etc/ssh/sshd_config"
+      - "systemctl reload sshd"
+    checks:
+      - id: sshd-permit-root-no
+        description: PermitRootLogin is no
+        check_cmd: "grep -E '^PermitRootLogin\\s+no' /etc/ssh/sshd_config"
+        cis_id: "5.2.7"
+
+  - id: kernel-randomize-va-space
+    description: Enable ASLR (kernel.randomize_va_space=2)
+    severity: medium
+    files_affected: [/etc/sysctl.d/99-indrajala-aslr.conf]
+    commands:
+      - "echo 'kernel.randomize_va_space = 2' > /etc/sysctl.d/99-indrajala-aslr.conf"
+      - "sysctl -w kernel.randomize_va_space=2"
+    rollback_cmd:
+      - "rm -f /etc/sysctl.d/99-indrajala-aslr.conf"
+    checks:
+      - id: aslr-enabled
+        description: kernel.randomize_va_space == 2
+        check_cmd: "sysctl -n kernel.randomize_va_space | grep -qx 2"
+        cis_id: "1.5.3"
+
+  - id: ufw-default-deny
+    description: UFW default policy is deny incoming
+    severity: high
+    requires_approval: true
+    files_affected: [/etc/ufw/before.rules]
+    commands:
+      - "ufw --force enable"
+      - "ufw default deny incoming"
+      - "ufw default allow outgoing"
+    rollback_cmd:
+      - "ufw --force reset"
+    checks:
+      - id: ufw-default-deny-incoming
+        description: UFW default incoming policy is deny
+        check_cmd: "ufw status verbose | grep -q 'Default: deny (incoming)'"
+        cis_id: "3.5.1.7"
+
+checks:
+  - id: shadow-passwords
+    description: /etc/passwd does not contain plaintext passwords (uses shadow)
+    check_cmd: "awk -F: '($2 != \"x\") {exit 1}' /etc/passwd"
+    cis_id: "6.2.1"
+  - id: no-uid-zero-besides-root
+    description: Only root has UID 0
+    check_cmd: "awk -F: '($3 == 0) {n++} END {exit (n>1)}' /etc/passwd"
+    cis_id: "6.2.5"

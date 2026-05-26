@@ -1,0 +1,94 @@
+//! Automation Engine and Cron Scheduler.
+//!
+//! Provides durable background job queue scheduling and rule triggers.
+
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CronJob {
+    pub job_id: String,
+    pub name: String,
+    pub cron_expr: String,
+    pub action: String,
+    pub active: bool,
+}
+
+pub struct AutomationEngine {
+    jobs: HashMap<String, CronJob>,
+}
+
+impl AutomationEngine {
+    pub fn new() -> Self {
+        Self {
+            jobs: HashMap::new(),
+        }
+    }
+
+    /// Schedules a new cron-backed automation job.
+    pub fn schedule_job(&mut self, job: CronJob) {
+        self.jobs.insert(job.job_id.clone(), job);
+    }
+
+    /// Unschedules a cron-backed automation job.
+    pub fn unschedule_job(&mut self, job_id: &str) {
+        self.jobs.remove(job_id);
+    }
+
+    /// Lists all scheduled automation jobs.
+    pub fn list_jobs(&self) -> Vec<CronJob> {
+        self.jobs.values().cloned().collect()
+    }
+
+    /// Fetch one job by id.
+    pub fn get_job(&self, job_id: &str) -> Option<&CronJob> {
+        self.jobs.get(job_id)
+    }
+
+    /// Enable/disable a job without unscheduling it; returns true if found.
+    pub fn set_active(&mut self, job_id: &str, active: bool) -> bool {
+        match self.jobs.get_mut(job_id) {
+            Some(job) => {
+                job.active = active;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Only the jobs currently marked active.
+    pub fn active_jobs(&self) -> Vec<CronJob> {
+        self.jobs.values().filter(|j| j.active).cloned().collect()
+    }
+}
+
+impl Default for AutomationEngine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_automation_job_scheduling() {
+        let mut engine = AutomationEngine::new();
+        let job = CronJob {
+            job_id: "health_check".to_string(),
+            name: "Periodic Health Checker".to_string(),
+            cron_expr: "*/5 * * * *".to_string(),
+            action: "ping_kubernetes_apiserver".to_string(),
+            active: true,
+        };
+
+        engine.schedule_job(job.clone());
+        let list = engine.list_jobs();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0], job);
+
+        engine.unschedule_job("health_check");
+        assert!(engine.list_jobs().is_empty());
+    }
+}

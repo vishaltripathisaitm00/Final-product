@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: braincore-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "braincore.labels" . | nindent 4 }}
+data:
+  MODEL_MANIFEST_URL: {{ .Values.modelUpdater.manifestUrl | quote }}
+  OLLAMA_MODEL: {{ .Values.ollamaImport.model | quote }}
+  KCS_SYNC_URLS: {{ join "," .Values.kcsSync.urls | quote }}
+  SUPPORTED_PLATFORMS: "kubernetes,eks,aks,gke,openshift"

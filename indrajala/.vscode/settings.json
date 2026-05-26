@@ -1,0 +1,9 @@
+{
+  "claudeCode.initialPermissionMode": "bypassPermissions",
+  "claudeCode.preferredLocation": "sidebar",
+  "css.lint.unknownAtRules": "ignore",
+  "CodeGPT.apiKey": "OpenRouter",
+  "diffEditor.renderSideBySide": true,
+  "claudeCode.allowDangerouslySkipPermissions": true,
+  "claudeCode.useTerminal": true,
+}

@@ -1,0 +1,47 @@
+[package]
+name        = "indrajala-agents"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "INDRAJĀLA Agents – autonomous task assignment and capability routing"
+
+[dependencies]
+serde.workspace       = true
+serde_json.workspace  = true
+regex.workspace       = true
+uuid.workspace        = true
+chrono.workspace      = true
+thiserror.workspace   = true
+tokio.workspace       = true
+reqwest.workspace     = true
+tracing.workspace     = true
+async-trait.workspace = true
+dashmap.workspace     = true
+axum.workspace        = true
+kube.workspace        = true
+k8s-openapi.workspace = true
+base64.workspace      = true
+blake3.workspace      = true
+ed25519-dalek.workspace = true
+futures.workspace     = true
+indrajala-model-router = { path = "../model-router" }
+indrajala-security-guard = { path = "../security-guard" }
+indrajala-verification = { path = "../verification" }
+indrajala-memory = { path = "../memory" }
+indrajala-meta-critic = { path = "../meta-critic" }
+indrajala-confidence = { path = "../confidence" }
+indrajala-counterfactual = { path = "../counterfactual" }
+indrajala-curiosity = { path = "../curiosity" }
+indrajala-tool-composer = { path = "../tool-composer" }
+indrajala-distributed = { path = "../distributed" }
+indrajala-supervision = { path = "../supervision" }
+indrajala-resilience-internal = { path = "../resilience-internal" }
+indrajala-distributed-braincore = { path = "../distributed-braincore" }
+gbrain-native = { path = "../gbrain-native" }
+rig = { package = "rig-core", path = "../../third-party/rig/crates/rig-core" }
+
+
+[dev-dependencies]
+proptest.workspace = true
+proptest-stateful = { path = "../proptest-stateful" }

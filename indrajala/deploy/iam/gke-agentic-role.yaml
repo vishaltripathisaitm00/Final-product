@@ -1,0 +1,11 @@
+title: INDRAJALA Agentic AIOps Operator
+description: Least-privilege GKE discovery and evidence role. Live mutation must be granted separately per environment.
+stage: GA
+includedPermissions:
+  - container.clusters.get
+  - container.clusters.list
+  - container.nodes.list
+  - monitoring.timeSeries.list
+  - logging.logEntries.list
+  - storage.objects.get
+  - storage.objects.create

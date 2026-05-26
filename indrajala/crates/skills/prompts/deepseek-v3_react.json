@@ -1,0 +1,7 @@
+{
+  "metric": "diagnosis_success_rate",
+  "model": "deepseek-v3",
+  "optimized_prompt": "Diagnose incidents with evidence-first tool selection, compare fresh state with history, and return likely root cause plus verification steps.",
+  "signature": "incident -> evidence_requests, diagnosis, confidence"
+}
+

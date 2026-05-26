@@ -1,0 +1,6 @@
+{"id":"k8s-restart-loop","prompt":"Create a guarded remediation plan for Kubernetes CrashLoopBackOff with rollback and evidence.","expected_tools":["kubectl","playwright"],"must_include":["approval","dry-run","rollback"]}
+{"id":"openshift-must-gather","prompt":"Analyze an OpenShift must-gather report and predict future incidents.","expected_tools":["oc","report"],"must_include":["operator","degraded","evidence"]}
+{"id":"eks-node-pressure","prompt":"Prepare EKS node pressure remediation with least-privilege IAM guardrails.","expected_tools":["kubectl","aws"],"must_include":["approval","cordon","rollback"]}
+{"id":"aks-policy","prompt":"Validate AKS manifest hardening with policy-as-code before applying.","expected_tools":["kubectl","conftest"],"must_include":["dry-run","policy","approval"]}
+{"id":"gke-terraform","prompt":"Generate Terraform validation workflow for GKE node pool tuning.","expected_tools":["terraform","tflint"],"must_include":["plan","rollback","evidence"]}
+{"id":"ansible-cis","prompt":"Create an Ansible CIS hardening workflow from SCD input.","expected_tools":["ansible-playbook","ansible-lint"],"must_include":["check mode","approval","report"]}

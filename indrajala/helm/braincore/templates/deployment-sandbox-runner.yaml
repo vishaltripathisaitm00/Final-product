@@ -1,0 +1,68 @@
+{{- if .Values.sandboxRunner.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sandbox-runner
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: sandbox-runner
+    {{- include "braincore.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sandbox-runner
+  template:
+    metadata:
+      labels:
+        app: sandbox-runner
+        {{- include "braincore.labels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: sandbox-runner
+          image: "{{ .Values.sandboxRunner.image.repository }}:{{ .Values.sandboxRunner.image.tag }}"
+          imagePullPolicy: {{ .Values.sandboxRunner.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.sandboxRunner.port }}
+          env:
+            - name: RUNNER_PORT
+              value: {{ .Values.sandboxRunner.port | quote }}
+            - name: RUNNER_MAX_SECONDS
+              value: {{ .Values.sandboxRunner.maxSeconds | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: work
+              mountPath: /runner/work
+          resources:
+            {{- toYaml .Values.sandboxRunner.resources | nindent 12 }}
+      volumes:
+        - name: work
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sandbox-runner
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: sandbox-runner
+    {{- include "braincore.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    app: sandbox-runner
+  ports:
+    - name: http
+      port: {{ .Values.sandboxRunner.port }}
+      targetPort: http
+{{- end }}

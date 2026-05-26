@@ -1,0 +1,12 @@
+[package]
+name        = "indrajala-benchmarks"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "INDRAJALA agent benchmark scenarios and release gate metrics"
+
+[dependencies]
+serde.workspace      = true
+serde_json.workspace = true
+

@@ -1,0 +1,548 @@
+#!/usr/bin/env bash
+# INDRAJĀLA · autonomous one-command launcher.
+#
+# Boots:
+#   1. Rust backend     (target/release/indrajala serve)  default port 8443
+#   2. AETHER BFF       (Node.js, ui/aether-server)       default port 4317
+#   3. AETHER UI        (Vite, ui/aether)                 default port 5173
+#
+# Guarantees — no manual user steps required:
+#   • Self-installs kind, kubectl, trivy into ~/.local/bin on first run.
+#   • Rebuilds Rust binary automatically whenever crates/ source is newer.
+#   • Installs npm workspace deps on first run.
+#   • Creates Python venv and installs braincore deps automatically.
+#   • Downloads LLM model if not present.
+#   • NEVER kills processes we don't own — slides to next free port instead.
+#   • Idempotent. Re-running cleans up only the PIDs we recorded last time.
+#   • Final URLs reflect the *actual* ports picked.
+#   • Skip runtime dep downloads: INDRAJALA_SKIP_RUNTIME_DEPS=1 ./start.sh
+#
+# Logs live in /tmp/indrajala/. Press Ctrl+C to stop everything cleanly.
+
+set -uo pipefail
+cd "$(dirname "$0")"
+REPO_ROOT="$(pwd)"
+
+# ─── Style ──────────────────────────────────────────────────────────────
+CY='\033[0;36m'; GR='\033[0;32m'; YE='\033[1;33m'; RE='\033[0;31m'; DI='\033[2m'; NC='\033[0m'
+say()  { echo -e "$@" >&2; }
+ok()   { say "${GR}✓${NC} $*"; }
+warn() { say "${YE}⚠${NC} $*"; }
+err()  { say "${RE}✗${NC} $*"; }
+step() { say "${YE}▸${NC} $*"; }
+
+# ─── Constants ──────────────────────────────────────────────────────────
+LOG_DIR="/tmp/indrajala"
+mkdir -p "$LOG_DIR"
+BACKEND_LOG="$LOG_DIR/backend.log"
+BFF_LOG="$LOG_DIR/aether-server.log"
+UI_LOG="$LOG_DIR/aether-ui.log"
+DEPS_LOG="$LOG_DIR/deps.log"
+PID_FILE="$LOG_DIR/run.pid"     # PIDs we started
+PORTS_FILE="$LOG_DIR/run.ports" # service=port records for self-knowledge
+
+BACKEND_PORT_PREF=8443
+BFF_PORT_PREF=4317
+UI_PORT_PREF=5173
+
+IJ_PASSPHRASE="${INDRAJALA_MASTER_PASSPHRASE:-indrajala-dev-2025}"
+
+# ─── Runtime binary versions ────────────────────────────────────────────
+# Only genuinely-external cluster tooling is fetched. Vulnerability /
+# misconfiguration scanning is native to INDRAJĀLA (crates/sandbox →
+# manifest_scan) — no scanner binary is ever downloaded.
+KIND_VERSION="v0.27.0"
+KUBECTL_VERSION="v1.31.1"
+
+# ─── Architecture slug ──────────────────────────────────────────────────
+_ARCH="$(uname -m)"
+case "$_ARCH" in
+  x86_64)  ARCH_SLUG="amd64" ;;
+  aarch64|arm64) ARCH_SLUG="arm64" ;;
+  *)       ARCH_SLUG="amd64" ;;
+esac
+
+# ─── Local bin dir — owned by this product, always in PATH ──────────────
+LOCAL_BIN="$HOME/.local/bin"
+mkdir -p "$LOCAL_BIN"
+case ":$PATH:" in
+  *":$LOCAL_BIN:"*) ;;
+  *) export PATH="$LOCAL_BIN:$PATH" ;;
+esac
+
+# ─── Micro: is a TCP port currently held? ──────────────────────────────
+port_in_use() {
+  local port="$1"
+  if command -v ss >/dev/null 2>&1; then
+    ss -ltn "( sport = :$port )" 2>/dev/null | tail -n +2 | grep -q . && return 0 || return 1
+  elif command -v lsof >/dev/null 2>&1; then
+    lsof -ti tcp:"$port" 2>/dev/null | grep -q . && return 0 || return 1
+  elif command -v netstat >/dev/null 2>&1; then
+    netstat -lnt 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$port$" && return 0 || return 1
+  fi
+  # If we have no probe, assume free. Bind will fail loudly if taken.
+  return 1
+}
+
+# ─── Micro: who holds this port? Returns PIDs space-separated (may be empty). ─
+port_holders() {
+  local port="$1"
+  if command -v lsof >/dev/null 2>&1; then
+    lsof -ti tcp:"$port" 2>/dev/null | tr '\n' ' '
+  elif command -v fuser >/dev/null 2>&1; then
+    fuser -n tcp "$port" 2>/dev/null | tr -d ':'
+  elif command -v ss >/dev/null 2>&1; then
+    ss -ltnp 2>/dev/null | awk -v p=":$port" '$4 ~ p {print}' | grep -oE 'pid=[0-9]+' | sed 's/pid=//' | tr '\n' ' '
+  fi
+}
+
+# ─── Micro: is this PID one we recorded ourselves? ──────────────────────
+ours() {
+  local pid="$1"
+  [ -f "$PID_FILE" ] || return 1
+  grep -qx "$pid" "$PID_FILE"
+}
+
+# ─── Micro: find a free port, starting at $1, never killing strangers ───
+pick_port() {
+  local preferred="$1" name="$2"
+  local p="$preferred"
+  for _ in $(seq 0 20); do
+    if ! port_in_use "$p"; then
+      echo "$p"; return 0
+    fi
+    # Port taken — is the holder one of ours from a previous run?
+    local holders; holders="$(port_holders "$p")"
+    local mine=0 ext_pid=""
+    for h in $holders; do
+      if ours "$h"; then
+        kill -TERM "$h" 2>/dev/null || true; mine=1
+      else
+        ext_pid="$h"
+      fi
+    done
+    if [ "$mine" = "1" ]; then
+      sleep 1
+      for h in $holders; do ours "$h" && kill -KILL "$h" 2>/dev/null || true; done
+      sleep 1
+      # Retry the same port now that we cleaned up our own leftovers.
+      if ! port_in_use "$p"; then echo "$p"; return 0; fi
+    fi
+    [ -n "$ext_pid" ] && warn "Port $p in use by PID $ext_pid (not ours) — trying $((p+1)) for $name"
+    p=$((p + 1))
+  done
+  err "Could not find a free port near $preferred for $name"
+  return 1
+}
+
+# ─── Micro: stop services from a previous run (PID file only) ──────────
+stop_previous_ours() {
+  [ -f "$PID_FILE" ] || return 0
+  step "Releasing services from previous run…"
+  while IFS= read -r pid; do
+    [ -n "$pid" ] && kill -TERM "$pid" 2>/dev/null || true
+  done < "$PID_FILE"
+  sleep 1
+  while IFS= read -r pid; do
+    [ -n "$pid" ] && kill -KILL "$pid" 2>/dev/null || true
+  done < "$PID_FILE"
+  : > "$PID_FILE"
+}
+
+record_pid() { echo "$1" >> "$PID_FILE"; }
+record_port() { echo "$1=$2" >> "$PORTS_FILE"; }
+
+# ─── Auto-download a single-binary tool into LOCAL_BIN ──────────────────
+# Usage: ensure_bin NAME URL [VERSION_ARG]
+# Skips if already resolvable on PATH. Marks success with a stamp file so
+# subsequent runs don't re-hit the network unless the version changes.
+ensure_bin() {
+  # Split assignment: a single `local` expands every word before binding any
+  # of them, so `stamp` cannot reference `name` in the same statement (under
+  # `set -u` that reads as an unbound variable).
+  local name="$1" url="$2" ver_arg="${3:---version}"
+  local stamp="$LOCAL_BIN/.${name}.installed"
+  # Already on PATH?
+  if command -v "$name" >/dev/null 2>&1; then
+    ok "  $name: $(command -v "$name")"
+    return 0
+  fi
+  # Already downloaded but somehow not on PATH?
+  if [ -x "$LOCAL_BIN/$name" ]; then
+    ok "  $name: $LOCAL_BIN/$name (already downloaded)"
+    return 0
+  fi
+  step "  Downloading $name…"
+  if curl -fsSL "$url" -o "$LOCAL_BIN/$name.tmp" >>"$DEPS_LOG" 2>&1 \
+      && mv "$LOCAL_BIN/$name.tmp" "$LOCAL_BIN/$name" \
+      && chmod +x "$LOCAL_BIN/$name"; then
+    ok "  $name installed → $LOCAL_BIN/$name ($("$LOCAL_BIN/$name" "$ver_arg" 2>/dev/null | head -1))"
+    touch "$stamp"
+  else
+    warn "  $name download failed — some features may not work (see $DEPS_LOG)"
+    rm -f "$LOCAL_BIN/$name.tmp"
+  fi
+}
+
+# ─── Auto-extract a tarball tool into LOCAL_BIN ──────────────────────────
+# Usage: ensure_bin_tar NAME TAR_URL INNER_PATH [VERSION_ARG]
+ensure_bin_tar() {
+  local name="$1" url="$2" inner="$3" ver_arg="${4:---version}"
+  if command -v "$name" >/dev/null 2>&1; then
+    ok "  $name: $(command -v "$name")"
+    return 0
+  fi
+  if [ -x "$LOCAL_BIN/$name" ]; then
+    ok "  $name: $LOCAL_BIN/$name (already downloaded)"
+    return 0
+  fi
+  step "  Downloading $name (tarball)…"
+  local tmp; tmp="$(mktemp -d)"
+  if curl -fsSL "$url" -o "$tmp/$name.tar.gz" >>"$DEPS_LOG" 2>&1 \
+      && tar -xzf "$tmp/$name.tar.gz" -C "$tmp" >>"$DEPS_LOG" 2>&1 \
+      && cp "$tmp/$inner" "$LOCAL_BIN/$name" \
+      && chmod +x "$LOCAL_BIN/$name"; then
+    ok "  $name installed → $LOCAL_BIN/$name"
+  else
+    warn "  $name download failed — some features may not work (see $DEPS_LOG)"
+  fi
+  rm -rf "$tmp"
+}
+
+# ─── Ensure all runtime deps are present ────────────────────────────────
+ensure_runtime_deps() {
+  step "Checking runtime dependencies…"
+
+  # kind — ephemeral Kubernetes clusters for sandbox pipeline
+  ensure_bin kind \
+    "https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-${ARCH_SLUG}" \
+    version
+
+  # kubectl — apply/dry-run manifests inside sandbox clusters
+  ensure_bin kubectl \
+    "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${ARCH_SLUG}/kubectl" \
+    version
+
+  # Manifest security scanning is built in (native Rust, crates/sandbox) —
+  # nothing to download here.
+
+  # container runtime check — kind needs docker or podman; we cannot auto-install a daemon
+  if ! command -v docker >/dev/null 2>&1 && ! command -v podman >/dev/null 2>&1; then
+    warn "  Neither docker nor podman found — sandbox kind clusters will fail at runtime."
+    warn "  Install Docker: https://docs.docker.com/engine/install/"
+  else
+    local _runtime; _runtime="$(command -v docker 2>/dev/null || command -v podman 2>/dev/null)"
+    ok "  Container runtime: $_runtime"
+  fi
+}
+
+# ─── Micro: pre-flight tool check ──────────────────────────────────────
+preflight() {
+  local need_cargo=0 need_node=0 need_npm=0 need_curl=0
+  command -v cargo >/dev/null 2>&1 || need_cargo=1
+  command -v node  >/dev/null 2>&1 || need_node=1
+  command -v npm   >/dev/null 2>&1 || need_npm=1
+  command -v curl  >/dev/null 2>&1 || need_curl=1
+  if [ $need_cargo -eq 1 ] || [ $need_node -eq 1 ] || [ $need_npm -eq 1 ] || [ $need_curl -eq 1 ]; then
+    err "Missing required tools:"
+    [ $need_cargo -eq 1 ] && err "  • cargo (install Rust: https://rustup.rs)"
+    [ $need_node  -eq 1 ] && err "  • node  (>=18)"
+    [ $need_npm   -eq 1 ] && err "  • npm"
+    [ $need_curl  -eq 1 ] && err "  • curl"
+    exit 1
+  fi
+}
+
+# ─── Micro: writable data dir (system path preferred, fall back to home) ─
+choose_data_dir() {
+  local d="/var/lib/indrajala"
+  if mkdir -p "$d/lmdb" "$d/managed-prerequisites" 2>/dev/null && [ -w "$d" ]; then
+    echo "$d"
+  else
+    d="$HOME/.local/share/indrajala"
+    mkdir -p "$d/lmdb" "$d/managed-prerequisites"
+    echo "$d"
+  fi
+}
+
+# ─── Banner ────────────────────────────────────────────────────────────
+say "${CY}"
+say "  ██╗███╗   ██╗██████╗ ██████╗  █████╗      ██╗ █████╗ ██╗      █████╗"
+say "  ██║████╗  ██║██╔══██╗██╔══██╗██╔══██╗     ██║██╔══██╗██║     ██╔══██╗"
+say "  ██║██╔██╗ ██║██║  ██║██████╔╝███████║     ██║███████║██║     ███████║"
+say "  ██║██║╚██╗██║██║  ██║██╔══██╗██╔══██║██   ██║██╔══██║██║     ██╔══██║"
+say "  ██║██║ ╚████║██████╔╝██║  ██║██║  ██║╚█████╔╝██║  ██║███████╗██║  ██║"
+say "  ╚═╝╚═╝  ╚═══╝╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝ ╚════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝"
+say "${NC}${CY}  Autonomous Infrastructure Intelligence Platform${NC}\n"
+
+# ─── Pre-flight ────────────────────────────────────────────────────────
+preflight
+stop_previous_ours
+: > "$PORTS_FILE"
+
+# Auto-install runtime tools (kind, kubectl, trivy) — idempotent.
+if [ "${INDRAJALA_SKIP_RUNTIME_DEPS:-0}" != "1" ]; then
+  ensure_runtime_deps
+fi
+
+if [ "${INDRAJALA_SKIP_SYSTEM_DEPS:-0}" != "1" ] && [ -x "./scripts/bootstrap-system-deps.sh" ]; then
+  step "Verifying system dependencies…"
+  ./scripts/bootstrap-system-deps.sh >>"$LOG_DIR/bootstrap-deps.log" 2>&1 || warn "system-deps script reported issues — see $LOG_DIR/bootstrap-deps.log"
+fi
+
+DATA_DIR="$(choose_data_dir)"
+ok "Data directory: $DATA_DIR"
+
+# ─── Pick ports ────────────────────────────────────────────────────────
+BACKEND_PORT="$(pick_port $BACKEND_PORT_PREF backend)" || exit 1
+BFF_PORT="$(pick_port $BFF_PORT_PREF bff)"             || exit 1
+UI_PORT="$(pick_port $UI_PORT_PREF ui)"                || exit 1
+record_port backend "$BACKEND_PORT"
+record_port bff     "$BFF_PORT"
+record_port ui      "$UI_PORT"
+ok "Ports: backend=$BACKEND_PORT bff=$BFF_PORT ui=$UI_PORT"
+
+# ─── 1. Rust backend ───────────────────────────────────────────────────
+BINARY="$REPO_ROOT/target/release/indrajala"
+
+_need_build=0
+if [ ! -f "$BINARY" ]; then
+  _need_build=1
+  step "Backend binary missing — building (~2–4 minutes)…"
+else
+  # Source-freshness check: rebuild if any Rust source or Cargo manifest is
+  # newer than the release binary. This means 'start.sh' always runs current
+  # code without requiring a manual cargo build after editing.
+  _bin_mtime=$(stat -c '%Y' "$BINARY" 2>/dev/null || echo 0)
+  _src_mtime=$(find "$REPO_ROOT/crates" "$REPO_ROOT/Cargo.toml" "$REPO_ROOT/Cargo.lock" \
+    \( -name "*.rs" -o -name "Cargo.toml" -o -name "Cargo.lock" \) \
+    -newer "$BINARY" 2>/dev/null | wc -l)
+  if [ "${_src_mtime:-0}" -gt 0 ]; then
+    _need_build=1
+    step "Rust sources updated since last build — rebuilding…"
+  fi
+fi
+
+if [ "$_need_build" -eq 1 ]; then
+  if ! cargo build --release --bin indrajala 2>&1 | tee "$LOG_DIR/cargo-build.log" | tail -8; then
+    err "cargo build failed — see $LOG_DIR/cargo-build.log"
+    exit 1
+  fi
+  BINARY="$REPO_ROOT/target/release/indrajala"
+fi
+ok "Backend binary: $BINARY"
+
+step "Starting Rust backend on http://127.0.0.1:$BACKEND_PORT…"
+env INDRAJALA_MASTER_PASSPHRASE="$IJ_PASSPHRASE" \
+  INDRAJĀLA_MASTER_PASSPHRASE="$IJ_PASSPHRASE" \
+  INDRAJALA_DATA_DIR="$DATA_DIR" \
+  "$BINARY" serve --headless --port "$BACKEND_PORT" "$@" > "$BACKEND_LOG" 2>&1 &
+BACKEND_PID=$!
+record_pid "$BACKEND_PID"
+
+ready=0
+for _ in $(seq 1 25); do
+  if curl -sf --max-time 2 "http://127.0.0.1:$BACKEND_PORT/health" >/dev/null 2>&1; then
+    ready=1; break
+  fi
+  if ! kill -0 "$BACKEND_PID" 2>/dev/null; then break; fi
+  sleep 1
+done
+if [ "$ready" -ne 1 ]; then
+  err "Backend failed to start. Last 25 log lines:"
+  tail -25 "$BACKEND_LOG"
+  exit 1
+fi
+ok "Rust backend healthy on :$BACKEND_PORT"
+
+# ─── 1.5. BrainCore (optional Python inference sidecar) ─────────────────
+# Best-effort: the platform runs fine without it (the Rust backend carries
+# its own inference path). A failure here only warns — it never aborts the
+# launch. Skip it entirely with INDRAJALA_SKIP_BRAINCORE=1.
+BRAINCORE_PORT=8000
+BRAINCORE_LOG="$LOG_DIR/braincore.log"
+BRAINCORE_PID=""
+
+start_braincore() {
+  command -v python3 >/dev/null 2>&1 || { warn "python3 not found — skipping BrainCore sidecar"; return 1; }
+
+  if [ ! -d ".venv" ]; then
+    step "Creating Python virtual environment .venv…"
+    python3 -m venv .venv || { warn "venv creation failed — skipping BrainCore"; return 1; }
+  fi
+
+  step "Verifying Python dependencies…"
+  if ! .venv/bin/python3 -c "import fastapi, uvicorn, llama_cpp, chromadb, torch" >/dev/null 2>&1; then
+    step "Installing Python dependencies for BrainCore (one-time, slow)…"
+    if ! .venv/bin/pip install -r braincore/requirements.txt >"$LOG_DIR/braincore-pip.log" 2>&1; then
+      warn "Strict requirements failed — retrying with unpinned packages…"
+      .venv/bin/pip install fastapi uvicorn llama-cpp-python chromadb torch numpy httpx psutil pypdf pydantic openpyxl langgraph autogen-agentchat google-cloud-texttospeech edge-tts langsmith >>"$LOG_DIR/braincore-pip.log" 2>&1 \
+        || { warn "BrainCore dependency install failed — see $LOG_DIR/braincore-pip.log"; return 1; }
+    fi
+  fi
+
+  local model_path="$REPO_ROOT/.braincore/models/gemma-2-2b-it-Q4_K_M.gguf"
+  if [ ! -f "$model_path" ]; then
+    step "Downloading local model (gemma-2-2b-it, ~1.7 GB)…"
+    mkdir -p "$(dirname "$model_path")"
+    curl -fL --retry 2 -o "$model_path" \
+      "https://huggingface.co/google/gemma-2-2b-it-GGUF/resolve/main/gemma-2-2b-it-Q4_K_M.gguf" \
+      >>"$DEPS_LOG" 2>&1 || { warn "model download failed — skipping BrainCore"; rm -f "$model_path"; return 1; }
+  fi
+
+  step "Starting BrainCore on http://127.0.0.1:$BRAINCORE_PORT…"
+  env MODEL_DOWNLOAD_ENABLED=false \
+    ./.venv/bin/python3 -m uvicorn braincore.app.main:app --host 127.0.0.1 --port "$BRAINCORE_PORT" > "$BRAINCORE_LOG" 2>&1 &
+  BRAINCORE_PID=$!
+  record_pid "$BRAINCORE_PID"
+
+  local ready=0
+  for _ in $(seq 1 30); do
+    if curl -sf --max-time 2 "http://127.0.0.1:$BRAINCORE_PORT/api/v1/model/status" >/dev/null 2>&1; then
+      ready=1; break
+    fi
+    if ! kill -0 "$BRAINCORE_PID" 2>/dev/null; then break; fi
+    sleep 1
+  done
+  if [ "$ready" -ne 1 ]; then
+    warn "BrainCore did not become healthy — continuing without it (see $BRAINCORE_LOG)"
+    [ -n "$BRAINCORE_PID" ] && kill -TERM "$BRAINCORE_PID" 2>/dev/null || true
+    BRAINCORE_PID=""
+    return 1
+  fi
+  ok "BrainCore healthy on :$BRAINCORE_PORT"
+}
+
+if [ "${INDRAJALA_SKIP_BRAINCORE:-0}" = "1" ]; then
+  warn "BrainCore skipped (INDRAJALA_SKIP_BRAINCORE=1)"
+else
+  start_braincore || true
+fi
+
+# ─── 2 + 3. UI workspace deps ──────────────────────────────────────────
+UI_DIR="$REPO_ROOT/ui"
+# Install when node_modules is absent, or refresh when any package.json is
+# newer than it — so a stack upgrade is picked up without a manual install.
+_ui_need_install=0
+if [ ! -d "$UI_DIR/node_modules" ]; then
+  _ui_need_install=1
+  step "Installing UI workspace dependencies (one-time)…"
+elif [ -n "$(find "$UI_DIR/package.json" "$UI_DIR/aether/package.json" "$UI_DIR/aether-server/package.json" \
+             -newer "$UI_DIR/node_modules" 2>/dev/null)" ]; then
+  _ui_need_install=1
+  step "UI dependencies changed since last install — refreshing…"
+fi
+if [ "$_ui_need_install" -eq 1 ]; then
+  # --legacy-peer-deps: the React 19 ecosystem still ships some React 18 peer
+  # ranges; this lets the install resolve cleanly instead of erroring out.
+  ( cd "$UI_DIR" && npm install --no-audit --no-fund --legacy-peer-deps ) >"$LOG_DIR/npm-install.log" 2>&1 \
+    || { err "npm install failed — see $LOG_DIR/npm-install.log"; exit 1; }
+fi
+
+# ─── 2. AETHER BFF ─────────────────────────────────────────────────────
+step "Starting AETHER BFF on http://127.0.0.1:$BFF_PORT…"
+(
+  cd "$UI_DIR/aether-server"
+  INDRAJALA_BACKEND_URL="http://127.0.0.1:$BACKEND_PORT" \
+  PORT="$BFF_PORT" \
+  npm run dev
+) > "$BFF_LOG" 2>&1 &
+BFF_PID=$!
+record_pid "$BFF_PID"
+
+bff_ready=0
+for _ in $(seq 1 30); do
+  if curl -sf --max-time 2 "http://127.0.0.1:$BFF_PORT/api/v1/health" >/dev/null 2>&1; then
+    bff_ready=1; break
+  fi
+  if ! kill -0 "$BFF_PID" 2>/dev/null; then break; fi
+  sleep 1
+done
+if [ "$bff_ready" -eq 1 ]; then
+  ok "AETHER BFF healthy on :$BFF_PORT"
+else
+  warn "AETHER BFF not responding yet — UI will retry; check $BFF_LOG"
+fi
+
+# ─── 3. AETHER UI (Vite) ───────────────────────────────────────────────
+step "Starting AETHER UI on http://localhost:$UI_PORT…"
+(
+  cd "$UI_DIR/aether"
+  VITE_API_PROXY="http://127.0.0.1:$BFF_PORT" \
+  VITE_BACKEND_PROXY="http://127.0.0.1:$BACKEND_PORT" \
+  npm run dev -- --host --port "$UI_PORT" --strictPort false
+) > "$UI_LOG" 2>&1 &
+UI_PID=$!
+record_pid "$UI_PID"
+
+ui_ready=0
+for _ in $(seq 1 30); do
+  if curl -sf --max-time 2 "http://127.0.0.1:$UI_PORT" >/dev/null 2>&1; then
+    ui_ready=1; break
+  fi
+  if ! kill -0 "$UI_PID" 2>/dev/null; then break; fi
+  sleep 1
+done
+if [ "$ui_ready" -eq 1 ]; then
+  ok "AETHER UI healthy on :$UI_PORT"
+else
+  warn "AETHER UI not responding yet — check $UI_LOG"
+fi
+
+# ─── Banner ────────────────────────────────────────────────────────────
+say "\n${GR}══════════════════════════════════════════════${NC}"
+say "${GR}  INDRAJĀLA is running${NC}"
+say "${GR}  ▸ UI        ${NC}http://localhost:$UI_PORT"
+say "${GR}  ▸ BFF       ${NC}http://127.0.0.1:$BFF_PORT     · $BFF_LOG"
+say "${GR}  ▸ Backend   ${NC}http://127.0.0.1:$BACKEND_PORT     · $BACKEND_LOG"
+[ -n "$BRAINCORE_PID" ] && say "${GR}  ▸ BrainCore ${NC}http://127.0.0.1:$BRAINCORE_PORT     · $BRAINCORE_LOG"
+say "${GR}  ▸ UI log    ${NC}$UI_LOG"
+say "${GR}  ▸ Login     ${NC}admin / Admin!2026   ${DI}(superadmin / SuperAdmin!2026)${NC}"
+say "${GR}══════════════════════════════════════════════${NC}\n"
+
+# Open browser (best-effort, never blocks)
+UI_URL="http://localhost:$UI_PORT"
+if command -v xdg-open >/dev/null 2>&1; then
+  ( xdg-open "$UI_URL" >/dev/null 2>&1 & )
+elif command -v open >/dev/null 2>&1; then
+  ( open "$UI_URL" >/dev/null 2>&1 & )
+elif command -v wslview >/dev/null 2>&1; then
+  ( wslview "$UI_URL" >/dev/null 2>&1 & )
+fi
+
+say "  ${DI}Press Ctrl+C to stop everything.${NC}\n"
+
+# ─── Cleanup ───────────────────────────────────────────────────────────
+cleanup() {
+  say "\n${YE}Stopping all services (only the ones we started)…${NC}"
+  if [ -f "$PID_FILE" ]; then
+    while IFS= read -r pid; do
+      [ -n "$pid" ] && kill -TERM "$pid" 2>/dev/null || true
+    done < "$PID_FILE"
+    sleep 1
+    while IFS= read -r pid; do
+      [ -n "$pid" ] && kill -KILL "$pid" 2>/dev/null || true
+    done < "$PID_FILE"
+  fi
+  ok "Stopped."
+  exit 0
+}
+trap cleanup INT TERM
+
+# ─── Identify which child died, surface its log, then tear the rest down ─
+which_died() {
+  kill -0 "$BACKEND_PID"   2>/dev/null || { echo "backend $BACKEND_LOG"; return; }
+  if [ -n "$BRAINCORE_PID" ]; then
+    kill -0 "$BRAINCORE_PID" 2>/dev/null || { echo "braincore $BRAINCORE_LOG"; return; }
+  fi
+  kill -0 "$BFF_PID"       2>/dev/null || { echo "bff $BFF_LOG"; return; }
+  kill -0 "$UI_PID"        2>/dev/null || { echo "ui $UI_LOG"; return; }
+  echo "unknown /dev/null"
+}
+
+wait -n "$BACKEND_PID" ${BRAINCORE_PID:+"$BRAINCORE_PID"} "$BFF_PID" "$UI_PID" 2>/dev/null
+rc=$?
+read -r dead_name dead_log <<<"$(which_died)"
+err "Service '${dead_name}' exited (rc=${rc}). Last 30 lines of ${dead_log}:"
+[ -r "$dead_log" ] && tail -n 30 "$dead_log" | sed 's/^/  /'
+cleanup

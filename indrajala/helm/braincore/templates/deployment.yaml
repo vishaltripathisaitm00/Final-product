@@ -1,0 +1,247 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: braincore
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: braincore
+    {{- include "braincore.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: braincore
+  template:
+    metadata:
+      labels:
+        app: braincore
+        {{- include "braincore.labels" . | nindent 8 }}
+    spec:
+      serviceAccountName: braincore-sa
+      initContainers:
+        - name: model-downloader
+          image: curlimages/curl:latest
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              MODEL_FILE="/models/{{ .Values.model.name }}"
+              FALLBACK_FILE="/models/{{ .Values.model.fallbackName }}"
+              if [ -n "{{ .Values.model.customPath }}" ] && [ -f "{{ .Values.model.customPath }}" ]; then
+                echo "Custom model already present at {{ .Values.model.customPath }}."
+                exit 0
+              fi
+              if [ -f "$MODEL_FILE" ]; then
+                echo "Model already exists at $MODEL_FILE. Skipping download."
+                exit 0
+              fi
+              if [ "{{ .Values.model.autoDownload }}" != "true" ]; then
+                echo "Automatic model download disabled; BrainCore will rely on service self-bootstrap."
+                exit 0
+              fi
+              DOWNLOAD_URL="{{ .Values.model.downloadUrl }}"
+              if [ -n "{{ .Values.model.mirrorUrl }}" ]; then
+                DOWNLOAD_URL="{{ .Values.model.mirrorUrl }}"
+              fi
+              echo "Downloading primary model {{ .Values.model.name }}."
+              if curl -L --retry 5 --retry-delay 10 --retry-max-time 3600 -o "$MODEL_FILE.tmp" "$DOWNLOAD_URL"; then
+                if [ -n "{{ .Values.model.sha256 }}" ]; then
+                  echo "{{ .Values.model.sha256 }}  $MODEL_FILE.tmp" | sha256sum -c -
+                fi
+                mv "$MODEL_FILE.tmp" "$MODEL_FILE"
+                du -sh "$MODEL_FILE"
+                exit 0
+              fi
+              rm -f "$MODEL_FILE.tmp"
+              echo "Primary model download failed. Trying fallback model."
+              if [ -f "$FALLBACK_FILE" ]; then
+                echo "Fallback model already exists at $FALLBACK_FILE."
+                exit 0
+              fi
+              curl -L --retry 5 --retry-delay 10 --retry-max-time 3600 \
+                -o "$FALLBACK_FILE.tmp" "{{ .Values.model.fallbackDownloadUrl }}"
+              if [ -n "{{ .Values.model.fallbackSha256 }}" ]; then
+                echo "{{ .Values.model.fallbackSha256 }}  $FALLBACK_FILE.tmp" | sha256sum -c -
+              fi
+              mv "$FALLBACK_FILE.tmp" "$FALLBACK_FILE"
+              du -sh "$FALLBACK_FILE"
+          volumeMounts:
+            - name: models-storage
+              mountPath: /models
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+      containers:
+        - name: braincore
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: 8000
+              name: http
+          env:
+            - name: MODEL_PATH
+              value: "/models/{{ .Values.model.name }}"
+            - name: FALLBACK_MODEL_PATH
+              value: "/models/{{ .Values.model.fallbackName }}"
+            - name: BRAINCORE_MODEL_PATH
+              value: {{ .Values.model.customPath | quote }}
+            - name: CHROMA_PATH
+              value: "/chromadb"
+            - name: TRAINING_PATH
+              value: "/training"
+            - name: LOG_PATH
+              value: "/logs"
+            - name: MODEL_MANIFEST_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: braincore-config
+                  key: MODEL_MANIFEST_URL
+            - name: MODEL_DOWNLOAD_ENABLED
+              value: {{ .Values.model.autoDownload | quote }}
+            - name: MODEL_DOWNLOAD_URL
+              value: {{ default .Values.model.downloadUrl .Values.model.mirrorUrl | quote }}
+            - name: MODEL_SHA256
+              value: {{ .Values.model.sha256 | quote }}
+            - name: FALLBACK_MODEL_DOWNLOAD_URL
+              value: {{ .Values.model.fallbackDownloadUrl | quote }}
+            - name: FALLBACK_MODEL_SHA256
+              value: {{ .Values.model.fallbackSha256 | quote }}
+            - name: OLLAMA_IMPORT_ENABLED
+              value: {{ .Values.ollamaImport.enabled | quote }}
+            - name: OLLAMA_MODEL
+              value: {{ .Values.ollamaImport.model | quote }}
+            - name: OLLAMA_MODELS_PATH
+              value: {{ .Values.ollamaImport.modelsPath | quote }}
+            - name: OLLAMA_HOST
+              value: {{ .Values.ollamaImport.ollamaHost | quote }}
+            - name: OLLAMA_AUTO_PULL_ENABLED
+              value: {{ .Values.ollamaImport.autoPull | quote }}
+            - name: OLLAMA_PULL_TIMEOUT_SECONDS
+              value: {{ .Values.ollamaImport.pullTimeoutSeconds | quote }}
+            - name: KCS_SYNC_URLS
+              valueFrom:
+                configMapKeyRef:
+                  name: braincore-config
+                  key: KCS_SYNC_URLS
+            - name: KCS_SYNC_DEPTH
+              value: {{ .Values.kcsSync.depth | quote }}
+            - name: KCS_SYNC_MAX_PAGES
+              value: {{ .Values.kcsSync.maxPagesPerUrl | quote }}
+            - name: PREDICTOR_MIN_ENTRIES
+              value: {{ .Values.fineTuner.minFeedbackEntries | quote }}
+            - name: PREDICTOR_EPOCHS
+              value: {{ .Values.fineTuner.epochs | quote }}
+            - name: PREDICTOR_BATCH_SIZE
+              value: {{ .Values.fineTuner.batchSize | quote }}
+            - name: N_THREADS
+              value: {{ .Values.config.nThreads | quote }}
+            - name: BRAINCORE_ACCELERATOR
+              value: {{ .Values.config.accelerator | quote }}
+            - name: N_GPU_LAYERS
+              value: {{ .Values.config.nGpuLayers | quote }}
+            - name: N_CTX
+              value: {{ .Values.config.nCtx | quote }}
+            - name: MAX_TOKENS
+              value: {{ .Values.config.maxTokens | quote }}
+            - name: TEMPERATURE
+              value: {{ .Values.config.temperature | quote }}
+            - name: TOP_P
+              value: {{ .Values.config.topP | quote }}
+            - name: CHUNK_SIZE
+              value: {{ .Values.config.chunkSize | quote }}
+            - name: CHUNK_OVERLAP
+              value: {{ .Values.config.chunkOverlap | quote }}
+            - name: TOP_K_RETRIEVAL
+              value: {{ .Values.config.topKRetrieval | quote }}
+            - name: AGENTIC_RUNTIME_BACKEND
+              value: {{ .Values.config.agenticRuntimeBackend | quote }}
+            - name: AGENTIC_RUNTIME_URL
+              value: {{ .Values.config.agenticRuntimeUrl | quote }}
+            - name: AGENTIC_RUNTIME_TIMEOUT_SECONDS
+              value: {{ .Values.config.agenticRuntimeTimeoutSeconds | quote }}
+            - name: INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.auth.tokenSecret }}
+                  key: token
+          volumeMounts:
+            - name: models-storage
+              mountPath: /models
+            - name: chromadb-storage
+              mountPath: /chromadb
+            - name: training-storage
+              mountPath: /training
+            - name: logs-storage
+              mountPath: /logs
+            {{- if .Values.ollamaImport.enabled }}
+            - name: ollama-models
+              mountPath: {{ .Values.ollamaImport.modelsPath | quote }}
+              readOnly: true
+            {{- end }}
+          resources:
+            {{- if .Values.gpu.enabled }}
+            {{- $resources := deepCopy .Values.resources -}}
+            {{- $_ := set $resources.limits .Values.gpu.vendor .Values.gpu.count -}}
+            {{- toYaml $resources | nindent 12 }}
+            {{- else }}
+            {{- toYaml .Values.resources | nindent 12 }}
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: 8000
+            initialDelaySeconds: {{ .Values.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.livenessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.livenessProbe.timeoutSeconds }}
+          readinessProbe:
+            httpGet:
+              path: /api/v1/ready
+              port: 8000
+            initialDelaySeconds: {{ .Values.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.readinessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.readinessProbe.timeoutSeconds }}
+            failureThreshold: {{ .Values.readinessProbe.failureThreshold }}
+      volumes:
+        - name: models-storage
+          persistentVolumeClaim:
+            claimName: braincore-models-pvc
+        - name: chromadb-storage
+          persistentVolumeClaim:
+            claimName: braincore-chromadb-pvc
+        - name: training-storage
+          persistentVolumeClaim:
+            claimName: braincore-training-pvc
+        - name: logs-storage
+          persistentVolumeClaim:
+            claimName: braincore-logs-pvc
+        {{- if .Values.ollamaImport.enabled }}
+        - name: ollama-models
+          {{- if .Values.ollamaImport.existingClaim }}
+          persistentVolumeClaim:
+            claimName: {{ .Values.ollamaImport.existingClaim }}
+          {{- else if .Values.ollamaImport.hostPath }}
+          hostPath:
+            path: {{ .Values.ollamaImport.hostPath | quote }}
+            type: Directory
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        {{- end }}
+      {{- if .Values.openshift.enabled }}
+      securityContext:
+        runAsUser: {{ .Values.openshift.runAsUser }}
+        runAsNonRoot: true
+        fsGroup: {{ .Values.openshift.runAsUser }}
+      {{- end }}
+      {{- with .Values.gpu.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.gpu.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

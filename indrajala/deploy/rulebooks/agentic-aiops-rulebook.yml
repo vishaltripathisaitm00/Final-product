@@ -1,0 +1,25 @@
+---
+- name: INDRAJALA guarded AIOps rulebook
+  hosts: all
+  sources:
+    - ansible.eda.webhook:
+        host: 0.0.0.0
+        port: 5000
+  rules:
+    - name: Create plan for critical workload signal
+      condition: event.severity == "critical" and event.kind in ["CrashLoopBackOff", "NodePressure", "OperatorDegraded"]
+      action:
+        run_playbook:
+          name: playbooks/create-agentic-plan.yml
+          extra_vars:
+            objective: "{{ event.objective | default('Create guarded remediation plan') }}"
+            platform_id: "{{ event.platform_id | default('unknown') }}"
+            approval_required: true
+    - name: Queue evidence report for resolved remediation
+      condition: event.kind == "RemediationCompleted"
+      action:
+        run_playbook:
+          name: playbooks/capture-evidence.yml
+          extra_vars:
+            execution_id: "{{ event.execution_id }}"
+            dashboard_url: "{{ event.dashboard_url | default('http://aether:4317/health') }}"

@@ -1,0 +1,23 @@
+{
+  "name": "@indrajala/ui",
+  "version": "0.1.0",
+  "private": true,
+  "description": "INDRAJĀLA · AETHER — MERN GUI workspace.",
+  "workspaces": [
+    "aether",
+    "aether-server"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,web -c blue,magenta \"npm:dev:server\" \"npm:dev:web\"",
+    "dev:server": "npm --prefix aether-server run dev",
+    "dev:web": "npm --prefix aether run dev",
+    "build": "npm --prefix aether-server run build && npm --prefix aether run build",
+    "lint": "npm --prefix aether-server run lint && npm --prefix aether run lint",
+    "typecheck": "npm --prefix aether-server run typecheck && npm --prefix aether run typecheck",
+    "seed": "npm --prefix aether-server run seed",
+    "test": "npm --prefix aether-server test && npm --prefix aether test"
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.1"
+  }
+}

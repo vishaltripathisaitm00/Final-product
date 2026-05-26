@@ -1,0 +1,15 @@
+[package]
+name        = "indrajala-ebpf-agent"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "INDRAJĀLA eBPF Agent – Aya-based low-level packet classification & TC monitoring"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+thiserror = "2"
+tracing = "0.1"
+tokio = { version = "1", features = ["full"] }

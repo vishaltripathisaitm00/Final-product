@@ -1,0 +1,44 @@
+[package]
+name = "indrajala-gpu"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "INDRAJĀLA GPU – CUDA/HIP acceleration for ML inference"
+
+[features]
+default = []
+cuda = ["dep:cust"]
+hip = ["dep:cust"]
+wgpu = ["dep:wgpu", "dep:pollster"]
+webgpu = ["dep:wgpu", "dep:wasm-bindgen", "dep:web-sys"]
+
+[dependencies]
+anyhow.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+serde = { version = "1", features = ["derive"] }
+nalgebra = { version = "0.34", features = ["std"] }
+ndarray = { version = "0.17", features = ["rayon"] }
+rayon.workspace = true
+rand.workspace = true
+serde_json.workspace = true
+
+cust = { version = "0.3", optional = true }
+
+wgpu = { version = "24", optional = true, features = ["spirv"] }
+pollster = { version = "0.4", optional = true }
+wasm-bindgen = { version = "0.2", optional = true }
+web-sys = { version = "0.3", optional = true, features = ["console", "Window", "Navigator", "Gpu"] }
+
+blas-src = { version = "0.14", features = ["openblas"] }
+openblas-src = { version = "0.10", features = ["cblas", "lapacke"] }
+
+indrajala-core = { path = "../core" }
+
+[dev-dependencies]
+criterion.workspace = true
+
+[lib]
+name = "indrajala_gpu"
+crate-type = ["cdylib", "rlib"]

@@ -1,0 +1,17 @@
+[package]
+name        = "indrajala-governance"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "INDRAJĀLA Governance – Warden scoring model and cryptographic report sealing"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+thiserror = "2"
+tracing = "0.1"
+tokio = { version = "1", features = ["full"] }
+sha2 = "0.11"
+hex = "0.4"

@@ -1,0 +1,11 @@
+[package]
+name        = "indrajala-resilience"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "INDRAJALA resilience: Dijkstra token-ring stabilization and chaos runner contracts"
+
+[dependencies]
+serde.workspace = true
+

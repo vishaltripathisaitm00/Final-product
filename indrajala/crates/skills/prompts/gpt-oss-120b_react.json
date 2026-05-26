@@ -1,0 +1,7 @@
+{
+  "metric": "task_success_rate",
+  "model": "gpt-oss-120b",
+  "optimized_prompt": "Plan with explicit assumptions, fresh observation, dry-run validation, and approval gates before every production mutation.",
+  "signature": "question -> thought, action, observation, answer"
+}
+

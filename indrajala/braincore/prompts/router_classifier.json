@@ -1,0 +1,7 @@
+{
+  "metric": "routing_accuracy",
+  "optimized_prompt": "Classify infrastructure requests deterministically before selecting a model.",
+  "prompt_name": "router_classifier",
+  "score": 0.98,
+  "signature": "query -> task_type, complexity, role"
+}

@@ -1,0 +1,76 @@
+[package]
+name        = "indrajala-web"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "INDRAJĀLA Web – Axum runtime, REST API, WebSocket, embedded dashboard"
+
+[features]
+default = []
+
+[dependencies]
+tokio.workspace          = true
+axum.workspace           = true
+hyper.workspace          = true
+tower                   = { workspace = true, features = ["util"] }
+tower-http.workspace     = true
+tokio-tungstenite.workspace = true
+serde.workspace          = true
+serde_json.workspace     = true
+serde_yaml.workspace     = true
+anyhow.workspace         = true
+thiserror.workspace      = true
+tracing.workspace        = true
+chrono.workspace         = true
+uuid.workspace           = true
+futures.workspace        = true
+tonic.workspace          = true
+prost.workspace          = true
+async-trait.workspace    = true
+async-graphql.workspace  = true
+async-graphql-axum.workspace = true
+kube.workspace           = true
+k8s-openapi.workspace    = true
+indrajala-core              = { path = "../core" }
+indrajala-storage           = { path = "../storage" }
+indrajala-security          = { path = "../security" }
+indrajala-adapters          = { path = "../adapters" }
+indrajala-narada            = { path = "../narada" }
+indrajala-oracle            = { path = "../oracle" }
+indrajala-predict           = { path = "../predict" }
+indrajala-healing           = { path = "../healing" }
+indrajala-hardware          = { path = "../hardware" }
+indrajala-braincore         = { path = "../braincore" }
+indrajala-agents            = { path = "../agents" }
+indrajala-memory            = { path = "../memory" }
+indrajala-terminal          = { path = "../terminal" }
+indrajala-hardening         = { path = "../hardening" }
+indrajala-evidence          = { path = "../evidence" }
+indrajala-reporting         = { path = "../reporting" }
+indrajala-documentation     = { path = "../documentation" }
+indrajala-narada-local      = { path = "../narada_local" }
+indrajala-sandbox           = { path = "../sandbox" }
+indrajala-state-observer    = { path = "../state-observer" }
+indrajala-orchestrator      = { path = "../orchestrator" }
+indrajala-model-router      = { path = "../model-router" }
+indrajala-knowledge         = { path = "../knowledge" }
+indrajala-rag               = { path = "../rag" }
+indrajala-automation        = { path = "../automation" }
+indrajala-diagnostics       = { path = "../diagnostics" }
+indrajala-installer         = { path = "../installer" }
+indrajala-platform-registry = { path = "../platform-registry" }
+indrajala-resilience        = { path = "../resilience" }
+sha2.workspace           = true
+hmac.workspace           = true
+hex.workspace            = true
+reqwest.workspace        = true
+base64.workspace         = true
+secrecy.workspace        = true
+dashmap.workspace        = true
+once_cell.workspace      = true
+tokio-stream             = { version = "0.1", features = ["sync"] }
+
+[build-dependencies]
+tonic-build.workspace = true
+protoc-bin-vendored.workspace = true

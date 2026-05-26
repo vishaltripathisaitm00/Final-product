@@ -1,0 +1,51 @@
+{{- if .Values.modelUpdater.enabled }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: braincore-model-updater
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "braincore.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.modelUpdater.schedule | quote }}
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          serviceAccountName: braincore-sa
+          restartPolicy: OnFailure
+          containers:
+            - name: trigger
+              image: curlimages/curl:latest
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  if [ -z "{{ .Values.modelUpdater.manifestUrl }}" ]; then
+                    echo "No modelUpdater.manifestUrl configured; skipping update check."
+                    exit 0
+                  fi
+                  TOKEN="$(cat /var/run/secrets/braincore/token)"
+                  RESPONSE="$(curl -fsS -X POST http://braincore-service.{{ .Release.Namespace }}.svc.cluster.local:8000/api/v1/model/update \
+                    -H "X-Internal-Token: $TOKEN" \
+                    -H "Content-Type: application/json")"
+                  echo "$RESPONSE"
+                  if echo "$RESPONSE" | grep -q '"status"[[:space:]]*:[[:space:]]*"updated"'; then
+                    echo "Model updated; triggering rolling restart."
+                    KUBE_TOKEN="$(cat /var/run/secrets/kubernetes.io/serviceaccount/token)"
+                    NAMESPACE="$(cat /var/run/secrets/kubernetes.io/serviceaccount/namespace)"
+                    PATCH="{\"spec\":{\"template\":{\"metadata\":{\"annotations\":{\"braincore.indrajala.io/restartedAt\":\"$(date -Iseconds)\"}}}}}"
+                    curl -ksS -X PATCH "https://kubernetes.default.svc/apis/apps/v1/namespaces/${NAMESPACE}/deployments/braincore" \
+                      -H "Authorization: Bearer ${KUBE_TOKEN}" \
+                      -H "Content-Type: application/strategic-merge-patch+json" \
+                      --data "$PATCH"
+                  fi
+              volumeMounts:
+                - name: braincore-token
+                  mountPath: /var/run/secrets/braincore
+                  readOnly: true
+          volumes:
+            - name: braincore-token
+              secret:
+                secretName: {{ .Values.auth.tokenSecret }}
+{{- end }}

@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: indrajala
+  namespace: indrajala-system
+  labels:
+    app.kubernetes.io/name: indrajala
+spec:
+  selector:
+    app.kubernetes.io/name: indrajala
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

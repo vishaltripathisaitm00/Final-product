@@ -1,0 +1,24 @@
+apiVersion: gateway.agentgateway.dev/v1alpha1
+kind: AgentGateway
+metadata:
+  name: indrajala-agentgateway
+spec:
+  listeners:
+    - name: a2a
+      port: 9090
+      protocol: A2A
+    - name: mcp
+      port: 9091
+      protocol: MCP
+  routes:
+    - name: indrajala-local
+      match:
+        pathPrefix: /
+      backend:
+        url: http://127.0.0.1:8080
+  policy:
+    rbac:
+      enabled: true
+    audit:
+      enabled: true
+

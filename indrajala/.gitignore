@@ -1,0 +1,85 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  INDRAJĀLA — .gitignore
+#  Keep build artifacts, virtualenvs, secrets, and reference forks out of git.
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Node / JS / TS
+node_modules/
+.tooling/
+.tools/
+indrajala-ui/node_modules/
+indrajala-ui/.next/
+.next/
+.aether-runtime/
+**/.aether-runtime/
+ui/**/dist/
+ui/**/build/
+ui/**/.vite/
+ui/**/coverage/
+
+# Rust
+target/
+**/target/
+*.rlib
+*.rmeta
+fuzz/target/
+fuzz/Cargo.lock
+
+# Python
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+**/.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.venv/
+venv/
+env/
+*.egg-info/
+build/
+dist/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+reports/
+
+# IDE / OS
+.vscode/*
+!.vscode/settings.json
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Logs / artifacts
+*.log
+*.bak
+*.exe
+*.bin
+*.pid
+
+# Secrets / env
+.env
+.env.*
+!.env.example
+!.env.backend.example
+
+# Reference / scratch repos that should NEVER live in source control
+tmp_repos/
+**/tmp_repos/
+back-clone/
+**/back-clone/
+
+# Large local model & vector DB caches (paths used by braincore)
+.braincore/models/
+.braincore/chromadb/
+.braincore/logs/
+
+# Sandbox / runtime scratch
+/tmp/indrajala/

@@ -1,0 +1,15 @@
+[package]
+name = "indrajala-hardware"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "INDRAJĀLA hardware integrations for TPM, YubiKey, BCI, eye tracking, and holographic runtimes"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+thiserror.workspace = true
+anyhow.workspace = true
+blake3.workspace = true

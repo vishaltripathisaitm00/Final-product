@@ -1,0 +1,10 @@
+[build]
+jobs = 8
+
+[target.'cfg(all())']
+rustflags = [
+    "-Dwarnings",
+    # SurrealDB's embedded `kv-surrealkv` store (used by crates/storage) is
+    # gated behind this cfg flag — the documented way to enable it.
+    "--cfg", "surrealdb_unstable",
+]

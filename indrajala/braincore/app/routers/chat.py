@@ -1,0 +1,119 @@
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import StreamingResponse
+import os
+import time
+import asyncio
+from typing import List, Dict, Any
+from app.main import (
+    ChatSidecarRequest,
+    ChatSidecarResponse,
+    GenerateRequest,
+    GenerateResponse,
+    EmbedRequest,
+    EmbedResponse,
+)
+
+router = APIRouter()
+
+@router.post("/api/v1/chat")
+async def chat(req: ChatSidecarRequest) -> ChatSidecarResponse:
+    import app.main as main
+    try:
+        from app.main import get_current_run_tree
+        run_tree = get_current_run_tree()
+        if run_tree:
+            run_tree.metadata.update({
+                "provider": req.provider,
+                "model": req.model,
+                "messages_count": len(req.messages),
+            })
+    except Exception:
+        pass
+    errors: List[str] = []
+    for provider in dict.fromkeys(main.chat_provider_candidates(req.provider)):
+        provider = provider.strip().lower().replace("-", "_")
+        try:
+            if provider == "local":
+                result = await asyncio.to_thread(main.local_llama_chat, req)
+            else:
+                configured = main.chat_provider_config(provider)
+                result = await main.openai_compatible_chat(provider, req, configured) if configured else None
+            if result:
+                main.audit_log(
+                    "chat.jsonl",
+                    {
+                        "timestamp": main.utc_now_iso(),
+                        "provider": result.provider,
+                        "model": result.model,
+                        "messages": len(req.messages),
+                        "response_tokens": result.tokens_used,
+                        "elapsed_ms": result.latency_ms,
+                    },
+                )
+                return result
+        except HTTPException as error:
+            errors.append(f"{provider}: {error.detail}")
+        except Exception as error:
+            errors.append(f"{provider}: {error}")
+
+    return main.deterministic_chat(req, errors)
+
+@router.post("/api/v1/chat/stream")
+async def chat_stream(req: ChatSidecarRequest) -> StreamingResponse:
+    import app.main as main
+    return StreamingResponse(
+        main._chat_stream_generator(req),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+@router.post("/api/v1/generate")
+async def generate(req: GenerateRequest) -> GenerateResponse:
+    import app.main as main
+    if main.llm is None:
+        raise HTTPException(503, "Language model not loaded. Check /api/v1/model/status.")
+
+    start = time.time()
+    contexts: List[Dict[str, Any]] = []
+    if req.use_rag and main.chroma_collection and main.chroma_collection.count() > 0:
+        contexts = main.retrieve_context(main.chroma_collection, req.prompt, main.get_embedding, main.TOP_K_RETRIEVAL)
+
+    messages = main.build_prompt_with_context(
+        req.prompt, contexts, req.system_prompt, req.conversation_history
+    )
+    response = main.llm.create_chat_completion(
+        messages=messages,  # type: ignore[arg-type]
+        temperature=req.temperature,
+        top_p=req.top_p,
+        max_tokens=req.max_tokens,
+        stop=["<end_of_turn>", "<eos>"],
+    )
+    text = response["choices"][0]["message"]["content"].strip()  # type: ignore[index, union-attr]
+    tokens = response.get("usage", {}).get("total_tokens", 0)  # type: ignore[union-attr]
+    elapsed_ms = int((time.time() - start) * 1000)
+    sources = [{"name": item["source"], "relevance": f"{item['relevance']:.0%}"} for item in contexts]
+
+    main.audit_log(
+        "generate.jsonl",
+        {
+            "timestamp": main.utc_now_iso(),
+            "query": req.prompt[:200],
+            "response_tokens": tokens,
+            "elapsed_ms": elapsed_ms,
+            "sources_used": len(sources),
+        },
+    )
+    return main.GenerateResponse(
+        text=text,
+        model=os.path.basename(main.active_model_path),
+        sources=sources,
+        tokens_used=tokens,
+        inference_ms=elapsed_ms,
+    )
+
+@router.post("/api/v1/embed")
+async def embed(req: EmbedRequest) -> EmbedResponse:
+    import app.main as main
+    embedding = main.get_embedding(req.text)
+    return main.EmbedResponse(embedding=embedding, dimension=len(embedding))
+

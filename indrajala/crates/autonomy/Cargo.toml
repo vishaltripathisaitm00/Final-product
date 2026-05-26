@@ -1,0 +1,19 @@
+[package]
+name = "indrajala-autonomy"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "INDRAJĀLA Autonomy – 5‑Level Graduated Autonomy Engine & Graduation Ceremony"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+chrono = { workspace = true }
+tracing = { workspace = true }
+tokio = { workspace = true }
+uuid = { workspace = true }
+rand = { workspace = true }
+prometheus = { version = "0.13", default-features = false }
+lazy_static = { workspace = true }

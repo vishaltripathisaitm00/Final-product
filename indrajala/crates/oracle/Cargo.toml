@@ -1,0 +1,24 @@
+[package]
+name        = "indrajala-oracle"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "INDRAJĀLA Oracle – TF-IDF vector search, intent parsing, answer generation"
+
+[dependencies]
+tokio.workspace        = true
+serde.workspace        = true
+serde_json.workspace   = true
+anyhow.workspace       = true
+thiserror.workspace    = true
+tracing.workspace      = true
+chrono.workspace       = true
+uuid.workspace         = true
+dashmap.workspace      = true
+async-trait.workspace  = true
+reqwest.workspace      = true
+simd-json.workspace    = true
+blake3.workspace       = true
+indrajala-core         = { path = "../core" }
+indrajala-storage      = { path = "../storage" }

@@ -1,0 +1,309 @@
+
+server:
+  host: 0.0.0.0                    # Bind to all interfaces
+  port: 8443                        # Port (use 8443 or behind reverse proxy)
+  
+  tls_enabled: false                # Set true for direct HTTPS
+  tls_cert_path: /etc/indrajala/tls.crt   # x509 PEM format
+  tls_key_path: /etc/indrajala/tls.key    # Ed25519 or RSA PEM format
+  
+  worker_threads: null              # Auto-detect based on CPU count
+  keepalive_seconds: 75
+  request_timeout_seconds: 30
+  max_connections: 10000
+
+security:
+  master_key_path: /etc/indrajala/master.key
+  master_key_passphrase: ${INDRAJALA_MASTER_PASSPHRASE}  # From env var for security
+  master_key_expiry_days: 365
+  
+  session_ttl_seconds: 3600         # JWT expiry (1 hour)
+  max_auth_attempts: 3              # Failed attempts before lockout
+  lockout_duration_seconds: 86400   # 24 hours
+  self_destruct_on_final_failure: true  # 5th attempt triggers self-destruct
+  
+  self_destruct_enabled: true       # Enable irreversible shutdown
+  anti_tamper_enabled: true         # Enable debugger & integrity checks
+  integrity_check_interval_seconds: 60
+  debugger_detection_enabled: true  # Detect GDB, LLDB, strace, etc.
+  chassis_intrusion_detection_enabled: false  # Requires IPMI
+  
+  tpm_enabled: false                # Requires TPM 2.0 module
+  tpm_slot: 1                       # TPM NVRAM slot
+  yubi_enabled: false               # Requires YubiKey 5 Series
+  yubi_serial: null                 # YubiKey serial number
+  
+  use_post_quantum_crypto: false
+
+storage:
+  lmdb_path: /var/lib/indrajala/lmdb
+  lmdb_max_size_mb: 4096            # 4 GB
+  lmdb_read_only: false             # Set true for read-only deployments
+  
+  sqlite_path: /var/lib/indrajala/indrajala.db
+  
+  backup_enabled: true
+  backup_interval_hours: 24         # Daily backups
+  backup_retention_days: 30
+  backup_path: /var/backups/indrajala
+  
+  audit_enabled: true
+  audit_retention_days: 2555        # 7 years (SOC 2, FedRAMP requirement)
+  audit_retention_minutes: null     # Override days
+  
+  auto_compact_enabled: false       # Manual: `indrajala admin compact-lmdb`
+  auto_compact_interval_days: 7
+
+logging:
+  level: info                       # debug, info, warn, error
+  format: compact                   # compact, json, full
+  
+  log_dir: /var/log/indrajala
+  file_enabled: true
+  file_level: info
+  json_format: true                 # Structured logging
+  
+  audit_log_enabled: true
+  audit_log_path: /var/log/indrajala/audit.log
+  audit_format: json
+  
+  request_logging: false            # Log every HTTP request
+  slow_request_threshold_ms: 1000
+  
+  log_retention_days: 30
+  max_log_size_mb: 100
+
+platforms:
+  scan_interval_seconds: 300        # Scan every 5 minutes (0 = disable)
+  discovery_timeout_seconds: 30
+  max_concurrent_scans: 10          # Prevent resource exhaustion
+  
+  kubernetes:
+    api_retries: 3
+    watch_timeout_seconds: 30
+    event_buffer_size: 1000
+
+  supported_platforms: [kubernetes, eks, aks, gke, openshift]
+
+braincore:
+  url: ${BRAINCORE_URL:-http://braincore-service:8000}
+  internal_token: ${BRAINCORE_INTERNAL_TOKEN}
+  supported_platforms: ${SUPPORTED_PLATFORMS:-kubernetes,eks,aks,gke,openshift}
+  model_download_enabled: true
+  model_path: /models/qwen2.5-coder-7b-instruct-q4_k_m.gguf
+  model_download_url: https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF/resolve/main/qwen2.5-coder-7b-instruct-q4_k_m.gguf
+  model_sha256: ""
+  fallback_model_path: /models/Qwen3-4B-Q4_K_M.gguf
+  ollama_auto_pull_enabled: true
+  ollama_model: qwen2.5-coder:7b
+  accelerator: auto
+  agentic_runtime_backend: ${AGENTIC_RUNTIME_BACKEND:-native}
+  agentic_runtime_url: ${AGENTIC_RUNTIME_URL:-}
+  sandbox_runner_url: ${INDRAJALA_SANDBOX_RUNNER_URL:-http://sandbox-runner:8080}
+
+connected_ai_engine:
+  groq_enabled: ${INDRAJALA_GROQ_ENABLED:-true}
+  cerebras_enabled: ${INDRAJALA_CEREBRAS_ENABLED:-true}
+  sambanova_enabled: ${INDRAJALA_SAMBANOVA_ENABLED:-true}
+  groq_api_key: ${GROQ_API_KEY}
+  cerebras_api_key: ${CEREBRAS_API_KEY}
+  sambanova_api_key: ${SAMBANOVA_API_KEY}
+  active_kube_platform: ${INDRAJALA_ACTIVE_KUBE_PLATFORM:-kubernetes}
+  max_concurrent_jobs: ${INDRAJALA_AI_ENGINE_MAX_JOBS:-8}
+  offline_rules_fallback: ${INDRAJALA_OFFLINE_RULES_FALLBACK:-true}
+  see_model_override: ${INDRAJALA_SEE_MODEL:-}
+  predict_model_override: ${INDRAJALA_PREDICT_MODEL:-}
+  heal_model_override: ${INDRAJALA_HEAL_MODEL:-}
+  kubeconfig_paths:
+    gke: ${GKE_KUBECONFIG_PATH:-}
+    eks: ${EKS_KUBECONFIG_PATH:-}
+    aks: ${AKS_KUBECONFIG_PATH:-}
+    kubernetes: ${K8S_KUBECONFIG_PATH:-}
+    openshift: ${OPENSHIFT_KUBECONFIG_PATH:-}
+
+narada:
+  kb_file_path: /var/lib/indrajala/knowledge-base.json
+  kb_max_entries: 10000
+  
+  kb_sync_enabled: false
+  kb_sync_interval_hours: 24
+  kb_sync_source: https://access.redhat.com/labs/psknowledgearticle/
+  kb_sync_offline_token: ${INDRAJALA_REDHAT_OFFLINE_TOKEN}
+  
+  llm_enabled: true                 # BrainCore local AI service
+  llm_provider: braincore
+  llm_api_key: null
+  llm_model: qwen2.5-coder-7b-instruct-q4_k_m.gguf
+  
+  max_context_tokens: 4096
+  confidence_threshold: 0.85        # Don't answer below this confidence
+  intent_parser_cache_size: 1000
+  
+  voice_enabled: false              # Web Speech API support
+  voice_languages: [en, es, fr, de, ja, zh, pt, hi, ar, ru, ko, it]
+
+# Google Cloud Text-to-Speech Configuration
+voice_tts:
+  enabled: true                         # Enable Google Cloud TTS
+  engine: google-cloud                  # TTS engine (google-cloud or free-fallback)
+  google_cloud_key_path: null           # Path to Google Cloud service account JSON key
+                                        # If null, uses GOOGLE_APPLICATION_CREDENTIALS env var
+  default_voice: "en-IN-Journey-F"      # Default Conversational voice (Indian English female)
+  alternative_voices:
+    - "en-IN-Journey-D"                 # Indian English male conversational
+    - "en-IN-Neural2-A"                 # Indian English professional female
+    - "hi-IN-Neural2-A"                 # Hindi professional female
+  default_speaking_rate: 0.9            # 0.25 - 4.0 (0.9 = calm and clear)
+  default_pitch: 0.0                    # -20.0 - 20.0 (0 = neutral)
+  default_audio_encoding: "MP3"         # MP3, LINEAR16, OGG_OPUS, MULAW
+  sample_rate_hz: 24000                 # High quality sample rate
+  effects_profile: "telephony-class-application"  # Optimize for clarity
+
+predictions:
+  enabled: true
+  max_lookahead_hours: 720          # Max 30 days
+  confidence_interval: 0.95         # 95% CI for forecasts
+  
+  models:
+    linear_regression:
+      enabled: true
+      min_historical_points: 50
+      lookback_window_days: 30
+    
+    holt_winters:
+      enabled: true
+      min_historical_points: 100
+      seasonal_period_days: 7
+    
+    isolation_forest:
+      enabled: true
+      contamination: 0.05           # Expected % of anomalies
+      n_estimators: 100
+    
+    markov_chain:
+      enabled: true
+      max_states: 50
+      lookback_window_days: 14
+    
+    prophet:
+      enabled: false
+      min_historical_points: 365
+      yearly_seasonality: true
+      weekly_seasonality: true
+  
+  retraining_interval_hours: 24
+  retraining_lookback_days: 90
+  
+  alert_on_prediction:
+    failure_probability_threshold: 0.75
+    anomaly_z_score_threshold: 3.0
+    send_to: email,webhook,slack
+
+performance:
+  low_spec_mode: false              # Set true for 1 core, 512 MB RAM
+  max_memory_mb: 4096
+  memory_threshold_percent: 90      # Start cleanup at 90%
+  
+  simd_enabled: true                # Use SIMD for crypto if available
+  lto_enabled: true                 # Link-Time Optimization (build feature)
+  panic_abort: true                 # Abort on panic vs. unwind
+  
+  tokio_worker_threads: null        # Auto-detect
+  tokio_thread_stack_size_mb: 2
+  
+  query_cache_enabled: true
+  query_cache_ttl_seconds: 300
+  query_cache_max_entries: 10000
+  
+  event_channel_capacity: 10000
+  broadcast_channel_capacity: 1000
+
+api:
+  rate_limit_enabled: true
+  rate_limit_unauthenticated: 10
+  rate_limit_authenticated: 1000
+  rate_limit_auth_endpoint: 5
+  
+  cors_enabled: true
+  cors_origins:
+    - http://localhost:3000
+    - http://localhost:8443
+    - https://*.indrajala.io
+  cors_methods: [GET, POST, OPTIONS]
+  cors_headers: [Authorization, Content-Type, X-Request-ID]
+  
+  gzip_enabled: true
+  gzip_min_size_bytes: 1024
+  
+  trace_id_enabled: true
+  trace_id_header: X-Request-ID
+
+webhooks:
+  enabled: false
+  
+  inbound_enabled: false
+  inbound_path: /webhooks/inbound
+  inbound_timeout_seconds: 10
+  
+  outbound_enabled: false
+  outbound_destinations:
+    - url: https://hooks.slack.com/services/XXX
+      events: [SecurityAlert, PredictionGenerated]
+      retry_max_attempts: 3
+      retry_backoff_seconds: 60
+  
+  hmac_secret: ${INDRAJALA_WEBHOOK_SECRET}
+  hmac_algorithm: sha256
+
+deployment:
+  environment: development          # development, staging, production
+  
+  auto_update_enabled: false
+  auto_update_channel: stable       # stable, beta, nightly
+  auto_update_time_utc: "02:00"     # 2 AM UTC
+  
+  deployment_type: standalone       # standalone, ha, air-gapped
+  
+  ha_enabled: false
+  ha_mode: raft                     # raft, etcd-backed
+  ha_peers: []                      # Other INDRAJĀLA instances
+  
+  ha_tls_enabled: false
+  ha_ca_path: /etc/indrajala/ha-ca.crt
+  ha_cert_path: /etc/indrajala/ha-cert.crt
+  ha_key_path: /etc/indrajala/ha-key.key
+
+compliance:
+  soc2_type_2: true
+  iso_27001: true
+  fedramp_moderate: true
+  pci_dss_3_2_1: true
+  hipaa: true
+  gdpr: true
+  fips_140_3: false                 # Requires hardware crypto module
+  
+  collect_audit_logs: true
+  collect_security_logs: true
+  collect_access_logs: true
+  
+  audit_report_frequency: monthly   # daily, weekly, monthly
+  audit_report_email: ${INDRAJALA_AUDIT_EMAIL}
+
+self_destruct:
+  grace_period_days: 30             # 30 days before forced self-destruct
+  
+  overwrite_memory: true            # DoD 5220.22-M (7 passes)
+  overwrite_disk: true
+  clear_tpm: true
+  physical_damage: false
+  
+  notify_owner_before_destruct: true
+  notification_days_before: 7
+
+features:
+  experimental_llm: false           # Use LLM for expanded Q&A
+  experimental_p2p_learning: false  # P2P global learning network
+  experimental_ar_dashboard: false  # AR mode for WebXR
+  
+  enable_telemetry: false           # Send anonymized usage stats
+  enable_marketplace: false

@@ -1,0 +1,25 @@
+[package]
+name = "indrajala-sovereign"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "INDRAJĀLA Sovereign Engine - Core Orchestrator"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+chrono = { workspace = true }
+anyhow = { workspace = true }
+indrajala-curiosity = { path = "../curiosity" }
+gbrain-native = { path = "../gbrain-native" }
+indrajala-self-training = { path = "../self-training" }
+indrajala-self-modification = { path = "../self-modification" }
+indrajala-internet-learner = { path = "../internet-learner" }
+indrajala-model-orchestrator = { path = "../model-orchestrator" }
+indrajala-self-evolution = { path = "../self-evolution" }
+indrajala-skill-engine = { path = "../skill-engine" }
+indrajala-healing-verifier = { path = "../healing-verifier" }

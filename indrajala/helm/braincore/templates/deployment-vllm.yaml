@@ -1,0 +1,54 @@
+{{- if .Values.vllm.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: braincore-vllm
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: braincore-vllm
+    {{- include "braincore.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: braincore-vllm
+  template:
+    metadata:
+      labels:
+        app: braincore-vllm
+        {{- include "braincore.labels" . | nindent 8 }}
+    spec:
+      containers:
+        - name: vllm
+          image: "{{ .Values.vllm.image.repository }}:{{ .Values.vllm.image.tag }}"
+          imagePullPolicy: {{ .Values.vllm.image.pullPolicy }}
+          args:
+            - "--model"
+            - {{ .Values.vllm.model | quote }}
+            - "--tensor-parallel-size"
+            - {{ .Values.vllm.tensorParallelSize | quote }}
+            - "--served-model-name"
+            - {{ .Values.ollamaImport.model | quote }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.vllm.port }}
+          resources:
+            {{- toYaml .Values.vllm.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: braincore-vllm
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: braincore-vllm
+    {{- include "braincore.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    app: braincore-vllm
+  ports:
+    - name: http
+      port: {{ .Values.vllm.port }}
+      targetPort: http
+{{- end }}

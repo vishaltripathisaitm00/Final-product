@@ -1,0 +1,28 @@
+[package]
+name        = "indrajala-adapters"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "INDRAJĀLA Adapters – Kubernetes, EKS, AKS, GKE, and OpenShift"
+
+[features]
+default = []
+
+[dependencies]
+tokio.workspace      = true
+serde.workspace      = true
+serde_json.workspace = true
+anyhow.workspace     = true
+thiserror.workspace  = true
+tracing.workspace    = true
+async-trait.workspace = true
+chrono.workspace     = true
+uuid.workspace       = true
+reqwest.workspace    = true
+kube.workspace       = true
+k8s-openapi = { workspace = true, features = ["v1_30"] }
+futures.workspace    = true
+simd-json.workspace  = true
+
+indrajala-core          = { path = "../core" }

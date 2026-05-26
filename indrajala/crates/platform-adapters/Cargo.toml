@@ -1,0 +1,12 @@
+[package]
+name        = "indrajala-platform-adapters"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "INDRAJALA Kubernetes platform detection and progressive disclosure skill selection"
+
+[dependencies]
+serde.workspace      = true
+serde_json.workspace = true
+

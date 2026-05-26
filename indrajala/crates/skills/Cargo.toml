@@ -1,0 +1,16 @@
+[package]
+name = "indrajala-skills"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+dashmap = "6"
+thiserror = "2"
+uuid = { version = "1", features = ["v4", "serde"] }
+anyhow = "1"
+
+[lib]
+name = "skills"
+path = "src/lib.rs"

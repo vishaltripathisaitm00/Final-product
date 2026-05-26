@@ -1,0 +1,32 @@
+[package]
+name        = "indrajala-reporting"
+version.workspace     = true
+edition.workspace     = true
+authors.workspace     = true
+license.workspace     = true
+description = "INDRAJĀLA reporting: PDF / XLSX / DOCX / JSON / CSV"
+
+[dependencies]
+tokio.workspace       = true
+async-trait.workspace = true
+serde.workspace       = true
+serde_json.workspace  = true
+chrono.workspace      = true
+uuid.workspace        = true
+tracing.workspace     = true
+thiserror.workspace   = true
+anyhow.workspace      = true
+sha2.workspace        = true
+hex.workspace         = true
+dashmap.workspace     = true
+futures.workspace     = true
+
+rust_xlsxwriter.workspace   = true
+csv.workspace               = true
+html-escape.workspace       = true
+
+indrajala-core      = { path = "../core" }
+indrajala-storage   = { path = "../storage" }
+indrajala-evidence  = { path = "../evidence" }
+indrajala-hardening = { path = "../hardening" }
+indrajala-terminal  = { path = "../terminal" }

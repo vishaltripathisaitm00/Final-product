@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: indrajala
+  namespace: indrajala-system
+  labels:
+    app.kubernetes.io/name: indrajala
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: indrajala
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: indrajala
+    spec:
+      serviceAccountName: indrajala
+      containers:
+        - name: indrajala
+          image: indrajala:latest
+          imagePullPolicy: IfNotPresent
+          args: ["serve", "--config", "/etc/indrajala/config.yaml"]
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: INDRAJALA_MASTER_PASSPHRASE
+              valueFrom:
+                secretKeyRef:
+                  name: indrajala-master-key
+                  key: passphrase
+          volumeMounts:
+            - name: config
+              mountPath: /etc/indrajala
+              readOnly: true
+            - name: data
+              mountPath: /var/lib/indrajala
+            - name: logs
+              mountPath: /var/log/indrajala
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            runAsNonRoot: true
+            runAsUser: 1000
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: config
+          configMap:
+            name: indrajala-config
+        - name: data
+          emptyDir: {}
+        - name: logs
+          emptyDir: {}

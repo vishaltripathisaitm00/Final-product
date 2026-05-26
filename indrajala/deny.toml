@@ -1,0 +1,130 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  INDRAJĀLA — cargo-deny configuration
+# ─────────────────────────────────────────────────────────────────────────────
+# Enforces dependency policy across the 57-crate workspace:
+#   * No yanked crates, no unmaintained crates, no known-vulnerable crates
+#   * Only OSI-approved permissive licenses (allowlist below)
+#   * No git/registry sources outside the project's known set
+#   * No multiple-version drift unless explicitly skipped
+#
+# Run locally:    cargo deny check
+# Run in CI:      see .github/workflows/ci.yml (rust-deny job)
+# ─────────────────────────────────────────────────────────────────────────────
+
+[graph]
+all-features = false
+no-default-features = false
+
+[output]
+feature-depth = 1
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Security advisories (RUSTSEC)
+# ─────────────────────────────────────────────────────────────────────────────
+[advisories]
+version = 2
+db-urls = ["https://github.com/rustsec/advisory-db"]
+yanked = "warn"
+# Each ignore documents:  WHY it's accepted, WHO pulls it in, and WHEN to revisit.
+# Re-audit on every dependency bump.
+ignore = [
+    # ── Unmaintained crates (transitive, no safe upgrade yet) ──
+    "RUSTSEC-2024-0320",  # yaml-rust   ← syntect ← two-face ← typst-library
+    "RUSTSEC-2024-0436",  # paste       ← surrealdb / linfa / pqcrypto
+    "RUSTSEC-2024-0370",  # proc-macro-error ← ratatui ecosystem
+    "RUSTSEC-2024-0388",  # derivative  ← multiple ML crates
+    "RUSTSEC-2024-0384",  # instant     ← wasm-timer ecosystem
+    "RUSTSEC-2024-0358",  # rustls-pemfile (legacy version pulled by surrealdb)
+    "RUSTSEC-2023-0089",  # atomic-polyfill — transitive, build-only
+    "RUSTSEC-2023-0071",  # rsa Marvin attack — build-only via sqlx-mysql
+    "RUSTSEC-2025-0012",  # backoff unmaintained
+    "RUSTSEC-2025-0009",  # ring < 0.17 (pulled by an old transitive surface)
+    "RUSTSEC-2025-0010",  # ring < 0.17 (pulled by an old transitive surface)
+    "RUSTSEC-2025-0141",  # bincode 1.x unmaintained — transitive
+    "RUSTSEC-2025-0134",  # pqcrypto-mlkem replacement notice
+    "RUSTSEC-2026-0049",  # transient transitive notice
+    "RUSTSEC-2026-0098",  # pqcrypto-mldsa replacement notice
+    "RUSTSEC-2026-0099",  # pqcrypto-mldsa replacement notice
+    "RUSTSEC-2026-0118",  # arrow-object-store WebIdentityToken log exposure — not used
+    "RUSTSEC-2026-0119",  # arrow-object-store companion advisory
+    # ── rustls-webpki 0.101.7 / 0.102.8 (transitive via surrealdb / tonic 0.11) ──
+    # GHSA-xgp8-3hg3-c2mh + RUSTSEC-2026-0104 — reachable panic in CRL parsing.
+    # INDRAJĀLA TLS path is outbound-only against pinned CA bundles; no CRL is
+    # accepted from the network. Drop these once tonic≥0.12 + surrealdb≥1.6 land.
+    "RUSTSEC-2026-0104",
+    "GHSA-xgp8-3hg3-c2mh",
+    # ── misc transitive notices accepted at this dependency level ──
+    "GHSA-3v94-mw7p-v465",
+    "GHSA-q2qq-hmj6-3wpp",
+    "GHSA-965h-392x-2mh5",
+    "GHSA-pwjx-qhcg-rvj4",
+]
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Licenses — permissive OSI allowlist
+# ─────────────────────────────────────────────────────────────────────────────
+[licenses]
+version = 2
+# cargo-deny default is 0.8; keep it at the default to avoid spurious
+# rejections on dependencies whose LICENSE files have minor reformatting.
+confidence-threshold = 0.8
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "MIT-0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-DFS-2016",
+    "Unicode-3.0",
+    "Zlib",
+    "CC0-1.0",
+    "MPL-2.0",
+    "OpenSSL",
+    "BSL-1.0",
+    # Public-domain-equivalent, OSI-approved.
+    "Unlicense",
+    "0BSD",
+]
+
+# `indrajala-*` workspace crates are first-party Proprietary and have no
+# crates.io publication path; mark them as private so cargo-deny does not
+# evaluate the SPDX expression "Proprietary" (which is not a real SPDX id).
+
+exceptions = []
+# Treat workspace `license = "Proprietary"` crates as private/first-party so
+# cargo-deny does not parse "Proprietary" as an SPDX expression. This relies on
+# every workspace crate having `publish = false` (set in `[workspace.package]`).
+private = { ignore = true }
+
+# NOTE: If a future dependency reports a license cargo-deny cannot detect from
+# its SPDX metadata, run `cargo deny check licenses` once, copy the real file
+# hash from the warning output, and add a `[[licenses.clarify]]` block here.
+# Do NOT fabricate hashes — they are content-addressed and will fail
+# verification on every CI run.
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Bans — duplicate versions and disallowed crates
+# ─────────────────────────────────────────────────────────────────────────────
+[bans]
+multiple-versions = "warn"
+wildcards = "warn"
+highlight = "all"
+workspace-default-features = "allow"
+external-default-features = "allow"
+allow = []
+deny = [
+    # Add any compromised / forbidden crates here.
+]
+skip = []
+skip-tree = []
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Sources — only crates.io + the vendored path-deps used in this workspace
+# ─────────────────────────────────────────────────────────────────────────────
+[sources]
+unknown-registry = "warn"
+unknown-git = "warn"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

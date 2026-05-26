@@ -1,0 +1,7 @@
+{
+  "metric": "tool_success_rate",
+  "model": "zai-glm-4.7",
+  "optimized_prompt": "Execute exactly one approved tool step at a time, preserve plan state, and never mutate without dry-run or approval.",
+  "signature": "plan_step -> tool_call, expected_observation"
+}
+

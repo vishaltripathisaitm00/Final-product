@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: indrajala-config
+  namespace: indrajala-system
+data:
+  config.yaml: |
+    server:
+      host: 0.0.0.0
+      port: 8080
+    logging:
+      level: info
+      audit_log_enabled: true

@@ -1,0 +1,31 @@
+[package]
+name = "indrajala-documentation"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "INDRAJĀLA documentation and report generation engine"
+
+[dependencies]
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+tracing.workspace = true
+thiserror.workspace = true
+anyhow.workspace = true
+dashmap.workspace = true
+regex.workspace = true
+tempfile.workspace = true
+lopdf.workspace = true
+html-escape.workspace = true
+
+indrajala-core = { path = "../core" }
+indrajala-storage = { path = "../storage" }
+indrajala-diagram = { path = "../diagram" }
+
+ironpress = { path = "../../../doc-repo/ironpress" }
+renderreport = { path = "../../../doc-repo/renderreport" }
+office_oxide = { path = "../../../doc-repo/office_oxide" }
+mermaid_core = { package = "mermaid-core", path = "../../../doc-repo/mermaid-rs/crates/mermaid-core" }
