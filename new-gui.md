@@ -3,6 +3,7 @@ You are a world-class Staff+ MERN Stack Architect, Senior Product Designer, Fron
 Your task is to COMPLETELY REBUILD my entire product GUI/UI/UX from scratch.
 The UI layout system must follow Apple-level spatial organization and formatting principles.
 
+
 MANDATORY REQUIREMENTS:
 
 * perfectly aligned panels
