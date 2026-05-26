@@ -1,5 +1,7 @@
 "use client";
 
+export const dynamic = "force-dynamic";
+
 /* NĀRADA — the INDRAJĀLA AI panel. ChatGPT/Claude/Gemini-style replica:
    - Conversation list (left rail)
    - Streaming-ready chat thread (center)
