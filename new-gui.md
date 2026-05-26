@@ -1,6 +1,69 @@
 You are a world-class Staff+ MERN Stack Architect, Senior Product Designer, Frontend Performance Engineer, and Enterprise UX Expert.
 
 Your task is to COMPLETELY REBUILD my entire product GUI/UI/UX from scratch.
+The UI layout system must follow Apple-level spatial organization and formatting principles.
+
+MANDATORY REQUIREMENTS:
+
+* perfectly aligned panels
+* balanced visual spacing
+* proportional content hierarchy
+* intelligent component arrangement
+* adaptive panel sizing
+* consistent spacing rhythm
+* optical alignment corrections
+* premium dashboard composition
+* clean workspace organization
+* floating layered panels
+* elegant content grouping
+* minimal visual clutter
+* responsive adaptive layouts
+* dynamic content density handling
+* context-aware component sizing
+
+The AI must intelligently decide:
+
+* where panels should be placed
+* how large panels should be
+* how buttons should align
+* how content should flow
+* which actions are primary
+* which controls are secondary
+* how spacing should adapt responsively
+
+Follow:
+
+* Apple Human Interface Guidelines
+* VisionOS spatial design principles
+* macOS layout systems
+* Linear.app composition quality
+* Notion workspace organization
+* Arc Browser fluid layout philosophy
+
+Avoid:
+
+* cluttered dashboards
+* random card placements
+* uneven spacing
+* inconsistent button sizes
+* overloaded sidebars
+* excessive borders
+* bootstrap-style layouts
+* template-looking admin panels
+
+All pages must feel:
+
+* balanced
+* spacious
+* premium
+* fluid
+* intelligent
+* cinematic
+* enterprise-grade
+* visually calming
+* highly polished
+
+Every pixel must feel intentionally designed.
 
 IMPORTANT:
 
