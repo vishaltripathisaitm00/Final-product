@@ -41,6 +41,62 @@ interface SearchErr {
   detail?: string;
 }
 
+export function rankSearchResults(results: SearchResult[], limit: number): SearchResult[] {
+  const scored = results.map(r => {
+    const url = (r.url ?? "").toLowerCase();
+    const title = (r.title ?? "").toLowerCase();
+    const snippet = (r.snippet ?? "").toLowerCase();
+    
+    let score = 0;
+    
+    // Priority 1: Official docs, vendor advisories, status pages
+    if (
+      url.includes("access.redhat.com") ||
+      url.includes("docs.openshift.com") ||
+      url.includes("kubernetes.io") ||
+      url.includes("nvd.nist.gov") ||
+      url.includes("cve.org") ||
+      url.includes("github.com/kubernetes") ||
+      url.includes("github.com/openshift") ||
+      url.includes("status.redhat.com") ||
+      url.includes("k8s.io")
+    ) {
+      score += 100;
+    } 
+    // Priority 2: Primary tech repositories, major vendors
+    else if (
+      url.includes("github.com") ||
+      url.includes("microsoft.com") ||
+      url.includes("aws.amazon.com") ||
+      url.includes("google.com") ||
+      url.includes("oracle.com") ||
+      url.includes("docker.com") ||
+      url.includes("hashicorp.com")
+    ) {
+      score += 50;
+    }
+    
+    // Specific keywords
+    if (title.includes("official") || snippet.includes("official")) {
+      score += 10;
+    }
+    if (title.includes("advisory") || snippet.includes("advisory") || title.includes("security bulletin")) {
+      score += 20;
+    }
+    if (title.includes("documentation") || title.includes("docs") || snippet.includes("documentation")) {
+      score += 15;
+    }
+    if (title.includes("status page") || snippet.includes("status page") || url.includes("status")) {
+      score += 30;
+    }
+    
+    return { result: r, score };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored.map(s => s.result).slice(0, limit);
+}
+
 export async function webSearchTool(args: { query: string; limit?: number }): Promise<SearchOk | SearchErr> {
   const query = (args.query ?? "").trim();
   if (!query) {
@@ -49,18 +105,26 @@ export async function webSearchTool(args: { query: string; limit?: number }): Pr
   }
   const limit = Math.max(1, Math.min(20, args.limit ?? 5));
 
-  // Provider preference order — pick whichever key is configured.
+  // Retrieve raw search results using preferred backend
+  let res: SearchOk | SearchErr;
   if (process.env.TAVILY_API_KEY) {
-    return await searchViaTavily(query, limit);
+    res = await searchViaTavily(query, limit * 2); // fetch slightly more to allow re-ranking room
+  } else if (process.env.BRAVE_SEARCH_API_KEY) {
+    res = await searchViaBrave(query, limit * 2);
+  } else {
+    const yahooRes = await searchViaYahoo(query, limit * 2);
+    if (yahooRes.ok && yahooRes.results.length > 0) {
+      res = yahooRes;
+    } else {
+      res = await searchViaDuckDuckGo(query, limit * 2);
+    }
   }
-  if (process.env.BRAVE_SEARCH_API_KEY) {
-    return await searchViaBrave(query, limit);
+
+  if (res.ok) {
+    res.results = rankSearchResults(res.results, limit);
+    res.count = res.results.length;
   }
-  const yahooRes = await searchViaYahoo(query, limit);
-  if (yahooRes.ok && yahooRes.results.length > 0) {
-    return yahooRes;
-  }
-  return await searchViaDuckDuckGo(query, limit);
+  return res;
 }
 
 async function searchViaTavily(query: string, limit: number): Promise<SearchOk | SearchErr> {
