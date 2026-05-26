@@ -140,14 +140,14 @@
   --chart-4: oklch(0.7 0.22 22);
   --chart-5: oklch(0.72 0.18 230);
 
-  --sidebar: oklch(0.15 0.006 264);
-  --sidebar-foreground: oklch(0.97 0 0);
-  --sidebar-primary: oklch(0.72 0.2 264);
-  --sidebar-primary-foreground: oklch(0.12 0 0);
-  --sidebar-accent: oklch(0.22 0.015 264);
-  --sidebar-accent-foreground: oklch(0.97 0 0);
-  --sidebar-border: oklch(1 0 0 / 6%);
-  --sidebar-ring: oklch(0.72 0.2 264);
+  --sidebar: oklch(0.155 0.01 264);
+  --sidebar-foreground: oklch(0.975 0.003 264);
+  --sidebar-primary: oklch(0.745 0.2 264);
+  --sidebar-primary-foreground: oklch(0.13 0.008 264);
+  --sidebar-accent: oklch(0.225 0.018 264);
+  --sidebar-accent-foreground: oklch(0.975 0.003 264);
+  --sidebar-border: oklch(1 0 0 / 0.06);
+  --sidebar-ring: oklch(0.745 0.2 264);
 }
 
 @layer base {
