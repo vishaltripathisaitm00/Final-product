@@ -1,14 +1,14 @@
 # Indrajāla V2 Engineering Pack - Complete Implementation Guide
 
 **Generated**: 2026-05-26  
-**Status**: ✅ ALL FILES ANALYZED & REQUIREMENTS EXTRACTED  
-**Next Phase**: Phase 0 Foundation Implementation  
+**Status**: Phase 0 foundation in progress: V2 docs analyzed, runtime schema projection and local infra compose implemented  
+**Next Phase**: Reconcile exact PostgreSQL V2 schema with existing migrations, then wire Kanban/signal APIs  
 
 ---
 
 ## EXECUTIVE SUMMARY
 
-The v2_engineering_pack folder contains 14 comprehensive engineering documents totaling **~5,437 lines** that define the complete Indrajāla V2 platform architecture, design, schema, APIs, workflows, and deployment.
+The v2_engineering_pack folder contains 14 comprehensive engineering documents totaling **~5,678 lines** that define the complete Indrajāla V2 platform architecture, design, schema, APIs, workflows, and deployment.
 
 This document consolidates all requirements and provides the implementation checklist.
 
@@ -617,11 +617,11 @@ Key principles from new-ai-builder.md:
 
 ### Phase 0: Foundation
 
-- [ ] Create Rust workspace with Cargo.toml
-- [ ] Generate PostgreSQL schema from database-schema.sql (480 lines, exact)
-- [ ] Create Axum API server with auth middleware
-- [ ] Set up migrations (sqlx or similar)
-- [ ] Docker Compose with Postgres, Redis, Temporal, OPA, Qdrant, MinIO
+- [x] Create Rust workspace with Cargo.toml (existing workspace verified via storage crate tests)
+- [ ] Generate PostgreSQL schema from database-schema.sql (480 lines, exact) - pending exact reconciliation with existing `users`/`approvals` migrations
+- [ ] Create Axum API server with auth middleware - existing server present; V2 route parity review pending
+- [x] Set up migrations (runtime SQLite V2 projection implemented from `database-schema.sql`; PostgreSQL exact migration still pending)
+- [x] Docker Compose with Postgres, Redis, Temporal, OPA, Qdrant, MinIO
 - [ ] Basic React/Vue UI shell
 - [ ] Deploy and verify: API runs, DB migrates, card created manually
 
@@ -1002,4 +1002,3 @@ helm install indrajala ./charts/indrajala/ \
 **Next Phase**: Begin Phase 0 Foundation implementation
 
 **Estimated Timeline**: 2-3 months for solo developer to complete all 16 phases
-
