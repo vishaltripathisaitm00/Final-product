@@ -1,6 +1,13 @@
-//! Crate remediation-engine for Indrajāla V2
-use tracing::info;
+//! Auto-remediation deployment patching payload generation and rollout executors
+pub struct RemediationCortex;
 
-pub fn init() {
-    info!("Initializing remediation-engine module...");
+impl RemediationCortex {
+    pub fn construct_rollout_restart_payload(deployment: &str, namespace: &str) -> String {
+        format!(
+            "kubectl patch deployment {} -n {} -p '{{\"spec\":{{\"template\":{{\"metadata\":{{\"annotations\":{{\"restartedAt\":\"{:?}\"}}}}}}}}}}'",
+            deployment,
+            namespace,
+            chrono::Utc::now()
+        )
+    }
 }

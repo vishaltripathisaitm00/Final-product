@@ -1,6 +1,12 @@
-//! Crate model-router for Indrajāla V2
-use tracing::info;
+//! OpenAI / Ollama compatible task routing and model switching router
+pub struct ModelRouter;
 
-pub fn init() {
-    info!("Initializing model-router module...");
+impl ModelRouter {
+    pub fn route_task(task_type: &str) -> String {
+        match task_type {
+            "rca" => "deepseek-coder:6.7b".to_string(),
+            "triage" => "llama3.1:8b".to_string(),
+            _ => "mistral:7b".to_string(),
+        }
+    }
 }

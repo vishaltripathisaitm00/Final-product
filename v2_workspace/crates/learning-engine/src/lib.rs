@@ -1,6 +1,12 @@
-//! Crate learning-engine for Indrajāla V2
-use tracing::info;
+//! Operations learning engine to extract failure/success runbook pattern recommendations
+pub struct LearningEngine;
 
-pub fn init() {
-    info!("Initializing learning-engine module...");
+impl LearningEngine {
+    pub fn extract_pattern(commands: &[String], success: bool) -> String {
+        if success {
+            format!("Success Pattern Extracted: {}", commands.join(" -> "))
+        } else {
+            format!("Failure Signature Recorded: {}", commands.join(" -> "))
+        }
+    }
 }

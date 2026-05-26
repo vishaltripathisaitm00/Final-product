@@ -1,6 +1,12 @@
-//! Crate knowledge-engine for Indrajāla V2
-use tracing::info;
+//! Knowledge Acquisition and RAG runbook context retriever
+pub struct KnowledgeEngine;
 
-pub fn init() {
-    info!("Initializing knowledge-engine module...");
+impl KnowledgeEngine {
+    pub fn retrieve_runbook_context(query: &str) -> Vec<String> {
+        vec![
+            format!("Correlated Runbook: Out-Of-Memory Mitigations matching '{}'", query),
+            "Step 1: Check JVM heap limits vs container limits.".to_string(),
+            "Step 2: If leak suspected, trigger thread dump and execute rollover restart.".to_string(),
+        ]
+    }
 }
