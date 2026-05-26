@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
-import { ThemeProvider } from "@/components/theme-provider";
+import { ThemeProvider as NextThemeProvider } from "next-themes";
 import { SidebarConfigProvider } from "@/contexts/sidebar-context";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -23,7 +23,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={client}>
-      <ThemeProvider defaultTheme="dark" storageKey="aether.theme">
+      <NextThemeProvider
+        attribute="class"
+        defaultTheme="dark"
+        enableSystem
+        storageKey="aether.theme"
+      >
         <SidebarConfigProvider>
           {children}
           <Toaster
@@ -33,7 +38,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
             }}
           />
         </SidebarConfigProvider>
-      </ThemeProvider>
+      </NextThemeProvider>
       {process.env.NODE_ENV !== "production" && (
         <ReactQueryDevtools initialIsOpen={false} buttonPosition="bottom-left" />
       )}
