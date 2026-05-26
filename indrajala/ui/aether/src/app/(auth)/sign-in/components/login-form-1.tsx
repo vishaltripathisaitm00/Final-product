@@ -1,127 +1,108 @@
-"use client"
+"use client";
 
-import { zodResolver } from "@hookform/resolvers/zod"
-import { useForm } from "react-hook-form"
-import { z } from "zod"
-import { cn } from "@/lib/utils"
-import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form"
+import * as React from "react";
+import { motion } from "framer-motion";
+import { Sparkles, ArrowRight, KeyRound } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 
-const loginFormSchema = z.object({
-  email: z.string().email("Invalid email address"),
-  password: z.string().min(6, "Password must be at least 6 characters"),
-})
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 
-type LoginFormValues = z.infer<typeof loginFormSchema>
+export function LoginForm1({ className, ...props }: React.ComponentProps<"div">) {
+  const router = useRouter();
+  const [email, setEmail] = React.useState("operator@indrajala.dev");
+  const [password, setPassword] = React.useState("");
+  const [pending, setPending] = React.useState(false);
 
-export function LoginForm1({
-  className,
-  ...props
-}: React.ComponentProps<"div">) {
-  const form = useForm<LoginFormValues>({
-    resolver: zodResolver(loginFormSchema),
-    defaultValues: {
-      email: "test@example.com",
-      password: "password",
-    },
-  })
+  const onSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email || password.length < 4) {
+      toast.error("Email and password required");
+      return;
+    }
+    setPending(true);
+    // Store a placeholder token — wire to real /auth endpoint when available.
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem("aether.token", "operator-dev-token");
+    }
+    toast.success("Welcome back");
+    setTimeout(() => router.push("/dashboard"), 300);
+  };
 
   return (
     <div className={cn("flex flex-col gap-6", className)} {...props}>
-      <Card>
-        <CardHeader className="text-center">
-          <CardTitle className="text-xl">Welcome back</CardTitle>
-          <CardDescription>
-            Enter your email below to login to your account
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Form {...form}>
-            <form action="/">
-              <div className="grid gap-6">
-                <div className="grid gap-4">
-                  <FormField
-                    control={form.control}
-                    name="email"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Email</FormLabel>
-                        <FormControl>
-                          <Input
-                            type="email"
-                            placeholder="test@example.com"
-                            {...field}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="password"
-                    render={({ field }) => (
-                      <FormItem>
-                        <div className="flex items-center">
-                          <FormLabel>Password</FormLabel>
-                          <a
-                            href="/auth/forgot-password"
-                            className="ml-auto text-sm underline-offset-4 hover:underline"
-                          >
-                            Forgot your password?
-                          </a>
-                        </div>
-                        <FormControl>
-                          <Input type="password" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <Button type="submit" className="w-full cursor-pointer">
-                    Login
-                  </Button>
-
-                  <Button variant="outline" className="w-full cursor-pointer" type="button">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-                      <path
-                        d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z"
-                        fill="currentColor"
-                      />
-                    </svg>
-                    Login with Google
-                  </Button>
-                </div>
-                <div className="text-center text-sm">
-                  Don&apos;t have an account?{" "}
-                  <a href="/auth/sign-up" className="underline underline-offset-4">
-                    Sign up
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+      >
+        <Card className="glass border-border/40">
+          <CardHeader className="text-center pb-6">
+            <div className="mx-auto size-14 rounded-2xl bg-gradient-to-br from-primary to-info flex items-center justify-center shadow-lg shadow-primary/20 mb-3">
+              <Sparkles className="size-6 text-primary-foreground" />
+            </div>
+            <CardTitle className="text-2xl tracking-tight">Welcome to Aether</CardTitle>
+            <CardDescription>Enter the command center</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={onSubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="email">Email</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="operator@indrajala.dev"
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="password">Password</Label>
+                  <a href="/forgot-password" className="text-xs text-muted-foreground hover:text-primary transition-colors">
+                    Forgot?
                   </a>
                 </div>
+                <Input
+                  id="password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+              </div>
+              <Button type="submit" className="w-full" disabled={pending}>
+                {pending ? "Authenticating…" : (
+                  <>
+                    Enter Aether
+                    <ArrowRight className="size-3.5 ml-1.5" />
+                  </>
+                )}
+              </Button>
+              <Button type="button" variant="outline" className="w-full">
+                <KeyRound className="size-3.5 mr-1.5" />
+                Hardware key
+              </Button>
+              <div className="text-center text-sm text-muted-foreground">
+                No account?{" "}
+                <a href="/sign-up" className="text-primary underline underline-offset-4">
+                  Request access
+                </a>
               </div>
             </form>
-          </Form>
-        </CardContent>
-      </Card>
-      <div className="text-muted-foreground *:[a]:hover:text-primary text-center text-xs text-balance *:[a]:underline *:[a]:underline-offset-4">
-        By clicking continue, you agree to our <a href="#">Terms of Service</a>{" "}
-        and <a href="#">Privacy Policy</a>.
-      </div>
+          </CardContent>
+        </Card>
+      </motion.div>
+      <p className="text-muted-foreground text-center text-[11px] *:[a]:underline *:[a]:underline-offset-4 *:[a]:hover:text-primary">
+        By continuing, you agree to our <a href="#">Terms</a> and <a href="#">Privacy Policy</a>.
+      </p>
     </div>
-  )
+  );
 }
