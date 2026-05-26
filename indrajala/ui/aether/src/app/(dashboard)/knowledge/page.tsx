@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { motion } from "framer-motion";
 import { BookOpen, Plus, FileText, GitBranch, Upload } from "lucide-react";
 import { toast } from "sonner";
 

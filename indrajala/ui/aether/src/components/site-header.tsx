@@ -2,8 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Search, Activity, ExternalLink } from "lucide-react";
+import { Activity } from "lucide-react";
 import { motion } from "framer-motion";
 
 import { Button } from "@/components/ui/button";
@@ -16,7 +15,6 @@ import { useHealth } from "@/lib/api";
 
 export function SiteHeader() {
   const [searchOpen, setSearchOpen] = React.useState(false);
-  const router = useRouter();
   const health = useHealth();
 
   React.useEffect(() => {

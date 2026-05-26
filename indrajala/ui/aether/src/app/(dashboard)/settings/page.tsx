@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { motion } from "framer-motion";
 import {
   Settings as SettingsIcon,
   User,
@@ -9,7 +8,6 @@ import {
   Palette,
   Plug,
   ShieldCheck,
-  Cpu,
 } from "lucide-react";
 import { toast } from "sonner";
 

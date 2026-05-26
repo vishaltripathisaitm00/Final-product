@@ -23,7 +23,6 @@ import {
   Beaker,
   Cpu,
   BookOpen,
-  Brain,
 } from "lucide-react";
 import { useAgents, useHealth } from "@/lib/api";
 

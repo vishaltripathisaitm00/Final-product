@@ -5,7 +5,7 @@
    timeline so operators can witness the system's recent past. */
 
 import * as React from "react";
-import { motion, useMotionValue } from "framer-motion";
+import { motion } from "framer-motion";
 import { Rewind, Play, Pause, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -20,7 +20,6 @@ export function TimeScrubber({ windowSec = 3600, onChange }: TimeScrubberProps) 
   const [offset, setOffset] = React.useState(0); // 0 = live
   const [paused, setPaused] = React.useState(false);
   const trackRef = React.useRef<HTMLDivElement>(null);
-  const dragX = useMotionValue(0);
 
   // 30 tick marks across the timeline
   const ticks = React.useMemo(() => Array.from({ length: 30 }, (_, i) => i), []);

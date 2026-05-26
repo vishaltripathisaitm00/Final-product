@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { motion } from "framer-motion";
 import { Beaker, Play, Terminal, Cpu, Zap } from "lucide-react";
 import { toast } from "sonner";
 
