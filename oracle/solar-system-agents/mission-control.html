@@ -1,0 +1,1995 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MISSION CONTROL — AI Agent Dashboard</title>
+<meta name="description" content="Cyberpunk mission control dashboard for AI agent fleets. Real-time monitoring, cron jobs, system vitals. Open source.">
+<script src="https://cdn.jsdelivr.net/npm/tsparticles-slim@2.12.0/tsparticles.slim.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="config.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Share+Tech+Mono&display=swap');
+
+  :root {
+    --bg-dark: #0a0e1a;
+    --bg-panel: #111827;
+    --bg-panel-alt: #0d1525;
+    --border: #1e3a5f;
+    --cyan: #00d4ff;
+    --cyan-dim: #0088aa;
+    --orange: #ff6b2b;
+    --orange-dim: #a04010;
+    --green: #00ff88;
+    --red: #ff3355;
+    --yellow: #ffd700;
+    --text: #c0d8f0;
+    --text-dim: #5a7a9a;
+    --pixel-shadow: 2px 2px 0px rgba(0,0,0,0.5);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg-dark);
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    overflow-x: hidden;
+    min-height: 100vh;
+  }
+
+  #tsparticles { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 0; }
+
+  /* CRT Scanline overlay */
+  body::after {
+    content: '';
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.05) 2px, rgba(0,0,0,0.05) 4px);
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* Floor glow */
+  .floor-glow {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    height: 4px;
+    background: linear-gradient(90deg, var(--cyan), var(--orange), var(--green), var(--yellow), var(--cyan));
+    background-size: 400% 100%;
+    animation: floorGlow 8s linear infinite;
+    z-index: 100;
+  }
+  @keyframes floorGlow {
+    0% { background-position: 0% 50%; }
+    100% { background-position: 400% 50%; }
+  }
+
+  .app-wrapper {
+    position: relative;
+    z-index: 1;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── TOP BAR ─────────────────────────────────── */
+  .top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 20px;
+    background: rgba(17,24,39,0.92);
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(12px);
+    z-index: 10;
+  }
+  .top-bar .brand {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 16px;
+    color: var(--cyan);
+    text-shadow: 0 0 10px var(--cyan);
+  }
+  .top-bar .center-title {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 13px;
+    color: var(--orange);
+    letter-spacing: 2px;
+  }
+  .top-bar .right-info {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 14px;
+  }
+  .gateway-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 6px var(--green);
+    animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; box-shadow: 0 0 6px var(--green); }
+    50% { opacity: 0.6; box-shadow: 0 0 12px var(--green); }
+  }
+  .clock { color: var(--yellow); font-family: 'Share Tech Mono', monospace; font-size: 16px; }
+
+  /* ── TAB NAV ─────────────────────────────────── */
+  .tab-nav {
+    display: flex;
+    gap: 0;
+    background: rgba(13,21,37,0.95);
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+    z-index: 10;
+  }
+  .tab-btn {
+    padding: 10px 20px;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 12px;
+    color: var(--text-dim);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: all 0.3s;
+    letter-spacing: 1px;
+  }
+  .tab-btn:hover { color: var(--cyan); }
+  .tab-btn.active {
+    color: var(--cyan);
+    border-bottom-color: var(--cyan);
+    text-shadow: 0 0 8px var(--cyan);
+  }
+
+  /* ── TICKER ──────────────────────────────────── */
+  .ticker-bar {
+    background: rgba(17,24,39,0.8);
+    border-bottom: 1px solid var(--border);
+    overflow: hidden;
+    height: 24px;
+    display: flex;
+    align-items: center;
+  }
+  .ticker-content {
+    display: inline-block;
+    white-space: nowrap;
+    animation: ticker 30s linear infinite;
+    font-size: 14px;
+    color: var(--orange);
+    font-family: 'Press Start 2P', monospace;
+    letter-spacing: 1px;
+  }
+  @keyframes ticker {
+    0% { transform: translateX(100vw); }
+    100% { transform: translateX(-100%); }
+  }
+
+  /* ── TAB CONTENT ─────────────────────────────── */
+  .tab-content { display: none; flex: 1; overflow-y: auto; }
+  .tab-content.active { display: flex; flex-direction: column; }
+
+  /* ── PANELS / GLASSMORPHISM ──────────────────── */
+  .panel {
+    background: rgba(17,24,39,0.7);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px;
+    backdrop-filter: blur(10px);
+    margin-bottom: 10px;
+  }
+  .panel-header {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 12px;
+    color: var(--cyan);
+    margin-bottom: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid rgba(0,212,255,0.2);
+  }
+
+  /* ── STATUS DOTS ─────────────────────────────── */
+  .status-dot {
+    display: inline-block;
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    margin-right: 6px;
+    flex-shrink: 0;
+  }
+  .status-dot.green { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .status-dot.yellow { background: var(--yellow); box-shadow: 0 0 6px var(--yellow); }
+  .status-dot.red { background: var(--red); box-shadow: 0 0 6px var(--red); }
+  .status-dot.dim { background: var(--text-dim); box-shadow: none; }
+  @keyframes flickerDot {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  /* ── CHANNEL TAGS ────────────────────────────── */
+  .ch-tag {
+    display: inline-block;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 9px;
+    padding: 3px 6px;
+    border-radius: 3px;
+    margin-right: 3px;
+  }
+  .ch-tag.tg { background: #0088cc33; color: #0088cc; border: 1px solid #0088cc55; }
+  .ch-tag.wa { background: #25d36633; color: #25d366; border: 1px solid #25d36655; }
+  .ch-tag.slack { background: #4a154b33; color: #e0a0e8; border: 1px solid #4a154b88; }
+  .ch-tag.api { background: #ff6b2b22; color: var(--orange); border: 1px solid #ff6b2b44; }
+  .ch-tag.discord { background: #5865f222; color: #5865f2; border: 1px solid #5865f244; }
+
+  /* ═══════════════════════════════════════════════
+     TAB 1: DASHBOARD
+     ═══════════════════════════════════════════════ */
+  .dashboard-layout {
+    display: grid;
+    grid-template-columns: 280px 1fr 280px;
+    gap: 12px;
+    padding: 12px;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  @media (max-width: 1100px) {
+    .dashboard-layout { grid-template-columns: 1fr; }
+  }
+
+  /* Agent Roster */
+  .roster-section { overflow-y: auto; max-height: calc(100vh - 140px); }
+  .tier-group { margin-bottom: 12px; }
+  .tier-label {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 11px;
+    color: var(--orange);
+    letter-spacing: 2px;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+  }
+  .agent-card {
+    background: rgba(17,24,39,0.6);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px;
+    margin-bottom: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+  .agent-card:hover {
+    border-color: var(--cyan);
+    box-shadow: 0 0 12px rgba(0,212,255,0.15);
+  }
+  .agent-card.premium {
+    border-image: linear-gradient(135deg, var(--cyan), var(--orange), var(--green)) 1;
+  }
+  .agent-card.premium:hover {
+    animation: premiumBorder 2s linear infinite;
+  }
+  @keyframes premiumBorder {
+    0% { border-color: var(--cyan); }
+    33% { border-color: var(--orange); }
+    66% { border-color: var(--green); }
+    100% { border-color: var(--cyan); }
+  }
+  .agent-card-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+  .agent-card-name {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 12px;
+    color: var(--cyan);
+  }
+  .agent-card-model {
+    font-size: 14px;
+    color: var(--text-dim);
+    margin-bottom: 4px;
+  }
+  .agent-card-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+    flex-wrap: wrap;
+  }
+  .agent-card-skills {
+    font-size: 13px;
+    color: var(--yellow);
+  }
+  .agent-card-heartbeat {
+    font-size: 13px;
+    color: var(--text-dim);
+  }
+  .agent-card-last {
+    font-size: 13px;
+    color: var(--text-dim);
+    font-style: italic;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Hero Stats */
+  .hero-stats {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .hero-stat {
+    background: rgba(17,24,39,0.7);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 10px;
+    text-align: center;
+    backdrop-filter: blur(10px);
+  }
+  .hero-stat-value {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 28px;
+    color: var(--cyan);
+    text-shadow: 0 0 12px var(--cyan);
+    margin-bottom: 6px;
+  }
+  .hero-stat-value.orange { color: var(--orange); text-shadow: 0 0 12px var(--orange); }
+  .hero-stat-value.green { color: var(--green); text-shadow: 0 0 12px var(--green); }
+  .hero-stat-value.yellow { color: var(--yellow); text-shadow: 0 0 12px var(--yellow); }
+  .hero-stat-label {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+  }
+
+  /* Cron Grid */
+  .cron-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  @media (max-width: 900px) { .cron-grid { grid-template-columns: 1fr; } }
+  .cron-card {
+    background: rgba(17,24,39,0.6);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px;
+    border-top: 3px solid var(--green);
+  }
+  .cron-card.error { border-top-color: var(--red); }
+  .cron-agent {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 10px;
+    color: var(--cyan);
+    margin-bottom: 4px;
+  }
+  .cron-name {
+    font-weight: bold;
+    font-size: 16px;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+  .cron-last {
+    font-size: 14px;
+    color: var(--text-dim);
+  }
+  .cron-status-line {
+    font-size: 13px;
+    margin-top: 4px;
+  }
+  .cron-status-line.ok { color: var(--green); }
+  .cron-status-line.err { color: var(--red); }
+
+  /* Right panels */
+  .right-col { overflow-y: auto; max-height: calc(100vh - 140px); }
+  .vitals-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 15px;
+    padding: 4px 0;
+    border-bottom: 1px solid rgba(30,58,95,0.3);
+  }
+  .vitals-label { color: var(--text-dim); }
+  .vitals-value { color: var(--text); }
+  .gauge-container {
+    display: flex;
+    justify-content: center;
+    gap: 16px;
+    margin-bottom: 8px;
+  }
+  .gauge-container canvas { max-width: 120px; max-height: 80px; }
+
+  .channel-row, .provider-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 0;
+    border-bottom: 1px solid rgba(30,58,95,0.3);
+    font-size: 15px;
+  }
+  .channel-left, .provider-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .channel-icon { font-size: 16px; }
+  .provider-badge {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 9px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    background: rgba(0,212,255,0.15);
+    color: var(--cyan);
+  }
+  .provider-badge.active { background: rgba(0,255,136,0.15); color: var(--green); }
+  .provider-badge.local { background: rgba(255,215,0,0.15); color: var(--yellow); }
+
+  .revenue-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 0;
+    border-bottom: 1px solid rgba(30,58,95,0.3);
+    font-size: 15px;
+  }
+  .revenue-icon { font-size: 16px; margin-right: 8px; }
+
+  /* RAM bar */
+  .ram-bar-outer {
+    width: 100%;
+    height: 8px;
+    background: rgba(30,58,95,0.4);
+    border-radius: 4px;
+    overflow: hidden;
+    margin: 6px 0;
+  }
+  .ram-bar-inner {
+    height: 100%;
+    background: linear-gradient(90deg, var(--green), var(--yellow));
+    border-radius: 4px;
+    transition: width 0.5s;
+  }
+
+  /* ═══════════════════════════════════════════════
+     TAB 2: SOLAR SYSTEM
+     ═══════════════════════════════════════════════ */
+  .solar-layout {
+    flex: 1;
+    display: flex;
+    position: relative;
+    overflow: hidden;
+  }
+  .solar-canvas-wrap {
+    flex: 1;
+    position: relative;
+  }
+  #solarCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+  }
+  #solarCanvas:active { cursor: grabbing; }
+
+  .solar-hud {
+    position: absolute;
+    top: 10px; left: 10px;
+    display: flex;
+    gap: 20px;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 12px;
+    color: var(--text-dim);
+    z-index: 5;
+    pointer-events: none;
+  }
+  .solar-hud span { color: var(--cyan); }
+
+  .solar-sidebar {
+    width: 240px;
+    background: rgba(17,24,39,0.9);
+    border-left: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 12px;
+    backdrop-filter: blur(12px);
+  }
+  .solar-sidebar-title {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 12px;
+    color: var(--orange);
+    margin-bottom: 12px;
+    letter-spacing: 1px;
+  }
+  .orbital-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 4px;
+    border-bottom: 1px solid rgba(30,58,95,0.3);
+    cursor: pointer;
+    font-size: 15px;
+    transition: background 0.2s;
+  }
+  .orbital-item:hover { background: rgba(0,212,255,0.05); }
+  .orbital-item .planet-name { color: var(--text); flex: 1; }
+  .orbital-badge {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 9px;
+    padding: 2px 5px;
+    border-radius: 3px;
+  }
+  .orbital-badge.active-badge { background: rgba(0,255,136,0.2); color: var(--green); }
+  .orbital-badge.idle-badge { background: rgba(90,122,154,0.2); color: var(--text-dim); }
+
+  .solar-info-panel {
+    position: absolute;
+    top: 50px; right: 260px;
+    width: 260px;
+    background: rgba(17,24,39,0.92);
+    border: 1px solid var(--cyan);
+    border-radius: 8px;
+    padding: 16px;
+    backdrop-filter: blur(14px);
+    display: none;
+    z-index: 6;
+    box-shadow: 0 0 20px rgba(0,212,255,0.2);
+  }
+  .solar-info-panel.visible { display: block; }
+  .solar-info-name {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 15px;
+    color: var(--cyan);
+    margin-bottom: 4px;
+  }
+  .solar-info-role { color: var(--text-dim); font-size: 15px; margin-bottom: 10px; }
+  .solar-info-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 15px;
+    padding: 3px 0;
+  }
+  .solar-info-row .label { color: var(--text-dim); }
+  .solar-info-row .value { color: var(--text); }
+
+  .solar-controls {
+    position: absolute;
+    bottom: 50px; right: 260px;
+    display: flex;
+    gap: 8px;
+    z-index: 5;
+  }
+  .solar-ctrl-btn {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 10px;
+    padding: 6px 10px;
+    background: rgba(17,24,39,0.8);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .solar-ctrl-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+  .solar-ctrl-btn.active { border-color: var(--cyan); color: var(--cyan); background: rgba(0,212,255,0.1); }
+
+  .solar-log {
+    position: absolute;
+    bottom: 0; left: 0; right: 240px;
+    height: 40px;
+    background: rgba(10,14,26,0.9);
+    border-top: 1px solid var(--border);
+    overflow: hidden;
+    padding: 4px 12px;
+    font-size: 14px;
+    color: var(--text-dim);
+    z-index: 5;
+  }
+  .solar-log-line { white-space: nowrap; animation: logScroll 20s linear; }
+  .solar-log-line .agent-label { color: var(--cyan); margin-right: 8px; }
+
+  /* ═══════════════════════════════════════════════
+     TAB 3: QUEST LOG
+     ═══════════════════════════════════════════════ */
+  .quest-layout { padding: 12px; overflow-y: auto; flex: 1; }
+  .quest-2col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  @media (max-width: 800px) { .quest-2col { grid-template-columns: 1fr; } }
+  .quest-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 0;
+    border-bottom: 1px solid rgba(30,58,95,0.2);
+    font-size: 15px;
+  }
+  .quest-agent-name { color: var(--cyan); cursor: pointer; }
+  .quest-agent-name:hover { text-decoration: underline; }
+  .quest-time { color: var(--text-dim); margin-left: auto; font-size: 14px; }
+  .quest-ok { color: var(--green); font-family: 'Press Start 2P', monospace; font-size: 10px; }
+  .quest-err { color: var(--red); font-family: 'Press Start 2P', monospace; font-size: 10px; }
+  .action-line {
+    font-size: 15px;
+    padding: 4px 0;
+    border-bottom: 1px solid rgba(30,58,95,0.15);
+  }
+  .action-time { color: var(--text-dim); margin-right: 8px; }
+  .action-agent { color: var(--cyan); margin-right: 6px; }
+  .achievement-agent {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 11px;
+    color: var(--orange);
+    margin-top: 8px;
+    margin-bottom: 4px;
+  }
+  .achievement-item { font-size: 15px; padding: 2px 0; color: var(--text-dim); }
+  .change-line { font-size: 15px; padding: 3px 0; border-bottom: 1px solid rgba(30,58,95,0.15); }
+  .change-time { color: var(--text-dim); margin-right: 8px; }
+  .change-file { color: var(--yellow); }
+
+  /* ═══════════════════════════════════════════════
+     TAB 4: ROADMAP
+     ═══════════════════════════════════════════════ */
+  .roadmap-layout { padding: 16px; overflow-y: auto; flex: 1; }
+  .roadmap-title {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 16px;
+    color: var(--orange);
+    text-align: center;
+    margin-bottom: 20px;
+    letter-spacing: 2px;
+  }
+  .roadmap-card {
+    background: rgba(17,24,39,0.7);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 16px;
+    overflow: hidden;
+    backdrop-filter: blur(10px);
+  }
+  .roadmap-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 13px;
+    color: #fff;
+  }
+  .roadmap-progress-bar-outer {
+    height: 6px;
+    background: rgba(30,58,95,0.4);
+  }
+  .roadmap-progress-bar-inner {
+    height: 100%;
+    transition: width 0.5s;
+  }
+  .roadmap-items { padding: 12px 16px; }
+  .roadmap-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 0;
+    font-size: 16px;
+  }
+  .roadmap-item.done .ri-prefix { color: var(--green); }
+  .roadmap-item.active .ri-prefix { color: var(--orange); }
+  .roadmap-item.pending .ri-prefix { color: var(--text-dim); }
+  .roadmap-item.pending .ri-text { color: var(--text-dim); opacity: 0.6; }
+  .ri-prefix { font-weight: bold; width: 14px; }
+  .ri-text { flex: 1; }
+  .ri-assignee { color: var(--text-dim); font-size: 14px; }
+
+  .total-progress {
+    background: rgba(17,24,39,0.7);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    text-align: center;
+    backdrop-filter: blur(10px);
+  }
+  .total-progress-label {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 14px;
+    color: var(--yellow);
+    margin-bottom: 10px;
+  }
+  .total-bar-outer {
+    height: 14px;
+    background: rgba(30,58,95,0.4);
+    border-radius: 7px;
+    overflow: hidden;
+    display: flex;
+  }
+  .total-bar-segment {
+    height: 100%;
+    transition: width 0.5s;
+  }
+
+  /* ═══════════════════════════════════════════════
+     TAB 5: AGENT CHAT
+     ═══════════════════════════════════════════════ */
+  .chat-layout {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+  }
+  .chat-sidebar {
+    width: 150px;
+    background: rgba(17,24,39,0.9);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 8px 0;
+  }
+  .chat-sidebar-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 10px;
+    cursor: pointer;
+    font-size: 12px;
+    transition: background 0.2s;
+    border-left: 2px solid transparent;
+  }
+  .chat-sidebar-item:hover { background: rgba(0,212,255,0.05); }
+  .chat-sidebar-item.active {
+    background: rgba(0,212,255,0.1);
+    border-left-color: var(--cyan);
+  }
+  .chat-sidebar-name {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 10px;
+    color: var(--text);
+    flex: 1;
+  }
+
+  .chat-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    background: rgba(10,14,26,0.5);
+  }
+  .chat-header {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    font-family: 'Press Start 2P', monospace;
+    font-size: 14px;
+    color: var(--cyan);
+    background: rgba(17,24,39,0.7);
+  }
+  .chat-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .chat-placeholder {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    color: var(--text-dim);
+  }
+  .chat-bubble {
+    max-width: 70%;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  .chat-bubble.agent {
+    background: rgba(0,212,255,0.1);
+    border: 1px solid rgba(0,212,255,0.2);
+    align-self: flex-start;
+  }
+  .chat-bubble.user {
+    background: rgba(255,107,43,0.1);
+    border: 1px solid rgba(255,107,43,0.2);
+    align-self: flex-end;
+  }
+  .chat-bubble .sender {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 10px;
+    color: var(--cyan);
+    margin-bottom: 4px;
+  }
+  .chat-bubble.user .sender { color: var(--orange); }
+
+  .chat-input-bar {
+    display: flex;
+    padding: 10px;
+    border-top: 1px solid var(--border);
+    background: rgba(17,24,39,0.7);
+    gap: 8px;
+  }
+  .chat-input {
+    flex: 1;
+    background: rgba(10,14,26,0.8);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 12px;
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 14px;
+    outline: none;
+  }
+  .chat-input:focus { border-color: var(--cyan); }
+  .chat-send-btn {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 11px;
+    padding: 8px 16px;
+    background: rgba(0,212,255,0.2);
+    border: 1px solid var(--cyan);
+    color: var(--cyan);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .chat-send-btn:hover { background: rgba(0,212,255,0.3); }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: rgba(10,14,26,0.5); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--cyan-dim); }
+</style>
+</head>
+<body>
+<div id="tsparticles"></div>
+<div class="floor-glow"></div>
+
+<div class="app-wrapper">
+  <!-- TOP BAR -->
+  <div class="top-bar">
+    <div class="brand" id="brandName">SOLAR SYSTEM</div>
+    <div class="center-title" id="centerTitle">AI AGENT HQ</div>
+    <div class="right-info">
+      <div class="gateway-dot" id="gatewayDot" title="Gateway Status"></div>
+      <span style="font-size:10px;color:var(--text-dim)">GATEWAY</span>
+      <span class="clock" id="clock">00:00:00</span>
+    </div>
+  </div>
+
+  <!-- TAB NAV -->
+  <div class="tab-nav">
+    <button class="tab-btn active" data-tab="dashboard">DASHBOARD</button>
+    <button class="tab-btn" data-tab="solar">SOLAR SYSTEM</button>
+    <button class="tab-btn" data-tab="quest">QUEST LOG</button>
+    <button class="tab-btn" data-tab="roadmap">ROADMAP</button>
+    <button class="tab-btn" data-tab="chat">AGENT CHAT</button>
+  </div>
+
+  <!-- TICKER -->
+  <div class="ticker-bar">
+    <div class="ticker-content" id="tickerContent"></div>
+  </div>
+
+  <!-- ═══ TAB 1: DASHBOARD ═══ -->
+  <div class="tab-content active" id="tab-dashboard">
+    <div class="dashboard-layout">
+      <!-- LEFT: Agent Roster -->
+      <div class="roster-section" id="agentRoster"></div>
+
+      <!-- CENTER: Hero + Crons -->
+      <div>
+        <div class="hero-stats" id="heroStats"></div>
+        <div class="panel">
+          <div class="panel-header">CRON MISSIONS</div>
+          <div class="cron-grid" id="cronGrid"></div>
+        </div>
+      </div>
+
+      <!-- RIGHT: Vitals + KPI + Channels + Providers -->
+      <div class="right-col">
+        <div class="panel">
+          <div class="panel-header">SYSTEM VITALS</div>
+          <div class="gauge-container">
+            <canvas id="ramGauge" width="120" height="80"></canvas>
+            <canvas id="cronDonut" width="120" height="80"></canvas>
+          </div>
+          <div class="ram-bar-outer"><div class="ram-bar-inner" id="ramBar" style="width:62%"></div></div>
+          <div id="vitalsRows"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-header">REVENUE / KPI STREAMS</div>
+          <div id="revenueRows"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-header">CHANNELS</div>
+          <div id="channelRows"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-header">MODEL PROVIDERS</div>
+          <div id="providerRows"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ TAB 2: SOLAR SYSTEM ═══ -->
+  <div class="tab-content" id="tab-solar">
+    <div class="solar-layout">
+      <div class="solar-canvas-wrap">
+        <canvas id="solarCanvas"></canvas>
+        <div class="solar-hud" id="solarHud"></div>
+        <div class="solar-info-panel" id="solarInfoPanel"></div>
+        <div class="solar-controls">
+          <button class="solar-ctrl-btn" id="btnResetCam">RESET CAM</button>
+          <button class="solar-ctrl-btn active" id="btnAutoRotate">AUTO ROTATE</button>
+          <button class="solar-ctrl-btn active" id="btnLabels">LABELS</button>
+        </div>
+        <div class="solar-log" id="solarLog"></div>
+      </div>
+      <div class="solar-sidebar" id="solarSidebar">
+        <div class="solar-sidebar-title">ORBITAL ROSTER</div>
+        <div id="orbitalList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ TAB 3: QUEST LOG ═══ -->
+  <div class="tab-content" id="tab-quest">
+    <div class="quest-layout" id="questLayout"></div>
+  </div>
+
+  <!-- ═══ TAB 4: ROADMAP ═══ -->
+  <div class="tab-content" id="tab-roadmap">
+    <div class="roadmap-layout" id="roadmapLayout"></div>
+  </div>
+
+  <!-- ═══ TAB 5: AGENT CHAT ═══ -->
+  <div class="tab-content" id="tab-chat">
+    <div class="chat-layout">
+      <div class="chat-sidebar" id="chatSidebar"></div>
+      <div class="chat-main" id="chatMain">
+        <div class="chat-header" id="chatHeader">SELECT AN AGENT</div>
+        <div class="chat-placeholder" id="chatPlaceholder">Click an agent to start chatting</div>
+        <div class="chat-messages" id="chatMessages" style="display:none"></div>
+        <div class="chat-input-bar" id="chatInputBar" style="display:none">
+          <input class="chat-input" id="chatInput" type="text" placeholder="Type a message...">
+          <button class="chat-send-btn" id="chatSendBtn">SEND</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// DEMO DATA FALLBACK
+// ═══════════════════════════════════════════════════════════
+const DEMO = {
+  brand: { name: 'SOLAR SYSTEM', subtitle: 'MISSION CONTROL', version: 'v1.0.0-DEMO', centerTitle: 'DEMO HQ' },
+  gateway: { url: null, healthEndpoint: '/health', statusEndpoint: '/api/status', token: null, refreshInterval: 15000 },
+  agents: [
+    { id:'commander', name:'COMMANDER', model:'gpt-4o', role:'Fleet command', tier:'command', premium:true, skills:10, channels:['API','SLACK'], status:'active', heartbeat:'30m', planet:'Mercury', color:'#b0b0b0', size:6, orbit:80, speed:0.012 },
+    { id:'coder', name:'CODER', model:'claude-sonnet-4-6', role:'Code generation', tier:'command', premium:true, skills:14, channels:['API','SLACK'], status:'active', heartbeat:'30m', planet:'Venus', color:'#e8c86a', size:8, orbit:110, speed:0.009 },
+    { id:'scout', name:'SCOUT', model:'gpt-4o-mini', role:'Research & recon', tier:'operations', premium:false, skills:7, channels:['API','TG'], status:'active', heartbeat:'60m', planet:'Earth', color:'#4488ff', size:9, orbit:145, speed:0.007 },
+    { id:'merchant', name:'MERCHANT', model:'gpt-4o-mini', role:'Sales & leads', tier:'operations', premium:false, skills:8, channels:['TG','WA','API'], status:'active', heartbeat:'60m', planet:'Mars', color:'#dd4444', size:7, orbit:185, speed:0.006 },
+    { id:'bard', name:'BARD', model:'gpt-4o-mini', role:'Content creation', tier:'operations', premium:false, skills:5, channels:['API','SLACK'], status:'active', heartbeat:'120m', planet:'Jupiter', color:'#d4a44c', size:14, orbit:240, speed:0.004, moons:[{name:'SEO',size:3,orbit:22,speed:0.03,color:'#88aacc'}] },
+    { id:'treasurer', name:'TREASURER', model:'gpt-4o-mini', role:'Finance', tier:'support', premium:false, skills:4, channels:['API'], status:'idle', heartbeat:'360m', planet:'Saturn', color:'#c8a86c', size:12, orbit:300, speed:0.003, rings:true },
+    { id:'sentinel', name:'SENTINEL', model:'claude-haiku-4-5', role:'Security', tier:'support', premium:false, skills:6, channels:['API'], status:'active', heartbeat:'360m', planet:'Uranus', color:'#66cccc', size:10, orbit:360, speed:0.002 },
+    { id:'oracle', name:'ORACLE', model:'gpt-4o-mini', role:'Analytics & BI', tier:'support', premium:false, skills:4, channels:['API','SLACK'], status:'idle', heartbeat:'120m', planet:'Neptune', color:'#4466dd', size:9, orbit:410, speed:0.0015 },
+  ],
+  crons: [
+    { agent:'COMMANDER', name:'Daily Standup', schedule:'09:00 daily', status:'ok', lastRun:'09:01' },
+    { agent:'SCOUT', name:'Market Trends', schedule:'06:00 daily', status:'ok', lastRun:'06:02' },
+    { agent:'CODER', name:'Dependency Audit', schedule:'03:00 daily', status:'ok', lastRun:'03:01' },
+    { agent:'MERCHANT', name:'Lead Check', schedule:'09:00, 14:00', status:'ok', lastRun:'14:03' },
+    { agent:'MERCHANT', name:'Outreach', schedule:'15:00 daily', status:'error', lastRun:'15:00', error:'LLM timed out' },
+    { agent:'BARD', name:'Social Posts', schedule:'10:00, 16:00', status:'ok', lastRun:'10:05' },
+    { agent:'BARD', name:'Growth Report', schedule:'08:00 daily', status:'error', lastRun:'08:00', error:'Slack target missing' },
+    { agent:'SENTINEL', name:'Security Scan', schedule:'03:00, 15:00', status:'ok', lastRun:'15:02' },
+    { agent:'ORACLE', name:'Weekly Digest', schedule:'Mon 09:00', status:'ok', lastRun:'Mon 09:03' },
+  ],
+  channels: [
+    { name:'Slack', icon:'\u2709', status:'online', detail:'3 CHANNELS' },
+    { name:'Telegram', icon:'\u2708', status:'online', detail:'2 BOTS' },
+    { name:'WhatsApp', icon:'\u260E', status:'online', detail:'ACTIVE' },
+    { name:'API Gateway', icon:'\uD83D\uDDA5', status:'online', detail:'REST + WS' },
+  ],
+  providers: [
+    { name:'OpenAI', detail:'gpt-4o, gpt-4o-mini', status:'active', label:'PRIMARY' },
+    { name:'Anthropic', detail:'claude-sonnet, haiku', status:'active', label:'ACTIVE' },
+    { name:'Groq', detail:'llama-3.3-70b', status:'active', label:'FAST' },
+  ],
+  revenue: [
+    { name:'SaaS Subs', icon:'\uD83D\uDCBB', status:'online', detail:'$2.1K MRR' },
+    { name:'API Usage', icon:'\u26A1', status:'online', detail:'$450/mo' },
+  ],
+  roadmap: [
+    { id:'Q1', name:'FOUNDATION', color:'#00d4ff', progress:90, items:[
+      { text:'Core API', status:'done', assignee:'CODER' },
+      { text:'Auth system', status:'done', assignee:'CODER' },
+      { text:'Dashboard', status:'active', assignee:'CODER' },
+    ]},
+    { id:'Q2', name:'GROWTH', color:'#ff6b2b', progress:20, items:[
+      { text:'Agent training', status:'active', assignee:'SCOUT' },
+      { text:'Content pipeline', status:'pending', assignee:'BARD' },
+    ]},
+    { id:'Q3', name:'REVENUE', color:'#00ff88', progress:5, items:[
+      { text:'First customer', status:'pending', assignee:'MERCHANT' },
+      { text:'$1K MRR', status:'pending', assignee:'TREASURER' },
+    ]},
+  ],
+  system: { platform:'Demo Server', ram:{ total:16, unit:'GB' }, gatewayPort:8080 },
+};
+
+const C = (typeof CONFIG !== 'undefined') ? CONFIG : DEMO;
+
+// ═══════════════════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════════════════
+const $ = s => document.querySelector(s);
+const $$ = s => document.querySelectorAll(s);
+const startTime = Date.now();
+
+function timeAgo(min) {
+  if (min < 60) return min + 'm ago';
+  return Math.floor(min/60) + 'h ago';
+}
+
+function randomMsg() {
+  const msgs = [
+    'Processing pipeline...', 'Scanning endpoints...', 'Analyzing data streams...',
+    'Generating report...', 'Optimizing parameters...', 'Running diagnostics...',
+    'Checking health status...', 'Updating knowledge base...', 'Syncing channels...',
+    'Evaluating metrics...', 'Deploying updates...', 'Monitoring traffic...',
+    'Crunching numbers...', 'Fetching market data...', 'Training model...',
+    'Indexing documents...', 'Scheduling tasks...', 'Resolving dependencies...',
+  ];
+  return msgs[Math.floor(Math.random() * msgs.length)];
+}
+
+// per-agent simulated "ago" and "lastMsg"
+const agentState = {};
+C.agents.forEach(a => {
+  agentState[a.id] = {
+    ago: Math.floor(Math.random() * 120),
+    lastMsg: randomMsg(),
+  };
+});
+
+function channelClass(ch) {
+  const c = ch.toUpperCase();
+  if (c === 'TG' || c === 'TELEGRAM') return 'tg';
+  if (c === 'WA' || c === 'WHATSAPP') return 'wa';
+  if (c === 'SLACK') return 'slack';
+  if (c === 'DISCORD') return 'discord';
+  return 'api';
+}
+
+function statusDotClass(agent) {
+  if (agent.status === 'active') return 'green';
+  if (agent.status === 'idle') return 'yellow';
+  if (agent.status === 'error') return 'red';
+  return 'dim';
+}
+
+// ═══════════════════════════════════════════════════════════
+// TAB SWITCHING
+// ═══════════════════════════════════════════════════════════
+$$('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    $$('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    $$('.tab-content').forEach(t => t.classList.remove('active'));
+    const tabId = 'tab-' + btn.dataset.tab;
+    document.getElementById(tabId).classList.add('active');
+    if (btn.dataset.tab === 'solar') initSolarSystem();
+  });
+});
+
+// ═══════════════════════════════════════════════════════════
+// BRANDING
+// ═══════════════════════════════════════════════════════════
+$('#brandName').textContent = C.brand.name;
+$('#centerTitle').textContent = C.brand.centerTitle || C.brand.subtitle;
+
+// ═══════════════════════════════════════════════════════════
+// CLOCK + UPTIME
+// ═══════════════════════════════════════════════════════════
+function updateClock() {
+  const d = new Date();
+  $('#clock').textContent = d.toTimeString().slice(0,8);
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+function getUptime() {
+  const s = Math.floor((Date.now() - startTime) / 1000);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  return `${h}h ${m}m ${sec}s`;
+}
+
+// ═══════════════════════════════════════════════════════════
+// TICKER
+// ═══════════════════════════════════════════════════════════
+function updateTicker() {
+  const active = C.agents.filter(a => a.status === 'active').length;
+  const cronOk = C.crons.filter(c => c.status === 'ok').length;
+  const cronErr = C.crons.filter(c => c.status === 'error').length;
+  const totalSkills = C.agents.reduce((s,a) => s + (a.skills||0), 0);
+  const txt = `\u25C6 AGENTS ONLINE: ${active}/${C.agents.length} \u25C6 CRONS OK: ${cronOk} ERR: ${cronErr} \u25C6 TOTAL SKILLS: ${totalSkills} \u25C6 CHANNELS: ${C.channels.length} \u25C6 PROVIDERS: ${C.providers.length} \u25C6 UPTIME: ${getUptime()} \u25C6 ${C.brand.version} \u25C6`;
+  $('#tickerContent').textContent = txt + '    ' + txt;
+}
+updateTicker();
+setInterval(updateTicker, 5000);
+
+// ═══════════════════════════════════════════════════════════
+// TAB 1: DASHBOARD
+// ═══════════════════════════════════════════════════════════
+
+// -- Agent Roster --
+function renderRoster() {
+  const tiers = { command: [], operations: [], support: [] };
+  C.agents.forEach(a => {
+    const t = a.tier || 'support';
+    if (!tiers[t]) tiers[t] = [];
+    tiers[t].push(a);
+  });
+
+  let html = '';
+  for (const [tier, agents] of Object.entries(tiers)) {
+    if (!agents.length) continue;
+    html += `<div class="tier-group"><div class="tier-label">\u25B8 ${tier.toUpperCase()}</div>`;
+    agents.forEach(a => {
+      const st = agentState[a.id];
+      const dotClass = statusDotClass(a);
+      const premClass = a.premium ? ' premium' : '';
+      const channels = (a.channels || []).map(c => `<span class="ch-tag ${channelClass(c)}">${c}</span>`).join('');
+      html += `
+        <div class="agent-card${premClass}" data-agent="${a.id}">
+          <div class="agent-card-top">
+            <span class="status-dot ${dotClass}" id="dot-${a.id}"></span>
+            <span class="agent-card-name">${a.name}</span>
+          </div>
+          <div class="agent-card-model">${a.model}</div>
+          <div class="agent-card-meta">
+            <span class="agent-card-skills">\u2605 ${a.skills} skills</span>
+            ${channels}
+            <span class="agent-card-heartbeat">\u2764 ${a.heartbeat}</span>
+          </div>
+          <div class="agent-card-last" id="msg-${a.id}">${st.lastMsg}</div>
+        </div>`;
+    });
+    html += '</div>';
+  }
+  $('#agentRoster').innerHTML = html;
+}
+renderRoster();
+
+// -- Hero Stats --
+function renderHeroStats() {
+  const active = C.agents.filter(a => a.status === 'active').length;
+  const cronActive = C.crons.filter(c => c.status !== 'disabled').length;
+  const html = `
+    <div class="hero-stat"><div class="hero-stat-value">${C.agents.length}</div><div class="hero-stat-label">AGENTS</div></div>
+    <div class="hero-stat"><div class="hero-stat-value orange">${C.crons.length}</div><div class="hero-stat-label">CRONS</div></div>
+    <div class="hero-stat"><div class="hero-stat-value green">${active}</div><div class="hero-stat-label">ACTIVE</div></div>
+    <div class="hero-stat"><div class="hero-stat-value yellow">${C.channels.length}</div><div class="hero-stat-label">CHANNELS</div></div>
+    <div class="hero-stat"><div class="hero-stat-value green">LIVE</div><div class="hero-stat-label">STATUS</div></div>
+  `;
+  $('#heroStats').innerHTML = html;
+}
+renderHeroStats();
+
+// -- Cron Grid --
+function renderCronGrid() {
+  let html = '';
+  C.crons.forEach(cr => {
+    const isErr = cr.status === 'error';
+    html += `
+      <div class="cron-card ${isErr ? 'error' : ''}">
+        <div class="cron-agent">${cr.agent}</div>
+        <div class="cron-name">${cr.name}</div>
+        <div class="cron-last">Last: ${cr.lastRun}</div>
+        <div class="cron-status-line ${isErr ? 'err' : 'ok'}">${isErr ? '\u2718 ' + (cr.error||'Error') : '\u2714 OK'}</div>
+      </div>`;
+  });
+  $('#cronGrid').innerHTML = html;
+}
+renderCronGrid();
+
+// -- System Vitals --
+function renderVitals() {
+  const active = C.agents.filter(a => a.status === 'active').length;
+  const ramPct = 62;
+  const rows = [
+    ['PLATFORM', C.system.platform],
+    ['RAM', `${Math.round(C.system.ram.total * ramPct / 100 * 10)/10} / ${C.system.ram.total} ${C.system.ram.unit}`],
+    ['AGENTS ONLINE', `${active} / ${C.agents.length}`],
+    ['UPTIME', getUptime()],
+  ];
+  let html = '';
+  rows.forEach(r => {
+    html += `<div class="vitals-row"><span class="vitals-label">${r[0]}</span><span class="vitals-value">${r[1]}</span></div>`;
+  });
+  $('#vitalsRows').innerHTML = html;
+}
+renderVitals();
+setInterval(renderVitals, 5000);
+
+// -- Revenue --
+function renderRevenue() {
+  let html = '';
+  (C.revenue || []).forEach(r => {
+    html += `<div class="revenue-row"><span><span class="revenue-icon">${r.icon}</span>${r.name}</span><span style="color:var(--green)">${r.detail}</span></div>`;
+  });
+  $('#revenueRows').innerHTML = html;
+}
+renderRevenue();
+
+// -- Channels --
+function renderChannels() {
+  let html = '';
+  C.channels.forEach(ch => {
+    html += `<div class="channel-row"><div class="channel-left"><span class="channel-icon">${ch.icon}</span><span>${ch.name}</span></div><span style="color:var(--green);font-size:10px">${ch.detail}</span></div>`;
+  });
+  $('#channelRows').innerHTML = html;
+}
+renderChannels();
+
+// -- Providers --
+function renderProviders() {
+  let html = '';
+  C.providers.forEach(p => {
+    const bc = p.status === 'local' ? 'local' : 'active';
+    html += `<div class="provider-row"><div class="provider-left"><span class="status-dot green" style="width:6px;height:6px"></span><span>${p.name}</span></div><span class="provider-badge ${bc}">${p.label}</span></div>`;
+  });
+  $('#providerRows').innerHTML = html;
+}
+renderProviders();
+
+// -- Charts (RAM Gauge + Cron Donut) --
+function drawGauges() {
+  // RAM half-circle gauge
+  const ramCtx = document.getElementById('ramGauge').getContext('2d');
+  const ramPct = 0.62;
+  const cw = 120, ch = 80;
+  ramCtx.clearRect(0, 0, cw, ch);
+  const cx = 60, cy = 70, r = 50;
+  // background arc
+  ramCtx.beginPath();
+  ramCtx.arc(cx, cy, r, Math.PI, 0, false);
+  ramCtx.lineWidth = 12;
+  ramCtx.strokeStyle = 'rgba(30,58,95,0.5)';
+  ramCtx.stroke();
+  // filled arc
+  const endAngle = Math.PI + ramPct * Math.PI;
+  ramCtx.beginPath();
+  ramCtx.arc(cx, cy, r, Math.PI, endAngle, false);
+  ramCtx.lineWidth = 12;
+  const grad = ramCtx.createLinearGradient(10, 0, 110, 0);
+  grad.addColorStop(0, '#00ff88');
+  grad.addColorStop(1, '#ffd700');
+  ramCtx.strokeStyle = grad;
+  ramCtx.stroke();
+  // text
+  ramCtx.fillStyle = '#c0d8f0';
+  ramCtx.font = "bold 14px 'Share Tech Mono'";
+  ramCtx.textAlign = 'center';
+  ramCtx.fillText(Math.round(ramPct*100) + '%', cx, cy - 10);
+  ramCtx.font = "8px 'Press Start 2P'";
+  ramCtx.fillStyle = '#5a7a9a';
+  ramCtx.fillText('RAM', cx, cy + 4);
+
+  // Cron donut
+  const cronCtx = document.getElementById('cronDonut').getContext('2d');
+  cronCtx.clearRect(0, 0, cw, ch);
+  const okCount = C.crons.filter(c => c.status === 'ok').length;
+  const errCount = C.crons.filter(c => c.status === 'error').length;
+  const disCount = C.crons.length - okCount - errCount;
+  const total = C.crons.length || 1;
+  const cx2 = 60, cy2 = 40, r2 = 30;
+  let angle = -Math.PI / 2;
+  const segments = [
+    { count: okCount, color: '#00ff88' },
+    { count: errCount, color: '#ff3355' },
+    { count: disCount, color: '#5a7a9a' },
+  ];
+  segments.forEach(seg => {
+    if (seg.count === 0) return;
+    const sweep = (seg.count / total) * Math.PI * 2;
+    cronCtx.beginPath();
+    cronCtx.arc(cx2, cy2, r2, angle, angle + sweep, false);
+    cronCtx.lineWidth = 10;
+    cronCtx.strokeStyle = seg.color;
+    cronCtx.stroke();
+    angle += sweep;
+  });
+  cronCtx.fillStyle = '#c0d8f0';
+  cronCtx.font = "bold 12px 'Share Tech Mono'";
+  cronCtx.textAlign = 'center';
+  cronCtx.fillText(okCount + '/' + total, cx2, cy2 + 4);
+  cronCtx.font = "7px 'Press Start 2P'";
+  cronCtx.fillStyle = '#5a7a9a';
+  cronCtx.fillText('CRONS', cx2, cy2 + 18);
+}
+drawGauges();
+
+// ═══════════════════════════════════════════════════════════
+// TAB 2: SOLAR SYSTEM (Canvas2D)
+// ═══════════════════════════════════════════════════════════
+let solarInited = false;
+let solarAnim = null;
+let solarState = {
+  offsetX: 0, offsetY: 0, zoom: 1,
+  dragging: false, dragStartX: 0, dragStartY: 0,
+  autoRotate: true, showLabels: true,
+  selectedAgent: null, time: 0,
+  stars: [],
+  shootingStars: [],
+};
+
+function initSolarSystem() {
+  if (solarInited) return;
+  solarInited = true;
+
+  const canvas = document.getElementById('solarCanvas');
+  const wrap = canvas.parentElement;
+  const ctx = canvas.getContext('2d');
+
+  function resize() {
+    canvas.width = wrap.clientWidth;
+    canvas.height = wrap.clientHeight;
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  // Generate stars
+  for (let i = 0; i < 300; i++) {
+    solarState.stars.push({
+      x: Math.random() * 4000 - 2000,
+      y: Math.random() * 4000 - 2000,
+      size: Math.random() * 2 + 0.5,
+      twinkle: Math.random() * Math.PI * 2,
+      speed: Math.random() * 0.02 + 0.005,
+    });
+  }
+
+  // Build HUD
+  const active = C.agents.filter(a => a.status === 'active').length;
+  const totalTasks = C.crons.length * 3 + Math.floor(Math.random() * 20);
+  $('#solarHud').innerHTML = `AGENTS: <span>${C.agents.length}</span> &nbsp; ACTIVE: <span>${active}</span> &nbsp; TASKS/24H: <span>${totalTasks}</span> &nbsp; UPTIME: <span id="solarUptime">${getUptime()}</span> &nbsp; <span id="solarClock">${new Date().toTimeString().slice(0,8)}</span>`;
+
+  // Build orbital roster
+  let olHtml = '';
+  C.agents.forEach(a => {
+    const badge = a.status === 'active' ? '<span class="orbital-badge active-badge">ACTIVE</span>' : '<span class="orbital-badge idle-badge">IDLE</span>';
+    olHtml += `<div class="orbital-item" data-agent="${a.id}"><span class="status-dot ${statusDotClass(a)}"></span><span class="planet-name">${a.planet || a.name}</span>${badge}</div>`;
+  });
+  $('#orbitalList').innerHTML = olHtml;
+
+  // Orbital item clicks
+  $$('.orbital-item').forEach(item => {
+    item.addEventListener('click', () => {
+      const ag = C.agents.find(a => a.id === item.dataset.agent);
+      if (ag) showSolarInfo(ag);
+    });
+  });
+
+  // Solar log
+  function addLogLine() {
+    const ag = C.agents[Math.floor(Math.random() * C.agents.length)];
+    const line = document.createElement('div');
+    line.className = 'solar-log-line';
+    line.innerHTML = `<span class="agent-label">[${ag.name}]</span> ${randomMsg()}`;
+    const log = $('#solarLog');
+    log.appendChild(line);
+    if (log.children.length > 3) log.removeChild(log.firstChild);
+  }
+  addLogLine();
+  setInterval(addLogLine, 4000);
+
+  // Mouse interactions
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    const zoomDelta = e.deltaY > 0 ? 0.9 : 1.1;
+    solarState.zoom = Math.max(0.2, Math.min(5, solarState.zoom * zoomDelta));
+  });
+  canvas.addEventListener('mousedown', e => {
+    solarState.dragging = true;
+    solarState.dragStartX = e.clientX - solarState.offsetX;
+    solarState.dragStartY = e.clientY - solarState.offsetY;
+  });
+  canvas.addEventListener('mousemove', e => {
+    if (solarState.dragging) {
+      solarState.offsetX = e.clientX - solarState.dragStartX;
+      solarState.offsetY = e.clientY - solarState.dragStartY;
+    }
+  });
+  canvas.addEventListener('mouseup', () => { solarState.dragging = false; });
+  canvas.addEventListener('mouseleave', () => { solarState.dragging = false; });
+
+  // Click to select planet
+  canvas.addEventListener('click', e => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = (e.clientX - rect.left - canvas.width/2 - solarState.offsetX) / solarState.zoom;
+    const my = (e.clientY - rect.top - canvas.height/2 - solarState.offsetY) / solarState.zoom;
+
+    let closest = null, closestDist = Infinity;
+    C.agents.forEach(a => {
+      const angle = solarState.time * (a.speed || 0.005);
+      const ox = Math.cos(angle) * (a.orbit || 100);
+      const oy = Math.sin(angle) * (a.orbit || 100) * 0.5;
+      const dx = mx - ox, dy = my - oy;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      if (dist < (a.size||8) + 10 && dist < closestDist) {
+        closest = a;
+        closestDist = dist;
+      }
+    });
+    if (closest) showSolarInfo(closest);
+    else { solarState.selectedAgent = null; $('#solarInfoPanel').classList.remove('visible'); }
+  });
+
+  // Controls
+  $('#btnResetCam').addEventListener('click', () => {
+    solarState.offsetX = 0;
+    solarState.offsetY = 0;
+    solarState.zoom = 1;
+  });
+  $('#btnAutoRotate').addEventListener('click', () => {
+    solarState.autoRotate = !solarState.autoRotate;
+    $('#btnAutoRotate').classList.toggle('active', solarState.autoRotate);
+  });
+  $('#btnLabels').addEventListener('click', () => {
+    solarState.showLabels = !solarState.showLabels;
+    $('#btnLabels').classList.toggle('active', solarState.showLabels);
+  });
+
+  // Update HUD clock
+  setInterval(() => {
+    const el = document.getElementById('solarUptime');
+    if (el) el.textContent = getUptime();
+    const cl = document.getElementById('solarClock');
+    if (cl) cl.textContent = new Date().toTimeString().slice(0,8);
+  }, 1000);
+
+  // ANIMATION LOOP
+  function drawFrame() {
+    solarAnim = requestAnimationFrame(drawFrame);
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // Background
+    ctx.fillStyle = '#050810';
+    ctx.fillRect(0, 0, w, h);
+
+    const centerX = w / 2 + solarState.offsetX;
+    const centerY = h / 2 + solarState.offsetY;
+    const zm = solarState.zoom;
+
+    // Stars
+    solarState.stars.forEach(star => {
+      star.twinkle += star.speed;
+      const alpha = 0.4 + 0.6 * Math.abs(Math.sin(star.twinkle));
+      const sx = centerX + star.x * zm * 0.3;
+      const sy = centerY + star.y * zm * 0.3;
+      if (sx < -10 || sx > w+10 || sy < -10 || sy > h+10) return;
+      ctx.beginPath();
+      ctx.arc(sx, sy, star.size * zm * 0.3, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(200,220,255,${alpha})`;
+      ctx.fill();
+    });
+
+    // SUN
+    const sunR = 45 * zm;
+    // Corona glow
+    const coronaPulse = 1 + 0.15 * Math.sin(solarState.time * 0.05);
+    const corona = ctx.createRadialGradient(centerX, centerY, sunR * 0.5, centerX, centerY, sunR * 3 * coronaPulse);
+    corona.addColorStop(0, 'rgba(255,215,0,0.3)');
+    corona.addColorStop(0.5, 'rgba(255,160,0,0.1)');
+    corona.addColorStop(1, 'rgba(255,100,0,0)');
+    ctx.fillStyle = corona;
+    ctx.fillRect(centerX - sunR*4, centerY - sunR*4, sunR*8, sunR*8);
+    // Sun body
+    const sunGrad = ctx.createRadialGradient(centerX - sunR*0.2, centerY - sunR*0.2, sunR*0.1, centerX, centerY, sunR);
+    sunGrad.addColorStop(0, '#fffbe0');
+    sunGrad.addColorStop(0.5, '#ffd700');
+    sunGrad.addColorStop(1, '#ff8c00');
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, sunR, 0, Math.PI * 2);
+    ctx.fillStyle = sunGrad;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    if (solarState.autoRotate) solarState.time += 1;
+
+    // ── SHOOTING STARS (agent activity beams between planets) ──
+    // Spawn new shooting stars
+    if (Math.random() < 0.04 && C.agents.length > 1) {
+      const fromA = C.agents[Math.floor(Math.random() * C.agents.length)];
+      let toA = fromA;
+      while (toA === fromA) toA = C.agents[Math.floor(Math.random() * C.agents.length)];
+      const fAngle = solarState.time * (fromA.speed || 0.005);
+      const fOrbit = (fromA.orbit || 100) * zm;
+      const tAngle = solarState.time * (toA.speed || 0.005);
+      const tOrbit = (toA.orbit || 100) * zm;
+      solarState.shootingStars.push({
+        fx: centerX + Math.cos(fAngle) * fOrbit,
+        fy: centerY + Math.sin(fAngle) * fOrbit * 0.5,
+        tx: centerX + Math.cos(tAngle) * tOrbit,
+        ty: centerY + Math.sin(tAngle) * tOrbit * 0.5,
+        progress: 0,
+        speed: 0.015 + Math.random() * 0.02,
+        color: fromA.color,
+        agent: fromA.name,
+      });
+    }
+    // Draw & update shooting stars
+    solarState.shootingStars = solarState.shootingStars.filter(ss => {
+      ss.progress += ss.speed;
+      if (ss.progress > 1) return false;
+      const cx = ss.fx + (ss.tx - ss.fx) * ss.progress;
+      const cy = ss.fy + (ss.ty - ss.fy) * ss.progress;
+      const tailLen = 0.08;
+      const tx = ss.fx + (ss.tx - ss.fx) * Math.max(0, ss.progress - tailLen);
+      const ty = ss.fy + (ss.ty - ss.fy) * Math.max(0, ss.progress - tailLen);
+      const grad = ctx.createLinearGradient(tx, ty, cx, cy);
+      grad.addColorStop(0, ss.color + '00');
+      grad.addColorStop(0.5, ss.color + 'aa');
+      grad.addColorStop(1, '#ffffff');
+      ctx.beginPath();
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(cx, cy);
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 2 * zm;
+      ctx.stroke();
+      // Head glow
+      ctx.beginPath();
+      ctx.arc(cx, cy, 3 * zm, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffffcc';
+      ctx.fill();
+      return true;
+    });
+
+    // ── Build cron-to-agent map for satellites ──
+    const cronsByAgent = {};
+    C.crons.forEach((cr, i) => {
+      const agentName = cr.agent.toUpperCase();
+      if (!cronsByAgent[agentName]) cronsByAgent[agentName] = [];
+      cronsByAgent[agentName].push({ ...cr, _idx: i });
+    });
+
+    // ── Draw orbits, planets, cron satellites, moons, rings ──
+    C.agents.forEach(a => {
+      const orbitR = (a.orbit || 100) * zm;
+      const orbitRY = orbitR * 0.5;
+
+      // Orbit path
+      ctx.beginPath();
+      ctx.ellipse(centerX, centerY, orbitR, orbitRY, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(30,58,95,0.3)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // Planet position
+      const angle = solarState.time * (a.speed || 0.005);
+      const px = centerX + Math.cos(angle) * orbitR;
+      const py = centerY + Math.sin(angle) * orbitRY;
+      const planetR = (a.size || 8) * zm * 1.4;
+
+      // Orbital trail
+      ctx.beginPath();
+      ctx.ellipse(centerX, centerY, orbitR, orbitRY, 0, angle - 0.5, angle);
+      ctx.strokeStyle = a.color + '44';
+      ctx.lineWidth = 3 * zm;
+      ctx.stroke();
+
+      // Rings (Saturn-type)
+      if (a.rings) {
+        ctx.beginPath();
+        ctx.ellipse(px, py, planetR * 2.2, planetR * 0.5, 0.3, 0, Math.PI * 2);
+        ctx.strokeStyle = a.color + '66';
+        ctx.lineWidth = 4 * zm;
+        ctx.stroke();
+      }
+
+      // Planet glow
+      const glow = ctx.createRadialGradient(px, py, planetR * 0.5, px, py, planetR * 3);
+      glow.addColorStop(0, a.color + '44');
+      glow.addColorStop(1, a.color + '00');
+      ctx.fillStyle = glow;
+      ctx.fillRect(px - planetR*4, py - planetR*4, planetR*8, planetR*8);
+
+      // Planet body
+      const pGrad = ctx.createRadialGradient(px - planetR*0.3, py - planetR*0.3, planetR*0.1, px, py, planetR);
+      pGrad.addColorStop(0, '#ffffff55');
+      pGrad.addColorStop(0.3, a.color);
+      pGrad.addColorStop(1, a.color + '88');
+      ctx.beginPath();
+      ctx.arc(px, py, planetR, 0, Math.PI * 2);
+      ctx.fillStyle = pGrad;
+      ctx.fill();
+
+      // Selected highlight
+      if (solarState.selectedAgent === a.id) {
+        ctx.beginPath();
+        ctx.arc(px, py, planetR + 5*zm, 0, Math.PI*2);
+        ctx.strokeStyle = '#00d4ff';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4,4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // ── CRON SATELLITES (small dots orbiting each planet) ──
+      const agentCrons = cronsByAgent[a.name.toUpperCase()] || [];
+      agentCrons.forEach((cr, ci) => {
+        const satOrbit = (planetR + 12 * zm) + ci * 8 * zm;
+        const satSpeed = 0.02 + ci * 0.008;
+        const satAngle = solarState.time * satSpeed + ci * 1.2;
+        const sx = px + Math.cos(satAngle) * satOrbit;
+        const sy = py + Math.sin(satAngle) * satOrbit * 0.7;
+        const satR = 2.5 * zm;
+        const satColor = cr.status === 'ok' ? '#00ff88' : cr.status === 'error' ? '#ff3355' : '#5a7a9a';
+        // Satellite orbit line
+        ctx.beginPath();
+        ctx.ellipse(px, py, satOrbit, satOrbit * 0.7, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = satColor + '18';
+        ctx.lineWidth = 0.5;
+        ctx.stroke();
+        // Satellite dot
+        ctx.beginPath();
+        ctx.arc(sx, sy, satR, 0, Math.PI * 2);
+        ctx.fillStyle = satColor;
+        ctx.fill();
+        // Satellite glow
+        ctx.beginPath();
+        ctx.arc(sx, sy, satR * 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = satColor + '22';
+        ctx.fill();
+        // Satellite label
+        if (solarState.showLabels && zm > 0.6) {
+          ctx.font = `${Math.max(6*zm, 5)}px 'Share Tech Mono'`;
+          ctx.fillStyle = satColor + 'aa';
+          ctx.textAlign = 'center';
+          ctx.fillText(cr.name.substring(0, 15), sx, sy + satR + 7*zm);
+        }
+      });
+
+      // Moons (from config)
+      if (a.moons) {
+        a.moons.forEach(moon => {
+          const mAngle = solarState.time * (moon.speed || 0.03);
+          const mOrbit = (moon.orbit || 20) * zm;
+          const mx = px + Math.cos(mAngle) * mOrbit;
+          const my = py + Math.sin(mAngle) * mOrbit * 0.6;
+          const mr = (moon.size || 3) * zm * 0.8;
+          ctx.beginPath();
+          ctx.arc(mx, my, mr, 0, Math.PI * 2);
+          ctx.fillStyle = moon.color || '#aaa';
+          ctx.fill();
+          if (solarState.showLabels) {
+            ctx.font = `${Math.max(8*zm, 6)}px 'Share Tech Mono'`;
+            ctx.fillStyle = '#8899aa';
+            ctx.textAlign = 'center';
+            ctx.fillText(moon.name, mx, my + mr + 10*zm);
+          }
+        });
+      }
+
+      // Labels
+      if (solarState.showLabels) {
+        ctx.font = `bold ${Math.max(11*zm, 8)}px 'Press Start 2P'`;
+        ctx.fillStyle = '#c0d8f0';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(a.name, px, py + planetR + 8*zm);
+        ctx.font = `${Math.max(9*zm, 7)}px 'Share Tech Mono'`;
+        ctx.fillStyle = '#5a7a9a';
+        ctx.fillText(a.role, px, py + planetR + 22*zm);
+        ctx.textBaseline = 'alphabetic';
+      }
+    });
+  }
+  drawFrame();
+}
+
+function showSolarInfo(agent) {
+  solarState.selectedAgent = agent.id;
+  const st = agentState[agent.id];
+  const successRate = Math.floor(80 + Math.random() * 18);
+  const tasks24 = Math.floor(Math.random() * 50) + 5;
+  const panel = $('#solarInfoPanel');
+  panel.innerHTML = `
+    <div class="solar-info-name">${agent.planet || agent.name}</div>
+    <div class="solar-info-role">${agent.role}</div>
+    <div class="solar-info-row"><span class="label">Agent</span><span class="value">${agent.name}</span></div>
+    <div class="solar-info-row"><span class="label">Model</span><span class="value">${agent.model}</span></div>
+    <div class="solar-info-row"><span class="label">Status</span><span class="value" style="color:${agent.status==='active'?'var(--green)':'var(--yellow)'}">${agent.status.toUpperCase()}</span></div>
+    <div class="solar-info-row"><span class="label">Tasks (24h)</span><span class="value">${tasks24}</span></div>
+    <div class="solar-info-row"><span class="label">Success Rate</span><span class="value">${successRate}%</span></div>
+    <div class="solar-info-row"><span class="label">Orbit</span><span class="value">${agent.orbit || '?'} AU</span></div>
+    <div class="solar-info-row"><span class="label">Last Active</span><span class="value">${timeAgo(st.ago)}</span></div>
+  `;
+  panel.classList.add('visible');
+}
+
+// ═══════════════════════════════════════════════════════════
+// TAB 3: QUEST LOG
+// ═══════════════════════════════════════════════════════════
+function renderQuestLog() {
+  let html = '';
+
+  // Active Agents + Cron Status
+  html += '<div class="quest-2col">';
+
+  // Active Agents
+  html += '<div class="panel"><div class="panel-header">ACTIVE AGENTS</div>';
+  C.agents.forEach(a => {
+    const st = agentState[a.id];
+    const dotCl = st.ago < 30 ? 'green' : (st.ago < 120 ? 'yellow' : 'dim');
+    html += `<div class="quest-item"><span class="status-dot ${dotCl}"></span><span class="quest-agent-name">${a.name}</span><span class="quest-time">${timeAgo(st.ago)}</span></div>`;
+  });
+  html += '</div>';
+
+  // Cron Status
+  html += '<div class="panel"><div class="panel-header">CRON STATUS</div>';
+  C.crons.forEach(cr => {
+    const badge = cr.status === 'ok' ? '<span class="quest-ok">OK</span>' : '<span class="quest-err">ERR</span>';
+    html += `<div class="quest-item">${badge}<span style="color:var(--cyan);margin:0 6px">${cr.agent}</span><span>${cr.name}</span><span class="quest-time">Last: ${cr.lastRun}</span></div>`;
+  });
+  html += '</div></div>';
+
+  // Last Agent Actions
+  html += '<div class="panel"><div class="panel-header">LAST AGENT ACTIONS</div>';
+  const now = new Date();
+  const actions = [];
+  C.agents.forEach(a => {
+    const t = new Date(now - Math.floor(Math.random()*3600000));
+    actions.push({ time: t, agent: a.name, text: randomMsg() });
+    const t2 = new Date(now - Math.floor(Math.random()*7200000));
+    actions.push({ time: t2, agent: a.name, text: randomMsg() });
+  });
+  actions.sort((a,b) => b.time - a.time);
+  actions.slice(0, 20).forEach(act => {
+    const ts = act.time.toTimeString().slice(0,5);
+    html += `<div class="action-line"><span class="action-time">${ts}</span><span class="action-agent">[${act.agent}]</span>${act.text}</div>`;
+  });
+  html += '</div>';
+
+  // Achievements + Recent Changes
+  html += '<div class="quest-2col">';
+
+  // Achievements
+  html += '<div class="panel"><div class="panel-header">ACHIEVEMENTS</div>';
+  const achievements = {
+    COORDINATOR: ['Multi-agent orchestration', 'Zero-downtime deploy'],
+    DEVELOPER: ['100+ commits', 'CI/CD pipeline', 'Dashboard shipped'],
+    RESEARCHER: ['50 reports generated', 'Market analysis v2'],
+    SALES: ['3x lead pipeline', '15 leads/day average'],
+    CONTENT: ['Social automation', '200+ posts published'],
+    SECURITY: ['Zero breaches', 'Compliance audit passed'],
+  };
+  for (const [agent, items] of Object.entries(achievements)) {
+    const a = C.agents.find(ag => ag.name === agent);
+    if (!a) continue;
+    html += `<div class="achievement-agent">${a.name}</div>`;
+    items.forEach(item => {
+      html += `<div class="achievement-item">\u2605 ${item}</div>`;
+    });
+  }
+  // fallback for custom agents
+  C.agents.forEach(a => {
+    if (!achievements[a.name]) {
+      html += `<div class="achievement-agent">${a.name}</div>`;
+      html += `<div class="achievement-item">\u2605 Agent deployed</div>`;
+    }
+  });
+  html += '</div>';
+
+  // Recent Changes
+  html += '<div class="panel"><div class="panel-header">RECENT CHANGES (24H)</div>';
+  const fakeFiles = [
+    'config.js', 'mission-control.html', 'agents/coordinator/memory.md',
+    'cron/jobs.json', 'skills/rate-limit-shield.js', 'workspace/logs/gateway.log',
+    'agents/developer/session.jsonl', 'openclaw.json', 'vault.db',
+  ];
+  for (let i = 0; i < 8; i++) {
+    const t = new Date(now - Math.floor(Math.random() * 86400000));
+    const ts = t.toTimeString().slice(0,5);
+    const f = fakeFiles[i % fakeFiles.length];
+    html += `<div class="change-line"><span class="change-time">${ts}</span><span class="change-file">${f}</span></div>`;
+  }
+  html += '</div></div>';
+
+  $('#questLayout').innerHTML = html;
+}
+renderQuestLog();
+
+// ═══════════════════════════════════════════════════════════
+// TAB 4: ROADMAP
+// ═══════════════════════════════════════════════════════════
+function renderRoadmap() {
+  let html = '<div class="roadmap-title">QUEST LOG \u2014 ROADMAP</div>';
+
+  (C.roadmap || []).forEach(phase => {
+    html += `<div class="roadmap-card">
+      <div class="roadmap-card-header" style="background:${phase.color}22;border-left:4px solid ${phase.color}">
+        <span style="color:${phase.color}">${phase.id}: ${phase.name}</span>
+        <span style="color:${phase.color}">${phase.progress}%</span>
+      </div>
+      <div class="roadmap-progress-bar-outer">
+        <div class="roadmap-progress-bar-inner" style="width:${phase.progress}%;background:${phase.color}"></div>
+      </div>
+      <div class="roadmap-items">`;
+    phase.items.forEach(item => {
+      const cls = item.status;
+      const prefix = item.status === 'pending' ? '-' : '+';
+      const assignee = item.assignee ? `<span class="ri-assignee">${item.assignee}</span>` : '';
+      let prefixColor = '#5a7a9a';
+      if (item.status === 'done') prefixColor = 'var(--green)';
+      else if (item.status === 'active') prefixColor = phase.color;
+      html += `<div class="roadmap-item ${cls}">
+        <span class="ri-prefix" style="color:${prefixColor}">${prefix}</span>
+        <span class="ri-text">${item.text}</span>
+        ${assignee}
+      </div>`;
+    });
+    html += '</div></div>';
+  });
+
+  // Total progress
+  const phases = C.roadmap || [];
+  const totalProgress = phases.length ? Math.round(phases.reduce((s,p) => s + p.progress, 0) / phases.length) : 0;
+  html += `<div class="total-progress">
+    <div class="total-progress-label">TOTAL PROGRESS: ${totalProgress}%</div>
+    <div class="total-bar-outer">`;
+  phases.forEach(p => {
+    const w = p.progress / phases.length;
+    html += `<div class="total-bar-segment" style="width:${w}%;background:${p.color}"></div>`;
+  });
+  html += '</div></div>';
+
+  $('#roadmapLayout').innerHTML = html;
+}
+renderRoadmap();
+
+// ═══════════════════════════════════════════════════════════
+// TAB 5: AGENT CHAT
+// ═══════════════════════════════════════════════════════════
+let chatAgent = null;
+const chatHistories = {};
+
+function renderChatSidebar() {
+  let html = '';
+  C.agents.forEach(a => {
+    const dotCl = statusDotClass(a);
+    const chTag = (a.channels && a.channels.length) ? `<span class="ch-tag ${channelClass(a.channels[0])}" style="font-size:4px;padding:1px 3px">${a.channels[0]}</span>` : '';
+    html += `<div class="chat-sidebar-item" data-agent="${a.id}"><span class="status-dot ${dotCl}"></span><span class="chat-sidebar-name">${a.name}</span>${chTag}</div>`;
+  });
+  $('#chatSidebar').innerHTML = html;
+
+  $$('.chat-sidebar-item').forEach(item => {
+    item.addEventListener('click', () => {
+      $$('.chat-sidebar-item').forEach(i => i.classList.remove('active'));
+      item.classList.add('active');
+      openChat(item.dataset.agent);
+    });
+  });
+}
+renderChatSidebar();
+
+function openChat(agentId) {
+  chatAgent = C.agents.find(a => a.id === agentId);
+  if (!chatAgent) return;
+  $('#chatHeader').textContent = chatAgent.name + ' \u2014 ' + chatAgent.role;
+  $('#chatPlaceholder').style.display = 'none';
+  $('#chatMessages').style.display = 'flex';
+  $('#chatInputBar').style.display = 'flex';
+
+  if (!chatHistories[agentId]) {
+    chatHistories[agentId] = [
+      { sender: chatAgent.name, text: `${chatAgent.name} online. Model: ${chatAgent.model}. Ready for tasks.`, type: 'agent' },
+      { sender: chatAgent.name, text: randomMsg(), type: 'agent' },
+    ];
+  }
+  renderChatMessages();
+}
+
+function renderChatMessages() {
+  if (!chatAgent) return;
+  const msgs = chatHistories[chatAgent.id] || [];
+  let html = '';
+  msgs.forEach(m => {
+    html += `<div class="chat-bubble ${m.type}"><div class="sender">${m.sender}</div>${m.text}</div>`;
+  });
+  const el = $('#chatMessages');
+  el.innerHTML = html;
+  el.scrollTop = el.scrollHeight;
+}
+
+$('#chatSendBtn').addEventListener('click', sendChatMessage);
+$('#chatInput').addEventListener('keydown', e => { if (e.key === 'Enter') sendChatMessage(); });
+
+function sendChatMessage() {
+  if (!chatAgent) return;
+  const input = $('#chatInput');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+
+  if (!chatHistories[chatAgent.id]) chatHistories[chatAgent.id] = [];
+  chatHistories[chatAgent.id].push({ sender: 'YOU', text, type: 'user' });
+  renderChatMessages();
+
+  // Simulate agent reply
+  setTimeout(() => {
+    const replies = [
+      `Understood. Processing: "${text}"`,
+      `Task acknowledged. Running ${chatAgent.model} inference...`,
+      `Roger that. Executing with ${chatAgent.skills} skills available.`,
+      `On it. Current status: ${chatAgent.status}. ETA: ${Math.floor(Math.random()*10)+1}s`,
+      `Analyzing request... ${randomMsg()}`,
+    ];
+    const reply = replies[Math.floor(Math.random() * replies.length)];
+    chatHistories[chatAgent.id].push({ sender: chatAgent.name, text: reply, type: 'agent' });
+    renderChatMessages();
+  }, 800 + Math.random() * 1200);
+}
+
+// ═══════════════════════════════════════════════════════════
+// SIMULATED ACTIVITY
+// ═══════════════════════════════════════════════════════════
+function simulateActivity() {
+  const activeAgents = C.agents.filter(a => a.status === 'active');
+  if (!activeAgents.length) return;
+  const a = activeAgents[Math.floor(Math.random() * activeAgents.length)];
+  const st = agentState[a.id];
+  st.ago = Math.floor(Math.random() * 15);
+  st.lastMsg = randomMsg();
+  const msgEl = document.getElementById('msg-' + a.id);
+  if (msgEl) msgEl.textContent = st.lastMsg;
+}
+setInterval(simulateActivity, 3000);
+
+// Status dot flicker
+setInterval(() => {
+  const greenDots = document.querySelectorAll('.status-dot.green');
+  if (greenDots.length) {
+    const dot = greenDots[Math.floor(Math.random() * greenDots.length)];
+    dot.style.animation = 'flickerDot 0.3s ease-in-out';
+    setTimeout(() => { dot.style.animation = ''; }, 300);
+  }
+}, 3000);
+
+// ═══════════════════════════════════════════════════════════
+// tsParticles INIT
+// ═══════════════════════════════════════════════════════════
+(async () => {
+  if (typeof tsParticles === 'undefined') return;
+  await tsParticles.load('tsparticles', {
+    fullScreen: false,
+    background: { color: { value: 'transparent' } },
+    fpsLimit: 60,
+    particles: {
+      number: { value: 50, density: { enable: true, area: 800 } },
+      color: { value: ['#00d4ff', '#ff6b2b', '#00ff88', '#ffd700'] },
+      links: { enable: true, color: '#1e3a5f', distance: 150, opacity: 0.3 },
+      move: { enable: true, speed: 0.6, outModes: 'bounce' },
+      opacity: { value: { min: 0.2, max: 0.6 } },
+      size: { value: { min: 1, max: 3 } },
+    },
+    detectRetina: true,
+  });
+})();
+</script>
+</body>
+</html>

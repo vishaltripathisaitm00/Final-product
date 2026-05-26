@@ -1,0 +1,18 @@
+```tsx
+import {useChatAdapter} from '@nlux/hf-react';
+import {AiChat} from '@nlux/react';
+
+export type CustomDataType = {
+    response: string;
+    accuracy: number;
+};
+
+export default App = () => {
+    const adapter = useChatAdapter<CustomDataType>({
+        model: '<Your Hugging Face Model ID>',
+        // Other config options
+    });
+
+    return <AiChat<CustomDataType> adapter={adapter} />;
+};
+```

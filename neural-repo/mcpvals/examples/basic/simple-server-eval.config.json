@@ -1,0 +1,53 @@
+{
+  "server": {
+    "transport": "stdio",
+    "command": "node",
+    "args": ["./servers/simple-mcp-server.js"]
+  },
+  "workflows": [
+    {
+      "name": "test-all-metrics",
+      "description": "Comprehensive test of all three evaluation metrics",
+      "steps": [
+        {
+          "user": "Calculate 15 + 27, then multiply the result by 2, and finally divide that by 4. What's the final answer?",
+          "expectedState": "21"
+        }
+      ],
+      "expectTools": ["add", "multiply", "divide"]
+    },
+    {
+      "name": "test-complex-calculation",
+      "description": "Test LLM's ability to plan multi-step calculations",
+      "steps": [
+        {
+          "user": "I need to calculate: (10 + 5) - 3, then multiply by 4. Show me each step.",
+          "expectedState": "48"
+        }
+      ],
+      "expectTools": ["add", "subtract", "multiply"]
+    },
+    {
+      "name": "test-error-handling",
+      "description": "Test tool call health metric with error scenario",
+      "steps": [
+        {
+          "user": "Try to divide 10 by 0 and handle any errors gracefully",
+          "expectTools": ["divide"]
+        }
+      ]
+    },
+    {
+      "name": "test-simple-task",
+      "description": "Single operation test",
+      "steps": [
+        {
+          "user": "What is 7 times 6?",
+          "expectedState": "42"
+        }
+      ]
+    }
+  ],
+  "llmJudge": false,
+  "timeout": 30000
+}

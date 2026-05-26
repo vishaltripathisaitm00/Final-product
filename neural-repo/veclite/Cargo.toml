@@ -1,0 +1,29 @@
+[workspace]
+members = [
+    "crates/veclite-core",
+    "crates/veclite-index",
+    "crates/veclite-storage",
+    "crates/veclite-cli",
+    "crates/veclite-db",
+    "crates/veclite-ffi",
+    "crates/veclite-protocol",
+    "crates/veclite-server",
+    "crates/veclite-integrations",
+    "crates/veclite-provider",
+    "crates/veclite-embed", "bindings/python/veclite-python"
+, "crates/veclite-sql"]
+resolver = "2"
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+memmap2 = "0.9"
+thiserror = "1.0"
+anyhow = "1.0"
+rayon = "1.10"
+clap = { version = "4.5", features = ["derive"] }
+wide = "0.7.28"
+rand = "0.8.5"
+criterion = "0.5"
+veclite-core = { version = "1.0.6", path = "crates/veclite-core" }
+veclite-db = { version = "1.0.6", path = "crates/veclite-db" }

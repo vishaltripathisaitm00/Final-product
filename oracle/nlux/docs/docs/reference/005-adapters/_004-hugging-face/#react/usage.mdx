@@ -1,0 +1,12 @@
+```tsx
+import {useChatAdapter} from '@nlux/hf-react';
+import {AiChat} from '@nlux/react';
+
+export default App = () => {
+    const adapter = useChatAdapter({
+        // Other config options
+    });
+
+    return <AiChat adapter={adapter} />;
+};
+```

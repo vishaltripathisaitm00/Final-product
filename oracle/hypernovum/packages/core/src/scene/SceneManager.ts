@@ -1,0 +1,2142 @@
+import * as THREE from 'three';
+import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import type { ProjectData, District, BlockPosition, HypernovumSettings, WeatherData } from '../types';
+import { BuildingShader } from '../renderers/BuildingShader';
+import { GeometryFactory } from '../renderers/GeometryFactory';
+import { BuildingFactory } from '../renderers/BuildingFactory';
+import { NeuralCore } from '../visuals/NeuralCore';
+import { ArteryManager } from '../visuals/ArteryManager';
+
+interface SceneManagerOptions {
+  savedPositions?: BlockPosition[];
+  onSaveLayout?: (positions: BlockPosition[]) => void;
+  settings?: HypernovumSettings;
+}
+
+interface LabelInfo {
+  project: ProjectData;
+  buildingPos: THREE.Vector3;
+  labelPos: THREE.Vector3;
+  label: CSS2DObject;
+  line?: THREE.Line;
+}
+
+interface BlockData {
+  category: string;
+  bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  color: number;
+  objects: THREE.Object3D[];  // All objects belonging to this block
+  handle: THREE.Mesh;
+  hitBox: THREE.Mesh;
+  outline: THREE.Line;
+  fill: THREE.Mesh;
+  label: CSS2DObject;
+  leaderLine: THREE.Line;
+  dot: THREE.Mesh;
+  handleBracket: THREE.Line;
+  projects: ProjectData[];
+}
+
+export class SceneManager {
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+  private renderer: THREE.WebGLRenderer;
+  private labelRenderer: CSS2DRenderer;
+  private controls: MapControls;
+  private container: HTMLElement;
+  private animationId: number | null = null;
+  private resizeObserver: ResizeObserver;
+  private focusedProject: ProjectData | null = null;
+  private hoveredMesh: THREE.Mesh | null = null;
+  private tooltip: CSS2DObject | null = null;
+  private tooltipLeader: THREE.Group | null = null;
+  private buildings: THREE.Mesh[] = [];
+  private foundations: THREE.Mesh[] = [];
+  private labels: LabelInfo[] = [];
+  private raycaster = new THREE.Raycaster();
+  private mouse = new THREE.Vector2();
+  private hoveredFoundation: THREE.Mesh | null = null;
+
+  // Block dragging state
+  private blocks: Map<string, BlockData> = new Map();
+  private dragHandles: THREE.Mesh[] = [];
+  private handleHitBoxes: THREE.Mesh[] = [];   // Larger invisible hitboxes for drag handles
+  private foundationHitPads: THREE.Mesh[] = []; // Larger invisible hitboxes for foundation hover
+  private isDragging = false;
+  private draggedBlock: BlockData | null = null;
+  private dragStartPoint = new THREE.Vector3();
+  private groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private hoveredHandle: THREE.Mesh | null = null;
+  private gridSize = 5; // Grid snap size
+  private dragAccumulator = new THREE.Vector2(0, 0); // Accumulate small movements
+  private cityBounds = { centerX: 0, centerZ: 0, radius: 50 }; // Pan boundary
+
+  // Layout persistence
+  private savedPositions: Map<string, { offsetX: number; offsetZ: number }> = new Map();
+  private blockOffsets: Map<string, { offsetX: number; offsetZ: number }> = new Map();
+  private onSaveLayout?: (positions: BlockPosition[]) => void;
+
+  // Building move mode
+  private movingBuilding: THREE.Mesh | null = null;
+  private movingBuildingOriginalPos = new THREE.Vector3();
+  private buildingDragStart = new THREE.Vector3();
+  private lastClickTime = 0;
+  private lastClickedBuilding: THREE.Mesh | null = null;
+
+  // Animation timing
+  private clock = new THREE.Clock();
+
+  // Shader system
+  private useShaders = false;
+  private useBloom = false;
+  private useAtmosphere = false;
+  private bloomIntensity = 0.8;
+  private buildingShader: BuildingShader;
+  private shaderMaterials: Map<THREE.Mesh, THREE.ShaderMaterial> = new Map();
+  private composer: EffectComposer | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
+
+  // Neural Core and Data Arteries
+  private neuralCore: NeuralCore | null = null;
+  private arteryManager: ArteryManager | null = null;
+  private buildingPathMap: Map<string, THREE.Mesh> = new Map();
+
+  // Neural Core hit sphere for raycasting
+  private coreHitSphere: THREE.Mesh | null = null;
+
+  // Launch effect tracking
+  private launchEffects: Map<THREE.Mesh, { startTime: number; duration: number }> = new Map();
+
+  // Weather-driven visual state per building
+  private weatherMap: Map<string, WeatherData> = new Map();
+
+  constructor(container: HTMLElement, options?: SceneManagerOptions) {
+    this.container = container;
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera();
+    this.renderer = new THREE.WebGLRenderer();
+    this.labelRenderer = new CSS2DRenderer();
+    this.buildingShader = new BuildingShader();
+
+    // Load saved positions
+    if (options?.savedPositions) {
+      for (const pos of options.savedPositions) {
+        this.savedPositions.set(pos.category, { offsetX: pos.offsetX, offsetZ: pos.offsetZ });
+      }
+    }
+    this.onSaveLayout = options?.onSaveLayout;
+
+    // Load visual effect settings
+    if (options?.settings) {
+      this.useShaders = options.settings.enableShaders;
+      this.useBloom = options.settings.enableBloom;
+      this.useAtmosphere = options.settings.enableAtmosphere;
+      this.bloomIntensity = options.settings.bloomIntensity;
+    }
+
+    this.initScene();
+    this.initCamera();
+    this.initRenderer();
+    this.controls = this.initControls();
+    this.initLights();
+
+    // Test shader compilation if shaders are enabled
+    if (this.useShaders) {
+      BuildingShader.testCompilation(this.renderer);
+    }
+
+    // Initialize bloom composer if enabled
+    if (this.useBloom) {
+      this.initComposer();
+    }
+
+    // Initialize Neural Core and Artery Manager
+    this.neuralCore = new NeuralCore({ position: new THREE.Vector3(0, 25, 0) });
+    this.scene.add(this.neuralCore);
+    this.arteryManager = new ArteryManager({ scene: this.scene });
+
+    // Invisible hit sphere for Neural Core raycasting (direct scene child)
+    const hitGeo = new THREE.SphereGeometry(5, 8, 8);
+    const hitMat = new THREE.MeshBasicMaterial({ opacity: 0, transparent: true });
+    this.coreHitSphere = new THREE.Mesh(hitGeo, hitMat);
+    this.coreHitSphere.position.copy(this.neuralCore.position);
+    this.coreHitSphere.userData = { isNeuralCore: true };
+    this.scene.add(this.coreHitSphere);
+
+    this.container.addEventListener('mousemove', (e) => this.onMouseMove(e));
+    this.container.addEventListener('mousedown', (e) => this.onMouseDown(e));
+    this.container.addEventListener('mouseup', (e) => this.onMouseUp(e));
+    document.addEventListener('keydown', (e) => this.onKeyDown(e));
+    this.resizeObserver = new ResizeObserver(() => this.onResize());
+    this.resizeObserver.observe(container);
+
+    this.animate();
+  }
+
+  private initScene(): void {
+    this.scene.background = new THREE.Color(0x0c0c18);
+
+    // Add atmospheric fog for depth effect
+    if (this.useAtmosphere) {
+      this.scene.fog = new THREE.FogExp2(0x0c0c18, 0.006);
+    }
+  }
+
+  private initCamera(): void {
+    const aspect = this.container.clientWidth / this.container.clientHeight;
+    this.camera = new THREE.PerspectiveCamera(50, aspect, 0.1, 1000);
+    this.camera.position.set(40, 80, 100);
+    this.camera.lookAt(40, 0, 30);
+  }
+
+  private initRenderer(): void {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setSize(this.container.clientWidth, this.container.clientHeight);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
+    this.container.appendChild(this.renderer.domElement);
+
+    this.labelRenderer = new CSS2DRenderer();
+    this.labelRenderer.setSize(this.container.clientWidth, this.container.clientHeight);
+    this.labelRenderer.domElement.style.position = 'absolute';
+    this.labelRenderer.domElement.style.top = '0';
+    this.labelRenderer.domElement.style.pointerEvents = 'none';
+    this.container.appendChild(this.labelRenderer.domElement);
+  }
+
+  private initControls(): MapControls {
+    const controls = new MapControls(this.camera, this.renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+    controls.screenSpacePanning = false;
+    controls.enableRotate = false;
+    controls.minDistance = 20;
+    controls.maxDistance = 300;
+    controls.minPolarAngle = Math.PI / 5;
+    controls.maxPolarAngle = Math.PI / 2.3;
+    controls.mouseButtons = {
+      LEFT: null as unknown as THREE.MOUSE,
+      MIDDLE: THREE.MOUSE.DOLLY,
+      RIGHT: THREE.MOUSE.PAN,
+    };
+    return controls;
+  }
+
+  private initLights(): void {
+    const ambient = new THREE.AmbientLight(0x404060, 0.6);
+    this.scene.add(ambient);
+
+    const directional = new THREE.DirectionalLight(0xffffff, 0.9);
+    directional.position.set(50, 100, 50);
+    directional.castShadow = true;
+    directional.shadow.mapSize.width = 2048;
+    directional.shadow.mapSize.height = 2048;
+    directional.shadow.camera.near = 10;
+    directional.shadow.camera.far = 300;
+    directional.shadow.camera.left = -150;
+    directional.shadow.camera.right = 150;
+    directional.shadow.camera.top = 150;
+    directional.shadow.camera.bottom = -150;
+    this.scene.add(directional);
+
+    const fill = new THREE.DirectionalLight(0x6688cc, 0.3);
+    fill.position.set(-40, 60, -40);
+    this.scene.add(fill);
+
+    const hemisphere = new THREE.HemisphereLight(0x8090a0, 0x101018, 0.5);
+    this.scene.add(hemisphere);
+  }
+
+  private initComposer(): void {
+    try {
+      const width = this.container.clientWidth;
+      const height = this.container.clientHeight;
+
+      this.composer = new EffectComposer(this.renderer);
+
+      const renderPass = new RenderPass(this.scene, this.camera);
+      this.composer.addPass(renderPass);
+
+      this.bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(width, height),
+        this.bloomIntensity,  // strength
+        0.4,                   // radius
+        0.7                    // threshold - only bright things glow
+      );
+      this.composer.addPass(this.bloomPass);
+
+      const outputPass = new OutputPass();
+      this.composer.addPass(outputPass);
+
+      console.log('[Hypernovum] Bloom post-processing initialized');
+    } catch (e) {
+      console.warn('[Hypernovum] Failed to initialize bloom:', e);
+      this.composer = null;
+      this.bloomPass = null;
+    }
+  }
+
+  buildCity(projects: ProjectData[], districts: Map<string, District>): void {
+    // Capture streaming state before clearing (clearCity destroys buildingPathMap)
+    const wasStreaming = this.arteryManager?.getIsStreaming() ?? false;
+    const streamingPath = this.arteryManager?.getStreamingPath() ?? null;
+
+    this.clearCity();
+    this.blockOffsets.clear();
+
+    // Center the layout on origin (0, 0)
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const p of projects) {
+      if (!p.position) continue;
+      minX = Math.min(minX, p.position.x);
+      maxX = Math.max(maxX, p.position.x);
+      minZ = Math.min(minZ, p.position.z);
+      maxZ = Math.max(maxZ, p.position.z);
+    }
+    if (minX !== Infinity) {
+      const offsetX = (minX + maxX) / 2;
+      const offsetZ = (minZ + maxZ) / 2;
+      for (const p of projects) {
+        if (p.position) {
+          p.position.x -= offsetX;
+          p.position.z -= offsetZ;
+        }
+      }
+      for (const district of districts.values()) {
+        district.bounds.x -= offsetX;
+        district.bounds.z -= offsetZ;
+      }
+    }
+
+    this.addGround(projects);
+    this.addBlockOutlines(districts);
+
+    for (const project of projects) {
+      if (!project.position || !project.dimensions) continue;
+      this.createBuilding(project);
+      // Associate project with its block
+      const block = this.blocks.get(project.category);
+      if (block) {
+        block.projects.push(project);
+      }
+    }
+
+    this.centerSingleBuildings();
+    this.createSmartLabels(projects);
+
+    // Apply saved positions after initial layout
+    this.applySavedPositions();
+
+    // Position Neural Core at city center
+    this.positionNeuralCore(projects);
+
+    this.fitCameraToCity(projects);
+
+    // Re-establish streaming if it was active before rebuild
+    if (wasStreaming && streamingPath) {
+      this.arteryManager?.stopStream();
+      this.startStreaming(streamingPath);
+    }
+  }
+
+  private applySavedPositions(): void {
+    for (const [category, offset] of this.savedPositions) {
+      // Safety check - don't apply extreme offsets
+      const maxOffset = 500;
+      if (Math.abs(offset.offsetX) > maxOffset || Math.abs(offset.offsetZ) > maxOffset) {
+        console.warn(`Skipping extreme offset for ${category}:`, offset);
+        continue;
+      }
+      if (offset.offsetX !== 0 || offset.offsetZ !== 0) {
+        this.moveBlock(category, offset.offsetX, offset.offsetZ);
+        this.blockOffsets.set(category, { ...offset });
+      }
+    }
+  }
+
+  triggerSave(): void {
+    if (!this.onSaveLayout) return;
+
+    const positions: BlockPosition[] = [];
+    for (const [category, block] of this.blocks) {
+      const offset = this.blockOffsets.get(category) || { offsetX: 0, offsetZ: 0 };
+      positions.push({
+        category,
+        offsetX: offset.offsetX,
+        offsetZ: offset.offsetZ,
+      });
+    }
+    this.onSaveLayout(positions);
+  }
+
+  private clearCity(): void {
+    const toRemove: THREE.Object3D[] = [];
+    this.scene.traverse((obj) => {
+      if (obj.userData.isBuilding || obj.userData.isDistrict ||
+        obj.userData.isRoad || obj.userData.isLabel || obj.userData.isGround ||
+        obj.userData.isFoundation || obj.userData.isDragHandle) {
+        toRemove.push(obj);
+      }
+    });
+    toRemove.forEach((obj) => {
+      if (obj instanceof THREE.Mesh || obj instanceof THREE.Line) {
+        obj.geometry?.dispose();
+        const mat = obj.material;
+        if (Array.isArray(mat)) mat.forEach(m => m.dispose());
+        else if (mat) mat.dispose();
+      }
+      this.scene.remove(obj);
+    });
+    this.buildings = [];
+    this.foundations = [];
+    this.labels = [];
+    this.blocks.clear();
+    this.dragHandles = [];
+    this.handleHitBoxes = [];
+    this.foundationHitPads = [];
+    this.shaderMaterials.clear();
+    this.buildingPathMap.clear();
+  }
+
+  private addGround(projects: ProjectData[]): void {
+    if (projects.length === 0) return;
+
+    let maxExtent = 0;
+    for (const p of projects) {
+      if (p.position) {
+        maxExtent = Math.max(maxExtent, Math.abs(p.position.x) + 20, Math.abs(p.position.z) + 20);
+      }
+    }
+
+    const radius = Math.max(maxExtent, 50);
+    // Circular ground plane centered at origin
+    const groundGeo = new THREE.CircleGeometry(radius, 64);
+    const groundMat = new THREE.MeshStandardMaterial({
+      color: 0x0a0a14,
+      roughness: 0.95,
+      metalness: 0.05,
+    });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(0, -0.1, 0);
+    ground.receiveShadow = true;
+    ground.userData = { isGround: true };
+    this.scene.add(ground);
+
+    // Square grid lines clipped to circular boundary
+    const gridColor = this.useAtmosphere ? 0x00ffff : 0x1a1a2e;
+    const gridGroup = new THREE.Group();
+    gridGroup.position.set(0, 0.01, 0);
+    gridGroup.userData = { isGround: true };
+    const gridSpacing = 5;
+    const lineMat = new THREE.LineBasicMaterial({
+      color: gridColor,
+      transparent: this.useAtmosphere,
+      opacity: this.useAtmosphere ? 0.3 : 1.0,
+    });
+    // Horizontal lines (parallel to X axis, varying Z)
+    for (let z = -radius; z <= radius; z += gridSpacing) {
+      const rSq = radius * radius;
+      const zSq = z * z;
+      if (zSq >= rSq) continue;
+      const halfChord = Math.sqrt(rSq - zSq);
+      const pts = [
+        new THREE.Vector3(-halfChord, 0, z),
+        new THREE.Vector3(halfChord, 0, z),
+      ];
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      gridGroup.add(new THREE.Line(geo, lineMat.clone()));
+    }
+    // Vertical lines (parallel to Z axis, varying X)
+    for (let x = -radius; x <= radius; x += gridSpacing) {
+      const rSq = radius * radius;
+      const xSq = x * x;
+      if (xSq >= rSq) continue;
+      const halfChord = Math.sqrt(rSq - xSq);
+      const pts = [
+        new THREE.Vector3(x, 0, -halfChord),
+        new THREE.Vector3(x, 0, halfChord),
+      ];
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      gridGroup.add(new THREE.Line(geo, lineMat.clone()));
+    }
+    // Circular border outline
+    const borderPts: THREE.Vector3[] = [];
+    const segments = 64;
+    for (let i = 0; i <= segments; i++) {
+      const angle = (i / segments) * Math.PI * 2;
+      borderPts.push(new THREE.Vector3(Math.cos(angle) * radius, 0, Math.sin(angle) * radius));
+    }
+    const borderGeo = new THREE.BufferGeometry().setFromPoints(borderPts);
+    const borderMat = new THREE.LineBasicMaterial({
+      color: gridColor,
+      transparent: this.useAtmosphere,
+      opacity: this.useAtmosphere ? 0.3 : 1.0,
+    });
+    gridGroup.add(new THREE.Line(borderGeo, borderMat));
+    this.scene.add(gridGroup);
+  }
+
+  private addBlockOutlines(districts: Map<string, District>): void {
+    // Get category bounds and projects for outline placement
+    const categoryBounds = new Map<string, { minX: number; maxX: number; minZ: number; maxZ: number }>();
+    const categoryProjects = new Map<string, ProjectData[]>();
+
+    for (const district of districts.values()) {
+      const cat = district.category;
+      const b = district.bounds;
+      if (!categoryBounds.has(cat)) {
+        categoryBounds.set(cat, { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity });
+        categoryProjects.set(cat, []);
+      }
+      const cb = categoryBounds.get(cat)!;
+      cb.minX = Math.min(cb.minX, b.x);
+      cb.maxX = Math.max(cb.maxX, b.x + b.width);
+      cb.minZ = Math.min(cb.minZ, b.z);
+      cb.maxZ = Math.max(cb.maxZ, b.z + b.depth);
+    }
+
+    // Category-specific colors for outlines
+    const categoryColors: Record<string, number> = {
+      'web-apps': 0x00cccc,
+      'visualization': 0xcc66ff,
+      'infrastructure': 0xff9933,
+      'trading': 0xff3366,
+      'obsidian-plugins': 0x66ff66,
+      'content': 0xffcc00,
+      'desktop-apps': 0x00aaff,
+      'research': 0xff66cc,
+      'animation': 0xff8844,
+      'art': 0xff00ff,
+      'AI/ML': 0x66ffcc,
+    };
+
+    const padding = 3; // Padding around buildings
+
+    // Generate a consistent color for unknown categories via string hash
+    const hashColor = (str: string): number => {
+      let h = 0;
+      for (let i = 0; i < str.length; i++) h = ((h << 5) - h + str.charCodeAt(i)) | 0;
+      const hue = ((h % 360) + 360) % 360;
+      // Convert HSL(hue, 90%, 60%) to RGB hex
+      const s = 0.9, l = 0.6;
+      const c = (1 - Math.abs(2 * l - 1)) * s;
+      const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+      const m = l - c / 2;
+      let r: number, g: number, b: number;
+      if (hue < 60) { r = c; g = x; b = 0; }
+      else if (hue < 120) { r = x; g = c; b = 0; }
+      else if (hue < 180) { r = 0; g = c; b = x; }
+      else if (hue < 240) { r = 0; g = x; b = c; }
+      else if (hue < 300) { r = x; g = 0; b = c; }
+      else { r = c; g = 0; b = x; }
+      return (Math.round((r + m) * 255) << 16) | (Math.round((g + m) * 255) << 8) | Math.round((b + m) * 255);
+    };
+
+    for (const [category, bounds] of categoryBounds) {
+      const color = categoryColors[category] ?? hashColor(category);
+      const blockObjects: THREE.Object3D[] = [];
+
+      // Create planar rectangular outline on the ground
+      const outlinePoints = [
+        new THREE.Vector3(bounds.minX - padding, 0.05, bounds.minZ - padding),
+        new THREE.Vector3(bounds.maxX + padding, 0.05, bounds.minZ - padding),
+        new THREE.Vector3(bounds.maxX + padding, 0.05, bounds.maxZ + padding),
+        new THREE.Vector3(bounds.minX - padding, 0.05, bounds.maxZ + padding),
+        new THREE.Vector3(bounds.minX - padding, 0.05, bounds.minZ - padding), // Close the loop
+      ];
+
+      const outlineGeo = new THREE.BufferGeometry().setFromPoints(outlinePoints);
+      const outlineMat = new THREE.LineBasicMaterial({
+        color,
+        linewidth: 2,
+        transparent: true,
+        opacity: 0.25,
+      });
+      const outline = new THREE.Line(outlineGeo, outlineMat);
+      outline.userData = { isDistrict: true, category };
+      this.scene.add(outline);
+      blockObjects.push(outline);
+
+      // Add subtle fill inside the outline
+      const fillGeo = new THREE.PlaneGeometry(
+        bounds.maxX - bounds.minX + padding * 2,
+        bounds.maxZ - bounds.minZ + padding * 2
+      );
+      const fillMat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.02,
+        side: THREE.DoubleSide,
+      });
+      const fill = new THREE.Mesh(fillGeo, fillMat);
+      fill.rotation.x = -Math.PI / 2;
+      fill.position.set(
+        (bounds.minX + bounds.maxX) / 2,
+        0.03,
+        (bounds.minZ + bounds.maxZ) / 2
+      );
+      fill.userData = { isDistrict: true, category };
+      this.scene.add(fill);
+      blockObjects.push(fill);
+
+      // Category label positioned to the left of the outline with leader line
+      const labelX = bounds.minX - padding - 6;
+      const labelZ = (bounds.minZ + bounds.maxZ) / 2;
+      const labelY = 1.5;
+
+      const labelDiv = document.createElement('div');
+      labelDiv.className = 'hypernovum-category-label';
+      labelDiv.textContent = category.toUpperCase();
+      labelDiv.style.color = `#${color.toString(16).padStart(6, '0')}`;
+      const label = new CSS2DObject(labelDiv);
+      label.position.set(labelX, labelY, labelZ);
+      label.userData = { isLabel: true, category };
+      this.scene.add(label);
+      blockObjects.push(label);
+
+      // Leader line: horizontal from label, then diagonal down to outline
+      const horizontalEnd = labelX + 3;
+      const leaderPoints = [
+        new THREE.Vector3(labelX + 1.5, labelY - 0.5, labelZ),
+        new THREE.Vector3(horizontalEnd, labelY - 0.5, labelZ),
+        new THREE.Vector3(bounds.minX - padding, 0.1, labelZ),
+      ];
+      const leaderGeo = new THREE.BufferGeometry().setFromPoints(leaderPoints);
+      const leaderMat = new THREE.LineBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.2,
+      });
+      const leaderLine = new THREE.Line(leaderGeo, leaderMat);
+      leaderLine.userData = { isDistrict: true, category };
+      this.scene.add(leaderLine);
+      blockObjects.push(leaderLine);
+
+      // Endpoint dot at the outline
+      const dotGeo = new THREE.CircleGeometry(0.4, 16);
+      const dotMat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.25 });
+      const dot = new THREE.Mesh(dotGeo, dotMat);
+      dot.rotation.x = -Math.PI / 2;
+      dot.position.set(bounds.minX - padding, 0.08, labelZ);
+      dot.userData = { isDistrict: true, category };
+      this.scene.add(dot);
+      blockObjects.push(dot);
+
+      // Flat drag handle at top-right corner of outline
+      const handleArmLen = 2.5;
+      const handleX = bounds.maxX + padding;
+      const handleZ = bounds.minZ - padding;
+
+      // Flat L-bracket line on the ground
+      const bracketPts = [
+        new THREE.Vector3(handleX - handleArmLen, 0.06, handleZ),
+        new THREE.Vector3(handleX, 0.06, handleZ),
+        new THREE.Vector3(handleX, 0.06, handleZ + handleArmLen),
+      ];
+      const bracketGeo = new THREE.BufferGeometry().setFromPoints(bracketPts);
+      const bracketMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 });
+      const handleBracket = new THREE.Line(bracketGeo, bracketMat);
+      handleBracket.userData = { isDragHandle: true, category };
+      this.scene.add(handleBracket);
+      blockObjects.push(handleBracket);
+
+      // Small flat square at the corner for visual focus + emissive animation
+      const handleGeo = new THREE.PlaneGeometry(1.6, 1.6);
+      const handleMat = new THREE.MeshStandardMaterial({
+        color,
+        emissive: color,
+        emissiveIntensity: 0.15,
+        transparent: true,
+        opacity: 0.3,
+        roughness: 0.4,
+        metalness: 0.6,
+        side: THREE.DoubleSide,
+      });
+      const handle = new THREE.Mesh(handleGeo, handleMat);
+      handle.rotation.x = -Math.PI / 2;
+      handle.position.set(handleX, 0.07, handleZ);
+      handle.userData = { isDragHandle: true, category };
+      this.scene.add(handle);
+      this.dragHandles.push(handle);
+      blockObjects.push(handle);
+
+      // Invisible larger hitbox for easier click/hover detection (flat slab)
+      // Expanded vertically and horizontally to catch clicks from sharp camera angles
+      const hitBoxGeo = new THREE.BoxGeometry(10.0, 8.0, 10.0);
+      const hitBoxMat = new THREE.MeshBasicMaterial({ visible: false });
+      const hitBox = new THREE.Mesh(hitBoxGeo, hitBoxMat);
+      hitBox.position.set(handleX, 4.0, handleZ);
+      hitBox.userData = { isDragHandle: true, category, visualHandle: handle };
+      this.scene.add(hitBox);
+      this.handleHitBoxes.push(hitBox);
+      blockObjects.push(hitBox);
+
+      // Store block data with named refs for recalcBlockBounds
+      this.blocks.set(category, {
+        category,
+        bounds: { ...bounds },
+        color,
+        objects: blockObjects,
+        handle,
+        hitBox,
+        outline,
+        fill,
+        label,
+        leaderLine,
+        dot,
+        handleBracket,
+        projects: categoryProjects.get(category) || [],
+      });
+    }
+  }
+
+  private centerSingleBuildings(): void {
+    for (const [category, block] of this.blocks) {
+      const catBuildings = this.buildings.filter(
+        b => b.userData.project?.category === category
+      );
+      if (catBuildings.length !== 1) continue;
+      const building = catBuildings[0];
+      const project = building.userData.project;
+      if (!project?.position || !project?.dimensions) continue;
+      const zoneCenterX = (block.bounds.minX + block.bounds.maxX) / 2;
+      const zoneCenterZ = (block.bounds.minZ + block.bounds.maxZ) / 2;
+      const deltaX = zoneCenterX - project.position.x;
+      const deltaZ = zoneCenterZ - project.position.z;
+      if (Math.abs(deltaX) < 0.1 && Math.abs(deltaZ) < 0.1) continue;
+      this.moveSingleBuilding(building, deltaX, deltaZ);
+    }
+  }
+
+  private createBuilding(project: ProjectData): void {
+    const { width, height, depth } = project.dimensions!;
+    const { x, z } = project.position!;
+    const baseColor = this.getStatusColor(project.status);
+
+    // Foundation plinth (shows stack on hover) — shape varies by category via BuildingFactory
+    const foundationHeight = 0.8;
+    const foundationGeo = BuildingFactory.createFoundation(project, foundationHeight);
+    // Foundation base color with subtle status tint
+    const foundationBaseColor = new THREE.Color(0x2a2a3a);
+    const statusTint = baseColor.clone().multiplyScalar(0.15);
+    foundationBaseColor.add(statusTint);
+
+    const foundationMat = new THREE.MeshStandardMaterial({
+      color: foundationBaseColor,
+      roughness: 0.7,
+      metalness: 0.4,
+    });
+    const foundation = new THREE.Mesh(foundationGeo, foundationMat);
+    foundation.position.set(x, 0, z);
+    foundation.receiveShadow = true;
+    foundation.userData = { isFoundation: true, project };
+    this.scene.add(foundation);
+    this.foundations.push(foundation);
+
+    // Invisible larger hit pad for easier tech stack hover detection
+    // For hit pad we can still use a simple box for coverage, even if foundation is hex
+    const hitPadExtra = 1.8;
+    const hitPadGeo = new THREE.BoxGeometry(
+      width + 0.4 + hitPadExtra * 2,
+      foundationHeight + 0.4,
+      depth + 0.4 + hitPadExtra * 2
+    );
+    const hitPadMat = new THREE.MeshBasicMaterial({ visible: false });
+    const hitPad = new THREE.Mesh(hitPadGeo, hitPadMat);
+    hitPad.position.set(x, foundationHeight / 2, z);
+    hitPad.userData = { isFoundation: true, project, visualFoundation: foundation };
+    this.scene.add(hitPad);
+    this.foundationHitPads.push(hitPad);
+
+    // Foundation edge outline - tinted by status color
+    const foundationEdges = new THREE.EdgesGeometry(foundationGeo);
+    const edgeColorBase = new THREE.Color(0x5a5a7a);
+    const edgeTint = baseColor.clone().multiplyScalar(0.3);
+    edgeColorBase.add(edgeTint);
+    const foundationLineMat = new THREE.LineBasicMaterial({
+      color: edgeColorBase,
+      transparent: true,
+      opacity: 0.65,
+    });
+    const foundationWireframe = new THREE.LineSegments(foundationEdges, foundationLineMat);
+    foundationWireframe.position.copy(foundation.position);
+    foundationWireframe.userData = { isFoundation: true, project };
+    this.scene.add(foundationWireframe);
+
+    // Building shape varies by category (via BuildingFactory)
+    const geometry = BuildingFactory.createBuilding(project);
+
+    // Try shader material if enabled, fallback to standard material
+    let material: THREE.Material;
+    let isShaderMaterial = false;
+
+    if (this.useShaders && BuildingShader.isAvailable()) {
+      const shaderMat = this.buildingShader.createMaterial(project);
+      if (shaderMat) {
+        material = shaderMat;
+        isShaderMaterial = true;
+      } else {
+        material = this.createFallbackMaterial(project, baseColor);
+      }
+    } else {
+      material = this.createFallbackMaterial(project, baseColor);
+    }
+
+    const mesh = new THREE.Mesh(geometry, material);
+    // Geometry is already translated up by height/2 in factory (bottom is at 0)
+    // So we just place it on top of the foundation
+    mesh.position.set(x, foundationHeight, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.userData = { isBuilding: true, project };
+
+    // Store shader materials for animation updates
+    if (isShaderMaterial) {
+      this.shaderMaterials.set(mesh, material as THREE.ShaderMaterial);
+    }
+
+    this.scene.add(mesh);
+    this.buildings.push(mesh);
+
+    // Track building by project path for data flow targeting
+    this.buildingPathMap.set(project.path, mesh);
+
+    // Edge glow - brighter for bloom pickup when enabled
+    const edges = new THREE.EdgesGeometry(geometry);
+    const bloomMultiplier = this.useBloom ? 1.5 : 1.0;
+    const edgeOpacity = project.status === 'blocked' ? 0.8 * bloomMultiplier :
+      project.status === 'active' ? 0.5 * bloomMultiplier : 0.3;
+    const edgeColor = baseColor.clone().multiplyScalar(
+      project.status === 'blocked' ? 3.0 : (this.useBloom ? 2.5 : 1.8)
+    );
+    const lineMat = new THREE.LineBasicMaterial({
+      color: edgeColor,
+      transparent: true,
+      opacity: Math.min(edgeOpacity, 1.0),
+    });
+    const wireframe = new THREE.LineSegments(edges, lineMat);
+    wireframe.position.copy(mesh.position);
+    wireframe.userData = { isBuilding: true, project, isEdgeGlow: true };
+    this.scene.add(wireframe);
+  }
+
+  private createBuildingGeometry(category: string, width: number, height: number, depth: number): THREE.BufferGeometry {
+    // Procedural Sci-Fi Architecture - parametric silhouettes
+    switch (category) {
+      case 'web-apps':
+        // "The Helix Tower" - twisting tower representing the stack
+        return GeometryFactory.createHelixTower(width, height, depth);
+      case 'visualization':
+        // "The Data Shard" - dual-crystal, abstract mathematical
+        return GeometryFactory.createDataShard(width * 0.7, height);
+      case 'infrastructure':
+        // "The Brutalist Ziggurat" - heavy stepped pyramid
+        return GeometryFactory.createZiggurat(width, height, depth);
+      case 'trading':
+        // "The Quant Blade" - sharp triangular prism, aggressive
+        return GeometryFactory.createQuantBlade(width, height);
+      case 'obsidian-plugins':
+        // "The Modular Hive" - hexagonal column
+        return GeometryFactory.createHive(width / 2, height);
+      case 'content':
+        // "The Memory Core" - ribbed cylinder
+        return GeometryFactory.createMemoryCore(width / 2, height);
+      default:
+        return GeometryFactory.createDefault(width, height, depth);
+    }
+  }
+
+  private createFallbackMaterial(project: ProjectData, baseColor: THREE.Color): THREE.MeshStandardMaterial {
+    const emissiveIntensity = project.status === 'blocked' ? 0.3 :
+      project.status === 'active' ? 0.2 : 0.1;
+
+    return new THREE.MeshStandardMaterial({
+      color: baseColor,
+      roughness: 0.2,
+      metalness: 0.8,
+      emissive: baseColor,
+      emissiveIntensity,
+      flatShading: true,  // Critical for "Low Poly Sci-Fi" look
+    });
+  }
+
+  private createSmartLabels(projects: ProjectData[]): void {
+    // Labels positioned directly above buildings (same X, Z as building)
+    const labelHeight = 2.5;
+
+    for (const project of projects) {
+      if (!project.position || !project.dimensions) continue;
+
+      const buildingTop = new THREE.Vector3(
+        project.position.x,
+        project.dimensions.height + 0.8, // Account for foundation
+        project.position.z
+      );
+
+      // Label directly above building (same X, Z)
+      const labelPos = new THREE.Vector3(
+        project.position.x,
+        buildingTop.y + labelHeight,
+        project.position.z
+      );
+
+      // Create label
+      const labelDiv = document.createElement('div');
+      labelDiv.className = 'hypernovum-building-label';
+      labelDiv.textContent = project.title;
+      const label = new CSS2DObject(labelDiv);
+      label.position.copy(labelPos);
+      label.userData = { isLabel: true };
+      this.scene.add(label);
+
+      this.labels.push({ project, buildingPos: buildingTop, labelPos, label });
+    }
+  }
+
+  private getStatusColor(status: string): THREE.Color {
+    const colors: Record<string, number> = {
+      active: 0x00cc66,
+      blocked: 0xdd3333,
+      paused: 0x3366dd,
+      complete: 0x9966cc,
+    };
+    return new THREE.Color(colors[status] ?? 0x666666);
+  }
+
+  private fitCameraToCity(projects: ProjectData[]): void {
+    if (projects.length === 0) return;
+
+    let minX = Infinity, maxX = -Infinity;
+    let minZ = Infinity, maxZ = -Infinity;
+
+    for (const p of projects) {
+      if (!p.position) continue;
+      minX = Math.min(minX, p.position.x);
+      maxX = Math.max(maxX, p.position.x);
+      minZ = Math.min(minZ, p.position.z);
+      maxZ = Math.max(maxZ, p.position.z);
+    }
+
+    const centerX = (minX + maxX) / 2;
+    const centerZ = (minZ + maxZ) / 2;
+    const sizeX = maxX - minX + 30;
+    const sizeZ = maxZ - minZ + 30;
+    const maxSize = Math.max(sizeX, sizeZ, 50);
+
+    const distance = maxSize * 1.1;
+    this.camera.position.set(centerX, distance * 0.6, centerZ + distance * 0.7);
+    this.controls.target.set(centerX, 0, centerZ);
+    this.controls.update();
+
+    // Store bounds for pan clamping
+    this.cityBounds = { centerX, centerZ, radius: maxSize * 0.75 };
+  }
+
+  private onMouseMove(event: MouseEvent): void {
+    const rect = this.container.getBoundingClientRect();
+    this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+    this.raycaster.setFromCamera(this.mouse, this.camera);
+
+    // Handle building move mode dragging
+    if (this.isDragging && this.movingBuilding) {
+      const intersectPoint = new THREE.Vector3();
+      this.raycaster.ray.intersectPlane(this.groundPlane, intersectPoint);
+
+      // Accumulate raw movement
+      this.dragAccumulator.x += intersectPoint.x - this.buildingDragStart.x;
+      this.dragAccumulator.y += intersectPoint.z - this.buildingDragStart.z;
+
+      // Snap to grid
+      const snappedX = Math.round(this.dragAccumulator.x / this.gridSize) * this.gridSize;
+      const snappedZ = Math.round(this.dragAccumulator.y / this.gridSize) * this.gridSize;
+
+      if (snappedX !== 0 || snappedZ !== 0) {
+        this.moveSingleBuilding(this.movingBuilding, snappedX, snappedZ);
+        this.dragAccumulator.x -= snappedX;
+        this.dragAccumulator.y -= snappedZ;
+      }
+
+      this.buildingDragStart.copy(intersectPoint);
+      return;
+    }
+
+    // Handle active block dragging with grid snapping
+    if (this.isDragging && this.draggedBlock) {
+      const intersectPoint = new THREE.Vector3();
+      this.raycaster.ray.intersectPlane(this.groundPlane, intersectPoint);
+
+      // Accumulate raw movement
+      this.dragAccumulator.x += intersectPoint.x - this.dragStartPoint.x;
+      this.dragAccumulator.y += intersectPoint.z - this.dragStartPoint.z;
+
+      // Snap to grid - only move when accumulated enough
+      const snappedX = Math.round(this.dragAccumulator.x / this.gridSize) * this.gridSize;
+      const snappedZ = Math.round(this.dragAccumulator.y / this.gridSize) * this.gridSize;
+
+      if (snappedX !== 0 || snappedZ !== 0) {
+        this.moveBlock(this.draggedBlock.category, snappedX, snappedZ);
+        // Track cumulative offset for saving
+        const currentOffset = this.blockOffsets.get(this.draggedBlock.category) || { offsetX: 0, offsetZ: 0 };
+        this.blockOffsets.set(this.draggedBlock.category, {
+          offsetX: currentOffset.offsetX + snappedX,
+          offsetZ: currentOffset.offsetZ + snappedZ,
+        });
+        // Subtract the snapped amount from accumulator
+        this.dragAccumulator.x -= snappedX;
+        this.dragAccumulator.y -= snappedZ;
+      }
+
+      this.dragStartPoint.copy(intersectPoint);
+      return;
+    }
+
+    // Check drag handle hitboxes (larger invisible areas)
+    const handleHits = this.raycaster.intersectObjects(this.handleHitBoxes, false);
+
+    // Reset previous handle hover
+    if (this.hoveredHandle) {
+      const mat = this.hoveredHandle.material as THREE.MeshStandardMaterial;
+      if (mat.emissiveIntensity !== undefined) {
+        mat.emissiveIntensity = 0.3;
+      }
+      this.hoveredHandle = null;
+      this.container.style.cursor = 'default';
+    }
+
+    // Handle hover on drag handle
+    if (handleHits.length > 0) {
+      const hitBox = handleHits[0].object as THREE.Mesh;
+      if (hitBox.userData.isDragHandle) {
+        const visualHandle = (hitBox.userData.visualHandle ?? hitBox) as THREE.Mesh;
+        this.hoveredHandle = visualHandle;
+        const mat = visualHandle.material as THREE.MeshStandardMaterial;
+        if (mat.emissiveIntensity !== undefined) {
+          mat.emissiveIntensity = 0.8;
+        }
+        this.container.style.cursor = 'grab';
+        return; // Don't show other tooltips when hovering handle
+      }
+    }
+
+    // Check buildings
+    const buildingHits = this.raycaster.intersectObjects(this.buildings, false);
+    // Then foundation hit pads (larger invisible areas around foundations)
+    const foundationHits = this.raycaster.intersectObjects(this.foundationHitPads, false);
+
+    // Reset previous building hover
+    if (this.hoveredMesh) {
+      const mat = this.hoveredMesh.material as THREE.MeshStandardMaterial;
+      const status = this.hoveredMesh.userData.project?.status;
+      mat.emissiveIntensity = status === 'blocked' ? 0.3 : status === 'active' ? 0.15 : 0.05;
+      this.hoveredMesh = null;
+    }
+
+    // Reset previous foundation hover
+    if (this.hoveredFoundation) {
+      const mat = this.hoveredFoundation.material as THREE.MeshStandardMaterial;
+      mat.color.setHex(0x2a2a3a);
+      mat.emissive.setHex(0x000000);
+      this.hoveredFoundation = null;
+    }
+
+    // Clear tooltip + leader line
+    if (this.tooltip) {
+      this.scene.remove(this.tooltip);
+      this.tooltip = null;
+    }
+    if (this.tooltipLeader) {
+      this.tooltipLeader.traverse((child: THREE.Object3D) => {
+        const m = child as any;
+        if (m.geometry) m.geometry.dispose();
+        if (m.material) m.material.dispose();
+      });
+      this.scene.remove(this.tooltipLeader);
+      this.tooltipLeader = null;
+    }
+
+    // Determine which project is hovered (building takes priority, then foundation)
+    let hoveredProject: ProjectData | null = null;
+    let tooltipPos: THREE.Vector3 | null = null;
+    let tooltipHeight = 0;
+
+    if (buildingHits.length > 0) {
+      const hit = buildingHits[0].object as THREE.Mesh;
+      if (hit.userData.isBuilding && hit.userData.project) {
+        this.hoveredMesh = hit;
+        const mat = hit.material as THREE.MeshStandardMaterial;
+        mat.emissiveIntensity = 0.6;
+
+        hoveredProject = hit.userData.project as ProjectData;
+        tooltipPos = hit.position;
+        tooltipHeight = hoveredProject.dimensions!.height + 0.8;
+      }
+    } else if (foundationHits.length > 0) {
+      const hitPad = foundationHits[0].object as THREE.Mesh;
+      if (hitPad.userData.isFoundation && hitPad.userData.project) {
+        const visualFoundation = (hitPad.userData.visualFoundation ?? hitPad) as THREE.Mesh;
+        this.hoveredFoundation = visualFoundation;
+        const mat = visualFoundation.material as THREE.MeshStandardMaterial;
+        mat.color.setHex(0x3a3a5a);
+        mat.emissive.setHex(0x1a1a2a);
+        mat.emissiveIntensity = 0.5;
+
+        hoveredProject = hitPad.userData.project as ProjectData;
+        tooltipPos = visualFoundation.position;
+        tooltipHeight = 0.8;
+      }
+    }
+
+    if (hoveredProject && tooltipPos) {
+      this.showTooltip(hoveredProject, tooltipPos, tooltipHeight);
+    }
+  }
+
+  private onMouseDown(event: MouseEvent): void {
+    if (event.button !== 0) return; // Only left click
+
+    const rect = this.container.getBoundingClientRect();
+    this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+    this.raycaster.setFromCamera(this.mouse, this.camera);
+
+    // Check if clicking elsewhere to exit building move mode
+    if (this.movingBuilding) {
+      const buildingHits = this.raycaster.intersectObjects([this.movingBuilding], false);
+      if (buildingHits.length === 0) {
+        // Clicked elsewhere - exit move mode
+        this.exitBuildingMoveMode();
+        return;
+      }
+      // Start dragging the building
+      const intersectPoint = new THREE.Vector3();
+      this.raycaster.ray.intersectPlane(this.groundPlane, intersectPoint);
+      this.buildingDragStart.copy(intersectPoint);
+      this.isDragging = true;
+      this.controls.enabled = false;
+      this.container.style.cursor = 'grabbing';
+      this.dragAccumulator.set(0, 0);
+      return;
+    }
+
+    // Check for double-click on buildings
+    const buildingHits = this.raycaster.intersectObjects(this.buildings, false);
+    if (buildingHits.length > 0) {
+      const hit = buildingHits[0].object as THREE.Mesh;
+      const now = Date.now();
+
+      if (this.lastClickedBuilding === hit && now - this.lastClickTime < 400) {
+        // Double-click detected - enter move mode
+        this.enterBuildingMoveMode(hit);
+        this.lastClickTime = 0;
+        this.lastClickedBuilding = null;
+        return;
+      }
+
+      this.lastClickTime = now;
+      this.lastClickedBuilding = hit;
+    }
+
+    // Check for drag handle clicks (use larger hitboxes)
+    const handleHits = this.raycaster.intersectObjects(this.handleHitBoxes, false);
+
+    if (handleHits.length > 0) {
+      const hit = handleHits[0].object as THREE.Mesh;
+      const category = hit.userData.category as string;
+      const block = this.blocks.get(category);
+
+      if (block) {
+        this.isDragging = true;
+        this.draggedBlock = block;
+        this.controls.enabled = false; // Disable camera controls while dragging
+        this.container.style.cursor = 'grabbing';
+        this.dragAccumulator.set(0, 0); // Reset accumulator
+
+        // Get initial intersection point on ground plane
+        const intersectPoint = new THREE.Vector3();
+        this.raycaster.ray.intersectPlane(this.groundPlane, intersectPoint);
+        this.dragStartPoint.copy(intersectPoint);
+      }
+    }
+  }
+
+  private enterBuildingMoveMode(building: THREE.Mesh): void {
+    this.movingBuilding = building;
+    this.movingBuildingOriginalPos.copy(building.position);
+
+    // Visual feedback - make building glow
+    const mat = building.material as THREE.MeshStandardMaterial;
+    mat.emissiveIntensity = 1.0;
+
+    // Highlight the parent block outline + fill
+    const cat = building.userData.project?.category;
+    if (cat) {
+      const block = this.blocks.get(cat);
+      if (block) {
+        if (block.outline) (block.outline.material as THREE.LineBasicMaterial).opacity = 0.7;
+        if (block.fill) (block.fill.material as THREE.MeshBasicMaterial).opacity = 0.06;
+      }
+    }
+
+    this.container.style.cursor = 'move';
+
+    // Show move mode indicator
+    this.showMoveModeIndicator(building);
+  }
+
+  private exitBuildingMoveMode(): void {
+    if (!this.movingBuilding) return;
+
+    // Reset visual
+    const mat = this.movingBuilding.material as THREE.MeshStandardMaterial;
+    const status = this.movingBuilding.userData.project?.status;
+    mat.emissiveIntensity = status === 'blocked' ? 0.3 : status === 'active' ? 0.15 : 0.05;
+
+    // Restore block outline + fill to default
+    const cat = this.movingBuilding.userData.project?.category;
+    if (cat) {
+      const block = this.blocks.get(cat);
+      if (block) {
+        if (block.outline) (block.outline.material as THREE.LineBasicMaterial).opacity = 0.25;
+        if (block.fill) (block.fill.material as THREE.MeshBasicMaterial).opacity = 0.02;
+      }
+    }
+
+    this.movingBuilding = null;
+    this.container.style.cursor = 'default';
+
+    // Remove move mode indicator
+    this.hideMoveModeIndicator();
+  }
+
+  private showMoveModeIndicator(building: THREE.Mesh): void {
+    // Remove existing indicator
+    this.hideMoveModeIndicator();
+
+    const div = document.createElement('div');
+    div.className = 'hypernovum-move-indicator';
+    div.textContent = 'MOVE MODE - Click elsewhere to exit';
+    div.id = 'hypernovum-move-indicator';
+    this.container.appendChild(div);
+  }
+
+  private hideMoveModeIndicator(): void {
+    const existing = document.getElementById('hypernovum-move-indicator');
+    if (existing) existing.remove();
+  }
+
+  private onKeyDown(event: KeyboardEvent): void {
+    // Escape exits building move mode
+    if (event.key === 'Escape' && this.movingBuilding) {
+      this.exitBuildingMoveMode();
+    }
+  }
+
+  private onMouseUp(_event: MouseEvent): void {
+    if (this.isDragging) {
+      if (this.draggedBlock) {
+        // Persist the internal state immediately so background rebuilds (e.g. file edits)
+        // do not revert the user's manual dragging before they hit the Save Layout button.
+        const offset = this.blockOffsets.get(this.draggedBlock.category);
+        if (offset) {
+          this.savedPositions.set(this.draggedBlock.category, { ...offset });
+        }
+      }
+
+      this.isDragging = false;
+      this.draggedBlock = null;
+      this.controls.enabled = true; // Re-enable camera controls
+
+      // Keep move cursor if still in building move mode
+      if (this.movingBuilding) {
+        this.container.style.cursor = 'move';
+      } else {
+        this.container.style.cursor = this.hoveredHandle ? 'grab' : 'default';
+      }
+    }
+  }
+
+  private moveSingleBuilding(building: THREE.Mesh, deltaX: number, deltaZ: number): void {
+    const project = building.userData.project as ProjectData;
+    if (!project) return;
+
+    // Move the building mesh
+    building.position.x += deltaX;
+    building.position.z += deltaZ;
+
+    // Update project position data
+    if (project.position) {
+      project.position.x += deltaX;
+      project.position.z += deltaZ;
+    }
+
+    // Move associated foundation and hit pads
+    for (const foundation of this.foundations) {
+      if (foundation.userData.project === project) {
+        foundation.position.x += deltaX;
+        foundation.position.z += deltaZ;
+      }
+    }
+    for (const hitPad of this.foundationHitPads) {
+      if (hitPad.userData.project === project) {
+        hitPad.position.x += deltaX;
+        hitPad.position.z += deltaZ;
+      }
+    }
+
+    // Move wireframes (foundation and building edges)
+    this.scene.traverse((obj) => {
+      if (obj instanceof THREE.LineSegments && obj.userData.project === project) {
+        obj.position.x += deltaX;
+        obj.position.z += deltaZ;
+      }
+    });
+
+    // Move building label
+    for (const labelInfo of this.labels) {
+      if (labelInfo.project === project) {
+        labelInfo.label.position.x += deltaX;
+        labelInfo.label.position.z += deltaZ;
+        labelInfo.buildingPos.x += deltaX;
+        labelInfo.buildingPos.z += deltaZ;
+        labelInfo.labelPos.x += deltaX;
+        labelInfo.labelPos.z += deltaZ;
+      }
+    }
+
+    // Recalc block bounds after single building move
+    const cat = building.userData.project?.category;
+    if (cat) this.recalcBlockBounds(cat);
+  }
+
+  private recalcBlockBounds(category: string): void {
+    const block = this.blocks.get(category);
+    if (!block) return;
+
+    // Compute new bounds from all buildings in this category
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    let found = 0;
+    for (const b of this.buildings) {
+      const p = b.userData.project as ProjectData;
+      if (!p || p.category !== category) continue;
+      found++;
+      const pos = p.position;
+      const dim = p.dimensions;
+      if (!pos || !dim) continue;
+      const halfW = dim.width / 2;
+      const halfD = dim.depth / 2;
+      minX = Math.min(minX, pos.x - halfW);
+      maxX = Math.max(maxX, pos.x + halfW);
+      minZ = Math.min(minZ, pos.z - halfD);
+      maxZ = Math.max(maxZ, pos.z + halfD);
+    }
+    if (found === 0) return;
+
+    // Epsilon check — skip if bounds didn't change
+    const eps = 0.01;
+    const ob = block.bounds;
+    if (Math.abs(ob.minX - minX) < eps && Math.abs(ob.maxX - maxX) < eps &&
+        Math.abs(ob.minZ - minZ) < eps && Math.abs(ob.maxZ - maxZ) < eps) return;
+
+    block.bounds = { minX, maxX, minZ, maxZ };
+    const padding = 3;
+
+    // 1. Update outline vertices (5-point closed rectangle)
+    if (block.outline) {
+      const pos = block.outline.geometry.attributes.position as THREE.BufferAttribute;
+      const pts: [number, number, number][] = [
+        [minX - padding, 0.05, minZ - padding],
+        [maxX + padding, 0.05, minZ - padding],
+        [maxX + padding, 0.05, maxZ + padding],
+        [minX - padding, 0.05, maxZ + padding],
+        [minX - padding, 0.05, minZ - padding],
+      ];
+      for (let i = 0; i < pts.length; i++) {
+        pos.setXYZ(i, pts[i][0], pts[i][1], pts[i][2]);
+      }
+      pos.needsUpdate = true;
+    }
+
+    // 2. Dispose + recreate fill geometry
+    if (block.fill) {
+      block.fill.geometry.dispose();
+      block.fill.geometry = new THREE.PlaneGeometry(
+        maxX - minX + padding * 2, maxZ - minZ + padding * 2
+      );
+      block.fill.position.set((minX + maxX) / 2, 0.03, (minZ + maxZ) / 2);
+    }
+
+    // 3. Reposition label, leader line, dot to new left edge
+    const labelX = minX - padding - 6;
+    const labelZ = (minZ + maxZ) / 2;
+    const labelY = 1.5;
+    if (block.label) {
+      block.label.position.set(labelX, labelY, labelZ);
+    }
+    if (block.leaderLine) {
+      const lp = block.leaderLine.geometry.attributes.position as THREE.BufferAttribute;
+      const horizontalEnd = labelX + 3;
+      lp.setXYZ(0, labelX + 1.5, labelY - 0.5, labelZ);
+      lp.setXYZ(1, horizontalEnd, labelY - 0.5, labelZ);
+      lp.setXYZ(2, minX - padding, 0.1, labelZ);
+      lp.needsUpdate = true;
+    }
+    if (block.dot) {
+      block.dot.position.set(minX - padding, 0.08, labelZ);
+    }
+
+    // 4. Reposition handle cluster to new top-right corner
+    const handleX = maxX + padding;
+    const handleZ = minZ - padding;
+    if (block.handle) {
+      block.handle.position.set(handleX, 0.07, handleZ);
+    }
+    if (block.hitBox) {
+      block.hitBox.position.set(handleX, 4.0, handleZ);
+    }
+    // Update L-bracket vertices
+    if (block.handleBracket) {
+      const armLen = 2.5;
+      const bp = block.handleBracket.geometry.attributes.position as THREE.BufferAttribute;
+      bp.setXYZ(0, handleX - armLen, 0.06, handleZ);
+      bp.setXYZ(1, handleX, 0.06, handleZ);
+      bp.setXYZ(2, handleX, 0.06, handleZ + armLen);
+      bp.needsUpdate = true;
+    }
+  }
+
+  private moveBlock(category: string, deltaX: number, deltaZ: number): void {
+    // Move all buildings and foundations in this category
+    for (const building of this.buildings) {
+      if (building.userData.project?.category === category) {
+        building.position.x += deltaX;
+        building.position.z += deltaZ;
+        // Update project position data
+        if (building.userData.project.position) {
+          building.userData.project.position.x += deltaX;
+          building.userData.project.position.z += deltaZ;
+        }
+      }
+    }
+
+    for (const foundation of this.foundations) {
+      if (foundation.userData.project?.category === category) {
+        foundation.position.x += deltaX;
+        foundation.position.z += deltaZ;
+      }
+    }
+    for (const hitPad of this.foundationHitPads) {
+      if (hitPad.userData.project?.category === category) {
+        hitPad.position.x += deltaX;
+        hitPad.position.z += deltaZ;
+      }
+    }
+
+    // Move foundation wireframes and building wireframes
+    this.scene.traverse((obj) => {
+      if ((obj.userData.isFoundation || obj.userData.isBuilding) &&
+        obj instanceof THREE.LineSegments &&
+        obj.userData.project?.category === category) {
+        obj.position.x += deltaX;
+        obj.position.z += deltaZ;
+      }
+    });
+
+    // Move building labels
+    for (const labelInfo of this.labels) {
+      if (labelInfo.project.category === category) {
+        labelInfo.label.position.x += deltaX;
+        labelInfo.label.position.z += deltaZ;
+        labelInfo.buildingPos.x += deltaX;
+        labelInfo.buildingPos.z += deltaZ;
+        labelInfo.labelPos.x += deltaX;
+        labelInfo.labelPos.z += deltaZ;
+      }
+    }
+
+    // Move block objects (outline, fill, category label, leader line, dot, handle)
+    const block = this.blocks.get(category);
+    if (block) {
+      for (const obj of block.objects) {
+        if (obj instanceof THREE.Line) {
+          // For lines, we need to update the geometry vertices
+          const positions = (obj.geometry as THREE.BufferGeometry).attributes.position;
+          for (let i = 0; i < positions.count; i++) {
+            positions.setX(i, positions.getX(i) + deltaX);
+            positions.setZ(i, positions.getZ(i) + deltaZ);
+          }
+          positions.needsUpdate = true;
+        } else {
+          obj.position.x += deltaX;
+          obj.position.z += deltaZ;
+        }
+      }
+
+      // Update bounds
+      block.bounds.minX += deltaX;
+      block.bounds.maxX += deltaX;
+      block.bounds.minZ += deltaZ;
+      block.bounds.maxZ += deltaZ;
+    }
+  }
+
+  private showTooltip(project: ProjectData, position: THREE.Vector3, height: number): void {
+    const div = document.createElement('div');
+    div.className = 'hypernovum-tooltip';
+
+    let html = `
+      <strong>${this.escapeHtml(project.title)}</strong>
+      <div class="tooltip-row"><span>Status:</span> <span class="status-${project.status}">${project.status}</span></div>
+      <div class="tooltip-row"><span>Priority:</span> ${project.priority}</div>
+      <div class="tooltip-row"><span>Category:</span> ${project.category}</div>
+      <div class="tooltip-row"><span>Health:</span> ${project.health}%</div>
+      <div class="tooltip-row"><span>Files:</span> ${project.noteCount}</div>
+    `;
+
+    if (project.gitActivity) {
+      const lastCommit = project.gitActivity.lastCommitDate
+        ? this.formatRelativeTime(project.gitActivity.lastCommitDate)
+        : 'none';
+      html += `
+        <div class="tooltip-enriched-section">
+          <div class="tooltip-row tooltip-enriched"><span>Git:</span> ${lastCommit}</div>
+          <div class="tooltip-row tooltip-enriched"><span>Branch:</span> ${this.escapeHtml(project.gitActivity.activeBranch || 'unknown')}</div>
+          <div class="tooltip-row tooltip-enriched"><span>30d commits:</span> ${project.gitActivity.commitsLast30d}</div>
+        </div>
+      `;
+    }
+
+    if (project.hasMemoryContext) {
+      html += `
+        <div class="tooltip-row tooltip-enriched"><span>Memory:</span> <span class="tooltip-memory">Context ready</span></div>
+      `;
+    }
+
+    if (project.stack && project.stack.length > 0) {
+      html += `
+        <div class="tooltip-stack-section">
+          <div class="tooltip-stack-header">TECH STACK</div>
+          <div class="tooltip-stack-list">
+            ${project.stack.map(tech => `<span class="tooltip-stack-item">${this.escapeHtml(tech)}</span>`).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    div.innerHTML = html;
+
+    // Determine which side of the screen has more space for the tooltip
+    const buildingCentroid = new THREE.Vector3(position.x, height / 2, position.z);
+    const screenPos = buildingCentroid.clone().project(this.camera);
+    // screenPos.x: -1 (left edge) to +1 (right edge)
+    const buildingOnLeft = screenPos.x < 0;
+
+    // Offset tooltip to the side with more space (in world-space X)
+    const offsetX = buildingOnLeft ? 8 : -8;
+    const tooltipY = height + 2;
+    const tooltipX = position.x + offsetX;
+    const tooltipZ = position.z;
+
+    this.tooltip = new CSS2DObject(div);
+    this.tooltip.position.set(tooltipX, tooltipY, tooltipZ);
+    this.scene.add(this.tooltip);
+
+    // Leader line: horizontal stub from tooltip, then diagonal to building centroid
+    const leaderGroup = new THREE.Group();
+    const stubEnd = tooltipX + (buildingOnLeft ? -2 : 2); // horizontal stub toward the building
+    const targetY = height * 0.5;  // aim at building centroid height
+
+    const leaderPoints = [
+      new THREE.Vector3(tooltipX, tooltipY - 0.5, tooltipZ),          // start near tooltip
+      new THREE.Vector3(stubEnd, tooltipY - 0.5, tooltipZ),           // end of horizontal stub
+      new THREE.Vector3(position.x, targetY, position.z),             // building centroid
+    ];
+    const leaderGeo = new THREE.BufferGeometry().setFromPoints(leaderPoints);
+    const leaderMat = new THREE.LineBasicMaterial({
+      color: 0x8899bb,
+      transparent: true,
+      opacity: 0.35,
+    });
+    const leaderLine = new THREE.Line(leaderGeo, leaderMat);
+    leaderGroup.add(leaderLine);
+
+    // Small dot at the building end
+    const dotGeo = new THREE.CircleGeometry(0.25, 12);
+    const dotMat = new THREE.MeshBasicMaterial({
+      color: 0x8899bb,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.4,
+    });
+    const dot = new THREE.Mesh(dotGeo, dotMat);
+    dot.rotation.x = -Math.PI / 2;
+    dot.position.set(position.x, targetY + 0.05, position.z);
+    leaderGroup.add(dot);
+
+    this.tooltipLeader = leaderGroup;
+    this.scene.add(leaderGroup);
+  }
+
+  private escapeHtml(str: string): string {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  private formatRelativeTime(epochMs: number): string {
+    const diff = Date.now() - epochMs;
+    if (diff < 60_000) return 'just now';
+    const mins = Math.floor(diff / 60_000);
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    const days = Math.floor(hrs / 24);
+    return `${days}d ago`;
+  }
+
+  private animate = (): void => {
+    this.animationId = requestAnimationFrame(this.animate);
+
+    const elapsed = this.clock.getElapsedTime();
+    const delta = this.clock.getDelta();
+
+    // Update Neural Core and Data Arteries
+    if (this.neuralCore) {
+      this.neuralCore.animate(elapsed);
+    }
+    if (this.arteryManager) {
+      this.arteryManager.update(delta, elapsed);
+      // Update Neural Core state based on artery activity
+      if (this.neuralCore) {
+        this.neuralCore.setState(this.arteryManager.getCityState());
+      }
+    }
+
+    // Update shader material uniforms (weather-aware)
+    for (const [mesh, material] of this.shaderMaterials) {
+      material.uniforms.uTime.value = elapsed;
+
+      const project = mesh.userData.project as ProjectData;
+      if (project) {
+        const weather = this.weatherMap.get(project.path);
+
+        // Glitch: merge conflicts (strongest) or blocked status
+        if (weather?.hasMergeConflicts) {
+          // Conflict glitch: intense, rapid
+          material.uniforms.uGlitch.value = 0.7 + Math.sin(elapsed * 6) * 0.3;
+        } else if (project.status === 'blocked') {
+          material.uniforms.uGlitch.value = 0.5 + Math.sin(elapsed * 2) * 0.3;
+        } else {
+          // Smoothly decay glitch back to 0
+          const current = material.uniforms.uGlitch.value as number;
+          if (current > 0.01) {
+            material.uniforms.uGlitch.value = current * 0.95;
+          }
+        }
+
+        // Overheat: high churn → boost emissive via pulse and warm color shift
+        if (weather && weather.churnScore > 60) {
+          const overheatIntensity = (weather.churnScore - 60) / 40; // 0-1 for scores 60-100
+          const overheatPulse = Math.sin(elapsed * 4 + mesh.position.x) * 0.15 * overheatIntensity;
+          material.uniforms.uPulse.value = Math.max(
+            material.uniforms.uPulse.value as number,
+            overheatIntensity * 0.6 + overheatPulse
+          );
+          // Shift base color toward warm orange for overheated buildings
+          const baseColor = material.uniforms.uColor.value as THREE.Color;
+          const warm = new THREE.Color(0xff6600);
+          baseColor.lerp(warm, overheatIntensity * 0.3);
+        }
+
+        // Terminal pulse: active if this building is being streamed to
+        const streamingPath = this.arteryManager?.getStreamingPath();
+        const isBeingStreamed = streamingPath === project.path;
+        if (isBeingStreamed) {
+          material.uniforms.uPulse.value = 1.0;
+        }
+      }
+    }
+
+    // Animate standard material emissives for non-shader buildings (weather-aware)
+    for (const building of this.buildings) {
+      // Skip shader materials (handled above)
+      if (this.shaderMaterials.has(building)) continue;
+
+      const mat = building.material as THREE.MeshStandardMaterial;
+      const project = building.userData.project as ProjectData;
+
+      // Skip if in move mode (keep bright)
+      if (building === this.movingBuilding) continue;
+      // Skip if hovered (keep bright)
+      if (building === this.hoveredMesh) continue;
+
+      if (project) {
+        const weather = this.weatherMap.get(project.path);
+
+        // Base emissive from status
+        let baseIntensity: number;
+        let pulseSpeed: number;
+        let pulseAmplitude: number;
+
+        switch (project.status) {
+          case 'blocked':
+            baseIntensity = 0.25;
+            pulseSpeed = 4;
+            pulseAmplitude = 0.15;
+            break;
+          case 'active':
+            baseIntensity = 0.12;
+            pulseSpeed = 1.5;
+            pulseAmplitude = 0.08;
+            break;
+          case 'complete':
+            baseIntensity = 0.05;
+            pulseSpeed = 2;
+            pulseAmplitude = 0.03;
+            break;
+          case 'paused':
+            baseIntensity = 0.08;
+            pulseSpeed = 0.8;
+            pulseAmplitude = 0.04;
+            break;
+          default:
+            baseIntensity = 0.1;
+            pulseSpeed = 1;
+            pulseAmplitude = 0.05;
+        }
+
+        // Weather overrides
+        if (weather) {
+          // Merge conflicts → urgent red pulse
+          if (weather.hasMergeConflicts) {
+            mat.emissive.setHex(0xff2222);
+            baseIntensity = 0.4;
+            pulseSpeed = 6;
+            pulseAmplitude = 0.25;
+          }
+          // High churn → overheat warm glow
+          else if (weather.churnScore > 60) {
+            const overheat = (weather.churnScore - 60) / 40;
+            mat.emissive.lerp(new THREE.Color(0xff6600), overheat * 0.4);
+            baseIntensity += overheat * 0.15;
+            pulseSpeed += overheat * 2;
+          }
+          // Stale → dim and desaturate
+          if (weather.staleBranchCount > 5) {
+            baseIntensity *= 0.5;
+            pulseAmplitude *= 0.3;
+          }
+        }
+
+        mat.emissiveIntensity = baseIntensity + Math.sin(elapsed * pulseSpeed) * pulseAmplitude;
+      }
+    }
+
+    // Process launch effects (dramatic pulse when launching Claude)
+    const now = performance.now();
+    for (const [building, effect] of this.launchEffects) {
+      const age = now - effect.startTime;
+      const progress = age / effect.duration;
+
+      if (progress >= 1.0) {
+        // Effect complete, remove
+        this.launchEffects.delete(building);
+      } else {
+        // Apply dramatic launch effect
+        const mat = building.material as THREE.MeshStandardMaterial;
+        if (mat.emissiveIntensity !== undefined) {
+          // Bright flash that fades
+          const flash = Math.sin(progress * Math.PI) * 2.0;
+          const pulse = Math.sin(progress * Math.PI * 6) * 0.5;
+          mat.emissiveIntensity = 0.5 + flash + pulse;
+
+          // Scale pulse for drama
+          const scalePulse = 1.0 + Math.sin(progress * Math.PI * 4) * 0.05;
+          building.scale.setScalar(scalePulse);
+        }
+      }
+    }
+
+    // Animate drag handles - gentle idle pulse
+    for (const handle of this.dragHandles) {
+      if (handle === this.hoveredHandle) continue; // Keep hover bright
+      const mat = handle.material as THREE.MeshStandardMaterial;
+      mat.emissiveIntensity = 0.25 + Math.sin(elapsed * 2 + handle.position.x * 0.5) * 0.15;
+    }
+
+    // Animate edge glow for blocked buildings
+    this.scene.traverse((obj) => {
+      if (obj instanceof THREE.LineSegments && obj.userData.isEdgeGlow) {
+        const project = obj.userData.project as ProjectData;
+        if (project?.status === 'blocked') {
+          const mat = obj.material as THREE.LineBasicMaterial;
+          mat.opacity = 0.4 + Math.sin(elapsed * 4) * 0.25;
+        }
+      }
+    });
+
+    // Clamp pan target so camera can't drift into the void
+    const t = this.controls.target;
+    const b = this.cityBounds;
+    const dx = t.x - b.centerX;
+    const dz = t.z - b.centerZ;
+    const dist = Math.sqrt(dx * dx + dz * dz);
+    if (dist > b.radius) {
+      const scale = b.radius / dist;
+      t.x = b.centerX + dx * scale;
+      t.z = b.centerZ + dz * scale;
+    }
+
+    this.controls.update();
+
+    // Render with composer (bloom) or direct renderer
+    if (this.composer) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
+
+    // Labels always render last (on top, not affected by bloom)
+    this.labelRenderer.render(this.scene, this.camera);
+  };
+
+  private onResize(): void {
+    const width = this.container.clientWidth;
+    const height = this.container.clientHeight;
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(width, height);
+    this.labelRenderer.setSize(width, height);
+
+    // Resize composer if bloom is enabled
+    if (this.composer) {
+      this.composer.setSize(width, height);
+    }
+    if (this.bloomPass) {
+      this.bloomPass.resolution.set(width, height);
+    }
+  }
+
+  dispose(): void {
+    if (this.animationId !== null) cancelAnimationFrame(this.animationId);
+    this.resizeObserver.disconnect();
+    this.controls.dispose();
+    if (this.composer) {
+      this.composer.dispose();
+    }
+    // Cleanup Neural Core hit sphere
+    if (this.coreHitSphere) {
+      this.scene.remove(this.coreHitSphere);
+      this.coreHitSphere.geometry.dispose();
+      (this.coreHitSphere.material as THREE.Material).dispose();
+      this.coreHitSphere = null;
+    }
+    // Cleanup Neural Core and Artery Manager
+    if (this.neuralCore) {
+      this.scene.remove(this.neuralCore);
+      this.neuralCore.dispose();
+      this.neuralCore = null;
+    }
+    if (this.arteryManager) {
+      this.arteryManager.dispose();
+      this.arteryManager = null;
+    }
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+    this.labelRenderer.domElement.remove();
+  }
+
+  getScene(): THREE.Scene { return this.scene; }
+  getCamera(): THREE.PerspectiveCamera { return this.camera; }
+  getCanvas(): HTMLCanvasElement { return this.renderer.domElement; }
+
+  resetCamera(): void {
+    this.fitCameraToCity(this.buildings.map(b => b.userData.project).filter(Boolean));
+    this.focusedProject = null;
+  }
+
+  focusOnPosition(position: { x: number; y: number; z: number }): void {
+    const target = new THREE.Vector3(position.x, 0, position.z);
+    const cameraPos = target.clone().add(new THREE.Vector3(0, 35, 30));
+    this.camera.position.copy(cameraPos);
+    this.controls.target.copy(target);
+    this.controls.update();
+  }
+
+  getFocusedProject(): ProjectData | null { return this.focusedProject; }
+  setFocusedProject(project: ProjectData | null): void { this.focusedProject = project; }
+
+  /** Smoothly animate camera back to default overhead position */
+  animateCameraToDefault(duration = 1000): void {
+    const projects = this.buildings.map(b => b.userData.project).filter(Boolean) as ProjectData[];
+    if (projects.length === 0) return;
+
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const p of projects) {
+      if (!p.position) continue;
+      minX = Math.min(minX, p.position.x);
+      maxX = Math.max(maxX, p.position.x);
+      minZ = Math.min(minZ, p.position.z);
+      maxZ = Math.max(maxZ, p.position.z);
+    }
+    const centerX = (minX + maxX) / 2;
+    const centerZ = (minZ + maxZ) / 2;
+    const sizeX = maxX - minX + 30;
+    const sizeZ = maxZ - minZ + 30;
+    const maxSize = Math.max(sizeX, sizeZ, 50);
+    const distance = maxSize * 1.1;
+    const targetPos = new THREE.Vector3(centerX, distance * 0.6, centerZ + distance * 0.7);
+    const targetLookAt = new THREE.Vector3(centerX, 0, centerZ);
+    const startPos = this.camera.position.clone();
+    const startTarget = this.controls.target.clone();
+    const startTime = performance.now();
+    const animate = () => {
+      const elapsed = performance.now() - startTime;
+      const t = Math.min(elapsed / duration, 1);
+      const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      this.camera.position.lerpVectors(startPos, targetPos, ease);
+      this.controls.target.lerpVectors(startTarget, targetLookAt, ease);
+      this.controls.update();
+      if (t < 1) requestAnimationFrame(animate);
+    };
+    requestAnimationFrame(animate);
+  }
+
+  /** Position the Neural Core at the center of the city (origin) */
+  private positionNeuralCore(projects: ProjectData[]): void {
+    if (!this.neuralCore || projects.length === 0) return;
+
+    this.neuralCore.position.set(0, 25, 0);
+
+    // Keep hit sphere in sync
+    if (this.coreHitSphere) {
+      this.coreHitSphere.position.copy(this.neuralCore.position);
+    }
+  }
+
+  /** Trigger a data flow animation from Neural Core to a building */
+  triggerFlow(projectPath: string): void {
+    if (!this.neuralCore || !this.arteryManager) return;
+
+    const building = this.buildingPathMap.get(projectPath);
+    if (!building) return;
+
+    const project = building.userData.project as ProjectData;
+    if (!project || !project.dimensions) return;
+
+    this.arteryManager.spawnArtery(
+      this.neuralCore,
+      building.position.clone(),
+      projectPath,
+      project.dimensions.height + 0.8 // Account for foundation
+    );
+  }
+
+  /** Trigger a dramatic launch effect on a building (for terminal launch) */
+  triggerLaunchEffect(projectPath: string): void {
+    const building = this.buildingPathMap.get(projectPath);
+    if (!building) return;
+
+    // Start tracking this building for the launch effect
+    this.launchEffects.set(building, {
+      startTime: performance.now(),
+      duration: 1500, // 1.5 second effect
+    });
+
+    // Also trigger the data flow
+    this.triggerFlow(projectPath);
+
+    console.log('[Hypernovum] Launch effect triggered for:', projectPath);
+  }
+
+  /** Start continuous streaming to a project (for Claude Code activity) */
+  startStreaming(projectPath: string): void {
+    if (!this.neuralCore || !this.arteryManager) return;
+
+    const building = this.buildingPathMap.get(projectPath);
+    if (!building) {
+      console.log('[Hypernovum] No building found for path:', projectPath);
+      return;
+    }
+
+    const project = building.userData.project as ProjectData;
+    if (!project || !project.dimensions) return;
+
+    console.log('[Hypernovum] Starting stream to:', project.title);
+
+    this.arteryManager.startStream(
+      this.neuralCore,
+      building.position.clone(),
+      projectPath,
+      project.dimensions.height + 0.8
+    );
+  }
+
+  /** Stop continuous streaming */
+  stopStreaming(): void {
+    if (!this.arteryManager) return;
+
+    console.log('[Hypernovum] Stopping stream');
+    this.arteryManager.stopStream();
+  }
+
+  /** Check if currently streaming */
+  isStreaming(): boolean {
+    return this.arteryManager?.getIsStreaming() ?? false;
+  }
+
+  /** Find a project by partial name match (for fuzzy matching from Claude status) */
+  findProjectByName(name: string): ProjectData | null {
+    const lowerName = name.toLowerCase();
+
+    // First try exact match on title
+    for (const [path, building] of this.buildingPathMap) {
+      const project = building.userData.project as ProjectData;
+      if (project.title.toLowerCase() === lowerName) {
+        return project;
+      }
+    }
+
+    // Then try partial match
+    for (const [path, building] of this.buildingPathMap) {
+      const project = building.userData.project as ProjectData;
+      if (project.title.toLowerCase().includes(lowerName) ||
+        lowerName.includes(project.title.toLowerCase())) {
+        return project;
+      }
+    }
+
+    // Try matching on path
+    for (const [path, building] of this.buildingPathMap) {
+      const project = building.userData.project as ProjectData;
+      if (path.toLowerCase().includes(lowerName)) {
+        return project;
+      }
+    }
+
+    // Try matching on projectDir folder name
+    for (const [path, building] of this.buildingPathMap) {
+      const project = building.userData.project as ProjectData;
+      if (project.projectDir) {
+        const dirName = project.projectDir.split(/[/\\]/).pop()?.toLowerCase();
+        if (dirName && (dirName.includes(lowerName) || lowerName.includes(dirName))) {
+          return project;
+        }
+      }
+    }
+
+    return null;
+  }
+
+  /**
+   * Apply git-weather data to a building's visual state.
+   * Maps weather metrics to shader uniforms and material properties:
+   *  - Merge conflicts → glitch effect (vertex displacement + chromatic aberration)
+   *  - High churn → overheat glow (boosted emissive, warm color shift)
+   *  - Stale branches → decay dithering
+   *  - Active commits → trigger data artery flow
+   */
+  applyWeather(projectPath: string, weather: WeatherData): void {
+    this.weatherMap.set(projectPath, weather);
+
+    const building = this.buildingPathMap.get(projectPath);
+    if (!building) return;
+
+    // === Compute time-based decay factor (0.0 = fresh, 1.0 = abandoned) ===
+    let decayFactor = 0.0;
+    if (weather.lastCommitDate > 0) {
+      const daysSince = (Date.now() - weather.lastCommitDate) / (1000 * 60 * 60 * 24);
+      if (daysSince <= 5) {
+        decayFactor = 0.0;
+      } else if (daysSince <= 14) {
+        decayFactor = ((daysSince - 5) / 9) * 0.4;
+      } else if (daysSince <= 30) {
+        decayFactor = 0.4 + ((daysSince - 14) / 16) * 0.45;
+      } else {
+        decayFactor = Math.min(0.85 + ((daysSince - 30) / 60) * 0.15, 1.0);
+      }
+    }
+    building.userData.decayFactor = decayFactor;
+
+    const shaderMat = this.shaderMaterials.get(building);
+
+    if (shaderMat) {
+      // Shader building: drive uniforms directly
+      // Merge conflicts → glitch
+      if (weather.hasMergeConflicts) {
+        shaderMat.uniforms.uGlitch.value = 0.8;
+      } else {
+        shaderMat.uniforms.uGlitch.value = 0.0;
+      }
+
+      // Stale branches → decay  (scale: 0 branches=0, 1-2=0.3, 3-5=0.6, 6+=0.9)
+      let decayFromStale = 0.0;
+      if (weather.staleBranchCount > 0) {
+        decayFromStale = weather.staleBranchCount <= 2 ? 0.3
+          : weather.staleBranchCount <= 5 ? 0.6 : 0.9;
+      }
+      // Set uDecay to the max of time-based decay and stale-based decay
+      shaderMat.uniforms.uDecay.value = Math.max(decayFactor, decayFromStale);
+
+      // Modulate lit windows
+      const project = building.userData.project as ProjectData;
+      if (project) {
+        let baseLit = 0.5;
+        if ((project.totalTasks ?? 0) > 0) {
+          baseLit = (project.completedTasks || 0) / project.totalTasks!;
+        } else {
+          baseLit = project.recentActivity ? 0.6 : 0.1;
+        }
+        if (decayFactor > 0.3) {
+          shaderMat.uniforms.uLitPercent.value = baseLit * (1.0 - decayFactor * 0.8);
+        } else {
+          shaderMat.uniforms.uLitPercent.value = baseLit;
+        }
+      }
+    } else {
+      // Standard material: modify emissive properties
+      const mat = building.material as THREE.MeshStandardMaterial;
+
+      // Merge conflicts → red-shift emissive
+      if (weather.hasMergeConflicts) {
+        mat.emissive.setHex(0xff2222);
+        mat.emissiveIntensity = 0.6;
+      }
+
+      // Stale → desaturate toward grey
+      if (weather.staleBranchCount > 5) {
+        const grey = new THREE.Color(0x444444);
+        mat.color.lerp(grey, 0.3);
+      }
+    }
+
+    // Active commits in last 7 days → trigger a data flow
+    if (weather.commitsLast7d > 0 && weather.lastCommitDate > 0) {
+      const hoursSinceCommit = (Date.now() - weather.lastCommitDate) / (1000 * 60 * 60);
+      if (hoursSinceCommit < 24) {
+        this.triggerFlow(projectPath);
+      }
+    }
+  }
+
+  /** Remove weather data for a project (e.g. when project is removed) */
+  clearWeather(projectPath: string): void {
+    this.weatherMap.delete(projectPath);
+  }
+
+  /** Clear all weather data */
+  clearAllWeather(): void {
+    this.weatherMap.clear();
+  }
+}

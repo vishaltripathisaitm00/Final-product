@@ -1,0 +1,19 @@
+[package]
+documentation = "https://docs.rs/veclite-db"
+readme = "README.md"
+
+name = "veclite-core"
+version = "1.1.1"
+edition = "2021"
+description = "Core query and execution engine for VecLite"
+license = "MIT"
+repository = "https://github.com/rithulkamesh/veclite"
+homepage = "https://github.com/rithulkamesh/veclite"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+rayon.workspace = true
+veclite-storage = { version = "1.1.1", path = "../veclite-storage" }
+veclite-index = { version = "1.1.1", path = "../veclite-index" }

@@ -1,0 +1,7 @@
+target/
+Cargo.lock
+**/*.vec
+.DS_Store
+vektori/
+*.db
+bindings/python/veclite-python/uv.lock

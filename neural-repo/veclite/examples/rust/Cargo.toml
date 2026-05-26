@@ -1,0 +1,8 @@
+[package]
+name = "veclite-example-rust"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+veclite-db = { path = "../../crates/veclite-db" }
+serde_json = "1.0"

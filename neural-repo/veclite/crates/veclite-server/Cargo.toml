@@ -1,0 +1,22 @@
+[package]
+
+
+description = "VecLite embedded vector database component"
+license = "MIT"
+repository = "https://github.com/rithulkamesh/veclite"
+homepage = "https://github.com/rithulkamesh/veclite"
+documentation = "https://docs.rs/veclite-db"
+readme = "README.md"
+
+name = "veclite-server"
+version = "1.1.1"
+edition = "2021"
+
+[dependencies]
+veclite-db = { version = "1.1.1", path = "../veclite-db" }
+veclite-protocol = { version = "1.1.1", path = "../veclite-protocol" }
+axum = "0.7"
+tokio = { version = "1.0", features = ["full"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+anyhow = "1.0"

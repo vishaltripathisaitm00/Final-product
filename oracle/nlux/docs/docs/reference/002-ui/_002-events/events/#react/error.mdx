@@ -1,0 +1,14 @@
+```tsx
+import {AiChat, ErrorCallback, ErrorEventDetails} from '@nlux/react';
+import {useCallback} from 'react';
+
+const errorCallback = useCallback<ErrorCallback>((errorDetails: ErrorEventDetails) => {
+    console.log('An error occurred:', errorDetails.message);
+    console.log('Error ID:', errorDetails.errorId);
+}, [/* Callback dependencies */]);
+```
+
+```tsx
+// Provide the errorCallback callback as part of the events prop
+<AiChat events={{error: errorCallback}} adapter={adapter} />
+```

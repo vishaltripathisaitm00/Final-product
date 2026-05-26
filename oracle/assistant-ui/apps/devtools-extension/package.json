@@ -1,0 +1,24 @@
+{
+  "name": "@assistant-ui/devtools-extension",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsx scripts/build-extension.mts",
+    "dev": "NODE_ENV=development tsx scripts/build-extension.mts --watch"
+  },
+  "dependencies": {
+    "@assistant-ui/react-devtools": "workspace:*",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6"
+  },
+  "devDependencies": {
+    "@assistant-ui/x-buildutils": "workspace:*",
+    "@types/chrome": "^0.1.42",
+    "@types/node": "^25.9.1",
+    "@types/webextension-polyfill": "^0.12.5",
+    "esbuild": "^0.28.0",
+    "tsx": "^4.22.3",
+    "typescript": "^6.0.3"
+  }
+}

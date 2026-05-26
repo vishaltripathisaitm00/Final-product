@@ -1,0 +1,209 @@
+.container {
+    position: relative;
+    width: 100%;
+    max-width: 768px;
+    padding: 16px;
+    background: transparent;
+    border-radius: 8px;
+    color: #e5e7eb;
+    font-size: 16px;
+    line-height: 24px;
+    box-sizing: border-box;
+    flex: 1;
+    overflow-y: auto;
+}
+
+.empty {
+    color: #6b7280;
+    font-size: 14px;
+}
+
+.subheader {
+    font-size: 24px;
+    margin: 12px 0;
+    padding: 8px 0;
+    border-bottom: 1px solid #374151;
+    color: #e5e7eb;
+    font-weight: 600;
+}
+
+.codeBlockWrapper {
+    margin: 8px 0;  
+}
+.codeBlock {
+    margin: 0;
+    padding: 12px;
+    background: #0b0b0b;
+    border: 1px solid #1f2937;
+    border-radius: 6px;
+    overflow-x: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 13px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.msg {
+    margin: 6px 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+.msgUser { color: #60a5fa; }
+.msgAssistant { color: #e5e7eb; }
+
+.bottomSentinel {
+    height: 1px;
+}
+
+.jumpBtn {
+    position: sticky;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+  
+    width: 44px;
+    height: 44px;
+    border-radius: 9999px;
+    border: 1px solid #374151;
+    cursor: pointer;
+  
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  
+    background: #111827;
+    color: #e5e7eb;
+    box-shadow: 0 6px 16px rgba(0,0,0,0.25);
+    z-index: 10;
+    transition: transform 120ms ease, box-shadow 120ms ease, opacity 120ms ease;
+}
+  
+.jumpBtn:hover {
+    box-shadow: 0 10px 24px rgba(0,0,0,0.32);
+}
+  
+.jumpBtn:active {
+    transform: translateX(-50%) scale(0.9);
+}
+  
+.jumpBtn:focus-visible {
+    outline: 2px solid #60fa6a;
+    outline-offset: 2px;
+}
+
+:global(.md-inline-code),
+:global(:not(pre) > code) {
+    background: #2b2f36;
+    padding: 0.15em 0.45em;
+    border-radius: 6px;
+    font-size: 0.92em;
+    white-space: break-spaces; /* allow wrapping for long paths/globs */
+}
+
+
+
+/* Paragraph: minimal margin, small spacing below */
+:global(.markdown-body p) {
+  white-space: pre-line;
+  margin: 0 !important;
+  padding-bottom: 0.3em !important;
+}
+
+/* Paragraph followed by a list: remove extra gap */
+:global(.markdown-body p + ul),
+:global(.markdown-body p + ol) {
+  margin-top: 0 !important;
+}
+
+/* Base style for unordered and ordered lists */
+:global(.markdown-body ul),
+:global(.markdown-body ol) {
+  margin: 0.15rem 0 !important;
+  /* padding-left: 1.25rem !important; left indent */
+  list-style-position: outside !important;
+}
+
+/* List item spacing and line height */
+:global(.markdown-body li) {
+    margin: 0.3rem 0 !important;
+    /* line-height: 1.5 !important; */
+}
+
+/* Nested lists: tighter spacing and smaller indent */
+:global(.markdown-body ul ul),
+:global(.markdown-body ol ol),
+:global(.markdown-body ul ol),
+:global(.markdown-body ol ul) {
+  margin: 0.1rem 0 !important;
+  padding-left: 1.1rem !important;
+}
+
+/* Add slightly more space between sibling list items */
+:global(.markdown-body li + li) {
+  margin-top: 0.2rem !important;
+}
+
+/* First paragraph inside li: small bottom spacing before sublist */
+:global(.markdown-body li > p:first-child) {
+  margin: 0 0 0.15rem 0 !important;
+}
+
+/* Sublist inside li: remove excess top margin */
+:global(.markdown-body li > ul),
+:global(.markdown-body li > ol) {
+  margin-top: 0.1rem !important;
+}
+
+/* Marker (bullet/number) color for dark UI */
+:global(.markdown-body ul > li::marker),
+:global(.markdown-body ol > li::marker) {
+  color: #9ca3af; /* gray-400 */
+}
+
+/* Different bullet types by nesting depth */
+:global(.markdown-body ul) { list-style-type: disc !important; }
+:global(.markdown-body ul ul) { list-style-type: circle !important; }
+:global(.markdown-body ul ul ul) { list-style-type: square !important; }
+
+/* Top-level ordered list: slightly emphasized */
+:global(.markdown-body > ol) {
+  list-style-type: decimal !important;
+  margin: 0.25rem 0 !important;
+  padding-left: 1.25rem !important;
+}
+
+/* Top-level ordered list items: add divider between sections */
+:global(.markdown-body > ol > li + li) {
+  margin-top: 0.35rem !important;
+  padding-top: 0.35rem !important;
+  border-top: 1px solid #222; /* subtle divider for dark background */
+}
+
+/* Strong element in first paragraph of li: emphasize as section heading */
+:global(.markdown-body li > p:first-child > strong) {
+  display: inline;
+  margin-bottom: 0 !important;
+  font-weight: 700;
+}
+
+/* General line height baseline */
+:global(.markdown-body) {
+  line-height: 1.6;
+}
+
+/* If the first paragraph inside a list item (<li>) is displayed as a block,
+   the number marker and the text content are separated into different line boxes.
+   Force it to inline so the number and the text stay on the same line */
+:global(.markdown-body li > p) {
+  display: inline;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* For the second and later paragraphs inside the same list item,
+   switch back to block display to break onto a new line */
+:global(.markdown-body li > p + p) {
+  display: block;
+  margin-top: .35rem !important;
+}

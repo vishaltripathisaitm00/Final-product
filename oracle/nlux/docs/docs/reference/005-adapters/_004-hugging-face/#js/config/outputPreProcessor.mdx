@@ -1,0 +1,22 @@
+> * Method: `withOutputPreProcessor(preProcessorFunction)`
+> * Argument Type: `HfOutputPreProcessor`
+> * Usage:
+
+```tsx
+const myOutputPreProcessor: HfOutputPreProcessor = (output: string) => {
+    // Pre-process the LLM output
+    return outputReadyToDisplay;
+};
+
+const adapter = createChatAdapter()
+    .withOutputPreProcessor(myOutputPreProcessor);
+```
+
+`NLUX` provides a default output pre-processor that can be used with LLAMA2 model on Hugging Face:
+
+```tsx
+import {llama2OutputPreProcessor} from '@nlux/hf';
+
+const adapter = createChatAdapter()
+    .withOutputPreProcessor(llama2OutputPreProcessor);
+```

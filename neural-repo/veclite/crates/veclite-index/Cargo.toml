@@ -1,0 +1,20 @@
+[package]
+
+
+description = "VecLite embedded vector database component"
+license = "MIT"
+repository = "https://github.com/rithulkamesh/veclite"
+homepage = "https://github.com/rithulkamesh/veclite"
+documentation = "https://docs.rs/veclite-db"
+readme = "README.md"
+
+name = "veclite-index"
+version = "1.1.1"
+edition = "2021"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+wide.workspace = true
+rayon.workspace = true
+rand.workspace = true

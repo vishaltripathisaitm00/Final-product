@@ -1,0 +1,50 @@
+name: Publish to crates.io
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Publish veclite-protocol
+        run: cargo publish -p veclite-protocol --no-verify || true
+      - run: sleep 20
+      - name: Publish veclite-storage
+        run: cargo publish -p veclite-storage --no-verify || true
+      - run: sleep 20
+      - name: Publish veclite-index
+        run: cargo publish -p veclite-index --no-verify || true
+      - run: sleep 20
+      - name: Publish veclite-core
+        run: cargo publish -p veclite-core --no-verify || true
+      - run: sleep 20
+      - name: Publish veclite-sql
+        run: cargo publish -p veclite-sql --no-verify || true
+      - run: sleep 20
+      - name: Publish veclite-db
+        run: cargo publish -p veclite-db --no-verify || true
+      - run: sleep 20
+      - name: Publish veclite-ffi
+        run: cargo publish -p veclite-ffi --no-verify || true
+      - run: sleep 20
+      - name: Publish veclite-provider
+        run: cargo publish -p veclite-provider --no-verify || true
+      - run: sleep 20
+      - name: Publish veclite-server
+        run: cargo publish -p veclite-server --no-verify || true
+      - run: sleep 20
+      - name: Publish veclite-embed
+        run: cargo publish -p veclite-embed --no-verify || true
+      - run: sleep 20
+      - name: Publish veclite-integrations
+        run: cargo publish -p veclite-integrations --no-verify || true
+      - run: sleep 20
+      - name: Publish veclite-cli
+        run: cargo publish -p veclite-cli --no-verify || true

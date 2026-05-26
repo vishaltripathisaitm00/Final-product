@@ -1,0 +1,21 @@
+[package]
+repository = "https://github.com/rithulkamesh/veclite"
+homepage = "https://github.com/rithulkamesh/veclite"
+documentation = "https://docs.rs/veclite-db"
+readme = "README.md"
+
+name = "veclite-python"
+version = "1.1.1"
+edition = "2021"
+description = "Python bindings for VecLite"
+license = "MIT"
+publish = false
+
+[lib]
+name = "veclite"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.23", features = ["extension-module", "abi3-py38"] }
+veclite-db.workspace = true
+serde_json = "1.0"

@@ -1,0 +1,14 @@
+{
+  "inherit": true,
+  "nlux": "2.17.0",
+  "peerDependencies": {
+    "react": "18",
+    "react-dom": "18"
+  },
+  "dependencies": {
+    "openai": "4",
+    "hfInference": "2",
+    "highlightJs": "11",
+    "bedrock": "3"
+  }
+}
