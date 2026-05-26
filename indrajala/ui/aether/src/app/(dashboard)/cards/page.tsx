@@ -3,10 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
-import { Layers, Plus, Search, RefreshCw } from "lucide-react";
+import { Layers, Plus, Search, RefreshCw, Grid3x3, KanbanSquare } from "lucide-react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/aether/page-header";
+import { KanbanBoard } from "@/components/aether/kanban-board";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -48,6 +49,7 @@ export default function CardsPage() {
   const [q, setQ] = React.useState("");
   const [tab, setTab] = React.useState<(typeof STATUS_GROUPS)[number]["id"]>("all");
   const [createOpen, setCreateOpen] = React.useState(false);
+  const [view, setView] = React.useState<"grid" | "kanban">("grid");
 
   const filtered = React.useMemo(() => {
     const list = cards.data?.cards ?? [];
@@ -73,6 +75,24 @@ export default function CardsPage() {
         icon={Layers}
         actions={
           <>
+            <div className="hidden sm:flex items-center rounded-lg border bg-card/60 p-0.5">
+              <Button
+                variant={view === "grid" ? "secondary" : "ghost"}
+                size="sm"
+                onClick={() => setView("grid")}
+                className="h-7 px-2"
+              >
+                <Grid3x3 className="size-3.5" />
+              </Button>
+              <Button
+                variant={view === "kanban" ? "secondary" : "ghost"}
+                size="sm"
+                onClick={() => setView("kanban")}
+                className="h-7 px-2"
+              >
+                <KanbanSquare className="size-3.5" />
+              </Button>
+            </div>
             <Button variant="outline" size="sm" onClick={() => cards.refetch()}>
               <RefreshCw className="size-3.5" />
               <span className="ml-1.5 hidden sm:inline">Refresh</span>
@@ -123,8 +143,10 @@ export default function CardsPage() {
           </Tabs>
         </div>
 
-        {cards.isLoading ? (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {view === "kanban" ? (
+          <KanbanBoard />
+        ) : cards.isLoading ? (
+          <div className="spatial-grid spatial-grid-4">
             {Array.from({ length: 6 }).map((_, i) => (
               <Skeleton key={i} className="h-36 w-full" />
             ))}
@@ -148,7 +170,7 @@ export default function CardsPage() {
             </CardContent>
           </Card>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="spatial-grid spatial-grid-4">
             <AnimatePresence mode="popLayout">
               {filtered.map((c, i) => (
                 <CardTile key={c.id} card={c} index={i} />
