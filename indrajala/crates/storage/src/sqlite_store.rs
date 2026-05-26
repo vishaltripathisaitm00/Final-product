@@ -835,12 +835,7 @@ impl SqliteStore {
             self.conn.execute(
                 "INSERT OR IGNORE INTO kanban_columns (id, board_id, name, sort_order)
                  VALUES (?1, ?2, ?3, ?4)",
-                params![
-                    format!("{tenant_id}:{key}"),
-                    board_id,
-                    label,
-                    index as i64
-                ],
+                params![format!("{tenant_id}:{key}"), board_id, label, index as i64],
             )?;
         }
 
@@ -1073,8 +1068,7 @@ impl SqliteStore {
             }
             (Some(status), None) => {
                 let mut stmt = self.conn.prepare(
-                    Self::v2_card_select_sql("WHERE status = ?1 ORDER BY updated_at DESC")
-                        .as_str(),
+                    Self::v2_card_select_sql("WHERE status = ?1 ORDER BY updated_at DESC").as_str(),
                 )?;
                 stmt.query_map(params![status], Self::row_to_v2_card)?
                     .filter_map(|row| row.ok())
@@ -1231,10 +1225,8 @@ impl SqliteStore {
             rollback_plan: row.get(18)?,
             acceptance_criteria: serde_json::from_str(&acceptance_raw)
                 .unwrap_or_else(|_| serde_json::json!([])),
-            evidence: serde_json::from_str(&evidence_raw)
-                .unwrap_or_else(|_| serde_json::json!({})),
-            metadata: serde_json::from_str(&metadata_raw)
-                .unwrap_or_else(|_| serde_json::json!({})),
+            evidence: serde_json::from_str(&evidence_raw).unwrap_or_else(|_| serde_json::json!({})),
+            metadata: serde_json::from_str(&metadata_raw).unwrap_or_else(|_| serde_json::json!({})),
             created_by: row.get(22)?,
             assigned_owner: row.get(23)?,
             created_at: row.get(24)?,
@@ -1830,7 +1822,10 @@ mod tests {
                 .len(),
             1
         );
-        assert_eq!(store.get_v2_card("card-v2").unwrap().unwrap().risk_score, 80);
+        assert_eq!(
+            store.get_v2_card("card-v2").unwrap().unwrap().risk_score,
+            80
+        );
         assert_eq!(store.list_v2_card_events("card-v2").unwrap().len(), 1);
     }
 

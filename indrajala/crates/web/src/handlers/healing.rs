@@ -360,7 +360,7 @@ pub(crate) async fn execute_healing_plan_handler(
         let target = plan.intent.target.trim();
         let (platform_id, adapter_target) =
             split_platform_target(target).unwrap_or_else(|| (target.to_string(), String::new()));
-        
+
         let platform = {
             let platforms = state.platforms.read().await;
             platforms.get(&platform_id).cloned()
@@ -384,7 +384,9 @@ pub(crate) async fn execute_healing_plan_handler(
                     Ok(adapter) => {
                         match adapter.execute_action("get", &adapter_target, true).await {
                             Ok(verify_out) => {
-                                let failed = verify_out.contains("ERROR") || verify_out.contains("Failed") || verify_out.contains("CrashLoop");
+                                let failed = verify_out.contains("ERROR")
+                                    || verify_out.contains("Failed")
+                                    || verify_out.contains("CrashLoop");
                                 indrajala_healing::ValidationCheck {
                                     name: "recovery verification".to_string(),
                                     state: if failed {
@@ -392,31 +394,35 @@ pub(crate) async fn execute_healing_plan_handler(
                                     } else {
                                         indrajala_healing::ValidationState::Passed
                                     },
-                                    detail: format!("Fresh read-only validation check succeeded: {}", verify_out),
+                                    detail: format!(
+                                        "Fresh read-only validation check succeeded: {}",
+                                        verify_out
+                                    ),
                                 }
                             }
-                            Err(err) => {
-                                indrajala_healing::ValidationCheck {
-                                    name: "recovery verification".to_string(),
-                                    state: indrajala_healing::ValidationState::Failed,
-                                    detail: format!("Fresh read-only validation check failed: {}", err),
-                                }
-                            }
+                            Err(err) => indrajala_healing::ValidationCheck {
+                                name: "recovery verification".to_string(),
+                                state: indrajala_healing::ValidationState::Failed,
+                                detail: format!("Fresh read-only validation check failed: {}", err),
+                            },
                         }
                     }
-                    Err(err) => {
-                        indrajala_healing::ValidationCheck {
-                            name: "recovery verification".to_string(),
-                            state: indrajala_healing::ValidationState::Skipped,
-                            detail: format!("Could not initialize adapter for recovery verification: {}", err),
-                        }
-                    }
+                    Err(err) => indrajala_healing::ValidationCheck {
+                        name: "recovery verification".to_string(),
+                        state: indrajala_healing::ValidationState::Skipped,
+                        detail: format!(
+                            "Could not initialize adapter for recovery verification: {}",
+                            err
+                        ),
+                    },
                 }
             } else {
                 indrajala_healing::ValidationCheck {
                     name: "recovery verification".to_string(),
                     state: indrajala_healing::ValidationState::Skipped,
-                    detail: "Recovery verification is only supported on Kubernetes/OpenShift platforms.".to_string(),
+                    detail:
+                        "Recovery verification is only supported on Kubernetes/OpenShift platforms."
+                            .to_string(),
                 }
             }
         } else {

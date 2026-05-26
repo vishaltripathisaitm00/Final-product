@@ -8,7 +8,7 @@ use tower_http::services::{ServeDir, ServeFile};
 
 use crate::handlers::{
     admin, ai_engine, auth, backend, braincore_proxy, documentation, healing, oracle, platforms,
-    prompt_api, rag, sandbox, safety, system, terminal_ops, thin_handlers, tools, wasm,
+    prompt_api, rag, safety, sandbox, system, terminal_ops, thin_handlers, tools, v2_ops, wasm,
 };
 use crate::AppState;
 use crate::{gateway, graphql};
@@ -865,6 +865,27 @@ fn safety_routes() -> Router<Arc<AppState>> {
         .route("/safety/audit", post(safety::list_audit_logs))
 }
 
+fn v2_ops_routes() -> Router<Arc<AppState>> {
+    Router::new()
+        .route("/signals/ingest", post(v2_ops::ingest_signal_handler))
+        .route(
+            "/boards",
+            get(v2_ops::list_boards_handler).post(v2_ops::create_board_handler),
+        )
+        .route(
+            "/cards",
+            get(v2_ops::list_cards_handler).post(v2_ops::create_card_handler),
+        )
+        .route(
+            "/cards/{card_id}",
+            get(v2_ops::get_card_handler).patch(v2_ops::update_card_handler),
+        )
+        .route(
+            "/cards/{card_id}/timeline",
+            get(v2_ops::card_timeline_handler),
+        )
+}
+
 pub fn build_routes(state: Arc<AppState>) -> Router {
     let dist = "ui/dist";
     let spa_fallback = format!("{}/index.html", dist);
@@ -902,6 +923,7 @@ pub fn build_routes(state: Arc<AppState>) -> Router {
         )
         .route("/api/v1/graphql", post(graphql::graphql_handler))
         .merge(ai_engine_routes())
+        .merge(v2_ops_routes())
         .route(
             "/api/v1/graphql/playground",
             get(graphql::playground_handler),
@@ -927,6 +949,7 @@ pub fn build_routes(state: Arc<AppState>) -> Router {
         .nest("/api/v1/sandbox", sandbox_routes())
         .nest("/api/v1/orphan", orphan_routes())
         .nest("/api/v1", safety_routes())
+        .nest("/api/v2", v2_ops_routes())
         .route("/analytics.wasm", get(wasm::wasm_handler))
         .route("/analytics.js", get(wasm::wasm_js_handler))
         .fallback_service(ServeDir::new(dist).not_found_service(ServeFile::new(spa_fallback)))
@@ -1117,6 +1140,116 @@ mod tests {
                 .unwrap_or_else(|_| json!({"raw": String::from_utf8_lossy(&bytes).to_string()}))
         };
         (status, body)
+    }
+
+    #[tokio::test]
+    async fn v2_signal_ingest_creates_card_and_timeline() {
+        let router = build_routes(test_state());
+
+        let (status, accepted) = call(
+            router.clone(),
+            Method::POST,
+            "/api/v2/signals/ingest",
+            Some("admin-token"),
+            Some(json!({
+                "source": "alertmanager",
+                "source_event_id": "alert-payment-api-crashloop",
+                "signal_type": "alert",
+                "severity": "critical",
+                "cluster_name": "prod",
+                "namespace": "payments",
+                "service_name": "payment-api",
+                "title": "payment-api CrashLoopBackOff after ConfigMap rollout",
+                "labels": {"alertname": "CrashLoopBackOff"},
+                "payload": {"startsAt": "2026-05-26T00:00:00Z"}
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+        let card_id = accepted["card_id"].as_str().expect("card id").to_string();
+
+        let (status, cards) = call(
+            router.clone(),
+            Method::GET,
+            "/api/v2/cards?status=created&severity=critical",
+            Some("viewer-token"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(cards.as_array().map(Vec::len), Some(1));
+        assert_eq!(cards[0]["id"], card_id);
+
+        let (status, timeline) = call(
+            router.clone(),
+            Method::GET,
+            &format!("/api/v2/cards/{card_id}/timeline"),
+            Some("viewer-token"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(timeline["events"].as_array().map(Vec::len), Some(1));
+
+        let (status, card) = call(
+            router,
+            Method::GET,
+            &format!("/cards/{card_id}"),
+            Some("viewer-token"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(card["severity"], "critical");
+        assert_eq!(card["risk_score"], 90);
+    }
+
+    #[tokio::test]
+    async fn v2_manual_card_create_and_patch_are_wired() {
+        let router = build_routes(test_state());
+
+        let (status, created) = call(
+            router.clone(),
+            Method::POST,
+            "/api/v2/cards",
+            Some("admin-token"),
+            Some(json!({
+                "card_type": "approval",
+                "title": "Approve non-prod rollout restart",
+                "severity": "medium",
+                "evidence": {"change": "rollout restart deployment/api"}
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        let card_id = created["id"].as_str().expect("card id").to_string();
+
+        let (status, patched) = call(
+            router.clone(),
+            Method::PATCH,
+            &format!("/api/v2/cards/{card_id}"),
+            Some("admin-token"),
+            Some(json!({
+                "status": "triaged",
+                "suggested_fix": "Run restart in staging first",
+                "rollback_plan": "Undo rollout if readiness fails"
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(patched["status"], "triaged");
+        assert_eq!(patched["suggested_fix"], "Run restart in staging first");
+
+        let (status, timeline) = call(
+            router,
+            Method::GET,
+            &format!("/api/v2/cards/{card_id}/timeline"),
+            Some("viewer-token"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(timeline["events"].as_array().map(Vec::len), Some(2));
     }
 
     #[tokio::test]

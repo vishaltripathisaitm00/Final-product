@@ -5,16 +5,12 @@
 //! - Secret redaction
 //! - Audit logging
 
-use axum::{
-    extract::State,
-    response::IntoResponse,
-    Json,
-};
+use crate::models::AppState;
+use axum::{extract::State, response::IntoResponse, Json};
+use indrajala_security::{Environment, RedactionEngine, RiskLevel, SafetyPolicyEngine};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::sync::Arc;
-use indrajala_security::{SafetyPolicyEngine, RedactionEngine, Environment, RiskLevel};
-use crate::models::AppState;
 use uuid::Uuid;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -42,7 +38,7 @@ pub async fn evaluate_policy(
     Json(body): Json<PolicyEvaluationRequest>,
 ) -> impl IntoResponse {
     let request_id = Uuid::new_v4();
-    
+
     let env = match body.environment.as_str() {
         "dev" => Environment::Dev,
         "test" => Environment::Test,
@@ -87,7 +83,7 @@ pub async fn redact_secrets(
 ) -> impl IntoResponse {
     let engine = RedactionEngine::new();
     let redacted = engine.redact(&body.text);
-    
+
     let secrets_found = body.text.len() - redacted.len();
     let secrets_count = if secrets_found > 0 { 1 } else { 0 };
 
@@ -149,7 +145,7 @@ pub async fn classify_risk(
 
     let engine = SafetyPolicyEngine::new();
     let risk = engine.classify_risk(&body.action, env, body.is_read_only);
-    
+
     let requires_approval = SafetyPolicyEngine::requires_approval(risk, env, 0.75);
 
     let response = RiskClassificationResponse {
@@ -158,9 +154,15 @@ pub async fn classify_risk(
             RiskLevel::L0ReadOnly => "Read-only operation, no approval needed".to_string(),
             RiskLevel::L1SafeNonProd => "Safe non-production operation".to_string(),
             RiskLevel::L2LowRiskProd => "Low-risk production operation".to_string(),
-            RiskLevel::L3MediumRiskProd => "Medium-risk production operation, approval required".to_string(),
-            RiskLevel::L4HighRiskInfra => "High-risk infrastructure operation, approval required".to_string(),
-            RiskLevel::L5CriticalForbidden => "FORBIDDEN - This operation cannot be executed".to_string(),
+            RiskLevel::L3MediumRiskProd => {
+                "Medium-risk production operation, approval required".to_string()
+            }
+            RiskLevel::L4HighRiskInfra => {
+                "High-risk infrastructure operation, approval required".to_string()
+            }
+            RiskLevel::L5CriticalForbidden => {
+                "FORBIDDEN - This operation cannot be executed".to_string()
+            }
         },
         requires_approval,
     };

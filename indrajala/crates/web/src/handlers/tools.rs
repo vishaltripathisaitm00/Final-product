@@ -2188,7 +2188,10 @@ pub(crate) async fn kubectl_exec_handler(
         let mut approval = crate::backend::ApprovalRequest::new(
             "default".to_string(),
             action_name.clone(),
-            format!("kubectl exec {} -n {} -- {}", body.pod, body.namespace, cmd_str),
+            format!(
+                "kubectl exec {} -n {} -- {}",
+                body.pod, body.namespace, cmd_str
+            ),
             session.username.clone(),
             None,
         );

@@ -204,11 +204,12 @@ pub(crate) async fn ingest_signal_handler(
     );
     let card_id = stable_id("card", &key);
 
-    let mut store = state
-        .storage
-        .sqlite
-        .lock()
-        .map_err(|_| json_error(StatusCode::INTERNAL_SERVER_ERROR, "SQLite store unavailable"))?;
+    let mut store = state.storage.sqlite.lock().map_err(|_| {
+        json_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "SQLite store unavailable",
+        )
+    })?;
     let (board_id, column_id) = store
         .ensure_v2_incident_board(tenant_id, DEFAULT_TENANT_NAME, DEFAULT_TENANT_SLUG)
         .map_err(|err| json_error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()))?;
@@ -246,10 +247,10 @@ pub(crate) async fn ingest_signal_handler(
             &severity,
             std::slice::from_ref(&signal_id),
             &json!({
-                "signal_ids": [signal_id],
-                "labels": body.labels,
-                "source": body.source,
-                "source_event_id": body.source_event_id,
+                "signal_ids": [signal_id.clone()],
+                "labels": body.labels.clone(),
+                "source": body.source.clone(),
+                "source_event_id": body.source_event_id.clone(),
             }),
         )
         .map_err(|err| json_error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()))?;
@@ -273,7 +274,9 @@ pub(crate) async fn ingest_signal_handler(
         affected_service: body.service_name.clone(),
         root_cause_hypothesis: None,
         suggested_fix: None,
-        rollback_plan: Some("Capture pre-state and prepare rollback before production mutation.".to_string()),
+        rollback_plan: Some(
+            "Capture pre-state and prepare rollback before production mutation.".to_string(),
+        ),
         acceptance_criteria: default_acceptance_criteria(body.service_name.as_deref()),
         evidence: json!({
             "signal_ids": [signal_id],
@@ -342,11 +345,12 @@ pub(crate) async fn list_boards_handler(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
     require_role(&state, &headers, UserRole::Viewer).await?;
-    let store = state
-        .storage
-        .sqlite
-        .lock()
-        .map_err(|_| json_error(StatusCode::INTERNAL_SERVER_ERROR, "SQLite store unavailable"))?;
+    let store = state.storage.sqlite.lock().map_err(|_| {
+        json_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "SQLite store unavailable",
+        )
+    })?;
     let boards = store
         .list_v2_boards()
         .map_err(|err| json_error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()))?;
@@ -382,22 +386,25 @@ pub(crate) async fn create_board_handler(
         board_type,
         created_at: Utc::now().to_rfc3339(),
     };
-    let columns = ["Backlog", "Ready", "Planning", "Testing", "Approval", "Done"]
-        .iter()
-        .enumerate()
-        .map(|(index, name)| V2BoardColumn {
-            id: uuid::Uuid::new_v4().to_string(),
-            board_id: board.id.clone(),
-            name: (*name).to_string(),
-            sort_order: index as i64,
-        })
-        .collect::<Vec<_>>();
+    let columns = [
+        "Backlog", "Ready", "Planning", "Testing", "Approval", "Done",
+    ]
+    .iter()
+    .enumerate()
+    .map(|(index, name)| V2BoardColumn {
+        id: uuid::Uuid::new_v4().to_string(),
+        board_id: board.id.clone(),
+        name: (*name).to_string(),
+        sort_order: index as i64,
+    })
+    .collect::<Vec<_>>();
 
-    let store = state
-        .storage
-        .sqlite
-        .lock()
-        .map_err(|_| json_error(StatusCode::INTERNAL_SERVER_ERROR, "SQLite store unavailable"))?;
+    let store = state.storage.sqlite.lock().map_err(|_| {
+        json_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "SQLite store unavailable",
+        )
+    })?;
     store
         .ensure_v2_incident_board(tenant_id, DEFAULT_TENANT_NAME, DEFAULT_TENANT_SLUG)
         .map_err(|err| json_error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()))?;
@@ -425,11 +432,12 @@ pub(crate) async fn list_cards_handler(
     Query(query): Query<CardQuery>,
 ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
     require_role(&state, &headers, UserRole::Viewer).await?;
-    let store = state
-        .storage
-        .sqlite
-        .lock()
-        .map_err(|_| json_error(StatusCode::INTERNAL_SERVER_ERROR, "SQLite store unavailable"))?;
+    let store = state.storage.sqlite.lock().map_err(|_| {
+        json_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "SQLite store unavailable",
+        )
+    })?;
     let cards = store
         .list_v2_cards(query.status.as_deref(), query.severity.as_deref())
         .map_err(|err| json_error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()))?;
@@ -445,11 +453,12 @@ pub(crate) async fn create_card_handler(
     let tenant_id = body.tenant_id.as_deref().unwrap_or(DEFAULT_TENANT_ID);
     let severity = normalize_severity(body.severity.as_deref());
     let now = Utc::now().to_rfc3339();
-    let store = state
-        .storage
-        .sqlite
-        .lock()
-        .map_err(|_| json_error(StatusCode::INTERNAL_SERVER_ERROR, "SQLite store unavailable"))?;
+    let store = state.storage.sqlite.lock().map_err(|_| {
+        json_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "SQLite store unavailable",
+        )
+    })?;
     let (board_id, column_id) = store
         .ensure_v2_incident_board(tenant_id, DEFAULT_TENANT_NAME, DEFAULT_TENANT_SLUG)
         .map_err(|err| json_error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()))?;
@@ -514,11 +523,12 @@ pub(crate) async fn get_card_handler(
     Path(card_id): Path<String>,
 ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
     require_role(&state, &headers, UserRole::Viewer).await?;
-    let store = state
-        .storage
-        .sqlite
-        .lock()
-        .map_err(|_| json_error(StatusCode::INTERNAL_SERVER_ERROR, "SQLite store unavailable"))?;
+    let store = state.storage.sqlite.lock().map_err(|_| {
+        json_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "SQLite store unavailable",
+        )
+    })?;
     let card = store
         .get_v2_card(&card_id)
         .map_err(|err| json_error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()))?
@@ -533,11 +543,12 @@ pub(crate) async fn update_card_handler(
     Json(body): Json<UpdateCardRequest>,
 ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
     let session = require_role(&state, &headers, UserRole::Admin).await?;
-    let store = state
-        .storage
-        .sqlite
-        .lock()
-        .map_err(|_| json_error(StatusCode::INTERNAL_SERVER_ERROR, "SQLite store unavailable"))?;
+    let store = state.storage.sqlite.lock().map_err(|_| {
+        json_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "SQLite store unavailable",
+        )
+    })?;
     let card = store
         .patch_v2_card(
             &card_id,
@@ -577,11 +588,12 @@ pub(crate) async fn card_timeline_handler(
     Path(card_id): Path<String>,
 ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
     require_role(&state, &headers, UserRole::Viewer).await?;
-    let store = state
-        .storage
-        .sqlite
-        .lock()
-        .map_err(|_| json_error(StatusCode::INTERNAL_SERVER_ERROR, "SQLite store unavailable"))?;
+    let store = state.storage.sqlite.lock().map_err(|_| {
+        json_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "SQLite store unavailable",
+        )
+    })?;
     if store
         .get_v2_card(&card_id)
         .map_err(|err| json_error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()))?
