@@ -15,6 +15,7 @@ import {
 import { AetherConstellation } from "@/components/aether/constellation";
 import { TimeScrubber } from "@/components/aether/time-scrubber";
 import { KPICard } from "@/components/aether/kpi-card";
+import { SwarmActivityChart } from "@/components/aether/swarm-activity-chart";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -112,6 +113,33 @@ export default function DashboardPage() {
       </div>
 
       <TimeScrubber />
+
+      {/* Swarm activity chart — full-width, dim background */}
+      <Card className="z-2">
+        <CardHeader className="flex flex-row items-center justify-between pb-2">
+          <div className="section-header">
+            <span className="eyebrow">Last 24 hours</span>
+            <span className="title">Swarm Activity</span>
+          </div>
+          <div className="flex items-center gap-3 text-[10px] uppercase tracking-wider font-mono text-muted-foreground">
+            <span className="flex items-center gap-1.5">
+              <span className="size-1.5 rounded-full" style={{ background: "var(--chart-1)" }} />
+              cards
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="size-1.5 rounded-full" style={{ background: "var(--chart-2)" }} />
+              agents
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="size-1.5 rounded-full" style={{ background: "var(--chart-3)" }} />
+              approvals
+            </span>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <SwarmActivityChart />
+        </CardContent>
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
