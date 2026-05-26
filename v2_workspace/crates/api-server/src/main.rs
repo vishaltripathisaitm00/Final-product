@@ -1,7 +1,8 @@
 use axum::{
-    extract::DefaultBodyLimit,
+    extract::{DefaultBodyLimit, Request},
     http::StatusCode,
-    response::IntoResponse,
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
 };
@@ -11,6 +12,7 @@ use sqlx::postgres::PgPoolOptions;
 use std::sync::Arc;
 use tracing::{info, warn};
 use tower_http::trace::TraceLayer;
+
 
 #[derive(Clone)]
 pub struct AppState {
@@ -90,13 +92,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state = AppState { db: pool };
 
     // Build router
-    let app = Router::new()
-        // Health check
-        .route("/health", get(health_check))
-        
-        // Signal ingestion
-        .route("/signals/ingest", post(ingest_signal))
-        
+    // Build protected routes
+    let protected_routes = Router::new()
         // Kanban cards
         .route("/cards", post(create_card))
         .route("/cards", get(list_cards))
@@ -134,7 +131,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         
         // Learning
         .route("/learning/patterns", get(list_learning_patterns))
+        .layer(middleware::from_fn(auth_middleware));
+
+    // Build main router
+    let app = Router::new()
+        // Health check (Public)
+        .route("/health", get(health_check))
         
+        // Signal ingestion (Public)
+        .route("/signals/ingest", post(ingest_signal))
+        
+        .merge(protected_routes)
         .layer(TraceLayer::new_for_http())
         .layer(DefaultBodyLimit::max(50 * 1024 * 1024)) // 50MB max
         .with_state(state);
