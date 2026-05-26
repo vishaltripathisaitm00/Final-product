@@ -129,7 +129,100 @@ impl SqliteStore {
                 updated_at   TEXT NOT NULL
             );
 
-            INSERT OR IGNORE INTO schema_version(version) VALUES(1);
+            CREATE TABLE IF NOT EXISTS prompt_user_memory (
+                user_id      TEXT PRIMARY KEY,
+                tenant_id    TEXT NOT NULL,
+                role         TEXT,
+                reply_mode   TEXT NOT NULL,
+                verbosity    TEXT NOT NULL,
+                language_level TEXT NOT NULL,
+                include_commands INTEGER NOT NULL,
+                include_risk INTEGER NOT NULL,
+                include_rollback INTEGER NOT NULL,
+                prefer_step_by_step INTEGER NOT NULL,
+                updated_at   TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS prompt_service_memory (
+                id           TEXT PRIMARY KEY,
+                tenant_id    TEXT NOT NULL,
+                service_name TEXT NOT NULL,
+                namespace    TEXT,
+                cluster_name TEXT,
+                known_issue  TEXT NOT NULL,
+                fix_summary  TEXT NOT NULL,
+                source       TEXT NOT NULL,
+                confidence   REAL NOT NULL,
+                created_at   TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS prompt_incident_memory (
+                id            TEXT PRIMARY KEY,
+                tenant_id     TEXT NOT NULL,
+                incident_id   TEXT NOT NULL,
+                summary       TEXT NOT NULL,
+                root_cause    TEXT NOT NULL,
+                fix_applied   TEXT NOT NULL,
+                rollback_used TEXT,
+                prevention    TEXT NOT NULL,
+                timeline      TEXT NOT NULL,
+                created_at    TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS prompt_runbooks (
+                id                TEXT PRIMARY KEY,
+                title             TEXT NOT NULL,
+                description       TEXT NOT NULL,
+                trigger_symptoms  TEXT NOT NULL,
+                resolution_steps  TEXT NOT NULL,
+                rollback_steps    TEXT NOT NULL,
+                created_at        TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS prompt_action_decisions (
+                id                   TEXT PRIMARY KEY,
+                command              TEXT NOT NULL,
+                environment          TEXT NOT NULL,
+                was_successful       INTEGER NOT NULL,
+                execution_latency_ms INTEGER NOT NULL,
+                timestamp            TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS prompt_user_feedback (
+                id                         TEXT PRIMARY KEY,
+                request_id                 TEXT NOT NULL,
+                score                      INTEGER NOT NULL,
+                comments                   TEXT,
+                preferred_style_adjustment TEXT,
+                timestamp                  TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS prompt_learning_candidates (
+                id               TEXT PRIMARY KEY,
+                tenant_id        TEXT NOT NULL,
+                candidate_type   TEXT NOT NULL,
+                title            TEXT NOT NULL,
+                summary          TEXT NOT NULL,
+                service_name     TEXT,
+                incident_id      TEXT,
+                proposed_changes TEXT NOT NULL,
+                evidence         TEXT NOT NULL,
+                created_at       TEXT NOT NULL,
+                status           TEXT NOT NULL,
+                approved_at      TEXT,
+                approved_by      TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS prompt_documents (
+                id         TEXT PRIMARY KEY,
+                tenant_id  TEXT NOT NULL,
+                filename   TEXT NOT NULL,
+                content    TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                stale_flag INTEGER NOT NULL
+            );
+
+            INSERT OR IGNORE INTO schema_version(version) VALUES(2);
             "#,
             )
             .context("Failed to run SQLite migrations")?;

@@ -684,15 +684,47 @@ impl DocumentMemoryStore {
 
 pub fn generate_mock_embedding(text: &str) -> Vec<f32> {
     let mut vec = vec![0.0; 384];
+    
+    let vocab = [
+        "pod", "pods", "node", "nodes", "oom", "oomkilled", "crash", "crashloopbackoff",
+        "restart", "rollout", "deployment", "deployments", "service", "services",
+        "namespace", "namespaces", "cluster", "clusters", "status", "ready", "health",
+        "unhealthy", "error", "failed", "warning", "critical", "info", "debug",
+        "logs", "events", "ingress", "route", "routes", "pvc", "pv", "volume",
+        "memory", "cpu", "disk", "storage", "latency", "traffic", "load", "budget",
+        "prometheus", "grafana", "loki", "jaeger", "slo", "sli", "alert", "incident",
+        "healing", "remediation", "rollback", "backup", "security", "drift", "audit",
+        "policy", "port", "host", "ssh", "kubectl", "openshift", "kubernetes",
+        "database", "postgres", "redis", "nginx", "loadbalancer", "configmap",
+        "secret", "auth", "token", "role", "admin", "viewer", "permissions", "user"
+    ];
+
+    let words: Vec<String> = text.split(|c: char| !c.is_alphanumeric())
+        .filter(|t| !t.is_empty())
+        .map(|t| t.to_lowercase())
+        .collect();
+
+    for word in &words {
+        if let Some(pos) = vocab.iter().position(|&x| x == word) {
+            vec[pos] += 2.0;
+        }
+    }
+
     let mut hash = 5381u64;
     for byte in text.bytes() {
         hash = ((hash << 5).wrapping_add(hash)).wrapping_add(byte as u64);
     }
     let mut seed = hash;
-    for val in vec.iter_mut() {
+    for (i, val) in vec.iter_mut().enumerate() {
         seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-        *val = ((seed & 0xFFFFFFFF) as f32) / 4294967295.0f32 - 0.5;
+        let hash_val = ((seed & 0xFFFFFFFF) as f32) / 4294967295.0f32 - 0.5;
+        if i < vocab.len() {
+            *val = 0.75 * (*val) + 0.25 * hash_val;
+        } else {
+            *val = hash_val;
+        }
     }
+
     let sum: f32 = vec.iter().map(|x| x * x).sum();
     let norm = sum.sqrt();
     if norm > 0.0 {
