@@ -1062,34 +1062,30 @@ impl SqliteStore {
                     )
                     .as_str(),
                 )?;
-                stmt.query_map(params![status, severity], Self::row_to_v2_card)?
-                    .filter_map(|row| row.ok())
-                    .collect()
+                let rows = stmt.query_map(params![status, severity], Self::row_to_v2_card)?;
+                rows.filter_map(|row| row.ok()).collect()
             }
             (Some(status), None) => {
                 let mut stmt = self.conn.prepare(
                     Self::v2_card_select_sql("WHERE status = ?1 ORDER BY updated_at DESC").as_str(),
                 )?;
-                stmt.query_map(params![status], Self::row_to_v2_card)?
-                    .filter_map(|row| row.ok())
-                    .collect()
+                let rows = stmt.query_map(params![status], Self::row_to_v2_card)?;
+                rows.filter_map(|row| row.ok()).collect()
             }
             (None, Some(severity)) => {
                 let mut stmt = self.conn.prepare(
                     Self::v2_card_select_sql("WHERE severity = ?1 ORDER BY updated_at DESC")
                         .as_str(),
                 )?;
-                stmt.query_map(params![severity], Self::row_to_v2_card)?
-                    .filter_map(|row| row.ok())
-                    .collect()
+                let rows = stmt.query_map(params![severity], Self::row_to_v2_card)?;
+                rows.filter_map(|row| row.ok()).collect()
             }
             (None, None) => {
                 let mut stmt = self
                     .conn
                     .prepare(Self::v2_card_select_sql("ORDER BY updated_at DESC").as_str())?;
-                stmt.query_map([], Self::row_to_v2_card)?
-                    .filter_map(|row| row.ok())
-                    .collect()
+                let rows = stmt.query_map([], Self::row_to_v2_card)?;
+                rows.filter_map(|row| row.ok()).collect()
             }
         };
         Ok(cards)
