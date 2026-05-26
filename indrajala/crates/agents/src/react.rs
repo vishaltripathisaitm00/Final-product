@@ -2423,6 +2423,103 @@ fn build_kubectl_get_clusterversion(request: &ToolExecutionRequest) -> ReactResu
     build_kubectl_get_cluster_resource(request, "clusterversion")
 }
 
+fn configured_base_url(
+    args: &Value,
+    arg_key: &str,
+    env_key: &str,
+    fallback: &str,
+    tool_name: &str,
+) -> ReactResult<Url> {
+    let value = args
+        .get(arg_key)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .or_else(|| std::env::var(env_key).ok())
+        .unwrap_or_else(|| fallback.to_string());
+    let url = Url::parse(&value).map_err(|error| ReactError::ToolBuild {
+        tool: tool_name.to_string(),
+        detail: format!("invalid {arg_key}/{env_key} URL: {error}"),
+    })?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err(ReactError::ToolBuild {
+            tool: tool_name.to_string(),
+            detail: format!("{arg_key}/{env_key} must use http or https"),
+        });
+    }
+    Ok(url)
+}
+
+fn bounded_timeout_seconds(args: &Value, default: u64, max: u64) -> u64 {
+    args.get("timeout_seconds")
+        .and_then(Value::as_u64)
+        .unwrap_or(default)
+        .clamp(1, max)
+}
+
+fn append_url_path(mut base: Url, path: &str) -> ReactResult<Url> {
+    let mut existing = base.path().trim_end_matches('/').to_string();
+    existing.push('/');
+    existing.push_str(path.trim_start_matches('/'));
+    base.set_path(&existing);
+    Ok(base)
+}
+
+fn curl_config_escape(value: &str) -> String {
+    value.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+fn curl_get_json_spec(
+    tool_name: &str,
+    url: Url,
+    timeout_seconds: u64,
+    bearer_token_env: Option<&str>,
+) -> CommandSpec {
+    let mut config = format!(
+        "silent\nshow-error\nfail\nlocation\nmax-time = {}\nurl = \"{}\"\nheader = \"Accept: application/json\"\n",
+        timeout_seconds,
+        curl_config_escape(url.as_str())
+    );
+    if let Some(env_key) = bearer_token_env {
+        if let Ok(token) = std::env::var(env_key) {
+            if !token.trim().is_empty() {
+                config.push_str(&format!(
+                    "header = \"Authorization: Bearer {}\"\n",
+                    curl_config_escape(token.trim())
+                ));
+            }
+        }
+    }
+    CommandSpec {
+        tool_name: tool_name.to_string(),
+        program: "curl".to_string(),
+        args: vec!["--config".to_string(), "-".to_string()],
+        stdin: Some(config),
+    }
+}
+
+fn git_ref_from(args: &Value, key: &str, default: &str, tool_name: &str) -> ReactResult<String> {
+    let value = args
+        .get(key)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(default);
+    let valid = value.len() <= 128
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'/' | b'~'));
+    if valid {
+        Ok(value.to_string())
+    } else {
+        Err(ReactError::ToolBuild {
+            tool: tool_name.to_string(),
+            detail: format!("invalid git ref `{value}`"),
+        })
+    }
+}
+
 fn build_observability_query_prometheus(
     request: &ToolExecutionRequest,
 ) -> ReactResult<CommandSpec> {
@@ -2431,23 +2528,48 @@ fn build_observability_query_prometheus(
         .get("query")
         .and_then(Value::as_str)
         .unwrap_or("up");
-    Ok(CommandSpec {
-        tool_name: request.name.clone(),
-        program: "prometheus-cli".to_string(),
-        args: vec!["query".to_string(), query.to_string()],
-        stdin: None,
-    })
+    let timeout_seconds = bounded_timeout_seconds(&request.arguments, 10, 60);
+    let mut url = append_url_path(
+        configured_base_url(
+            &request.arguments,
+            "prometheus_url",
+            "PROMETHEUS_URL",
+            "http://prometheus-k8s.openshift-monitoring.svc:9090",
+            &request.name,
+        )?,
+        "/api/v1/query",
+    )?;
+    url.query_pairs_mut()
+        .append_pair("query", query)
+        .append_pair("timeout", &format!("{timeout_seconds}s"));
+    Ok(curl_get_json_spec(
+        &request.name,
+        url,
+        timeout_seconds,
+        Some("PROMETHEUS_BEARER_TOKEN"),
+    ))
 }
 
 fn build_observability_alertmanager_status(
     request: &ToolExecutionRequest,
 ) -> ReactResult<CommandSpec> {
-    Ok(CommandSpec {
-        tool_name: request.name.clone(),
-        program: "amtool".to_string(),
-        args: vec!["alert".to_string(), "query".to_string()],
-        stdin: None,
-    })
+    let timeout_seconds = bounded_timeout_seconds(&request.arguments, 5, 30);
+    let url = append_url_path(
+        configured_base_url(
+            &request.arguments,
+            "alertmanager_url",
+            "ALERTMANAGER_URL",
+            "http://alertmanager-main.openshift-monitoring.svc:9093",
+            &request.name,
+        )?,
+        "/api/v2/alerts",
+    )?;
+    Ok(curl_get_json_spec(
+        &request.name,
+        url,
+        timeout_seconds,
+        Some("ALERTMANAGER_BEARER_TOKEN"),
+    ))
 }
 
 fn build_observability_query_loki(request: &ToolExecutionRequest) -> ReactResult<CommandSpec> {
@@ -2456,12 +2578,33 @@ fn build_observability_query_loki(request: &ToolExecutionRequest) -> ReactResult
         .get("query")
         .and_then(Value::as_str)
         .unwrap_or("{app=\"checkout\"}");
-    Ok(CommandSpec {
-        tool_name: request.name.clone(),
-        program: "logcli".to_string(),
-        args: vec!["query".to_string(), query.to_string()],
-        stdin: None,
-    })
+    let timeout_seconds = bounded_timeout_seconds(&request.arguments, 15, 60);
+    let limit = request
+        .arguments
+        .get("limit")
+        .and_then(Value::as_u64)
+        .unwrap_or(100)
+        .clamp(1, 1000)
+        .to_string();
+    let mut url = append_url_path(
+        configured_base_url(
+            &request.arguments,
+            "loki_url",
+            "LOKI_URL",
+            "http://loki-gateway.openshift-logging.svc:8080",
+            &request.name,
+        )?,
+        "/loki/api/v1/query_range",
+    )?;
+    url.query_pairs_mut()
+        .append_pair("query", query)
+        .append_pair("limit", &limit);
+    Ok(curl_get_json_spec(
+        &request.name,
+        url,
+        timeout_seconds,
+        Some("LOKI_BEARER_TOKEN"),
+    ))
 }
 
 fn build_observability_query_elasticsearch(
@@ -2472,12 +2615,39 @@ fn build_observability_query_elasticsearch(
         .get("query")
         .and_then(Value::as_str)
         .unwrap_or("status:500");
-    Ok(CommandSpec {
-        tool_name: request.name.clone(),
-        program: "es-cli".to_string(),
-        args: vec!["search".to_string(), query.to_string()],
-        stdin: None,
-    })
+    let timeout_seconds = bounded_timeout_seconds(&request.arguments, 15, 60);
+    let index = request
+        .arguments
+        .get("index")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("logs-*");
+    if !index.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'*')) {
+        return Err(ReactError::ToolBuild {
+            tool: request.name.clone(),
+            detail: format!("invalid Elasticsearch index pattern `{index}`"),
+        });
+    }
+    let mut url = append_url_path(
+        configured_base_url(
+            &request.arguments,
+            "elasticsearch_url",
+            "ELASTICSEARCH_URL",
+            "http://elasticsearch.openshift-logging.svc:9200",
+            &request.name,
+        )?,
+        &format!("/{index}/_search"),
+    )?;
+    url.query_pairs_mut()
+        .append_pair("q", query)
+        .append_pair("size", "100");
+    Ok(curl_get_json_spec(
+        &request.name,
+        url,
+        timeout_seconds,
+        Some("ELASTICSEARCH_BEARER_TOKEN"),
+    ))
 }
 
 fn build_observability_get_grafana_dashboard(
@@ -2488,12 +2658,24 @@ fn build_observability_get_grafana_dashboard(
         .get("uid")
         .and_then(Value::as_str)
         .unwrap_or("main");
-    Ok(CommandSpec {
-        tool_name: request.name.clone(),
-        program: "grafana-cli".to_string(),
-        args: vec!["dashboards".to_string(), "get".to_string(), uid.to_string()],
-        stdin: None,
-    })
+    validate_k8s_name(uid)?;
+    let timeout_seconds = bounded_timeout_seconds(&request.arguments, 10, 60);
+    let url = append_url_path(
+        configured_base_url(
+            &request.arguments,
+            "grafana_url",
+            "GRAFANA_URL",
+            "http://grafana.monitoring.svc:3000",
+            &request.name,
+        )?,
+        &format!("/api/dashboards/uid/{uid}"),
+    )?;
+    Ok(curl_get_json_spec(
+        &request.name,
+        url,
+        timeout_seconds,
+        Some("GRAFANA_BEARER_TOKEN"),
+    ))
 }
 
 fn build_observability_query_jaeger(request: &ToolExecutionRequest) -> ReactResult<CommandSpec> {
@@ -2502,17 +2684,27 @@ fn build_observability_query_jaeger(request: &ToolExecutionRequest) -> ReactResu
         .get("service")
         .and_then(Value::as_str)
         .unwrap_or("checkout-api");
-    Ok(CommandSpec {
-        tool_name: request.name.clone(),
-        program: "jaeger-cli".to_string(),
-        args: vec![
-            "traces".to_string(),
-            "find".to_string(),
-            "--service".to_string(),
-            service.to_string(),
-        ],
-        stdin: None,
-    })
+    let timeout_seconds = bounded_timeout_seconds(&request.arguments, 10, 60);
+    let mut url = append_url_path(
+        configured_base_url(
+            &request.arguments,
+            "jaeger_url",
+            "JAEGER_URL",
+            "http://jaeger-query.istio-system.svc:16686",
+            &request.name,
+        )?,
+        "/api/traces",
+    )?;
+    url.query_pairs_mut().append_pair("service", service);
+    if let Some(operation) = request.arguments.get("operation").and_then(Value::as_str) {
+        url.query_pairs_mut().append_pair("operation", operation);
+    }
+    Ok(curl_get_json_spec(
+        &request.name,
+        url,
+        timeout_seconds,
+        Some("JAEGER_BEARER_TOKEN"),
+    ))
 }
 
 fn build_observability_get_slo_report(request: &ToolExecutionRequest) -> ReactResult<CommandSpec> {
@@ -2521,12 +2713,15 @@ fn build_observability_get_slo_report(request: &ToolExecutionRequest) -> ReactRe
         .get("service_name")
         .and_then(Value::as_str)
         .unwrap_or("checkout-api");
-    Ok(CommandSpec {
-        tool_name: request.name.clone(),
-        program: "slo-cli".to_string(),
-        args: vec!["report".to_string(), service.to_string()],
-        stdin: None,
-    })
+    let mut delegated = request.clone();
+    let query = format!(
+        "slo:availability:ratio{{service=\"{}\"}}",
+        service.replace('"', "")
+    );
+    let mut args = delegated.arguments.as_object().cloned().unwrap_or_default();
+    args.insert("query".to_string(), json!(query));
+    delegated.arguments = Value::Object(args);
+    build_observability_query_prometheus(&delegated)
 }
 
 fn build_observability_get_error_budget(
@@ -2537,65 +2732,87 @@ fn build_observability_get_error_budget(
         .get("service_name")
         .and_then(Value::as_str)
         .unwrap_or("checkout-api");
-    Ok(CommandSpec {
-        tool_name: request.name.clone(),
-        program: "slo-cli".to_string(),
-        args: vec!["budget".to_string(), service.to_string()],
-        stdin: None,
-    })
+    let mut delegated = request.clone();
+    let query = format!(
+        "slo:error_budget:remaining{{service=\"{}\"}}",
+        service.replace('"', "")
+    );
+    let mut args = delegated.arguments.as_object().cloned().unwrap_or_default();
+    args.insert("query".to_string(), json!(query));
+    delegated.arguments = Value::Object(args);
+    build_observability_query_prometheus(&delegated)
 }
 
 fn build_cicd_get_deployments(request: &ToolExecutionRequest) -> ReactResult<CommandSpec> {
+    let namespace = namespace_from(&request.arguments, &request.namespace)?;
     Ok(CommandSpec {
         tool_name: request.name.clone(),
-        program: "git".to_string(),
+        program: "kubectl".to_string(),
         args: vec![
-            "log".to_string(),
+            "get".to_string(),
+            "deployments".to_string(),
             "-n".to_string(),
-            "5".to_string(),
-            "--oneline".to_string(),
+            namespace,
+            "--sort-by=.metadata.creationTimestamp".to_string(),
+            "-o".to_string(),
+            "json".to_string(),
         ],
         stdin: None,
     })
 }
 
 fn build_cicd_get_git_diff(request: &ToolExecutionRequest) -> ReactResult<CommandSpec> {
+    let base = git_ref_from(&request.arguments, "base_ref", "HEAD~1", &request.name)?;
+    let head = git_ref_from(&request.arguments, "head_ref", "HEAD", &request.name)?;
     Ok(CommandSpec {
         tool_name: request.name.clone(),
         program: "git".to_string(),
-        args: vec!["diff".to_string(), "HEAD~1".to_string()],
+        args: vec!["diff".to_string(), "--stat".to_string(), base, head, "--".to_string()],
         stdin: None,
     })
 }
 
 fn build_cicd_get_pipeline_status(request: &ToolExecutionRequest) -> ReactResult<CommandSpec> {
-    let pipeline_id = request
-        .arguments
-        .get("pipeline_id")
-        .and_then(Value::as_str)
-        .unwrap_or("latest");
+    let pipeline_id = k8s_name_from(&request.arguments, "pipeline_id")?;
+    let namespace = namespace_from(&request.arguments, &request.namespace)?;
     Ok(CommandSpec {
         tool_name: request.name.clone(),
-        program: "tekton-cli".to_string(),
+        program: "kubectl".to_string(),
         args: vec![
+            "get".to_string(),
             "pipelinerun".to_string(),
-            "describe".to_string(),
-            pipeline_id.to_string(),
+            pipeline_id,
+            "-n".to_string(),
+            namespace,
+            "-o".to_string(),
+            "json".to_string(),
         ],
         stdin: None,
     })
 }
 
 fn build_cicd_get_argocd_app(request: &ToolExecutionRequest) -> ReactResult<CommandSpec> {
-    let app_name = request
+    let app_name = k8s_name_from(&request.arguments, "app_name")?;
+    let namespace = request
         .arguments
-        .get("app_name")
+        .get("argocd_namespace")
         .and_then(Value::as_str)
-        .unwrap_or("checkout-app");
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("argocd");
+    validate_k8s_name(namespace)?;
     Ok(CommandSpec {
         tool_name: request.name.clone(),
-        program: "argocd".to_string(),
-        args: vec!["app".to_string(), "get".to_string(), app_name.to_string()],
+        program: "kubectl".to_string(),
+        args: vec![
+            "get".to_string(),
+            "applications.argoproj.io".to_string(),
+            app_name,
+            "-n".to_string(),
+            namespace.to_string(),
+            "-o".to_string(),
+            "json".to_string(),
+        ],
         stdin: None,
     })
 }
@@ -2611,11 +2828,12 @@ fn build_cicd_get_helm_release(request: &ToolExecutionRequest) -> ReactResult<Co
         tool_name: request.name.clone(),
         program: "helm".to_string(),
         args: vec![
-            "get".to_string(),
-            "values".to_string(),
+            "status".to_string(),
             release_name.to_string(),
             "-n".to_string(),
             namespace,
+            "-o".to_string(),
+            "json".to_string(),
         ],
         stdin: None,
     })
