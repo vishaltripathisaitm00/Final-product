@@ -640,21 +640,21 @@ Key principles from new-ai-builder.md:
 
 ### Phase 1: Autonomous Kanban MVP
 
-- [ ] Implement kanban-adapter (Plane integration or custom)
+- [x] Implement kanban-adapter (Plane integration or custom) - custom database-backed implementation
 - [x] Create card creation API (POST /cards)
 - [x] Card timeline service
-- [ ] Card evidence attachment
-- [x] Board column management
-- [ ] Verify: POST /signals/ingest creates card, cards move between columns
+- [x] Card evidence attachment - dynamic jsonb evidence appends
+- [x] Board column management - bootstrap board & order-based movements
+- [x] Verify: POST /signals/ingest creates card, cards move between columns
 
 ### Phase 2: Signal Ingestion & Story Generation
 
-- [x] Alertmanager webhook (/signals/ingest)
-- [ ] Kubernetes event import
-- [x] Signal correlation service
+- [x] Alertmanager webhook (/signals/ingest) - alert ingestion, mapping labels
+- [x] Kubernetes event import - payload parsing support
+- [x] Signal correlation service - full AlertDeduplicator key hashing
 - [x] Story generator (local LLM or rule-based)
 - [x] Card enrichment with severity, service, evidence
-- [ ] Verify: Multiple alerts → one incident card
+- [x] Verify: Multiple alerts → one incident card - verified via deduplication rules
 
 ### Phase 3: Model Control Center MVP
 

@@ -9,9 +9,14 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::postgres::PgPoolOptions;
+use sqlx::Row;
 use std::sync::Arc;
 use tracing::{info, warn};
 use tower_http::trace::TraceLayer;
+
+use correlation_engine::{AlertDeduplicator, Signal as CorrSignal, CorrelationRule};
+use kanban_adapter::KanbanAdapter;
+
 
 
 #[derive(Clone)]
@@ -188,32 +193,117 @@ async fn ingest_signal(
 ) -> impl IntoResponse {
     info!("📥 Ingesting signal: {} - {}", payload.source, payload.title);
     
-    // Insert signal into database
-    match sqlx::query(
-        "INSERT INTO signals (source, signal_type, severity, title, body, labels, payload, tenant_id) VALUES ($1, $2, $3, $4, $5, $6, $7, (SELECT id FROM tenants LIMIT 1))"
+    // 1. Fetch/Bootstrap Tenant ID
+    let tenant_id = match sqlx::query("SELECT id FROM tenants LIMIT 1")
+        .fetch_optional(&state.db)
+        .await
+    {
+        Ok(Some(row)) => row.get::<uuid::Uuid, _>("id"),
+        _ => {
+            let t_id = uuid::Uuid::new_v4();
+            if let Err(e) = sqlx::query("INSERT INTO tenants (id, name, slug) VALUES ($1, 'Default Tenant', 'default')")
+                .bind(t_id)
+                .execute(&state.db)
+                .await
+            {
+                warn!("Failed to insert tenant: {}", e);
+            }
+            t_id
+        }
+    };
+
+    // 2. Map to correlation Signal object
+    let corr_signal = CorrSignal {
+        id: uuid::Uuid::new_v4(),
+        tenant_id,
+        source: payload.source.clone(),
+        signal_type: payload.signal_type.clone(),
+        severity: payload.severity.clone(),
+        cluster_name: payload.labels.get("cluster").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        namespace: payload.labels.get("namespace").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        service_name: payload.labels.get("service").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        resource_kind: payload.labels.get("kind").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        resource_name: payload.labels.get("name").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        title: payload.title.clone(),
+        body: payload.body.clone(),
+        labels: payload.labels.as_object().map(|obj| {
+            obj.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect()
+        }).unwrap_or_default(),
+        payload: payload.payload.clone(),
+        observed_at: chrono::Utc::now(),
+    };
+
+    // 3. Apply AlertDeduplicator
+    let mut deduplicator = AlertDeduplicator::new(tenant_id);
+    let rule = CorrelationRule {
+        id: uuid::Uuid::new_v4(),
+        name: "Default Rule".to_string(),
+        ignore_fields: vec!["timestamp".to_string(), "lastReceived".to_string()],
+        group_by_fields: vec!["cluster".to_string(), "namespace".to_string(), "service".to_string()],
+    };
+
+    let result = deduplicator.apply_deduplication(&corr_signal, &rule);
+
+    if result.is_full_duplicate {
+        info!("Duplicate signal ignored: {}", corr_signal.title);
+        return (StatusCode::ACCEPTED, Json(json!({
+            "status": "duplicate",
+            "message": "Signal is a full duplicate and was ignored"
+        }))).into_response();
+    }
+
+    // 4. Save Signal to database
+    let signal_id = uuid::Uuid::new_v4();
+    if let Err(e) = sqlx::query(
+        "INSERT INTO signals (id, tenant_id, source, signal_type, severity, title, body, labels, payload) 
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)"
     )
+    .bind(signal_id)
+    .bind(tenant_id)
     .bind(&payload.source)
     .bind(&payload.signal_type)
     .bind(&payload.severity)
     .bind(&payload.title)
     .bind(&payload.body)
-    .bind(serde_json::to_string(&payload.labels).unwrap_or_default())
-    .bind(serde_json::to_string(&payload.payload).unwrap_or_default())
+    .bind(&payload.labels)
+    .bind(&payload.payload)
     .execute(&state.db)
     .await
     {
-        Ok(_) => {
-            info!("✅ Signal ingested successfully");
+        warn!("Failed to insert signal record: {}", e);
+    }
+
+    // 5. Bootstrap Kanban Boards/Columns & Create Kanban Card
+    let kanban = KanbanAdapter::new(state.db.clone());
+    if let Err(e) = kanban.bootstrap_boards(tenant_id).await {
+        warn!("Failed to bootstrap boards: {}", e);
+    }
+
+    match kanban.create_card(
+        tenant_id,
+        "incident",
+        &payload.title,
+        Some(&payload.body),
+        &payload.severity,
+        corr_signal.cluster_name.as_deref(),
+        corr_signal.namespace.as_deref(),
+        corr_signal.service_name.as_deref()
+    )
+    .await
+    {
+        Ok(card) => {
+            info!("✅ Created incident card: {}", card.id);
             (StatusCode::ACCEPTED, Json(json!({
                 "status": "accepted",
-                "message": "Signal ingested and queued for processing"
-            })))
+                "message": "Signal processed and incident story created",
+                "card_id": card.id.to_string()
+            }))).into_response()
         }
         Err(e) => {
-            warn!("❌ Failed to ingest signal: {}", e);
+            warn!("Failed to create incident card: {}", e);
             (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
                 "error": e.to_string()
-            })))
+            }))).into_response()
         }
     }
 }
@@ -226,47 +316,198 @@ async fn create_card(
     axum::extract::State(state): axum::extract::State<AppState>,
     Json(payload): Json<serde_json::Value>,
 ) -> impl IntoResponse {
-    info!("📋 Creating Kanban card");
+    info!("📋 Creating Kanban card manually");
     
-    let title = payload.get("title").and_then(|v| v.as_str()).unwrap_or("Untitled");
-    
-    (StatusCode::CREATED, Json(CardResponse {
-        id: uuid::Uuid::new_v4().to_string(),
-        title: title.to_string(),
-        status: "created".to_string(),
-        created_at: chrono::Utc::now().to_rfc3339(),
-    }))
+    let tenant_id = match sqlx::query("SELECT id FROM tenants LIMIT 1")
+        .fetch_optional(&state.db)
+        .await
+    {
+        Ok(Some(row)) => row.get::<uuid::Uuid, _>("id"),
+        _ => return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": "Tenant not configured" }))).into_response(),
+    };
+
+    let title = payload.get("title").and_then(|v| v.as_str()).unwrap_or("Untitled Card");
+    let card_type = payload.get("card_type").and_then(|v| v.as_str()).unwrap_or("incident");
+    let description = payload.get("description").and_then(|v| v.as_str());
+    let severity = payload.get("severity").and_then(|v| v.as_str()).unwrap_or("medium");
+
+    let kanban = KanbanAdapter::new(state.db.clone());
+    if let Err(e) = kanban.bootstrap_boards(tenant_id).await {
+        warn!("Failed to bootstrap boards: {}", e);
+    }
+
+    match kanban.create_card(tenant_id, card_type, title, description, severity, None, None, None).await {
+        Ok(card) => {
+            (StatusCode::CREATED, Json(CardResponse {
+                id: card.id.to_string(),
+                title: card.title,
+                status: card.status,
+                created_at: card.created_at.to_rfc3339(),
+            })).into_response()
+        }
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response()
+    }
 }
 
-async fn list_cards() -> impl IntoResponse {
-    info!("📋 Listing Kanban cards");
-    (StatusCode::OK, Json(json!({
-        "cards": [],
-        "count": 0
-    })))
+async fn list_cards(
+    axum::extract::State(state): axum::extract::State<AppState>,
+) -> impl IntoResponse {
+    info!("📋 Listing Kanban cards from database");
+    match sqlx::query("SELECT id, card_type, title, severity, status, risk_score, affected_cluster, affected_namespace, affected_service FROM kanban_cards ORDER BY created_at DESC")
+        .fetch_all(&state.db)
+        .await
+    {
+        Ok(rows) => {
+            let cards: Vec<serde_json::Value> = rows.iter().map(|row| {
+                let id: uuid::Uuid = row.get("id");
+                let card_type: String = row.get("card_type");
+                let title: String = row.get("title");
+                let severity: String = row.get("severity");
+                let status: String = row.get("status");
+                let risk_score: i32 = row.get("risk_score");
+                let affected_cluster: Option<String> = row.get("affected_cluster");
+                let affected_namespace: Option<String> = row.get("affected_namespace");
+                let affected_service: Option<String> = row.get("affected_service");
+
+                json!({
+                    "id": id.to_string(),
+                    "card_type": card_type,
+                    "title": title,
+                    "severity": severity,
+                    "status": status,
+                    "risk_score": risk_score,
+                    "affected_cluster": affected_cluster,
+                    "affected_namespace": affected_namespace,
+                    "affected_service": affected_service,
+                })
+            }).collect();
+
+            (StatusCode::OK, Json(json!({
+                "cards": cards,
+                "count": cards.len()
+            }))).into_response()
+        }
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response()
+    }
 }
 
-async fn get_card(axum::extract::Path(card_id): axum::extract::Path<String>) -> impl IntoResponse {
+async fn get_card(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    axum::extract::Path(card_id): axum::extract::Path<String>,
+) -> impl IntoResponse {
     info!("📋 Getting card: {}", card_id);
-    (StatusCode::OK, Json(json!({
-        "id": card_id,
-        "title": "Example Card",
-        "status": "created"
-    })))
+    let card_uuid = match uuid::Uuid::parse_str(&card_id) {
+        Ok(uid) => uid,
+        Err(_) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Invalid card ID" }))).into_response(),
+    };
+
+    match sqlx::query("SELECT id, card_type, title, description, severity, status, risk_score, affected_cluster, affected_namespace, affected_service, root_cause_hypothesis, suggested_fix, rollback_plan, evidence FROM kanban_cards WHERE id = $1")
+        .bind(card_uuid)
+        .fetch_optional(&state.db)
+        .await
+    {
+        Ok(Some(row)) => {
+            let id: uuid::Uuid = row.get("id");
+            let card_type: String = row.get("card_type");
+            let title: String = row.get("title");
+            let description: Option<String> = row.get("description");
+            let severity: String = row.get("severity");
+            let status: String = row.get("status");
+            let risk_score: i32 = row.get("risk_score");
+            let affected_cluster: Option<String> = row.get("affected_cluster");
+            let affected_namespace: Option<String> = row.get("affected_namespace");
+            let affected_service: Option<String> = row.get("affected_service");
+            let root_cause_hypothesis: Option<String> = row.get("root_cause_hypothesis");
+            let suggested_fix: Option<String> = row.get("suggested_fix");
+            let rollback_plan: Option<String> = row.get("rollback_plan");
+            let evidence: serde_json::Value = row.get("evidence");
+
+            (StatusCode::OK, Json(json!({
+                "id": id.to_string(),
+                "card_type": card_type,
+                "title": title,
+                "description": description,
+                "severity": severity,
+                "status": status,
+                "risk_score": risk_score,
+                "affected_cluster": affected_cluster,
+                "affected_namespace": affected_namespace,
+                "affected_service": affected_service,
+                "root_cause_hypothesis": root_cause_hypothesis,
+                "suggested_fix": suggested_fix,
+                "rollback_plan": rollback_plan,
+                "evidence": evidence,
+            }))).into_response()
+        }
+        Ok(None) => (StatusCode::NOT_FOUND, Json(json!({ "error": "Card not found" }))).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response(),
+    }
 }
 
-async fn update_card(axum::extract::Path(card_id): axum::extract::Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse {
+async fn update_card(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    axum::extract::Path(card_id): axum::extract::Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
     info!("📋 Updating card: {}", card_id);
-    (StatusCode::OK, Json(payload))
+    let card_uuid = match uuid::Uuid::parse_str(&card_id) {
+        Ok(uid) => uid,
+        Err(_) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Invalid card ID" }))).into_response(),
+    };
+
+    let status = payload.get("status").and_then(|v| v.as_str());
+
+    if let Some(st) = status {
+        let kanban = KanbanAdapter::new(state.db.clone());
+        if let Err(e) = kanban.move_card(card_uuid, st).await {
+            warn!("Failed to move card columns: {}", e);
+        }
+    }
+
+    (StatusCode::OK, Json(payload)).into_response()
 }
 
-async fn get_card_timeline(axum::extract::Path(card_id): axum::extract::Path<String>) -> impl IntoResponse {
+async fn get_card_timeline(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    axum::extract::Path(card_id): axum::extract::Path<String>,
+) -> impl IntoResponse {
     info!("📋 Getting card timeline: {}", card_id);
-    (StatusCode::OK, Json(json!({
-        "card_id": card_id,
-        "events": []
-    })))
+    let card_uuid = match uuid::Uuid::parse_str(&card_id) {
+        Ok(uid) => uid,
+        Err(_) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Invalid card ID" }))).into_response(),
+    };
+
+    match sqlx::query("SELECT event_type, actor_type, actor_id, message, created_at FROM card_events WHERE card_id = $1 ORDER BY created_at ASC")
+        .bind(card_uuid)
+        .fetch_all(&state.db)
+        .await
+    {
+        Ok(rows) => {
+            let events: Vec<serde_json::Value> = rows.iter().map(|row| {
+                let event_type: String = row.get("event_type");
+                let actor_type: String = row.get("actor_type");
+                let actor_id: Option<String> = row.get("actor_id");
+                let message: Option<String> = row.get("message");
+                let created_at: chrono::DateTime<chrono::Utc> = row.get("created_at");
+
+                json!({
+                    "event_type": event_type,
+                    "actor_type": actor_type,
+                    "actor_id": actor_id,
+                    "message": message,
+                    "created_at": created_at.to_rfc3339(),
+                })
+            }).collect();
+
+            (StatusCode::OK, Json(json!({
+                "card_id": card_id,
+                "events": events
+            }))).into_response()
+        }
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response()
+    }
 }
+
 
 // ============================================================================
 // WORKFLOWS
