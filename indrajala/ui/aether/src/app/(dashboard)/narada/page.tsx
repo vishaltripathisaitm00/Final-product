@@ -264,8 +264,8 @@ export default function NaradaPage() {
         icon={Sparkles}
       />
 
-      <div className="px-4 lg:px-6">
-        <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-4 h-[calc(100vh-220px)] min-h-[500px]">
+      <div className="px-4 lg:px-6 pb-4">
+        <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-4 h-[calc(100dvh-200px)] min-h-[520px] max-h-[calc(100dvh-160px)]">
           {/* ── Sidebar: conversation history ────────────────────── */}
           <aside className="hidden lg:flex flex-col rounded-2xl border bg-card/40 backdrop-blur-md overflow-hidden">
             <div className="p-3 border-b">
@@ -287,7 +287,7 @@ export default function NaradaPage() {
                 />
               </div>
             </div>
-            <ScrollArea className="flex-1">
+            <div className="flex-1 overflow-y-auto min-h-0">
               <ul className="p-2 space-y-0.5">
                 {filtered.length === 0 ? (
                   <li className="text-[11px] text-center text-muted-foreground py-8 px-3">
@@ -322,7 +322,7 @@ export default function NaradaPage() {
                   ))
                 )}
               </ul>
-            </ScrollArea>
+            </div>
           </aside>
 
           {/* ── Thread + composer ────────────────────────────────── */}
@@ -356,7 +356,12 @@ export default function NaradaPage() {
             </div>
 
             {/* Messages */}
-            <ScrollArea className="flex-1" ref={scrollRef as never}>
+            <div
+              ref={scrollRef}
+              onScroll={onScroll}
+              className="flex-1 overflow-y-auto min-h-0 relative"
+              style={{ overscrollBehavior: "contain" }}
+            >
               <div className="px-4 py-6 max-w-3xl mx-auto w-full">
                 {!active || active.messages.length === 0 ? (
                   <EmptyState onPick={(p) => send(p)} />
@@ -365,10 +370,29 @@ export default function NaradaPage() {
                     {active.messages.map((m) => (
                       <Message key={m.id} message={m} />
                     ))}
+                    {/* Sentinel for scroll-to-bottom anchor */}
+                    <div aria-hidden className="h-1" />
                   </div>
                 )}
               </div>
-            </ScrollArea>
+
+              {/* Jump-to-bottom floating button */}
+              <AnimatePresence>
+                {!atBottom && active && active.messages.length > 0 && (
+                  <motion.button
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 8 }}
+                    onClick={jumpToBottom}
+                    className="sticky bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1.5 rounded-full border bg-card/90 backdrop-blur-md px-3 py-1.5 text-xs shadow-lg hover:bg-card transition-colors z-10"
+                    style={{ marginInline: "auto", width: "fit-content" }}
+                  >
+                    <ChevronDown className="size-3" />
+                    Jump to latest
+                  </motion.button>
+                )}
+              </AnimatePresence>
+            </div>
 
             {/* Composer */}
             <div className="border-t bg-background/60 backdrop-blur-md p-3">
