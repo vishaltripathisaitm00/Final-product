@@ -1599,7 +1599,7 @@ mod tests {
             "/api/v1/platforms",
             Some("admin-token"),
             Some(json!({
-                "name": "Inbuilt Production",
+                "name": "Inbuilt Dev",
                 "platform_type": "inbuilt"
             })),
         )
