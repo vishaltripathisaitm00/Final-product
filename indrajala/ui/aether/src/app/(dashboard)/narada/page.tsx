@@ -39,7 +39,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import {
   DropdownMenu,
@@ -101,6 +100,7 @@ export default function NaradaPage() {
   const [search, setSearch] = React.useState("");
   const models = useModels();
   const scrollRef = React.useRef<HTMLDivElement>(null);
+  const [atBottom, setAtBottom] = React.useState(true);
 
   React.useEffect(() => {
     const list = loadConvos();
@@ -115,12 +115,30 @@ export default function NaradaPage() {
 
   const active = convos.find((c) => c.id === activeId) ?? null;
 
+  // Auto-scroll to bottom while user is already near the bottom.
+  // If the user has scrolled up to read, don't yank them down.
   React.useEffect(() => {
-    // Scroll to bottom on new message
+    if (!scrollRef.current) return;
+    if (!atBottom) return;
     requestAnimationFrame(() => {
-      scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+      const el = scrollRef.current;
+      if (!el) return;
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
     });
-  }, [active?.messages.length]);
+  });
+
+  const onScroll = React.useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setAtBottom(distance < 80);
+  }, []);
+
+  const jumpToBottom = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    setAtBottom(true);
+  };
 
   const newConvo = (initial?: string) => {
     const id = crypto.randomUUID();
