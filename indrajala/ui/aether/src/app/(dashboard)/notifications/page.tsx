@@ -38,7 +38,7 @@ export default function NotificationsPage() {
           <Card className="border-dashed">
             <CardContent className="py-12 text-center text-sm text-muted-foreground">
               <Bell className="size-6 mx-auto mb-2 opacity-40" />
-              You're all caught up.
+              You&apos;re all caught up.
             </CardContent>
           </Card>
         ) : (

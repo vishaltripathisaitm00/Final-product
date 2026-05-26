@@ -233,7 +233,7 @@ export default function DashboardPage() {
             </p>
           </div>
           <Button variant="ghost" size="sm" asChild>
-            <a href="/cards">View all →</a>
+            <Link href="/cards">View all →</Link>
           </Button>
         </CardHeader>
         <CardContent>
@@ -251,8 +251,8 @@ export default function DashboardPage() {
           ) : (
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {cards.data?.cards.slice(0, 6).map((c, i) => (
+                <Link key={c.id} href={`/cards/${c.id}`} className="block">
                 <motion.div
-                  key={c.id}
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: i * 0.04 }}
@@ -289,7 +289,8 @@ export default function DashboardPage() {
                       {c.affected_cluster}/{c.affected_namespace}/{c.affected_service}
                     </p>
                   )}
-                </motion.a>
+                </motion.div>
+                </Link>
               ))}
             </div>
           )}
