@@ -6,8 +6,7 @@
 //! - Audit logging
 
 use axum::{
-    extract::{Path, State},
-    http::StatusCode,
+    extract::State,
     response::IntoResponse,
     Json,
 };
@@ -15,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::sync::Arc;
 use indrajala_security::{SafetyPolicyEngine, RedactionEngine, Environment, RiskLevel};
-use crate::models::{AppState, require_role, UserRole};
+use crate::models::AppState;
 use uuid::Uuid;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -39,7 +38,7 @@ pub struct PolicyEvaluationResponse {
 }
 
 pub async fn evaluate_policy(
-    State(state): State<Arc<AppState>>,
+    State(_state): State<Arc<AppState>>,
     Json(body): Json<PolicyEvaluationRequest>,
 ) -> impl IntoResponse {
     let request_id = Uuid::new_v4();
