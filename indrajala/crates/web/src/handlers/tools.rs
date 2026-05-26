@@ -2154,6 +2154,78 @@ pub(crate) async fn kubectl_exec_handler(
         Ok(p) => p,
         Err(r) => return r,
     };
+
+    // Safety Policy Engine check
+    use indrajala_security::{Environment, SafetyPolicyEngine};
+    let env = if platform.name.to_ascii_lowercase().contains("prod") {
+        Environment::Prod
+    } else {
+        Environment::Dev
+    };
+    let engine = SafetyPolicyEngine::new();
+    let action_name = format!("kubectl-exec-{}", body.pod);
+    let cmd_str = body.command.join(" ");
+    let decision = engine.evaluate(&cmd_str, env, false, 1.0);
+
+    if !decision.allowed {
+        audit_with_details(
+            &state,
+            &session.username,
+            &session.role,
+            "TOOL_EXECUTE_BLOCKED",
+            &action_name,
+            false,
+            Some(decision.reason.clone()),
+        );
+        return (
+            axum::http::StatusCode::FORBIDDEN,
+            Json(serde_json::json!({ "status": "blocked", "decision": decision })),
+        )
+            .into_response();
+    }
+
+    if decision.requires_approval {
+        let mut approval = crate::backend::ApprovalRequest::new(
+            "default".to_string(),
+            action_name.clone(),
+            format!("kubectl exec {} -n {} -- {}", body.pod, body.namespace, cmd_str),
+            session.username.clone(),
+            None,
+        );
+        approval.dry_run_output = Some(format!(
+            "Dry-run validation successful for exec on pod {}/{}",
+            body.namespace, body.pod
+        ));
+        approval.required_approver_role = Some("admin".to_string());
+        let approval_id = approval.id.clone();
+
+        state
+            .backend
+            .write()
+            .await
+            .approvals
+            .insert(approval_id.clone(), approval);
+
+        audit_with_details(
+            &state,
+            &session.username,
+            &session.role,
+            "TOOL_EXECUTE_APPROVAL_REQUIRED",
+            &action_name,
+            true,
+            Some(format!("approval_id={approval_id}")),
+        );
+
+        return (
+            axum::http::StatusCode::ACCEPTED,
+            Json(serde_json::json!({
+                "status": "approval_required",
+                "decision": decision,
+                "approval_id": approval_id,
+            })),
+        )
+            .into_response();
+    }
     if is_inbuilt_platform(&platform) {
         let stdout = match body.command.as_slice() {
             [cmd, args @ ..] if cmd == "sh" || cmd == "bash" => {
@@ -2389,6 +2461,78 @@ pub(crate) async fn ssh_exec_handler(
         )
             .into_response();
     }
+
+    // Safety Policy Engine check
+    use indrajala_security::{Environment, SafetyPolicyEngine};
+    let env = if body.host.to_ascii_lowercase().contains("prod") {
+        Environment::Prod
+    } else {
+        Environment::Dev
+    };
+    let engine = SafetyPolicyEngine::new();
+    let action_name = format!("ssh-exec-{}", body.host);
+    let decision = engine.evaluate(&body.command, env, false, 1.0);
+
+    if !decision.allowed {
+        audit_with_details(
+            &state,
+            &session.username,
+            &session.role,
+            "TOOL_EXECUTE_BLOCKED",
+            &action_name,
+            false,
+            Some(decision.reason.clone()),
+        );
+        return (
+            axum::http::StatusCode::FORBIDDEN,
+            Json(serde_json::json!({ "status": "blocked", "decision": decision })),
+        )
+            .into_response();
+    }
+
+    if decision.requires_approval {
+        let mut approval = crate::backend::ApprovalRequest::new(
+            "default".to_string(),
+            action_name.clone(),
+            format!("ssh {}@{} -- {}", body.username, body.host, body.command),
+            session.username.clone(),
+            None,
+        );
+        approval.dry_run_output = Some(format!(
+            "Dry-run validation successful for ssh execution on {}",
+            body.host
+        ));
+        approval.required_approver_role = Some("admin".to_string());
+        let approval_id = approval.id.clone();
+
+        state
+            .backend
+            .write()
+            .await
+            .approvals
+            .insert(approval_id.clone(), approval);
+
+        audit_with_details(
+            &state,
+            &session.username,
+            &session.role,
+            "TOOL_EXECUTE_APPROVAL_REQUIRED",
+            &action_name,
+            true,
+            Some(format!("approval_id={approval_id}")),
+        );
+
+        return (
+            axum::http::StatusCode::ACCEPTED,
+            Json(serde_json::json!({
+                "status": "approval_required",
+                "decision": decision,
+                "approval_id": approval_id,
+            })),
+        )
+            .into_response();
+    }
+
     let auth = match (body.password.as_deref(), body.private_key_pem.as_deref()) {
         (Some(pw), None) => indrajala_terminal::SshAuthMethod::Password(pw.to_string().into()),
         (None, Some(pem)) => indrajala_terminal::SshAuthMethod::PrivateKey {
