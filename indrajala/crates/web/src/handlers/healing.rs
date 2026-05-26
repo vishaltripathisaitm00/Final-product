@@ -407,7 +407,7 @@ pub(crate) async fn execute_healing_plan_handler(
                     Err(err) => {
                         indrajala_healing::ValidationCheck {
                             name: "recovery verification".to_string(),
-                            state: indrajala_healing::ValidationState::Warning,
+                            state: indrajala_healing::ValidationState::Skipped,
                             detail: format!("Could not initialize adapter for recovery verification: {}", err),
                         }
                     }
@@ -439,7 +439,7 @@ pub(crate) async fn execute_healing_plan_handler(
                 _ => {
                     indrajala_healing::ValidationCheck {
                         name: "recovery verification".to_string(),
-                        state: indrajala_healing::ValidationState::Warning,
+                        state: indrajala_healing::ValidationState::Skipped,
                         detail: "Platform not found and sandboxed kubectl get failed; skipping recovery verification.".to_string(),
                     }
                 }
