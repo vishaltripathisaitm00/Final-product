@@ -910,7 +910,7 @@ impl SqliteStore {
 
     pub fn insert_v2_signal(&self, signal: &V2Signal) -> Result<()> {
         self.conn.execute(
-            "INSERT INTO signals (
+            "INSERT OR IGNORE INTO signals (
                 id, tenant_id, source, source_event_id, signal_type, severity,
                 platform_connection_id, cluster_name, namespace, service_name,
                 resource_kind, resource_name, title, body, labels, payload,
@@ -1002,7 +1002,7 @@ impl SqliteStore {
 
     pub fn insert_v2_card(&self, card: &V2Card) -> Result<()> {
         self.conn.execute(
-            "INSERT INTO kanban_cards (
+            "INSERT OR IGNORE INTO kanban_cards (
                 id, tenant_id, board_id, column_id, external_card_id, card_type, title,
                 description, severity, priority, status, autonomy_level, risk_score,
                 affected_cluster, affected_namespace, affected_service, root_cause_hypothesis,
@@ -1150,7 +1150,7 @@ impl SqliteStore {
 
     pub fn insert_v2_card_event(&self, event: &V2CardEvent) -> Result<()> {
         self.conn.execute(
-            "INSERT INTO card_events (id, card_id, event_type, actor_type, actor_id, message, payload, created_at)
+            "INSERT OR IGNORE INTO card_events (id, card_id, event_type, actor_type, actor_id, message, payload, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
                 event.id,
@@ -1743,6 +1743,95 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn v2_signal_card_and_timeline_round_trip() {
+        let store = in_memory_store();
+        let (board_id, column_id) = store
+            .ensure_v2_incident_board("tenant-v2", "Tenant V2", "tenant-v2")
+            .unwrap();
+        assert_eq!(column_id, "tenant-v2:signal-inbox");
+        assert_eq!(
+            store.list_v2_board_columns(&board_id).unwrap()[0].name,
+            "Signal Inbox"
+        );
+
+        let now = Utc::now().to_rfc3339();
+        let signal = V2Signal {
+            id: "signal-v2".to_string(),
+            tenant_id: "tenant-v2".to_string(),
+            source: "alertmanager".to_string(),
+            source_event_id: Some("alert-1".to_string()),
+            signal_type: "alert".to_string(),
+            severity: "critical".to_string(),
+            platform_connection_id: None,
+            cluster_name: Some("prod".to_string()),
+            namespace: Some("payments".to_string()),
+            service_name: Some("payment-api".to_string()),
+            resource_kind: Some("Deployment".to_string()),
+            resource_name: Some("payment-api".to_string()),
+            title: Some("payment-api CrashLoopBackOff".to_string()),
+            body: None,
+            labels: serde_json::json!({"alertname": "CrashLoopBackOff"}),
+            payload: serde_json::json!({"startsAt": now}),
+            observed_at: now.clone(),
+            created_at: now.clone(),
+        };
+        store.insert_v2_signal(&signal).unwrap();
+
+        let card = V2Card {
+            id: "card-v2".to_string(),
+            tenant_id: "tenant-v2".to_string(),
+            board_id: Some(board_id.clone()),
+            column_id: Some(column_id),
+            external_card_id: None,
+            card_type: "incident".to_string(),
+            title: "CRITICAL: payment-api CrashLoopBackOff".to_string(),
+            description: Some("Created from signal signal-v2".to_string()),
+            severity: "critical".to_string(),
+            priority: "p1".to_string(),
+            status: "created".to_string(),
+            autonomy_level: "L2".to_string(),
+            risk_score: 80,
+            affected_cluster: Some("prod".to_string()),
+            affected_namespace: Some("payments".to_string()),
+            affected_service: Some("payment-api".to_string()),
+            root_cause_hypothesis: None,
+            suggested_fix: None,
+            rollback_plan: Some("Rollback before production mutation.".to_string()),
+            acceptance_criteria: serde_json::json!([]),
+            evidence: serde_json::json!({"signal_ids": ["signal-v2"]}),
+            metadata: serde_json::json!({"correlation_key": "critical:prod:payments:payment-api"}),
+            created_by: "indrajala".to_string(),
+            assigned_owner: None,
+            created_at: now.clone(),
+            updated_at: now.clone(),
+            resolved_at: None,
+        };
+        store.insert_v2_card(&card).unwrap();
+        store
+            .insert_v2_card_event(&V2CardEvent {
+                id: "event-v2".to_string(),
+                card_id: card.id.clone(),
+                event_type: "card.created".to_string(),
+                actor_type: "system".to_string(),
+                actor_id: Some("signal-ingestion".to_string()),
+                message: Some("Created from correlated signal".to_string()),
+                payload: serde_json::json!({"signal_id": "signal-v2"}),
+                created_at: now,
+            })
+            .unwrap();
+
+        assert_eq!(
+            store
+                .list_v2_cards(Some("created"), Some("critical"))
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(store.get_v2_card("card-v2").unwrap().unwrap().risk_score, 80);
+        assert_eq!(store.list_v2_card_events("card-v2").unwrap().len(), 1);
     }
 
     // ── record_audit / get_audit_entries ───────────────────────────────────
