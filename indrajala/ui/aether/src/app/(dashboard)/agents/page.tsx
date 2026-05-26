@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { motion } from "framer-motion";
-import { Bot, RefreshCw, Cpu, Zap } from "lucide-react";
+import { Bot, RefreshCw } from "lucide-react";
 
 import { PageHeader } from "@/components/aether/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";

@@ -1,0 +1,19 @@
+{
+  "name": "INDRAJĀLA Aether",
+  "short_name": "Aether",
+  "description": "Autonomous incident command and agentic remediation.",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0a0d14",
+  "theme_color": "#0a0d14",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "32x32",
+      "type": "image/x-icon"
+    }
+  ],
+  "categories": ["productivity", "developer-tools", "business"]
+}

@@ -8,12 +8,12 @@ import { toast } from "sonner";
 
 import { PageHeader } from "@/components/aether/page-header";
 import { KanbanBoard } from "@/components/aether/kanban-board";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog,
   DialogContent,
@@ -110,7 +110,7 @@ export default function CardsPage() {
                     await createCard.mutateAsync(payload);
                     toast.success("Card created");
                     setCreateOpen(false);
-                  } catch (e) {
+                  } catch {
                     toast.error("Failed to create card");
                   }
                 }}

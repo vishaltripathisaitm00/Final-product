@@ -1,5 +1,12 @@
-import { UnderMaintenanceError } from "./components/under-maintenance-error"
+import { AetherErrorPage } from "@/components/aether/error-page";
 
 export default function UnderMaintenancePage() {
-  return <UnderMaintenanceError />
+  return (
+    <AetherErrorPage
+      code="503"
+      title="Aether is recalibrating"
+      description="Scheduled maintenance is in progress. The command center will return shortly."
+      accent="var(--warning)"
+    />
+  );
 }
