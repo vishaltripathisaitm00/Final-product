@@ -226,6 +226,493 @@ impl SqliteStore {
             "#,
             )
             .context("Failed to run SQLite migrations")?;
+        self.run_v2_engineering_pack_migrations()?;
+        Ok(())
+    }
+
+    /// Runtime SQLite projection of `v2_engineering_pack/database-schema.sql`.
+    ///
+    /// The engineering pack is PostgreSQL-first. For the embedded product store
+    /// we keep the same table names and relationships, map UUID/TIMESTAMPTZ to
+    /// TEXT, and store JSONB plus array fields as JSON text.
+    fn run_v2_engineering_pack_migrations(&self) -> Result<()> {
+        self.conn
+            .execute_batch(
+                r#"
+            CREATE TABLE IF NOT EXISTS tenants (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                slug TEXT UNIQUE NOT NULL,
+                environment_mode TEXT NOT NULL DEFAULT 'hybrid_secure',
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS users (
+                id TEXT PRIMARY KEY,
+                tenant_id TEXT REFERENCES tenants(id),
+                external_subject TEXT,
+                email TEXT NOT NULL,
+                display_name TEXT,
+                role TEXT NOT NULL DEFAULT 'viewer',
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS platform_connections (
+                id TEXT PRIMARY KEY,
+                tenant_id TEXT REFERENCES tenants(id),
+                name TEXT NOT NULL,
+                platform_type TEXT NOT NULL,
+                endpoint TEXT,
+                version TEXT,
+                auth_ref TEXT,
+                status TEXT NOT NULL DEFAULT 'unknown',
+                metadata TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS signals (
+                id TEXT PRIMARY KEY,
+                tenant_id TEXT REFERENCES tenants(id),
+                source TEXT NOT NULL,
+                source_event_id TEXT,
+                signal_type TEXT NOT NULL,
+                severity TEXT NOT NULL DEFAULT 'unknown',
+                platform_connection_id TEXT REFERENCES platform_connections(id),
+                cluster_name TEXT,
+                namespace TEXT,
+                service_name TEXT,
+                resource_kind TEXT,
+                resource_name TEXT,
+                title TEXT,
+                body TEXT,
+                labels TEXT NOT NULL DEFAULT '{}',
+                payload TEXT NOT NULL DEFAULT '{}',
+                observed_at TEXT NOT NULL DEFAULT (datetime('now')),
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS signal_correlations (
+                id TEXT PRIMARY KEY,
+                tenant_id TEXT REFERENCES tenants(id),
+                correlation_key TEXT NOT NULL,
+                title TEXT NOT NULL,
+                severity TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'open',
+                confidence REAL NOT NULL DEFAULT 0,
+                signal_ids TEXT NOT NULL DEFAULT '[]',
+                evidence TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS kanban_boards (
+                id TEXT PRIMARY KEY,
+                tenant_id TEXT REFERENCES tenants(id),
+                external_board_id TEXT,
+                name TEXT NOT NULL,
+                board_type TEXT NOT NULL DEFAULT 'operations',
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS kanban_columns (
+                id TEXT PRIMARY KEY,
+                board_id TEXT REFERENCES kanban_boards(id),
+                external_column_id TEXT,
+                name TEXT NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0
+            );
+
+            CREATE TABLE IF NOT EXISTS kanban_cards (
+                id TEXT PRIMARY KEY,
+                tenant_id TEXT REFERENCES tenants(id),
+                board_id TEXT REFERENCES kanban_boards(id),
+                column_id TEXT REFERENCES kanban_columns(id),
+                external_card_id TEXT,
+                card_type TEXT NOT NULL,
+                title TEXT NOT NULL,
+                description TEXT,
+                severity TEXT NOT NULL DEFAULT 'medium',
+                priority TEXT NOT NULL DEFAULT 'p2',
+                status TEXT NOT NULL DEFAULT 'created',
+                autonomy_level TEXT NOT NULL DEFAULT 'L2',
+                risk_score INTEGER NOT NULL DEFAULT 0,
+                affected_cluster TEXT,
+                affected_namespace TEXT,
+                affected_service TEXT,
+                root_cause_hypothesis TEXT,
+                suggested_fix TEXT,
+                rollback_plan TEXT,
+                acceptance_criteria TEXT NOT NULL DEFAULT '[]',
+                evidence TEXT NOT NULL DEFAULT '{}',
+                metadata TEXT NOT NULL DEFAULT '{}',
+                created_by TEXT NOT NULL DEFAULT 'indrajala',
+                assigned_owner TEXT,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+                resolved_at TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS card_events (
+                id TEXT PRIMARY KEY,
+                card_id TEXT REFERENCES kanban_cards(id),
+                event_type TEXT NOT NULL,
+                actor_type TEXT NOT NULL,
+                actor_id TEXT,
+                message TEXT,
+                payload TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS card_links (
+                id TEXT PRIMARY KEY,
+                source_card_id TEXT REFERENCES kanban_cards(id),
+                target_card_id TEXT REFERENCES kanban_cards(id),
+                relation TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS workflows (
+                id TEXT PRIMARY KEY,
+                tenant_id TEXT REFERENCES tenants(id),
+                card_id TEXT REFERENCES kanban_cards(id),
+                temporal_workflow_id TEXT UNIQUE,
+                workflow_type TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'queued',
+                input TEXT NOT NULL DEFAULT '{}',
+                result TEXT NOT NULL DEFAULT '{}',
+                started_at TEXT,
+                completed_at TEXT,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS workflow_steps (
+                id TEXT PRIMARY KEY,
+                workflow_id TEXT REFERENCES workflows(id),
+                step_name TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'queued',
+                input TEXT NOT NULL DEFAULT '{}',
+                output TEXT NOT NULL DEFAULT '{}',
+                started_at TEXT,
+                completed_at TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS agent_runs (
+                id TEXT PRIMARY KEY,
+                tenant_id TEXT REFERENCES tenants(id),
+                card_id TEXT REFERENCES kanban_cards(id),
+                workflow_id TEXT REFERENCES workflows(id),
+                agent_role TEXT NOT NULL,
+                agent_name TEXT,
+                status TEXT NOT NULL DEFAULT 'queued',
+                model_id TEXT,
+                parent_agent_run_id TEXT,
+                objective TEXT,
+                input TEXT NOT NULL DEFAULT '{}',
+                output TEXT NOT NULL DEFAULT '{}',
+                confidence REAL,
+                heartbeat_at TEXT,
+                started_at TEXT,
+                completed_at TEXT,
+                retry_count INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS agent_messages (
+                id TEXT PRIMARY KEY,
+                tenant_id TEXT REFERENCES tenants(id),
+                card_id TEXT REFERENCES kanban_cards(id),
+                from_agent_run_id TEXT REFERENCES agent_runs(id),
+                to_agent_run_id TEXT REFERENCES agent_runs(id),
+                message_type TEXT NOT NULL,
+                content TEXT,
+                payload TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS sandbox_sessions (
+                id TEXT PRIMARY KEY,
+                tenant_id TEXT REFERENCES tenants(id),
+                card_id TEXT REFERENCES kanban_cards(id),
+                workflow_id TEXT REFERENCES workflows(id),
+                session_type TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'created',
+                workspace_uri TEXT,
+                network_mode TEXT NOT NULL DEFAULT 'restricted',
+                isolation_runtime TEXT NOT NULL DEFAULT 'kubernetes_job',
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                destroyed_at TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS sandbox_jobs (
+                id TEXT PRIMARY KEY,
+                tenant_id TEXT REFERENCES tenants(id),
+                session_id TEXT REFERENCES sandbox_sessions(id),
+                card_id TEXT REFERENCES kanban_cards(id),
+                agent_run_id TEXT REFERENCES agent_runs(id),
+                sandbox_type TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'queued',
+                risk_level TEXT NOT NULL DEFAULT 'low',
+                command TEXT,
+                code TEXT,
+                image TEXT,
+                queue_name TEXT,
+                worker_id TEXT,
+                pod_name TEXT,
+                namespace TEXT,
+                timeout_seconds INTEGER NOT NULL DEFAULT 300,
+                input_payload TEXT NOT NULL DEFAULT '{}',
+                stdout_uri TEXT,
+                stderr_uri TEXT,
+                artifact_uri TEXT,
+                exit_code INTEGER,
+                started_at TEXT,
+                completed_at TEXT,
+                retry_count INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS tool_calls (
+                id TEXT PRIMARY KEY,
+                tenant_id TEXT REFERENCES tenants(id),
+                card_id TEXT REFERENCES kanban_cards(id),
+                agent_run_id TEXT REFERENCES agent_runs(id),
+                tool_name TEXT NOT NULL,
+                action TEXT NOT NULL,
+                environment TEXT NOT NULL DEFAULT 'unknown',
+                input TEXT NOT NULL DEFAULT '{}',
+                output TEXT NOT NULL DEFAULT '{}',
+                risk_score INTEGER NOT NULL DEFAULT 0,
+                policy_decision TEXT,
+                approval_id TEXT,
+                status TEXT NOT NULL DEFAULT 'requested',
+                started_at TEXT,
+                completed_at TEXT,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS approvals (
+                id TEXT PRIMARY KEY,
+                tenant_id TEXT REFERENCES tenants(id),
+                card_id TEXT REFERENCES kanban_cards(id),
+                tool_call_id TEXT REFERENCES tool_calls(id),
+                status TEXT NOT NULL DEFAULT 'pending',
+                requested_by TEXT NOT NULL DEFAULT 'indrajala',
+                approver_user_id TEXT REFERENCES users(id),
+                action_summary TEXT NOT NULL,
+                reason TEXT,
+                expected_impact TEXT,
+                rollback_plan TEXT,
+                risk_score INTEGER NOT NULL DEFAULT 0,
+                evidence TEXT NOT NULL DEFAULT '{}',
+                expires_at TEXT,
+                decided_at TEXT,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS remediations (
+                id TEXT PRIMARY KEY,
+                tenant_id TEXT REFERENCES tenants(id),
+                card_id TEXT REFERENCES kanban_cards(id),
+                approval_id TEXT REFERENCES approvals(id),
+                remediation_type TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'planned',
+                plan TEXT NOT NULL DEFAULT '{}',
+                pre_state TEXT NOT NULL DEFAULT '{}',
+                apply_result TEXT NOT NULL DEFAULT '{}',
+                verification_result TEXT NOT NULL DEFAULT '{}',
+                started_at TEXT,
+                completed_at TEXT,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS rollback_packages (
+                id TEXT PRIMARY KEY,
+                tenant_id TEXT REFERENCES tenants(id),
+                card_id TEXT REFERENCES kanban_cards(id),
+                remediation_id TEXT REFERENCES remediations(id),
+                status TEXT NOT NULL DEFAULT 'prepared',
+                rollback_type TEXT NOT NULL,
+                pre_state TEXT NOT NULL DEFAULT '{}',
+                rollback_commands TEXT NOT NULL DEFAULT '[]',
+                rollback_result TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                executed_at TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS model_endpoints (
+                id TEXT PRIMARY KEY,
+                tenant_id TEXT REFERENCES tenants(id),
+                name TEXT NOT NULL,
+                provider_type TEXT NOT NULL,
+                endpoint_url TEXT NOT NULL,
+                auth_ref TEXT,
+                privacy_level TEXT NOT NULL DEFAULT 'local_private',
+                status TEXT NOT NULL DEFAULT 'unknown',
+                metadata TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS models (
+                id TEXT PRIMARY KEY,
+                endpoint_id TEXT REFERENCES model_endpoints(id),
+                model_name TEXT NOT NULL,
+                display_name TEXT,
+                context_window INTEGER,
+                supports_tools INTEGER NOT NULL DEFAULT 0,
+                supports_json INTEGER NOT NULL DEFAULT 0,
+                supports_vision INTEGER NOT NULL DEFAULT 0,
+                supports_embeddings INTEGER NOT NULL DEFAULT 0,
+                supports_code INTEGER NOT NULL DEFAULT 0,
+                best_for TEXT NOT NULL DEFAULT '[]',
+                cost_level TEXT NOT NULL DEFAULT 'free_local',
+                status TEXT NOT NULL DEFAULT 'available',
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS model_benchmarks (
+                id TEXT PRIMARY KEY,
+                model_id TEXT REFERENCES models(id),
+                benchmark_type TEXT NOT NULL,
+                score REAL,
+                latency_ms INTEGER,
+                tokens_per_second REAL,
+                details TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS model_routes (
+                id TEXT PRIMARY KEY,
+                tenant_id TEXT REFERENCES tenants(id),
+                task_type TEXT NOT NULL,
+                primary_model_id TEXT REFERENCES models(id),
+                fallback_model_id TEXT REFERENCES models(id),
+                privacy_policy TEXT NOT NULL DEFAULT 'local_first',
+                max_cost_level TEXT NOT NULL DEFAULT 'free_local',
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS knowledge_sources (
+                id TEXT PRIMARY KEY,
+                tenant_id TEXT REFERENCES tenants(id),
+                source_type TEXT NOT NULL,
+                name TEXT NOT NULL,
+                uri TEXT,
+                auth_ref TEXT,
+                trust_level TEXT NOT NULL DEFAULT 'medium',
+                platform TEXT,
+                product_version TEXT,
+                status TEXT NOT NULL DEFAULT 'created',
+                metadata TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS documents (
+                id TEXT PRIMARY KEY,
+                source_id TEXT REFERENCES knowledge_sources(id),
+                title TEXT,
+                content_hash TEXT,
+                raw_uri TEXT,
+                parsed_text TEXT,
+                metadata TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS document_chunks (
+                id TEXT PRIMARY KEY,
+                document_id TEXT REFERENCES documents(id),
+                chunk_index INTEGER NOT NULL,
+                chunk_text TEXT NOT NULL,
+                embedding_ref TEXT,
+                metadata TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS knowledge_packs (
+                id TEXT PRIMARY KEY,
+                tenant_id TEXT REFERENCES tenants(id),
+                name TEXT NOT NULL,
+                platform TEXT,
+                version TEXT,
+                status TEXT NOT NULL DEFAULT 'draft',
+                metadata TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                published_at TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS success_patterns (
+                id TEXT PRIMARY KEY,
+                tenant_id TEXT REFERENCES tenants(id),
+                pattern_name TEXT NOT NULL,
+                problem_signature TEXT NOT NULL DEFAULT '{}',
+                action_signature TEXT NOT NULL DEFAULT '{}',
+                verification TEXT NOT NULL DEFAULT '{}',
+                confidence REAL NOT NULL DEFAULT 0,
+                autonomy_recommendation TEXT,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS failure_patterns (
+                id TEXT PRIMARY KEY,
+                tenant_id TEXT REFERENCES tenants(id),
+                pattern_name TEXT NOT NULL,
+                problem_signature TEXT NOT NULL DEFAULT '{}',
+                failed_action TEXT NOT NULL DEFAULT '{}',
+                failure_reason TEXT,
+                blocked_future_actions TEXT NOT NULL DEFAULT '[]',
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS observed_commands (
+                id TEXT PRIMARY KEY,
+                tenant_id TEXT REFERENCES tenants(id),
+                user_id TEXT REFERENCES users(id),
+                platform_connection_id TEXT REFERENCES platform_connections(id),
+                command_text TEXT NOT NULL,
+                redacted_command_text TEXT NOT NULL,
+                stdout_uri TEXT,
+                stderr_uri TEXT,
+                risk_score INTEGER NOT NULL DEFAULT 0,
+                before_state TEXT NOT NULL DEFAULT '{}',
+                after_state TEXT NOT NULL DEFAULT '{}',
+                outcome TEXT NOT NULL DEFAULT 'unknown',
+                observed_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS audit_logs (
+                id TEXT PRIMARY KEY,
+                tenant_id TEXT REFERENCES tenants(id),
+                actor_type TEXT NOT NULL,
+                actor_id TEXT,
+                event_type TEXT NOT NULL,
+                resource_type TEXT,
+                resource_id TEXT,
+                decision TEXT,
+                payload TEXT NOT NULL DEFAULT '{}',
+                hash TEXT,
+                previous_hash TEXT,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_signals_tenant_observed
+                ON signals(tenant_id, observed_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_cards_tenant_status
+                ON kanban_cards(tenant_id, status, severity);
+            CREATE INDEX IF NOT EXISTS idx_agent_runs_card
+                ON agent_runs(card_id, status);
+            CREATE INDEX IF NOT EXISTS idx_sandbox_jobs_status
+                ON sandbox_jobs(status, sandbox_type);
+            CREATE INDEX IF NOT EXISTS idx_tool_calls_card
+                ON tool_calls(card_id, status);
+            CREATE INDEX IF NOT EXISTS idx_audit_tenant_created
+                ON audit_logs(tenant_id, created_at DESC);
+
+            INSERT OR IGNORE INTO schema_version(version) VALUES(15);
+            "#,
+            )
+            .context("Failed to run V2 engineering-pack SQLite migrations")?;
         Ok(())
     }
 
