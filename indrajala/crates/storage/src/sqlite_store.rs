@@ -1074,6 +1074,150 @@ mod tests {
         let _store = in_memory_store();
     }
 
+    #[test]
+    fn v2_engineering_pack_core_tables_are_migrated() {
+        let store = in_memory_store();
+        let required_tables = [
+            "tenants",
+            "users",
+            "platform_connections",
+            "signals",
+            "signal_correlations",
+            "kanban_boards",
+            "kanban_columns",
+            "kanban_cards",
+            "card_events",
+            "card_links",
+            "workflows",
+            "workflow_steps",
+            "agent_runs",
+            "agent_messages",
+            "sandbox_sessions",
+            "sandbox_jobs",
+            "tool_calls",
+            "approvals",
+            "remediations",
+            "rollback_packages",
+            "model_endpoints",
+            "models",
+            "model_benchmarks",
+            "model_routes",
+            "knowledge_sources",
+            "documents",
+            "document_chunks",
+            "knowledge_packs",
+            "success_patterns",
+            "failure_patterns",
+            "observed_commands",
+            "audit_logs",
+        ];
+
+        for table in required_tables {
+            let found: i64 = store
+                .conn
+                .query_row(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                    [table],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(found, 1, "missing V2 table {table}");
+        }
+
+        store
+            .conn
+            .execute(
+                "INSERT INTO tenants (id, name, slug) VALUES ('tenant-1', 'Acme Ops', 'acme-ops')",
+                [],
+            )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "INSERT INTO users (id, tenant_id, email) VALUES ('user-1', 'tenant-1', 'ops@example.com')",
+                [],
+            )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "INSERT INTO platform_connections (id, tenant_id, name, platform_type) VALUES ('platform-1', 'tenant-1', 'prod', 'kubernetes')",
+                [],
+            )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "INSERT INTO signals (id, tenant_id, source, signal_type, platform_connection_id) VALUES ('signal-1', 'tenant-1', 'alertmanager', 'alert', 'platform-1')",
+                [],
+            )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "INSERT INTO kanban_boards (id, tenant_id, name) VALUES ('board-1', 'tenant-1', 'Operations')",
+                [],
+            )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "INSERT INTO kanban_columns (id, board_id, name) VALUES ('column-1', 'board-1', 'Investigating')",
+                [],
+            )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "INSERT INTO kanban_cards (id, tenant_id, board_id, column_id, card_type, title) VALUES ('card-1', 'tenant-1', 'board-1', 'column-1', 'incident', 'API latency')",
+                [],
+            )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "INSERT INTO workflows (id, tenant_id, card_id, workflow_type) VALUES ('workflow-1', 'tenant-1', 'card-1', 'incident_remediation')",
+                [],
+            )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "INSERT INTO agent_runs (id, tenant_id, card_id, workflow_id, agent_role) VALUES ('agent-run-1', 'tenant-1', 'card-1', 'workflow-1', 'rca')",
+                [],
+            )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "INSERT INTO tool_calls (id, tenant_id, card_id, agent_run_id, tool_name, action) VALUES ('tool-call-1', 'tenant-1', 'card-1', 'agent-run-1', 'kubectl', 'get pods')",
+                [],
+            )
+            .unwrap();
+    }
+
+    #[test]
+    fn sandbox_jobs_schema_removes_duplicate_tenant_id_from_source_sql() {
+        let store = in_memory_store();
+        let mut stmt = store
+            .conn
+            .prepare("PRAGMA table_info(sandbox_jobs)")
+            .unwrap();
+        let columns: Vec<String> = stmt
+            .query_map([], |row| row.get(1))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+
+        assert_eq!(
+            columns
+                .iter()
+                .filter(|name| name.as_str() == "tenant_id")
+                .count(),
+            1
+        );
+    }
+
     // ── record_audit / get_audit_entries ───────────────────────────────────
 
     #[test]
