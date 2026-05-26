@@ -12,6 +12,7 @@ import {
   BookOpen,
   Brain,
   Activity,
+  LineChart,
   Settings,
   Bell,
   Server,
@@ -58,6 +59,7 @@ const navData = {
       label: "Infrastructure",
       items: [
         { title: "Platforms", url: "/platforms", icon: Server },
+        { title: "Grafana Controller", url: "http://localhost:3000", icon: LineChart },
       ],
     },
     {

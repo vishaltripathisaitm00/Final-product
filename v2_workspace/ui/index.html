@@ -1129,6 +1129,19 @@
                 </div>
             </div>
 
+            <!-- Active Grafana Template JSON Inspector -->
+            <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid rgba(255, 255, 255, 0.04); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; margin-top: 16px;">
+                <div class="panel-title" style="font-size: 12px; display: flex; justify-content: space-between; align-items: center; text-transform: uppercase;">
+                    <span><i class="fa-solid fa-file-code"></i> Grafana Schema Inspector</span>
+                    <span id="schema-badge" style="background: rgba(0, 210, 255, 0.15); color: var(--accent-blue); font-size: 9px; padding: 2px 6px; border-radius: 4px; font-weight: 700;">ACTIVE</span>
+                </div>
+                <details style="cursor: pointer;" open>
+                    <summary style="font-size: 11.5px; color: var(--text-secondary); outline: none; font-weight: 600;">View Active JSON Schema</summary>
+                    <pre style="font-family: var(--font-mono); font-size: 9.5px; background: rgba(0, 0, 0, 0.6); padding: 8px; border-radius: 6px; overflow-x: auto; color: var(--accent-green); max-height: 200px; overflow-y: auto; margin-top: 8px; border: 1px solid rgba(255,255,255,0.05); text-align: left; line-height: 1.3;" id="grafana-json-template-code">
+                    </pre>
+                </details>
+            </div>
+
         </div>
 
         <!-- Right Side: Live Dashboard Canvas Grid -->
@@ -1144,9 +1157,19 @@
                         Auto-connected to internal Prometheus scraper (http://localhost:9090/metrics)
                     </span>
                 </div>
-                <div class="dashboard-controls">
-                    <button class="btn-outline" onclick="spinDashboard()"><i class="fa-solid fa-wand-magic-sparkles"></i> Spin Grafana Dashboard</button>
-                    <button class="btn" style="padding: 10px 18px;" onclick="forceScrape()"><i class="fa-solid fa-rotate"></i> Force Scrape</button>
+                <div class="dashboard-controls" style="position: relative; display: flex; gap: 8px; align-items: center;">
+                    <div style="background: rgba(58, 237, 184, 0.08); border: 1px solid rgba(58, 237, 184, 0.2); color: var(--accent-green); font-size: 11px; padding: 10px 14px; border-radius: 8px; display: flex; align-items: center; gap: 6px; font-weight: 600; height: 38px;">
+                        <i class="fa-solid fa-circle-check" style="box-shadow: 0 0 8px var(--accent-green); border-radius: 50%;"></i> <span id="schema-status-text">SCHEMA: Kubernetes JSON Injected</span>
+                    </div>
+                    <button class="btn-outline" onclick="spinDashboard()" style="height: 38px;"><i class="fa-solid fa-wand-magic-sparkles"></i> Spin Grafana Dashboard</button>
+                    <button class="btn" style="padding: 10px 18px; height: 38px;" onclick="toggleExportMenu()"><i class="fa-solid fa-file-export"></i> Export Report <i class="fa-solid fa-caret-down"></i></button>
+                    
+                    <!-- Export Dropdown Overlay Menu -->
+                    <div id="export-dropdown-menu" style="display: none; position: absolute; right: 0; top: 44px; background: var(--bg-secondary); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 6px; z-index: 100; box-shadow: 0 10px 30px rgba(0,0,0,0.5); width: 220px; flex-direction: column; gap: 4px; text-align: left;">
+                        <button class="nav-tab" style="width: 100%; justify-content: start; text-align: left; font-size: 12px; padding: 8px 12px; color: var(--text-primary); cursor: pointer; border: none; background: transparent; display: flex; align-items: center; gap: 8px;" onclick="exportDashboardJSON()"><i class="fa-solid fa-file-code" style="color: var(--accent-blue)"></i> Export Grafana JSON</button>
+                        <button class="nav-tab" style="width: 100%; justify-content: start; text-align: left; font-size: 12px; padding: 8px 12px; color: var(--text-primary); cursor: pointer; border: none; background: transparent; display: flex; align-items: center; gap: 8px;" onclick="exportTelemetryCSV()"><i class="fa-solid fa-file-csv" style="color: var(--accent-green)"></i> Export Telemetry CSV</button>
+                        <button class="nav-tab" style="width: 100%; justify-content: start; text-align: left; font-size: 12px; padding: 8px 12px; color: var(--text-primary); cursor: pointer; border: none; background: transparent; display: flex; align-items: center; gap: 8px;" onclick="window.print()"><i class="fa-solid fa-file-pdf" style="color: var(--accent-orange)"></i> Save as PDF Report</button>
+                    </div>
                 </div>
             </div>
 
