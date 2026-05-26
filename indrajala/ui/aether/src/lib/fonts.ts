@@ -1,8 +1,15 @@
-import { Inter } from 'next/font/google'
+import { Inter, JetBrains_Mono } from "next/font/google";
 
-// Configure Inter font to match exactly what Next.js optimizes for
 export const inter = Inter({
-  subsets: ['latin'],
-  display: 'swap',
-  variable: '--font-inter',
-})
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-inter",
+  weight: ["400", "500", "600", "700"],
+});
+
+export const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-jetbrains-mono",
+  weight: ["400", "500", "600"],
+});
