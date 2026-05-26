@@ -14,6 +14,14 @@ use crate::models::{
 };
 use indrajala_storage::{V2Board, V2BoardColumn, V2Card, V2CardEvent, V2Signal};
 
+// Source-first adaptation notes:
+// - Alert fingerprint/correlation pattern: v2_repo/keep/keep/api/models/alert.py
+//   and v2_repo/keep/keep/api/alert_deduplicator/alert_deduplicator.py.
+// - Board/card abstraction pattern: v2_repo/plane/packages/types/src/issues.ts
+//   and v2_repo/plane/packages/constants/src/state.ts. We do not embed Plane
+//   AGPL code; we adapt the issue/state model to Indrajala's V2 schema.
+// - Product contract: v2_engineering_pack/api-spec-openapi.yaml.
+
 const DEFAULT_TENANT_ID: &str = "tenant-default";
 const DEFAULT_TENANT_NAME: &str = "Default Tenant";
 const DEFAULT_TENANT_SLUG: &str = "default";
@@ -140,8 +148,8 @@ fn priority(severity: &str) -> String {
 }
 
 fn correlation_key(signal: &SignalIngestRequest) -> String {
-    // Keep uses provider-specific fingerprint fields for dedupe. We mirror
-    // that production pattern with stable source/service/title fields.
+    // Keep computes/uses alert fingerprints for dedupe; Indrajala maps that
+    // production pattern to stable source/service/title correlation fields.
     let seed = signal.source_event_id.clone().unwrap_or_else(|| {
         [
             signal.source.as_str(),
@@ -204,7 +212,7 @@ pub(crate) async fn ingest_signal_handler(
     );
     let card_id = stable_id("card", &key);
 
-    let mut store = state.storage.sqlite.lock().map_err(|_| {
+    let store = state.storage.sqlite.lock().map_err(|_| {
         json_error(
             StatusCode::INTERNAL_SERVER_ERROR,
             "SQLite store unavailable",

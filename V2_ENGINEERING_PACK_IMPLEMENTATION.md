@@ -12,6 +12,19 @@ The v2_engineering_pack folder contains 14 comprehensive engineering documents t
 
 This document consolidates all requirements and provides the implementation checklist.
 
+## SOURCE-FIRST IMPLEMENTATION RULE
+
+Implementation must be source-first, not scratch-first:
+- Prefer exact services/forks from `v2_repo` when they can run directly (Temporal, OPA, Qdrant, MinIO-style object storage, Plane, Keep).
+- When source languages/licensing do not allow direct embedding, adapt the production pattern and record the exact source file path.
+- Current implemented sources:
+  - `v2_workspace/docker-compose.yml` adapted into `indrajala/docker-compose.yml`.
+  - `v2_repo/litellm/docker-compose.hardened.yml` hardening pattern adapted into `indrajala/docker-compose.yml`.
+  - `v2_repo/keep/keep/api/models/alert.py` fingerprint concept adapted into V2 signal correlation.
+  - `v2_repo/keep/keep/api/alert_deduplicator/alert_deduplicator.py` dedupe flow adapted into signal/card idempotency.
+  - `v2_repo/plane/packages/types/src/issues.ts` and `v2_repo/plane/packages/constants/src/state.ts` issue/state model adapted into V2 boards/cards without embedding AGPL source.
+  - `v2_engineering_pack/database-schema.sql` table model adapted into the SQLite runtime projection.
+
 ---
 
 ## PART 1: CORE REQUIREMENTS EXTRACTED
