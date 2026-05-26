@@ -21,7 +21,10 @@ jsonwebtoken = { workspace = true }
 bcrypt = { workspace = true }
 dotenv = { workspace = true }
 log = { workspace = true }
+correlation-engine = { path = "../correlation-engine" }
+kanban-adapter = { path = "../kanban-adapter" }
 
 [[bin]]
 name = "api-server"
 path = "src/main.rs"
+
