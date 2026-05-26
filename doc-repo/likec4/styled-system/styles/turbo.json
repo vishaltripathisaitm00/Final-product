@@ -1,0 +1,19 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": [
+    "//"
+  ],
+  "tasks": {
+    "generate": {
+      "dependsOn": [
+        "@likec4/style-preset#generate"
+      ],
+      "outputs": [
+        "preset/**",
+        "vars/**",
+        "dist/**",
+        "lib/**"
+      ]
+    }
+  }
+}

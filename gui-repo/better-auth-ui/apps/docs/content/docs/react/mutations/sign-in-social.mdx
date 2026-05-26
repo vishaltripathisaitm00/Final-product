@@ -1,0 +1,33 @@
+---
+title: useSignInSocial
+description: Start a social (OAuth) sign-in flow.
+---
+
+Initiates the OAuth redirect flow — the session lands once the provider redirects back, so no session-cache side effects run here.
+
+## Usage
+
+```tsx
+import { useAuth, useSignInSocial } from "@better-auth-ui/react"
+
+const { authClient } = useAuth()
+const { mutate: signInSocial } = useSignInSocial(authClient)
+
+signInSocial({
+  provider: "github",
+  callbackURL: "/dashboard"
+})
+```
+
+## Options factory
+
+```tsx
+import { signInSocialOptions } from "@better-auth-ui/react"
+import { useMutation } from "@tanstack/react-query"
+
+const { mutate } = useMutation(signInSocialOptions(authClient))
+```
+
+## Params
+
+<auto-type-table path="../../../../../../packages/react/src/mutations/auth/sign-in-social-mutation.ts" name="SignInSocialParams" />

@@ -1,0 +1,103 @@
+@import "../variables.scss";
+
+.loading {
+  margin: $space-xl;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+  gap: $space-xl;
+  --opacity: 1;
+
+  &-center {
+    animation: rotateOuter 5s linear infinite reverse;
+    width: 200px;
+    height: 200px;
+    background-color: rgba($color-cyan-600, var(--opacity));
+    border: 2px solid $color-red-900;
+    border-radius: $radius-circle;
+    position: relative;
+    overflow: hidden;
+    transition: $transition-quick;
+
+    &.clickable:hover {
+        cursor: pointer;
+        background-color: $color-navy-900;
+
+    }
+
+    &::after {
+      content: attr(data-percent);
+      color: $color-red-900;
+      font-size: $font-size-xxxl;
+      font-weight: bold;
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      border-radius: $radius-circle;
+      transform: translate(-50%, -50%);
+    }
+  }
+
+  &-inner {
+    animation: rotate 3s linear infinite;
+    width: 220px;
+    height: 220px;
+    background-color: rgba($color-navy-800, var(--opacity));
+    position: absolute;
+    left: 65%;
+    transform: translate(-50%, -50%);
+    border-radius: 50% 40% 30% 35%;
+    transition: $transition-normal;
+
+    &.two {
+      border-radius: 30% 50% 40% 55%;
+      left: 35%;
+    }
+    &.three {
+      animation: rotate 3s linear infinite reverse;
+      border-radius: 40% 60% 50% 45%;
+      left: 50%;
+    }
+  }
+
+  &-outer {
+    width: 230px;
+    height: 230px;
+    animation: rotateOuter 5s linear infinite;
+    background-color: rgba($color-cyan-900, var(--opacity));
+    border: 3px solid $color-red-900;
+    border-radius: 100px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    clip-path: polygon(
+      30% 0%,
+      70% 0%,
+      100% 30%,
+      100% 70%,
+      70% 100%,
+      30% 100%,
+      0% 70%,
+      0% 30%
+    );
+  }
+}
+
+@keyframes rotate {
+  from {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+}
+
+@keyframes rotateOuter {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}

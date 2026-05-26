@@ -1,0 +1,47 @@
+@import 'flag-icons/css/flag-icons.min.css';
+@import "tailwindcss";
+@config "../tailwind.config.js";
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  :root.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100 antialiased;
+  }
+}
+
+@layer utilities {
+  /* Recharts focus suppression moved to global scope */
+}
+
+/* Global override to ensure Recharts focus outline is removed */
+/* Global override to ensure Recharts focus outline is removed */
+.recharts-wrapper,
+.recharts-surface,
+.recharts-surface :focus,
+.recharts-tooltip-wrapper {
+  outline: none !important;
+  outline-offset: 0 !important;
+  box-shadow: none !important;
+}
+
+/* Target specifically the SVG and groups which might receive focus */
+svg.recharts-surface:focus,
+g:focus,
+path:focus {
+  outline: none !important;
+}
+
+.sortable-ghost {
+  @apply opacity-40;
+}
+
+.sortable-chosen {
+  @apply bg-primary-50 dark:bg-primary-900/20;
+}

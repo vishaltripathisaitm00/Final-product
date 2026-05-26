@@ -1,0 +1,43 @@
+/*
+ * Copyright The OpenTelemetry Authors
+ */
+import type { OTLPGRPCExporterConfigNode } from '../types';
+import type { OtlpGrpcConfiguration } from './otlp-grpc-configuration';
+import {
+  getOtlpGrpcDefaultConfiguration,
+  mergeOtlpGrpcConfigurationWithDefaults,
+} from './otlp-grpc-configuration';
+import { createEmptyMetadata } from '../grpc-exporter-transport';
+import { getOtlpGrpcConfigurationFromEnv } from './otlp-grpc-env-configuration';
+
+/**
+ * @deprecated
+ * @param config
+ * @param signalIdentifier
+ */
+export function convertLegacyOtlpGrpcOptions(
+  config: OTLPGRPCExporterConfigNode,
+  signalIdentifier: string
+): OtlpGrpcConfiguration {
+  // keep credentials locally in case user updates the reference on the config object
+  const userProvidedCredentials = config.credentials;
+  return mergeOtlpGrpcConfigurationWithDefaults(
+    {
+      url: config.url,
+      metadata: () => {
+        // metadata resolution strategy is merge, so we can return empty here, and it will not override the rest of the settings.
+        return config.metadata ?? createEmptyMetadata();
+      },
+      compression: config.compression,
+      timeoutMillis: config.timeoutMillis,
+      concurrencyLimit: config.concurrencyLimit,
+      credentials:
+        userProvidedCredentials != null
+          ? () => userProvidedCredentials
+          : undefined,
+      userAgent: config.userAgent,
+    },
+    getOtlpGrpcConfigurationFromEnv(signalIdentifier),
+    getOtlpGrpcDefaultConfiguration()
+  );
+}

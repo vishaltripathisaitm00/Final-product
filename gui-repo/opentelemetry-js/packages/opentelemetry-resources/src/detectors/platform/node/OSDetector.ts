@@ -1,0 +1,26 @@
+/*
+ * Copyright The OpenTelemetry Authors
+ */
+
+import type { Attributes } from '@opentelemetry/api';
+import { ATTR_OS_TYPE, ATTR_OS_VERSION } from '../../../semconv';
+import { platform, release } from 'os';
+import type { ResourceDetectionConfig } from '../../../config';
+import type { DetectedResource, ResourceDetector } from '../../../types';
+import { normalizeType } from './utils';
+
+/**
+ * OSDetector detects the resources related to the operating system (OS) on
+ * which the process represented by this resource is running.
+ */
+class OSDetector implements ResourceDetector {
+  detect(_config?: ResourceDetectionConfig): DetectedResource {
+    const attributes: Attributes = {
+      [ATTR_OS_TYPE]: normalizeType(platform()),
+      [ATTR_OS_VERSION]: release(),
+    };
+    return { attributes };
+  }
+}
+
+export const osDetector = new OSDetector();

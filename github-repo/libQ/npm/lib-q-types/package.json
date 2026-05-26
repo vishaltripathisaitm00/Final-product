@@ -1,0 +1,31 @@
+{
+  "name": "@lib-q/types",
+  "version": "0.0.2",
+  "description": "TypeScript typings for @lib-q WASM packages",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Enkom-Tech/libQ.git"
+  },
+  "homepage": "https://github.com/Enkom-Tech/libQ#readme",
+  "bugs": {
+    "url": "https://github.com/Enkom-Tech/libQ/issues"
+  },
+  "keywords": "[\"typescript\",\"lib-q\",\"wasm\",\"types\"]",
+  "main": "./index.js",
+  "module": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js",
+      "default": "./index.js"
+    }
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "README.md"
+  ],
+  "author": "lib-Q Contributors"
+}

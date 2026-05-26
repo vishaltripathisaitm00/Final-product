@@ -1,0 +1,24 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "github-logo",
+  "type": "registry:ui",
+  "title": "GitHub Logo",
+  "description": "GitHub logo component with theme-aware variants",
+  "registryDependencies": [],
+  "dependencies": [],
+  "files": [
+    {
+      "path": "registry/default/blocks/logos/github-logo/components/logos/github.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "docs": "GitHub logo with 3 variants (invertocat, wordmark, lockup). Uses currentColor for automatic theme adaptation.",
+  "categories": ["DevTools", "logo", "brand"],
+  "meta": {
+    "hasVariants": true,
+    "variants": ["invertocat", "wordmark", "lockup"],
+    "variantTypes": {
+      "base": ["invertocat", "wordmark", "lockup"]
+    }
+  }
+}

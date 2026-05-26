@@ -1,0 +1,17 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "uploadthing-button",
+  "type": "registry:block",
+  "title": "UploadThing Button",
+  "description": "A simple upload button with loading states and file validation. Self-contained component that works with any upload backend.",
+  "registryDependencies": [],
+  "dependencies": ["@uploadthing/react", "uploadthing"],
+  "files": [
+    {
+      "path": "registry/default/blocks/uploadthing/uploadthing-button/components/elements/uploadthing-button.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "docs": "Self-contained upload button with progress indication, file validation, and customizable accept types. Wire up to any upload backend via the onUpload prop.",
+  "categories": ["uploadthing"]
+}

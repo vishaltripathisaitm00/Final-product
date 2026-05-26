@@ -1,0 +1,113 @@
+@import "./variables.scss";
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: $color-dark;
+}
+
+.mute-button {
+  z-index: 2000;
+}
+
+.subtitle-container {
+  @include flex-center(column-reverse);
+  user-select: none;
+  position: fixed;
+  bottom: min(2rem, 10%);
+  left: 50%;
+  transform: translateX(-50%);
+  gap: 4px;
+}
+
+.subtitle {
+  font-size: 1.2rem;
+  color: $color-white;
+  padding: 0.5rem 0.75rem;
+  background-color: $color-black;
+  width: fit-content;
+  border-radius: 0.5rem;
+  transition: all 0.5s ease-in-out;
+  white-space: pre-wrap;
+
+  &-theme {
+    &-default {
+      color: $color-white;
+      background-color: $color-black;
+    }
+    &-bright {
+      color: $color-navy-900;
+      background-color:$color-orange-900;
+    }
+  }
+}
+
+.show-subtitle {
+  animation: show-subtitle 0.5s ease-in-out forwards;
+}
+
+.hide-subtitle {
+  animation: hide-subtitle 0.5s ease-in-out forwards;
+}
+
+@keyframes show-subtitle {
+  0% {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes hide-subtitle {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+.shadow-1 {
+  box-shadow: rgba(0, 0, 0, 0.15) 0px 15px 25px,
+    rgba(0, 0, 0, 0.05) 0px 5px 10px;
+}
+
+.shadow-2 {
+  box-shadow: rgba(0, 0, 0, 0.35) 0px 5px 15px;
+}
+
+.shadow-3 {
+  box-shadow: rgba(0, 0, 0, 0.4) 0px 30px 90px;
+}
+
+
+.text {
+  &-captilize {
+    text-transform: capitalize;
+  }
+  &-uppercase {
+    text-transform: uppercase;
+  }
+}
+
+.canvas-wrapper {
+  width: 100%;
+  height: 100%;
+  z-index: 99;
+}

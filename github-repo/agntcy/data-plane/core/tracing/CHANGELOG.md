@@ -1,0 +1,181 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.3.12](https://github.com/agntcy/slim/compare/slim-tracing-v0.3.11...slim-tracing-v0.3.12) - 2026-05-13
+
+### Other
+
+- updated the following local packages: agntcy-slim-config
+
+## [0.3.11](https://github.com/agntcy/slim/compare/slim-tracing-v0.3.10...slim-tracing-v0.3.11) - 2026-05-12
+
+### Other
+
+- updated the following local packages: agntcy-slim-config
+
+## [0.3.10](https://github.com/agntcy/slim/compare/slim-tracing-v0.3.9...slim-tracing-v0.3.10) - 2026-05-11
+
+### Other
+
+- *(datapath)* gate message OTEL propagation on OTLP config ([#1503](https://github.com/agntcy/slim/pull/1503))
+
+## [0.3.9](https://github.com/agntcy/slim/compare/slim-tracing-v0.3.8...slim-tracing-v0.3.9) - 2026-04-21
+
+### Other
+
+- updated the following local packages: agntcy-slim-version, agntcy-slim-config
+
+## [0.3.8](https://github.com/agntcy/slim/compare/slim-tracing-v0.3.7...slim-tracing-v0.3.8) - 2026-03-31
+
+### Other
+
+- updated the following local packages: agntcy-slim-version, agntcy-slim-config
+
+## [0.3.7](https://github.com/agntcy/slim/compare/slim-tracing-v0.3.6...slim-tracing-v0.3.7) - 2026-03-30
+
+### Other
+
+- updated the following local packages: agntcy-slim-version, agntcy-slim-config
+
+## [0.3.6](https://github.com/agntcy/slim/compare/slim-tracing-v0.3.5...slim-tracing-v0.3.6) - 2026-03-26
+
+### Other
+
+- updated the following local packages: agntcy-slim-version, agntcy-slim-config
+
+## [0.3.5](https://github.com/agntcy/slim/compare/slim-tracing-v0.3.4...slim-tracing-v0.3.5) - 2026-03-20
+
+### Added
+
+- add agntcy-slim-version crate as single source of truth for version and build info ([#1360](https://github.com/agntcy/slim/pull/1360))
+
+## [0.3.4](https://github.com/agntcy/slim/compare/slim-tracing-v0.3.3...slim-tracing-v0.3.4) - 2026-02-27
+
+### Added
+
+- remove go implementation of slimctl and refactor workflows ([#1276](https://github.com/agntcy/slim/pull/1276))
+
+## [0.3.3](https://github.com/agntcy/slim/compare/slim-tracing-v0.3.2...slim-tracing-v0.3.3) - 2026-02-12
+
+### Other
+
+- updated the following local packages: agntcy-slim-config
+
+## [0.3.2](https://github.com/agntcy/slim/compare/slim-tracing-v0.3.1...slim-tracing-v0.3.2) - 2026-02-06
+
+### Other
+
+- updated the following local packages: agntcy-slim-config
+
+## [0.3.1](https://github.com/agntcy/slim/compare/slim-tracing-v0.3.0...slim-tracing-v0.3.1) - 2026-01-30
+
+### Other
+
+- updated the following local packages: agntcy-slim-config
+
+## [0.3.0](https://github.com/agntcy/slim/compare/slim-tracing-v0.2.7...slim-tracing-v0.3.0) - 2026-01-29
+
+### Added
+
+- *(bindings)* configuration file support ([#1099](https://github.com/agntcy/slim/pull/1099))
+
+### Other
+
+- unified typed error handling across core crates ([#976](https://github.com/agntcy/slim/pull/976))
+
+## [0.2.7](https://github.com/agntcy/slim/compare/slim-tracing-v0.2.6...slim-tracing-v0.2.7) - 2025-11-21
+
+### Other
+
+- updated the following local packages: agntcy-slim-config
+
+## [0.2.6](https://github.com/agntcy/slim/compare/slim-tracing-v0.2.5...slim-tracing-v0.2.6) - 2025-11-17
+
+### Added
+
+- improve logging configuration ([#943](https://github.com/agntcy/slim/pull/943))
+
+## [0.2.5](https://github.com/agntcy/slim/compare/slim-tracing-v0.2.4...slim-tracing-v0.2.5) - 2025-10-17
+
+### Other
+
+- updated the following local packages: agntcy-slim-config
+
+## [0.2.4](https://github.com/agntcy/slim/compare/slim-tracing-v0.2.3...slim-tracing-v0.2.4) - 2025-10-09
+
+### Other
+
+- upgrade to rust toolchain 1.90.0 ([#730](https://github.com/agntcy/slim/pull/730))
+
+## [0.2.3](https://github.com/agntcy/slim/compare/slim-tracing-v0.2.2...slim-tracing-v0.2.3) - 2025-09-17
+
+### Other
+
+- updated the following local packages: agntcy-slim-config
+
+## [0.2.2](https://github.com/agntcy/slim/compare/slim-tracing-v0.2.1...slim-tracing-v0.2.2) - 2025-07-31
+
+### Other
+
+- remove Agent and AgentType and adopt Name as application identifier ([#477](https://github.com/agntcy/slim/pull/477))
+
+## [0.2.1](https://github.com/agntcy/slim/compare/slim-tracing-v0.2.0...slim-tracing-v0.2.1) - 2025-05-14
+
+### Other
+
+- updated the following local packages: slim-config
+
+## [0.2.0](https://github.com/agntcy/slim/compare/slim-tracing-v0.1.4...slim-tracing-v0.2.0) - 2025-04-24
+
+### Added
+
+- improve configuration handling for tracing ([#186](https://github.com/agntcy/slim/pull/186))
+
+### Fixed
+
+- *(data-plane)* make new linter version happy ([#184](https://github.com/agntcy/slim/pull/184))
+
+### Other
+
+- declare all dependencies in workspace Cargo.toml ([#187](https://github.com/agntcy/slim/pull/187))
+- upgrade to rust edition 2024 and toolchain 1.86.0 ([#164](https://github.com/agntcy/slim/pull/164))
+
+## [0.1.4](https://github.com/agntcy/slim/compare/slim-tracing-v0.1.3...slim-tracing-v0.1.4) - 2025-04-08
+
+### Other
+
+- update copyright ([#109](https://github.com/agntcy/slim/pull/109))
+
+## [0.1.3](https://github.com/agntcy/slim/compare/slim-tracing-v0.1.2...slim-tracing-v0.1.3) - 2025-03-18
+
+### Added
+
+- propagate context to enable distributed tracing ([#90](https://github.com/agntcy/slim/pull/90))
+
+## [0.1.2](https://github.com/agntcy/slim/compare/slim-tracing-v0.1.1...slim-tracing-v0.1.2) - 2025-02-28
+
+### Added
+
+- add message handling metrics
+
+## [0.1.1](https://github.com/agntcy/slim/compare/slim-tracing-v0.1.0...slim-tracing-v0.1.1) - 2025-02-14
+
+### Added
+
+- implement opentelemetry tracing subscriber
+
+## [0.1.0](https://github.com/agntcy/slim/releases/tag/slim-tracing-v0.1.0) - 2025-02-10
+
+### Added
+
+- Stage the first commit of SLIM (#3)
+
+### Other
+
+- reduce the number of crates to publish (#10)

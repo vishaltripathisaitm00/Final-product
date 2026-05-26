@@ -1,0 +1,79 @@
+name: Tests
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Install dependencies
+        run: yarn install
+
+      - name: Run tests
+        run: yarn test
+
+      - name: Generate coverage report
+        run: yarn test:coverage
+        continue-on-error: true
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v4
+        with:
+          file: ./coverage/coverage-final.json
+          flags: unittests
+          name: catalyst-ui-coverage
+          fail_ci_if_error: false
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+      # - name: Extract coverage percentage
+      #   id: coverage
+      #   run: |
+      #     COVERAGE=$(cat coverage/coverage-summary.json | jq '.total.lines.pct')
+      #     echo "coverage=$COVERAGE" >> $GITHUB_OUTPUT
+      #     if (( $(echo "$COVERAGE >= 80" | bc -l) )); then
+      #       echo "color=brightgreen" >> $GITHUB_OUTPUT
+      #     elif (( $(echo "$COVERAGE >= 60" | bc -l) )); then
+      #       echo "color=yellow" >> $GITHUB_OUTPUT
+      #     else
+      #       echo "color=red" >> $GITHUB_OUTPUT
+      #     fi
+
+      # - name: Create coverage badge
+      #   uses: schneegans/dynamic-badges-action@v1.7.0
+      #   if: github.ref == 'refs/heads/main' && secrets.GIST_ID != ''
+      #   with:
+      #     auth: ${{ secrets.GIST_SECRET }}
+      #     gistID: ${{ secrets.GIST_ID }}
+      #     filename: catalyst-ui-coverage.json
+      #     label: Coverage
+      #     message: ${{ steps.coverage.outputs.coverage }}%
+      #     color: ${{ steps.coverage.outputs.color }}
+
+      - name: Archive test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage/
+          retention-days: 30

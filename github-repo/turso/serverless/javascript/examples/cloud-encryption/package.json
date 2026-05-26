@@ -1,0 +1,8 @@
+{
+  "name": "cloud-encryption",
+  "version": "1.0.0",
+  "main": "index.mjs",
+  "dependencies": {
+    "@tursodatabase/serverless": "../.."
+  }
+}

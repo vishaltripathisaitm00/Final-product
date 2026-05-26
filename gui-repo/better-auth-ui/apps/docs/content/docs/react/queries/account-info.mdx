@@ -1,0 +1,52 @@
+---
+title: useAccountInfo
+description: Retrieve provider-specific info for a linked account.
+---
+
+Keyed per-user; waits for the active session and `query.accountId` before firing.
+
+## Usage
+
+```tsx
+import { useAccountInfo, useAuth } from "@better-auth-ui/react"
+
+const { authClient } = useAuth()
+const { data: accountInfo } = useAccountInfo(authClient, {
+  query: { accountId: "acc_123" }
+})
+
+// With React Query options in the same object
+const { data: accountInfo } = useAccountInfo(authClient, {
+  query: { accountId: "acc_123" },
+  staleTime: 60_000
+})
+```
+
+## Options factory
+
+```tsx
+import { accountInfoOptions } from "@better-auth-ui/react"
+import { useQuery } from "@tanstack/react-query"
+
+const { data: accountInfo } = useQuery(
+  accountInfoOptions(authClient, userId, {
+    query: { accountId: "acc_123" }
+  })
+)
+```
+
+## Invalidation
+
+```ts
+import { accountInfoOptions } from "@better-auth-ui/react"
+
+queryClient.invalidateQueries({
+  queryKey: accountInfoOptions(authClient, userId, {
+    query: { accountId: "acc_123" }
+  }).queryKey
+})
+```
+
+## Params
+
+<auto-type-table path="../../../../../../packages/react/src/queries/settings/account-info-query.ts" name="AccountInfoParams" />

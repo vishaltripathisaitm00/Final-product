@@ -1,0 +1,30 @@
+# lefthook.yml
+no_tty: true
+output:
+  - failure
+
+pre-commit:
+  parallel: false
+  commands:
+    fmt-check:
+      glob: "{*.rs,*.toml,*.lock,Justfile}"
+      run: just fmt-check
+    lint:
+      glob: "{*.rs,*.toml,*.lock,Justfile}"
+      run: just lint
+    ast-lint:
+      glob: "{*.rs,*.toml,*.lock,Justfile}"
+      run: just ast-lint
+
+pre-push:
+  commands:
+    check:
+      glob: "{*.rs,*.toml,*.lock,Justfile}"
+      run: just check
+
+pre-pr:
+  commands:
+    release-openspec-archive:
+      run: bash scripts/release/check-openspec-release-archive.sh
+      only:
+        - ref: release/v*

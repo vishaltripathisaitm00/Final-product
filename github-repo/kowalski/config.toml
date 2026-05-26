@@ -1,0 +1,33 @@
+[ollama]
+host = "localhost"
+port = 11434
+model = "llama3.2"
+
+# LLM backend: `ollama` (above) or `openai` (Chat Completions — OpenAI, Groq, LM Studio, vLLM, …)
+# [llm]
+# provider = "openai"
+# openai_api_key = "sk-..." # or "" for some local servers
+# openai_api_base = "https://api.openai.com/v1"  # or "http://127.0.0.1:1234/v1" for LM Studio
+
+[chat]
+temperature = 0.7
+max_tokens = 512
+stream = true
+
+[search]
+provider = "bing"
+api_key = ""  # DuckDuckGo doesn't require an API key
+
+[memory]
+episodic_path = "db/episodic_buffer"
+
+[horde]
+clean_on_startup = true
+
+# MCP servers (optional) — used by agents and: cargo run -p kowalski-cli -- mcp ping
+# DataFusion MCP (Docker): docker compose -f kowalski-mcp-datafusion/docker-compose.yml up — POST JSON-RPC to server root
+# [[mcp.servers]]
+# name = "datafusion"
+# url = "http://127.0.0.1:8080/"
+# transport = "http"   # or "sse" — both use Streamable HTTP + optional SSE responses
+# headers = { Authorization = "Bearer your-token" }

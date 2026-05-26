@@ -1,0 +1,62 @@
+
+<link rel='icon' href='storybook_plus.png'/>
+<link rel="apple-touch-icon" sizes="180x180" href="https://res.cloudinary.com/yoav-cloud/image/upload/w_180,r_max/v1585756811/rpldy/logo/logo-white-bg.png"/>
+<link rel="apple-touch-icon" sizes="192x192" href="https://res.cloudinary.com/yoav-cloud/image/upload/w_192,r_max/v1585756811/rpldy/logo/logo-white-bg.png"/>
+
+<link rel="icon" sizes="192x192" type="image/png" href="https://res.cloudinary.com/yoav-cloud/image/upload/w_192,r_max/v1585756811/rpldy/logo/logo-white-bg.png">
+<link rel="icon" sizes="92x92" type="image/png" href="https://res.cloudinary.com/yoav-cloud/image/upload/w_92,r_max/v1585756811/rpldy/logo/logo-white-bg.png">
+<link rel="icon" sizes="64x64" type="image/png" href="https://res.cloudinary.com/yoav-cloud/image/upload/w_64,r_max/v1585756811/rpldy/logo/logo-white-bg.png">
+<link rel="icon" sizes="32x32" type="image/png" href="https://res.cloudinary.com/yoav-cloud/image/upload/w_32,r_max/v1585756811/rpldy/logo/logo-white-bg.png">
+
+<style id="rpldy-sb-manager-style">
+    a[id*='welcome'] svg {
+        display: none;
+    }
+
+    button[aria-expanded="false"] .version-badge {
+        display: none;
+    }
+
+    .rpldy-hidden-story {
+        display: none !important;
+    }
+
+</style>
+
+<script id="rpldy-sb-manager-script">
+    (() => {
+        const HIDDEN_SUFFIXES = ["--umd", "--test"];
+
+        const markHidden = (node) => {
+            if (!(node instanceof Element)) {
+                return;
+            }
+
+            HIDDEN_SUFFIXES.forEach((suffix) => {
+                node.querySelectorAll(`[data-item-id*="${suffix}"], [id*="${suffix}"]`)
+                    .forEach((match) => {
+                        const target = match.closest('[role="treeitem"]') || match.closest("li") || match;
+                        target.classList.add("rpldy-hidden-story");
+                    });
+            });
+        };
+
+        const init = () => {
+            markHidden(document.body);
+
+            const observer = new MutationObserver((mutations) => {
+                mutations.forEach((mutation) => {
+                    mutation.addedNodes.forEach(markHidden);
+                });
+            });
+
+            observer.observe(document.body, { childList: true, subtree: true });
+        };
+
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", init);
+        } else {
+            init();
+        }
+    })();
+</script>

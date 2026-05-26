@@ -1,0 +1,54 @@
+# Rust build artifacts
+/target/
+**/target/
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.zed/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.temp
+
+# Logs
+*.log
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# Backup files
+*.bak
+*.backup
+
+# Coverage reports
+tarpaulin-report.html
+cobertura.xml
+lcov.info
+lcov-*.info
+coverage-summary.txt
+*.profraw
+*.profdata
+security-coverage.info
+
+# Node.js (from examples/ui-enabled-server)
+node_modules/
+package-lock.json
+pnpm-lock.yaml
+.pnpm-store/
+
+# Test results and artifacts
+/results/
+conformance-tests/results/
+
+# Local test configs
+test-config.json

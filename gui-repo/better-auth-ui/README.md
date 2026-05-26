@@ -1,0 +1,58 @@
+# Better Auth UI
+
+Beautiful, ready-to-use authentication components for [Better Auth](https://better-auth.com).
+
+Built with **shadcn/ui** and **HeroUI**. Drop in and go.
+
+## [better-auth-ui.com](https://better-auth-ui.com)
+
+[Documentation](https://better-auth-ui.com/docs) • [Demo](https://demo.better-auth-ui.com)
+
+---
+
+*Looking for the legacy package?*
+[Legacy Branch](https://github.com/better-auth-ui/better-auth-ui/tree/legacy) • [Legacy Docs](https://legacy.better-auth-ui.com)
+
+---
+
+## Screenshots
+
+### shadcn/ui
+
+<picture>
+  <source srcset="https://raw.githubusercontent.com/better-auth-ui/better-auth-ui/shadcn-registry/apps/docs/public/screenshots/shadcn-sign-in-dark.png" media="(prefers-color-scheme: dark)">
+  <source srcset="https://raw.githubusercontent.com/better-auth-ui/better-auth-ui/shadcn-registry/apps/docs/public/screenshots/shadcn-sign-in-light.png" media="(prefers-color-scheme: light)">
+  <img src="https://raw.githubusercontent.com/better-auth-ui/better-auth-ui/shadcn-registry/apps/docs/public/screenshots/shadcn-sign-in-light.png" alt="shadcn/ui Sign In" width="400">
+</picture>
+
+### HeroUI
+
+<picture>
+  <source srcset="https://raw.githubusercontent.com/better-auth-ui/better-auth-ui/shadcn-registry/apps/docs/public/screenshots/heroui-sign-in-dark.png" media="(prefers-color-scheme: dark)">
+  <source srcset="https://raw.githubusercontent.com/better-auth-ui/better-auth-ui/shadcn-registry/apps/docs/public/screenshots/heroui-sign-in-light.png" media="(prefers-color-scheme: light)">
+  <img src="https://raw.githubusercontent.com/better-auth-ui/better-auth-ui/shadcn-registry/apps/docs/public/screenshots/heroui-sign-in-light.png" alt="HeroUI Sign In" width="400">
+</picture>
+
+---
+
+## Features
+
+- **Fully Customizable** — Built on shadcn/ui and HeroUI. Own your code, style it your way.
+- **Drop-in Ready** — Pre-built Sign In, Sign Up, Forgot Password, and more. Just add and configure.
+- **Better Auth Native** — Built specifically for Better Auth. Social logins, magic links, and more.
+
+## Installation
+
+### shadcn/ui
+
+```bash
+bun x shadcn@latest add https://better-auth-ui.com/r/auth.json
+```
+
+### HeroUI
+
+```bash
+bun add @better-auth-ui/heroui@latest
+```
+
+

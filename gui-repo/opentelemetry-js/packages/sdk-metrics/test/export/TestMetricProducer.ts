@@ -1,0 +1,35 @@
+/*
+ * Copyright The OpenTelemetry Authors
+ */
+
+import type {
+  CollectionResult,
+  ResourceMetrics,
+} from '../../src/export/MetricData';
+import type { MetricProducer } from '../../src/export/MetricProducer';
+import { testResource } from '../util';
+
+export const emptyResourceMetrics = {
+  resource: testResource,
+  scopeMetrics: [],
+};
+
+export class TestMetricProducer implements MetricProducer {
+  private resourceMetrics: ResourceMetrics;
+  private errors: unknown[];
+
+  constructor(params?: {
+    resourceMetrics?: ResourceMetrics;
+    errors?: unknown[];
+  }) {
+    this.resourceMetrics = params?.resourceMetrics ?? emptyResourceMetrics;
+    this.errors = params?.errors ?? [];
+  }
+
+  async collect(): Promise<CollectionResult> {
+    return {
+      resourceMetrics: this.resourceMetrics,
+      errors: this.errors,
+    };
+  }
+}

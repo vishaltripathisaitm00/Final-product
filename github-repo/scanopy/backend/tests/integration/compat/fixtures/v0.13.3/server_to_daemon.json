@@ -1,0 +1,47 @@
+{
+  "version": "0.13.3",
+  "exchanges": [
+    {
+      "method": "POST",
+<<<<<<< HEAD
+      "path": "/api/discovery/initiate",
+      "request_body": {
+        "discovery_type": {
+          "host_id": "69b0863b-0cc0-4fd3-864c-e82a292b27ff",
+          "type": "SelfReport"
+        },
+        "session_id": "13d0ccaf-3c75-4da4-9270-5f81d9a88e41"
+      },
+      "response_status": 200,
+      "response_body": {
+        "data": {
+          "session_id": "13d0ccaf-3c75-4da4-9270-5f81d9a88e41"
+        },
+        "meta": {
+          "api_version": 1,
+          "server_version": "0.13.3"
+        },
+        "success": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/initialize",
+      "request_body": {
+        "api_key": "scp_d_A13Xqr7oAU1mZTtTCP5vUgQZ0Hd7yrYy",
+        "network_id": "d0569d71-d5f8-405e-b628-d5f3bf31dd20"
+=======
+      "path": "/api/initialize",
+      "request_body": {
+        "api_key": "scp_d_qawU9MQMdo5ogl5teXdWn7NMfm4aasW2",
+        "network_id": "071e9d04-ce22-4bea-8cbb-640e76ff2e66"
+>>>>>>> weblate-scoping
+      },
+      "response_status": 500,
+      "response_body": {
+        "error": "Startup announcement failed: HTTP 404 Not Found",
+        "success": false
+      }
+    }
+  ]
+}

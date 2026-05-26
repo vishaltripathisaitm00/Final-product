@@ -1,0 +1,356 @@
+import React from 'react'
+import ReactDOM from 'react-dom/client'
+import './index.css'
+import {
+  columnFacetingFeature,
+  columnFilteringFeature,
+  createColumnHelper,
+  createFacetedMinMaxValues,
+  createFacetedRowModel,
+  createFacetedUniqueValues,
+  createFilteredRowModel,
+  createPaginatedRowModel,
+  filterFns,
+  rowPaginationFeature,
+  tableFeatures,
+  useTable,
+} from '@tanstack/react-table'
+import { useDebouncedCallback } from '@tanstack/react-pacer/debouncer'
+import { makeData } from './makeData'
+import type {
+  CellData,
+  Column,
+  RowData,
+  TableFeatures,
+} from '@tanstack/react-table'
+import type { Person } from './makeData'
+
+const _features = tableFeatures({
+  columnFacetingFeature,
+  columnFilteringFeature,
+  rowPaginationFeature,
+})
+
+const columnHelper = createColumnHelper<typeof _features, Person>()
+
+declare module '@tanstack/react-table' {
+  // allows us to define custom properties for our columns
+  interface ColumnMeta<
+    TFeatures extends TableFeatures,
+    TData extends RowData,
+    TValue extends CellData = CellData,
+  > {
+    filterVariant?: 'text' | 'range' | 'select'
+  }
+}
+
+function App() {
+  const columns = React.useMemo(
+    () =>
+      columnHelper.columns([
+        columnHelper.accessor('firstName', {
+          cell: (info) => info.getValue(),
+        }),
+        columnHelper.accessor((row) => row.lastName, {
+          id: 'lastName',
+          cell: (info) => info.getValue(),
+          header: () => <span>Last Name</span>,
+        }),
+        columnHelper.accessor('age', {
+          header: () => 'Age',
+          meta: {
+            filterVariant: 'range',
+          },
+        }),
+        columnHelper.accessor('visits', {
+          header: () => <span>Visits</span>,
+          meta: {
+            filterVariant: 'range',
+          },
+        }),
+        columnHelper.accessor('status', {
+          header: 'Status',
+          meta: {
+            filterVariant: 'select',
+          },
+        }),
+        columnHelper.accessor('progress', {
+          header: 'Profile Progress',
+          meta: {
+            filterVariant: 'range',
+          },
+        }),
+      ]),
+    [],
+  )
+
+  const [data, setData] = React.useState<Array<Person>>(() => makeData(5_000))
+  const refreshData = () => setData(makeData(5_000))
+  const stressTest = () => setData(makeData(200_000))
+  const rerender = React.useReducer(() => ({}), {})[1]
+
+  const table = useTable(
+    {
+      _features,
+      _rowModels: {
+        filteredRowModel: createFilteredRowModel(filterFns), // client-side filtering
+        paginatedRowModel: createPaginatedRowModel(),
+        facetedRowModel: createFacetedRowModel(), // client-side faceting
+        facetedMinMaxValues: createFacetedMinMaxValues(), // generate min/max values for range filter
+        facetedUniqueValues: createFacetedUniqueValues(), // generate unique values for select filter/autocomplete
+      },
+      columns,
+      data,
+      debugTable: true,
+      debugHeaders: true,
+      debugColumns: false,
+    },
+    (state) => state, // default selector
+  )
+
+  return (
+    <div className="demo-root">
+      <div>
+        <button onClick={() => refreshData()}>Regenerate Data</button>
+        <button onClick={() => stressTest()}>Stress Test (200k rows)</button>
+      </div>
+      <table>
+        <thead>
+          {table.getHeaderGroups().map((headerGroup) => (
+            <tr key={headerGroup.id}>
+              {headerGroup.headers.map((header) => {
+                return (
+                  <th key={header.id} colSpan={header.colSpan}>
+                    {header.isPlaceholder ? null : (
+                      <>
+                        <div>
+                          <table.FlexRender header={header} />
+                        </div>
+                        {header.column.getCanFilter() ? (
+                          <div>
+                            <Filter column={header.column} />
+                          </div>
+                        ) : null}
+                      </>
+                    )}
+                  </th>
+                )
+              })}
+            </tr>
+          ))}
+        </thead>
+        <tbody>
+          {table.getRowModel().rows.map((row) => {
+            return (
+              <tr key={row.id}>
+                {row.getAllCells().map((cell) => {
+                  return (
+                    <td key={cell.id}>
+                      <table.FlexRender cell={cell} />
+                    </td>
+                  )
+                })}
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      <div className="spacer-sm" />
+      <div className="controls">
+        <button
+          className="demo-button demo-button-sm"
+          onClick={() => table.setPageIndex(0)}
+          disabled={!table.getCanPreviousPage()}
+        >
+          {'<<'}
+        </button>
+        <button
+          className="demo-button demo-button-sm"
+          onClick={() => table.previousPage()}
+          disabled={!table.getCanPreviousPage()}
+        >
+          {'<'}
+        </button>
+        <button
+          className="demo-button demo-button-sm"
+          onClick={() => table.nextPage()}
+          disabled={!table.getCanNextPage()}
+        >
+          {'>'}
+        </button>
+        <button
+          className="demo-button demo-button-sm"
+          onClick={() => table.setPageIndex(table.getPageCount() - 1)}
+          disabled={!table.getCanNextPage()}
+        >
+          {'>>'}
+        </button>
+        <span className="inline-controls">
+          <div>Page</div>
+          <strong>
+            {(table.state.pagination.pageIndex + 1).toLocaleString()} of{' '}
+            {table.getPageCount().toLocaleString()}
+          </strong>
+        </span>
+        <span className="inline-controls">
+          | Go to page:
+          <input
+            type="number"
+            defaultValue={table.state.pagination.pageIndex + 1}
+            onChange={(e) => {
+              const page = e.target.value ? Number(e.target.value) - 1 : 0
+              table.setPageIndex(page)
+            }}
+            className="page-size-input"
+          />
+        </span>
+        <select
+          value={table.state.pagination.pageSize}
+          onChange={(e) => {
+            table.setPageSize(Number(e.target.value))
+          }}
+        >
+          {[10, 20, 30, 40, 50].map((pageSize) => (
+            <option key={pageSize} value={pageSize}>
+              Show {pageSize}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div>
+        {table.getPrePaginatedRowModel().rows.length.toLocaleString()} Rows
+      </div>
+      <div>
+        <button onClick={rerender}>Force Rerender</button>
+      </div>
+      <pre>{JSON.stringify(table.state, null, 2)}</pre>
+    </div>
+  )
+}
+
+function Filter({ column }: { column: Column<typeof _features, Person> }) {
+  const { filterVariant } = column.columnDef.meta ?? {}
+
+  const columnFilterValue = column.getFilterValue()
+
+  const minMaxValues = column.getFacetedMinMaxValues()
+
+  const sortedUniqueValues = React.useMemo(
+    () =>
+      filterVariant === 'range'
+        ? []
+        : Array.from(column.getFacetedUniqueValues().keys())
+            .sort()
+            .slice(0, 5000),
+    [column.getFacetedUniqueValues(), filterVariant],
+  )
+
+  return filterVariant === 'range' ? (
+    <div>
+      <div className="filter-row">
+        <DebouncedInput
+          type="number"
+          min={Number(minMaxValues?.[0] ?? '')}
+          max={Number(minMaxValues?.[1] ?? '')}
+          value={(columnFilterValue as [number, number] | undefined)?.[0] ?? ''}
+          onChange={(value) =>
+            column.setFilterValue((old: [number, number] | undefined) => [
+              value,
+              old?.[1],
+            ])
+          }
+          placeholder={`Min ${
+            minMaxValues?.[0] !== undefined ? `(${minMaxValues[0]})` : ''
+          }`}
+          className="filter-input"
+        />
+        <DebouncedInput
+          type="number"
+          min={Number(minMaxValues?.[0] ?? '')}
+          max={Number(minMaxValues?.[1] ?? '')}
+          value={(columnFilterValue as [number, number] | undefined)?.[1] ?? ''}
+          onChange={(value) =>
+            column.setFilterValue((old: [number, number] | undefined) => [
+              old?.[0],
+              value,
+            ])
+          }
+          placeholder={`Max ${minMaxValues?.[1] ? `(${minMaxValues[1]})` : ''}`}
+          className="filter-input"
+        />
+      </div>
+      <div className="spacer-xs" />
+    </div>
+  ) : filterVariant === 'select' ? (
+    <select
+      onChange={(e) => column.setFilterValue(e.target.value)}
+      value={columnFilterValue?.toString()}
+    >
+      <option value="">All</option>
+      {sortedUniqueValues.map((value) => (
+        // dynamically generated select options from faceted values feature
+        <option value={value} key={value}>
+          {value}
+        </option>
+      ))}
+    </select>
+  ) : (
+    <>
+      {/* Autocomplete suggestions from faceted values feature */}
+      <datalist id={column.id + 'list'}>
+        {sortedUniqueValues.map((value: any) => (
+          <option value={value} key={value} />
+        ))}
+      </datalist>
+      <DebouncedInput
+        type="text"
+        value={(columnFilterValue ?? '') as string}
+        onChange={(value) => column.setFilterValue(value)}
+        placeholder={`Search... (${column.getFacetedUniqueValues().size})`}
+        className="filter-select"
+        list={column.id + 'list'}
+      />
+      <div className="spacer-xs" />
+    </>
+  )
+}
+
+// A typical debounced input react component
+function DebouncedInput({
+  value: initialValue,
+  onChange,
+  debounce = 500,
+  ...props
+}: {
+  value: string | number
+  onChange: (value: string | number) => void
+  debounce?: number
+} & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange'>) {
+  const [value, setValue] = React.useState(initialValue)
+
+  React.useEffect(() => {
+    setValue(initialValue)
+  }, [initialValue])
+
+  const debouncedOnChange = useDebouncedCallback(onChange, { wait: debounce })
+
+  return (
+    <input
+      {...props}
+      value={value}
+      onChange={(e) => {
+        setValue(e.target.value)
+        debouncedOnChange(e.target.value)
+      }}
+    />
+  )
+}
+
+const rootElement = document.getElementById('root')
+if (!rootElement) throw new Error('Failed to find the root element')
+
+ReactDOM.createRoot(rootElement).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>,
+)

@@ -1,0 +1,68 @@
+[
+  {
+    "id": "name",
+    "cliFlag": "--name",
+    "envVar": "SCANOPY_NAME",
+    "helpText": "Name for this daemon"
+  },
+  {
+    "id": "mode",
+    "cliFlag": "--mode",
+    "envVar": "SCANOPY_MODE",
+    "helpText": "DaemonPoll: Daemon connects to server; works behind NAT/firewall without opening ports. ServerPoll: Server connects to daemon, for deployments where daemon cannot make outbound connections - requires providing Daemon URL"
+  },
+  {
+    "id": "daemon_url",
+    "cliFlag": "--daemon-url",
+    "envVar": "SCANOPY_DAEMON_URL",
+    "helpText": "Base URL where server can reach daemon"
+  },
+  {
+    "id": "daemon_port",
+    "cliFlag": "--daemon-port",
+    "envVar": "SCANOPY_DAEMON_PORT",
+    "helpText": "Port the daemon listens on."
+  },
+  {
+    "id": "interfaces",
+    "cliFlag": "--interfaces",
+    "envVar": "SCANOPY_INTERFACES",
+    "helpText": "Restrict daemon to specific network interface(s). Comma-separated for multiple (e.g., eth0,eth1). Leave empty for all interfaces"
+  },
+  {
+    "id": "bind_address",
+    "cliFlag": "--bind-address",
+    "envVar": "SCANOPY_BIND_ADDRESS",
+    "helpText": "IP address to bind daemon to"
+  },
+  {
+    "id": "allow_self_signed_certs",
+    "cliFlag": "--allow-self-signed-certs",
+    "envVar": "SCANOPY_ALLOW_SELF_SIGNED_CERTS",
+    "helpText": "Allow self-signed certs for daemon -> server connections"
+  },
+  {
+    "id": "accept_invalid_scan_certs",
+    "cliFlag": "--accept-invalid-scan-certs",
+    "envVar": "SCANOPY_ACCEPT_INVALID_SCAN_CERTS",
+    "helpText": "Accept invalid TLS certificates when scanning endpoints. Enabled by default since scanners probe arbitrary internal services."
+  },
+  {
+    "id": "log_level",
+    "cliFlag": "--log-level",
+    "envVar": "SCANOPY_LOG_LEVEL",
+    "helpText": "Logging verbosity"
+  },
+  {
+    "id": "log_file",
+    "cliFlag": "--log-file",
+    "envVar": "SCANOPY_LOG_FILE",
+    "helpText": "Path to log file. Defaults to platform-specific path. Set to \"none\" to disable file logging."
+  },
+  {
+    "id": "heartbeat_interval",
+    "cliFlag": "--heartbeat-interval",
+    "envVar": "SCANOPY_HEARTBEAT_INTERVAL",
+    "helpText": "Seconds between heartbeat updates to the server"
+  }
+]

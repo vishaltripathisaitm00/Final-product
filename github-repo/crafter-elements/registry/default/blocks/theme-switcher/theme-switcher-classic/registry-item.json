@@ -1,0 +1,26 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "theme-switcher-classic",
+  "type": "registry:ui",
+  "title": "Theme Switcher Classic",
+  "description": "A classic theme switcher component with animated sun/moon icons",
+  "registryDependencies": ["switch"],
+  "dependencies": ["next-themes"],
+  "files": [
+    {
+      "path": "registry/default/blocks/theme-switcher/theme-switcher-classic/components/elements/theme-switcher-classic.tsx",
+      "type": "registry:component"
+    },
+    {
+      "path": "registry/default/blocks/theme-switcher/theme-switcher-classic/routes/layout.tsx",
+      "type": "registry:page",
+      "target": "app/layout.tsx"
+    },
+    {
+      "path": "registry/default/blocks/theme-switcher/theme-switcher-classic/routes/page.tsx",
+      "type": "registry:page",
+      "target": "app/theme-switcher-classic/page.tsx"
+    }
+  ],
+  "docs": "⚠️ Requires ThemeProvider setup! Wrap your app with <ThemeProvider> and add suppressHydrationWarning to <html>. Switch-based theme switcher with animated icons."
+}

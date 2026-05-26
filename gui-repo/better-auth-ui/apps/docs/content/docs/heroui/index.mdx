@@ -1,0 +1,62 @@
+---
+title: Quick Start
+description: Getting Started with Better Auth UI for HeroUI
+icon: Rocket
+---
+
+import { Step, Steps } from 'fumadocs-ui/components/steps'
+import { Cards, Card } from 'fumadocs-ui/components/card'
+
+## Prerequisites
+
+Before you start, make sure you have the following prerequisites integrated into your project:
+
+- [Better Auth](https://www.better-auth.com/docs/installation)
+- [HeroUI](https://heroui.com/docs/quick-start)
+
+## Installation
+
+<Steps>
+<Step>
+### Install the libraries
+
+Install `@better-auth-ui/heroui`, `@better-auth-ui/react`, and `@better-auth-ui/core` using your preferred package manager.
+
+```package-install
+@better-auth-ui/heroui@latest @better-auth-ui/react@latest @better-auth-ui/core@latest
+```
+
+</Step>
+<Step>
+### Configure TailwindCSS
+
+Add the following `@import` to your global css.
+
+```css title="styles/app.css"
+@import "@better-auth-ui/heroui/styles";
+```
+</Step>
+</Steps>
+
+## Next Steps
+
+Follow a framework-specific guide to integrate Better Auth UI into your project.
+
+<Cards>
+  <Card icon={<TanStackStart />} title="TanStack Start" href="/docs/heroui/integrations/tanstack-start">
+    Integrate Better Auth UI with TanStack Start
+  </Card>
+  <Card icon={<NextJS />} title="Next.js" href="/docs/heroui/integrations/nextjs">
+    Integrate Better Auth UI with Next.js
+  </Card>
+</Cards>
+
+## React Reference
+
+Every HeroUI component is built on the shared `@better-auth-ui/react` data layer. Dive into the hooks and query primitives when you need to read, mutate, or extend auth state directly.
+
+<Cards>
+  <Card icon={<React />} title="React Reference" href="/docs/react">
+    Hooks, queries, and mutations for every Better Auth endpoint.
+  </Card>
+</Cards>

@@ -1,0 +1,33 @@
+---
+title: useChangeEmail
+description: Change the authenticated user's email address.
+---
+
+Refetches the session on success so the new email surfaces everywhere that reads `useSession` / `useUser`.
+
+## Usage
+
+```tsx
+import { useAuth, useChangeEmail } from "@better-auth-ui/react"
+
+const { authClient } = useAuth()
+const { mutate: changeEmail } = useChangeEmail(authClient)
+
+changeEmail({
+  newEmail: "new@example.com",
+  callbackURL: "/account"
+})
+```
+
+## Options factory
+
+```tsx
+import { changeEmailOptions } from "@better-auth-ui/react"
+import { useMutation } from "@tanstack/react-query"
+
+const { mutate } = useMutation(changeEmailOptions(authClient))
+```
+
+## Params
+
+<auto-type-table path="../../../../../../packages/react/src/mutations/settings/change-email-mutation.ts" name="ChangeEmailParams" />

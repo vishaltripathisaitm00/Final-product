@@ -1,0 +1,193 @@
+[package]
+name = "fctools"
+version = "0.7.0-alpha.2"
+edition = "2024"
+description = "An exhaustive, highly modular and extensible host SDK for the Firecracker microVM manager."
+license = "MIT"
+keywords = ["firecracker", "microvm", "sdk"]
+categories = ["virtualization"]
+repository = "https://github.com/kanpov/fctools"
+readme = "README.md"
+exclude = ["/testdata", ".gitattributes", ".gitignore", ".rustfmt.toml"]
+rust-version = "1.88"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[profile.dev]
+debug = false
+strip = "symbols"
+panic = "abort"
+opt-level = 0
+
+[profile.dev.package."*"]
+opt-level = 3
+strip = "symbols"
+
+[profile.dev.build-override]
+opt-level = 3
+strip = "symbols"
+
+[dependencies]
+# runtime
+futures-io = "0.3.32"
+# syscall backends
+nix = { version = "0.31.2", features = [
+    "user",
+    "fs",
+    "process",
+    "signal",
+], optional = true }
+rustix = { version = "1.1.4", default-features = false, features = [
+    "fs",
+    "process",
+], optional = true }
+# tokio runtime
+tokio-util = { version = "0.7.18", default-features = false, features = [
+    "compat",
+], optional = true }
+tokio = { version = "1.52.3", default-features = false, features = [
+    "rt",
+    "process",
+    "fs",
+], optional = true }
+# smol runtime
+async-task = { version = "4.7.1", optional = true }
+async-executor = { version = "1.14.0", optional = true, features = ["static"] }
+async-io = { version = "2.6.0", optional = true }
+async-process = { version = "2.5.0", optional = true }
+async-fs = { version = "2.2.0", optional = true }
+blocking = { version = "1.6.2", optional = true }
+pin-project-lite = { version = "0.2.17", optional = true }
+# vmm core
+futures-util = { version = "0.3.32", features = [
+    "sink",
+    "io",
+], optional = true }
+futures-channel = { version = "0.3.32", features = ["sink"], optional = true }
+# vmm process
+async-once-cell = { version = "0.5.4", optional = true }
+hyper = { version = "1.9.0", features = ["client"], optional = true }
+bytes = { version = "1.11.1", optional = true }
+http-body-util = { version = "0.1.3", optional = true }
+hyper-client-sockets = { version = "0.6.0", optional = true, features = [
+    "unix",
+    "hyper-util",
+] }
+hyper-util = { version = "0.1.20", features = [
+    "client-legacy",
+    "client",
+    "http1",
+], default-features = false, optional = true }
+http = { version = "1.4.0", optional = true }
+# vm
+serde = { version = "1.0.228", features = ["derive"], optional = true }
+serde_json = { version = "1.0.149", optional = true }
+# extensions
+cidr = { version = "0.3.2", optional = true }
+tonic = { version = "0.14.6", optional = true, default-features = false, features = [
+    "channel",
+] }
+tower-service = { version = "0.3.3", optional = true }
+
+[dev-dependencies]
+assert_matches = "1.5.0"
+fastrand = "2.4.1"
+tokio = { version = "1.52.3", features = ["macros"] }
+uuid = { version = "1.23.1", features = ["v4"] }
+which = "8.0.2"
+fcnet-types = { version = "0.1.1", features = ["simple", "namespaced"] }
+fcnet = { version = "0.12.0", features = [
+    "simple",
+    "namespaced",
+    "tokio-backend",
+] }
+tonic = { version = "0.14.6", default-features = false, features = ["codegen"] }
+tonic-prost = "0.14.6"
+prost = "0.14.3"
+
+fctools = { path = ".", features = ["full", "nix-syscall-backend"] }
+file-lock = "2.1.11"
+
+[features]
+full = [
+    "tokio-runtime",
+    "smol-runtime",
+    "vm",
+    "direct-process-spawner",
+    "elevation-process-spawners",
+    "unrestricted-vmm-executor",
+    "jailed-vmm-executor",
+    "either-vmm-executor",
+    "metrics-extension",
+    "http-vsock-extension",
+    "grpc-vsock-extension",
+    "link-local-extension",
+    "snapshot-editor-extension",
+    "firecracker-diff-snapshots",
+    "firecracker-async-drive-io-engine",
+    "firecracker-balloon-free-page-hinting",
+]
+default = []
+# syscall backends
+nix-syscall-backend = ["dep:nix"]
+rustix-syscall-backend = ["dep:rustix"]
+# runtime-related
+runtime-util = []
+tokio-runtime = [
+    "runtime-util",
+    "dep:tokio",
+    "dep:tokio-util",
+    "hyper-client-sockets/tokio-backend",
+]
+smol-runtime = [
+    "runtime-util",
+    "dep:async-task",
+    "dep:async-executor",
+    "dep:async-io",
+    "dep:async-process",
+    "dep:async-fs",
+    "dep:blocking",
+    "hyper-client-sockets/async-io-backend",
+    "dep:pin-project-lite",
+]
+# L1: process spawner
+process-spawner = []
+direct-process-spawner = ["process-spawner"]
+elevation-process-spawners = ["process-spawner", "dep:futures-util"]
+# L2: VMM core
+vmm-core = ["process-spawner", "dep:futures-util", "dep:futures-channel"]
+# L3: VMM executor
+vmm-executor = ["vmm-core", "process-spawner", "dep:futures-channel"]
+jailed-vmm-executor = ["vmm-executor"]
+unrestricted-vmm-executor = ["vmm-executor"]
+either-vmm-executor = ["unrestricted-vmm-executor", "jailed-vmm-executor"]
+# L4: VMM process
+vmm-process = [
+    "vmm-executor",
+    "dep:async-once-cell",
+    "dep:hyper",
+    "dep:bytes",
+    "dep:http-body-util",
+    "dep:hyper-client-sockets",
+    "dep:hyper-util",
+    "dep:http",
+]
+# L5: VM
+vm = ["vmm-process", "dep:serde", "dep:serde_json"]
+# L6: VM extensions (and lower-level extensions)
+metrics-extension = ["dep:serde", "dep:serde_json"]
+http-vsock-extension = ["vm", "hyper-client-sockets/firecracker"]
+grpc-vsock-extension = [
+    "vm",
+    "hyper-client-sockets/firecracker",
+    "dep:tonic",
+    "dep:tower-service",
+]
+link-local-extension = ["dep:cidr"]
+snapshot-editor-extension = ["vmm-executor"]
+# Firecracker features that are in developer preview as of the lowest Firecracker version supported by this version of fctools
+firecracker-diff-snapshots = []
+firecracker-async-drive-io-engine = []
+firecracker-balloon-free-page-hinting = []

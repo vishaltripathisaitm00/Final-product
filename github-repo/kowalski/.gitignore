@@ -1,0 +1,29 @@
+/target
+ui/node_modules
+ui/dist
+Cargo.lock
+.idea
+.idea/
+.DS_Store
+# Local DB/data dir at repo root only (do not use plain `db` — it ignores **/db e.g. kowalski-core/src/db/)
+/db
+/db/
+# benchmark tests 
+*/target/
+*/*/target/
+*/*/*/target/
+*/*/*/*/target/
+*/*/*/*/*/target/
+*/*/*/*/*/*/target/
+*/*/*/*/*/*/*/target/
+*/*/*/*/*/*/*/*/target/
+*/*/*/*/*/*/*/*/*/target/
+*/*/*/*/*/*/*/*/*/*/target/
+
+# Knowledge Compiler example — horde + local `agent-app run` use workdir `output/` (see horde.md).
+/examples/knowledge-compiler/output/
+
+# Legacy top-level (older CLI); not written anymore — safe to delete if present.
+/examples/knowledge-compiler/wiki
+/examples/knowledge-compiler/scratch
+/examples/knowledge-compiler/raw

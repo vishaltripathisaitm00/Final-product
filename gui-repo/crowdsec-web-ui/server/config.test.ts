@@ -1,0 +1,231 @@
+import { describe, expect, test, vi } from 'vitest';
+import { createRuntimeConfig, getIntervalName, parseBooleanEnv, parseCsvEnv, parseLookbackToMs, parseRefreshInterval } from './config';
+
+describe('config helpers', () => {
+  test('parseRefreshInterval handles supported inputs', () => {
+    expect(parseRefreshInterval('manual')).toBe(0);
+    expect(parseRefreshInterval('0')).toBe(0);
+    expect(parseRefreshInterval('5s')).toBe(5_000);
+    expect(parseRefreshInterval('30s')).toBe(30_000);
+    expect(parseRefreshInterval('1m')).toBe(60_000);
+    expect(parseRefreshInterval('5m')).toBe(300_000);
+    expect(parseRefreshInterval('2h')).toBe(7_200_000);
+    expect(parseRefreshInterval('1d')).toBe(86_400_000);
+    expect(parseRefreshInterval('invalid')).toBe(0);
+  });
+
+  test('parseLookbackToMs uses sane defaults', () => {
+    expect(parseLookbackToMs(undefined)).toBe(604_800_000);
+    expect(parseLookbackToMs('5d')).toBe(432_000_000);
+    expect(parseLookbackToMs('12h')).toBe(43_200_000);
+    expect(parseLookbackToMs('15m')).toBe(900_000);
+  });
+
+  test('parseBooleanEnv supports common truthy and falsy forms', () => {
+    expect(parseBooleanEnv(undefined, true)).toBe(true);
+    expect(parseBooleanEnv('yes')).toBe(true);
+    expect(parseBooleanEnv('On')).toBe(true);
+    expect(parseBooleanEnv('0', true)).toBe(false);
+    expect(parseBooleanEnv('maybe', true)).toBe(true);
+  });
+
+  test('parseCsvEnv splits, trims, and drops empty entries', () => {
+    expect(parseCsvEnv(undefined)).toEqual([]);
+    expect(parseCsvEnv(' crowdsec , manual/web-ui ,, cscli ')).toEqual(['crowdsec', 'manual/web-ui', 'cscli']);
+  });
+
+  test('getIntervalName formats known intervals', () => {
+    expect(getIntervalName(0)).toBe('Off');
+    expect(getIntervalName(30_000)).toBe('30s');
+    expect(getIntervalName(900_000)).toBe('15m');
+    expect(getIntervalName(21_600_000)).toBe('6h');
+    expect(getIntervalName(12_345)).toBe('12345ms');
+  });
+
+  test('createRuntimeConfig reads relevant environment values', () => {
+    const config = createRuntimeConfig({
+      PORT: '4000',
+      BASE_PATH: '/crowdsec/',
+      CROWDSEC_URL: 'http://localhost:8080',
+      CROWDSEC_USER: 'watcher',
+      CROWDSEC_PASSWORD: 'secret',
+      CROWDSEC_ALERT_INCLUDE_ORIGINS: 'crowdsec, cscli, crowdsec',
+      CROWDSEC_ALERT_EXCLUDE_ORIGINS: 'lists, crowdsec',
+      CROWDSEC_ALERT_INCLUDE_CAPI: 'true',
+      CROWDSEC_ALERT_INCLUDE_ORIGIN_EMPTY: 'true',
+      CROWDSEC_ALERT_EXCLUDE_ORIGIN_EMPTY: 'true',
+      CROWDSEC_SIMULATIONS_ENABLED: 'false',
+      CROWDSEC_LOOKBACK_PERIOD: '2d',
+      CROWDSEC_REFRESH_INTERVAL: '5s',
+      CROWDSEC_IDLE_REFRESH_INTERVAL: '1m',
+      CROWDSEC_IDLE_THRESHOLD: '30s',
+      CROWDSEC_FULL_REFRESH_INTERVAL: '5m',
+      CROWDSEC_LAPI_REQUEST_TIMEOUT: '2m',
+      CROWDSEC_ALERT_SYNC_CHUNK: '3h',
+      CROWDSEC_ALERT_SYNC_MIN_CHUNK: '30m',
+      CROWDSEC_BOOTSTRAP_RETRY_DELAY: '1m',
+      CROWDSEC_BOOTSTRAP_RETRY_ENABLED: 'false',
+      DOCKER_IMAGE_REF: 'Example/Repo',
+      VITE_VERSION: '1.2.3',
+      VITE_BRANCH: 'dev',
+      VITE_COMMIT_HASH: 'abc123',
+      DB_DIR: '/tmp/app',
+      NOTIFICATION_SECRET_KEY: 'notif-secret',
+      NOTIFICATION_ALLOW_PRIVATE_ADDRESSES: 'true',
+      NOTIFICATION_DEBUG_PAYLOADS: 'true',
+    });
+
+    expect(config.port).toBe(4000);
+    expect(config.basePath).toBe('/crowdsec');
+    expect(config.crowdsecAuthMode).toBe('password');
+    expect(config.crowdsecAuth).toEqual({ mode: 'password', user: 'watcher', password: 'secret' });
+    expect(config.alertFilterMode).toBe('new');
+    expect(config.alertIncludeOrigins).toEqual(['crowdsec', 'cscli']);
+    expect(config.alertExcludeOrigins).toEqual(['lists', 'crowdsec']);
+    expect(config.alertIncludeCapi).toBe(true);
+    expect(config.alertIncludeOriginEmpty).toBe(true);
+    expect(config.alertExcludeOriginEmpty).toBe(true);
+    expect(config.legacyAlertOrigins).toEqual([]);
+    expect(config.legacyAlertExtraScenarios).toEqual([]);
+    expect(config.simulationsEnabled).toBe(false);
+    expect(config.lookbackMs).toBe(172_800_000);
+    expect(config.refreshIntervalMs).toBe(5_000);
+    expect(config.lapiRequestTimeoutMs).toBe(120_000);
+    expect(config.alertSyncChunkMs).toBe(10_800_000);
+    expect(config.alertSyncMinChunkMs).toBe(1_800_000);
+    expect(config.bootstrapRetryEnabled).toBe(false);
+    expect(config.dockerImageRef).toBe('example/repo');
+    expect(config.updateCheckEnabled).toBe(true);
+    expect(config.dbDir).toBe('/tmp/app');
+    expect(config.notificationSecretKey).toBe('notif-secret');
+    expect(config.notificationAllowPrivateAddresses).toBe(true);
+    expect(config.notificationDebugPayloads).toBe(true);
+  });
+
+  test('createRuntimeConfig disables simulations by default', () => {
+    const config = createRuntimeConfig({});
+    expect(config.crowdsecAuthMode).toBe('none');
+    expect(config.crowdsecAuth).toEqual({ mode: 'none' });
+    expect(config.alertFilterMode).toBe('default');
+    expect(config.alertIncludeOrigins).toEqual([]);
+    expect(config.alertExcludeOrigins).toEqual([]);
+    expect(config.alertIncludeCapi).toBe(false);
+    expect(config.alertIncludeOriginEmpty).toBe(false);
+    expect(config.alertExcludeOriginEmpty).toBe(false);
+    expect(config.legacyAlertOrigins).toEqual([]);
+    expect(config.legacyAlertExtraScenarios).toEqual([]);
+    expect(config.simulationsEnabled).toBe(false);
+    expect(config.notificationSecretKey).toBeUndefined();
+    expect(config.notificationAllowPrivateAddresses).toBe(true);
+    expect(config.notificationDebugPayloads).toBe(false);
+    expect(config.lapiRequestTimeoutMs).toBe(30_000);
+    expect(config.alertSyncChunkMs).toBe(21_600_000);
+    expect(config.alertSyncMinChunkMs).toBe(900_000);
+  });
+
+  test('createRuntimeConfig supports mTLS authentication', () => {
+    const config = createRuntimeConfig({
+      CROWDSEC_URL: 'https://localhost:8080',
+      CROWDSEC_TLS_CERT_PATH: '/certs/agent.pem',
+      CROWDSEC_TLS_KEY_PATH: '/certs/agent-key.pem',
+      CROWDSEC_TLS_CA_CERT_PATH: '/certs/ca.pem',
+    });
+
+    expect(config.crowdsecAuthMode).toBe('mtls');
+    expect(config.crowdsecAuth).toEqual({
+      mode: 'mtls',
+      certPath: '/certs/agent.pem',
+      keyPath: '/certs/agent-key.pem',
+      caCertPath: '/certs/ca.pem',
+    });
+    expect(config.crowdsecTlsCertPath).toBe('/certs/agent.pem');
+    expect(config.crowdsecTlsKeyPath).toBe('/certs/agent-key.pem');
+    expect(config.crowdsecTlsCaCertPath).toBe('/certs/ca.pem');
+  });
+
+  test('createRuntimeConfig rejects mixed password and mTLS authentication', () => {
+    expect(() => createRuntimeConfig({
+      CROWDSEC_USER: 'watcher',
+      CROWDSEC_PASSWORD: 'secret',
+      CROWDSEC_TLS_CERT_PATH: '/certs/agent.pem',
+      CROWDSEC_TLS_KEY_PATH: '/certs/agent-key.pem',
+    })).toThrow(/choose either CROWDSEC_USER\/CROWDSEC_PASSWORD or CROWDSEC_TLS_CERT_PATH\/CROWDSEC_TLS_KEY_PATH/i);
+  });
+
+  test('createRuntimeConfig rejects partial mTLS authentication', () => {
+    expect(() => createRuntimeConfig({
+      CROWDSEC_TLS_CERT_PATH: '/certs/agent.pem',
+    })).toThrow(/CrowdSec mTLS authentication requires both CROWDSEC_TLS_CERT_PATH and CROWDSEC_TLS_KEY_PATH/i);
+
+    expect(() => createRuntimeConfig({
+      CROWDSEC_TLS_CA_CERT_PATH: '/certs/ca.pem',
+    })).toThrow(/CrowdSec mTLS authentication requires both CROWDSEC_TLS_CERT_PATH and CROWDSEC_TLS_KEY_PATH/i);
+  });
+
+  test('createRuntimeConfig translates deprecated alert origin settings', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const config = createRuntimeConfig({
+        CROWDSEC_ALERT_ORIGINS: 'none, crowdsec, CAPI',
+        CROWDSEC_ALERT_EXTRA_SCENARIOS: 'manual/web-ui',
+      });
+
+      expect(config.alertFilterMode).toBe('legacy');
+      expect(config.alertIncludeOrigins).toEqual(['crowdsec']);
+      expect(config.alertExcludeOrigins).toEqual([]);
+      expect(config.alertIncludeCapi).toBe(true);
+      expect(config.alertIncludeOriginEmpty).toBe(false);
+      expect(config.alertExcludeOriginEmpty).toBe(false);
+      expect(config.legacyAlertOrigins).toEqual(['none', 'crowdsec', 'CAPI']);
+      expect(config.legacyAlertExtraScenarios).toEqual(['manual/web-ui']);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]?.[0]).toMatch(/deprecated/i);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test('createRuntimeConfig prefers new alert filters over deprecated ones and warns once', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const config = createRuntimeConfig({
+        CROWDSEC_ALERT_INCLUDE_ORIGINS: 'crowdsec',
+        CROWDSEC_ALERT_INCLUDE_CAPI: 'true',
+        CROWDSEC_ALERT_INCLUDE_ORIGIN_EMPTY: 'true',
+        CROWDSEC_ALERT_EXCLUDE_ORIGIN_EMPTY: 'true',
+        CROWDSEC_ALERT_ORIGINS: 'none,CAPI',
+        CROWDSEC_ALERT_EXTRA_SCENARIOS: 'manual/web-ui',
+      });
+
+      expect(config.alertFilterMode).toBe('new');
+      expect(config.alertIncludeOrigins).toEqual(['crowdsec']);
+      expect(config.alertIncludeCapi).toBe(true);
+      expect(config.alertIncludeOriginEmpty).toBe(true);
+      expect(config.alertExcludeOriginEmpty).toBe(true);
+      expect(config.legacyAlertOrigins).toEqual(['none', 'CAPI']);
+      expect(config.legacyAlertExtraScenarios).toEqual(['manual/web-ui']);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]?.[0]).toMatch(/deprecated/i);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test('createRuntimeConfig warns when removed column visibility env vars are still set', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      createRuntimeConfig({
+        CROWDSEC_ALWAYS_SHOW_MACHINE: 'true',
+        CROWDSEC_ALWAYS_SHOW_ORIGIN: 'true',
+      });
+
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]?.[0]).toContain('CROWDSEC_ALWAYS_SHOW_MACHINE');
+      expect(warn.mock.calls[0]?.[0]).toContain('CROWDSEC_ALWAYS_SHOW_ORIGIN');
+      expect(warn.mock.calls[0]?.[0]).toMatch(/deprecated and ignored/i);
+      expect(warn.mock.calls[0]?.[0]).toMatch(/Columns dialog/i);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});

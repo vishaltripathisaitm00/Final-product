@@ -1,0 +1,3523 @@
+import fs from 'fs';
+import path from 'path';
+import crypto from 'node:crypto';
+import { Hono } from 'hono';
+import { compress } from 'hono/compress';
+import { serveStatic } from '@hono/node-server/serve-static';
+import { DEFAULT_TABLE_COLUMN_PREFERENCES, TABLE_COLUMN_DEFINITIONS } from '../shared/contracts';
+import type {
+  AddDecisionRequest,
+  AlertDecision,
+  AlertRecord,
+  BulkDeleteRequest,
+  BulkDeleteResult,
+  BulkDeleteFailure,
+  CleanupByIpRequest,
+  ConfigResponse,
+  DashboardGranularity,
+  DashboardSimulationFilter,
+  DashboardStatListItem,
+  DashboardStatsBucket,
+  DashboardStatsResponse,
+  DashboardStatsTotals,
+  DashboardWorldMapDatum,
+  DecisionListItem,
+  LapiStatus,
+  PaginatedResponse,
+  SlimAlert,
+  StatsAlert,
+  StatsDecision,
+  SyncStatus,
+  TableColumnId,
+  TableColumnPreferences,
+  TableColumnPreferenceTable,
+  TableColumnPreferenceViewport,
+  UpdateTableColumnsRequest,
+  UpsertNotificationChannelRequest,
+  UpsertNotificationRuleRequest,
+  UpdateCheckResponse,
+} from '../shared/contracts';
+import { resolveMachineName } from '../shared/machine';
+import { collectDistinctOrigins, normalizeOrigin } from '../shared/origin';
+import { compileAlertSearch, compileDecisionSearch, type SearchParseError } from '../shared/search';
+import { createRuntimeConfig, getIntervalName, parseRefreshInterval, type RuntimeConfig } from './config';
+import { CrowdsecDatabase, type AlertInsertParams, type DecisionInsertParams } from './database';
+import { LapiClient } from './lapi';
+import { createNotificationService } from './notifications';
+import type { MqttPublishConfig } from './notifications/mqtt-client';
+import { createNotificationOutboundGuard } from './notifications/outbound-guard';
+import { createNotificationSecretStore } from './notifications/secret-store';
+import { createUpdateChecker, type UpdateCheckOverrides, type UpdateChecker } from './update-check';
+import { getAlertSourceValue, getAlertTarget, resolveAlertReason, resolveAlertScenario, toSlimAlert } from './utils/alerts';
+import { parseGoDuration, toDuration } from './utils/duration';
+
+type HonoContext = any;
+type HonoNext = any;
+type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+type AnyError = Error & {
+  code?: string;
+  response?: { status: number };
+  request?: unknown;
+  helpLink?: string;
+  helpText?: string;
+};
+
+export interface CreateAppOptions {
+  config?: RuntimeConfig;
+  database?: CrowdsecDatabase;
+  lapiClient?: LapiClient;
+  distRoot?: string;
+  startBackgroundTasks?: boolean;
+  updateChecker?: UpdateChecker;
+  notificationFetchImpl?: FetchLike;
+  mqttPublishImpl?: (config: MqttPublishConfig, payload: string) => Promise<void>;
+}
+
+export interface AppController {
+  app: Hono;
+  fetch: Hono['fetch'];
+  config: RuntimeConfig;
+  database: CrowdsecDatabase;
+  lapiClient: LapiClient;
+  startBackgroundTasks: () => void;
+  stopBackgroundTasks: () => void;
+  getSyncStatus: () => SyncStatus;
+  getLapiStatus: () => LapiStatus;
+}
+
+interface PersistedConfig {
+  refresh_interval_ms?: number;
+}
+
+const TABLE_COLUMN_PREFERENCES_META_KEY = 'table_column_preferences';
+
+interface CacheState {
+  isInitialized: boolean;
+  isComplete: boolean;
+  lastUpdate: string | null;
+}
+
+interface UpdateCache {
+  lastCheck: number;
+  data: UpdateCheckResponse | null;
+}
+
+interface AlertSyncQuery {
+  origin?: string;
+  scenario?: string;
+  includeCapi?: boolean;
+  singleScopeOnly?: boolean;
+}
+
+interface SyncHistorySummary {
+  historicalAlerts: number;
+  historicalDecisions: number;
+  historicalErrors: string[];
+  activeDecisionAlerts: number;
+  activeDecisions: number;
+  activeNetCachedAlerts: number;
+  activeNetCachedDecisions: number;
+  activePrunedAlerts: number;
+  activePrunedDecisions: number;
+  activeErrors: string[];
+  errors: string[];
+  state: 'complete' | 'partial' | 'failed';
+  cachedAlerts: number;
+  cachedDecisions: number;
+}
+
+interface WindowSyncSummary {
+  alerts: number;
+  decisions: number;
+  errors: string[];
+  successfulWindows: number;
+}
+
+interface ActiveWindowSyncSummary {
+  alerts: AlertRecord[];
+  errors: string[];
+  successfulWindows: number;
+}
+
+interface CachedDecisionRecord {
+  id: string;
+  value?: string;
+  raw_data: string;
+}
+
+interface CachedAlertRecord {
+  id: string;
+  sourceValue?: string;
+  raw_data: string;
+}
+
+interface PageRequest {
+  page: number;
+  pageSize: number;
+}
+
+interface AlertListFilters {
+  q: string;
+  ip: string;
+  country: string;
+  scenario: string;
+  as: string;
+  date: string;
+  dateStart: string;
+  dateEnd: string;
+  target: string;
+  simulation: string;
+  timezoneOffsetMinutes: number;
+}
+
+interface DecisionListFilters {
+  q: string;
+  alertId: string;
+  country: string;
+  scenario: string;
+  as: string;
+  ip: string;
+  target: string;
+  dateStart: string;
+  dateEnd: string;
+  simulation: string;
+  showDuplicates: boolean;
+  timezoneOffsetMinutes: number;
+}
+
+interface DashboardStatsFilters {
+  country: string;
+  scenario: string;
+  as: string;
+  ip: string;
+  target: string;
+  dateStart: string;
+  dateEnd: string;
+  simulation: DashboardSimulationFilter;
+  granularity: DashboardGranularity;
+  timezoneOffsetMinutes: number;
+}
+
+interface DashboardStatsCache {
+  key: string;
+  alerts: DashboardAlertStatsRecord[];
+  decisions: DashboardDecisionStatsRecord[];
+  totals: DashboardStatsTotals;
+}
+
+interface DashboardAlertStatsRecord {
+  createdAt: string;
+  timestamp: number;
+  country?: string;
+  scenario?: string;
+  asName?: string;
+  ip?: string;
+  target?: string;
+  simulated: boolean;
+}
+
+interface DashboardDecisionStatsRecord {
+  createdAt: string;
+  stopAt?: string;
+  timestamp: number;
+  stopTimestamp: number;
+  value?: string;
+  simulated: boolean;
+}
+
+interface DashboardStatsAccumulator {
+  alerts: number;
+  liveAlerts: number;
+  simulatedAlerts: number;
+  countries: Map<string, { count: number; liveCount: number; simulatedCount: number }>;
+  scenarios: Map<string, number>;
+  asNames: Map<string, number>;
+  targets: Map<string, number>;
+  liveAlertBuckets: Map<string, number>;
+  simulatedAlertBuckets: Map<string, number>;
+}
+
+interface DashboardDecisionAccumulator {
+  decisions: number;
+  simulatedDecisions: number;
+  liveDecisionBuckets: Map<string, number>;
+  simulatedDecisionBuckets: Map<string, number>;
+}
+const NOTIFICATION_SECRET_KEY_META_KEY = 'notification_secret_key';
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const LEGACY_UNFILTERED_ALERT_ORIGIN_TOKENS = new Set(['none']);
+const CAPI_ALERT_ORIGIN = 'CAPI';
+const LISTS_ALERT_ORIGIN = 'lists';
+const COMMUNITY_BLOCKLIST_SOURCE_SCOPE = 'crowdsecurity/community-blocklist';
+const LIST_SOURCE_SCOPE_PREFIX = 'lists:';
+const IPV4_RE = /^(\d{1,3}\.){3}\d{1,3}(\/\d{1,2})?$/;
+const IPV6_RE = /^([0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}(\/\d{1,3})?$/;
+
+function usesSingleScopeAlertQuery(origin: string | undefined): boolean {
+  return origin === CAPI_ALERT_ORIGIN || origin === LISTS_ALERT_ORIGIN;
+}
+
+function getAlertFallbackOrigins(alert: Pick<AlertRecord, 'decisions' | 'source'>): string[] {
+  const decisionOrigins = collectDistinctOrigins(alert.decisions);
+  if (decisionOrigins.length > 0) return decisionOrigins;
+
+  const sourceScope = typeof alert.source?.scope === 'string' ? alert.source.scope.trim() : '';
+  if (sourceScope === COMMUNITY_BLOCKLIST_SOURCE_SCOPE) {
+    return [CAPI_ALERT_ORIGIN];
+  }
+  if (sourceScope.startsWith(LIST_SOURCE_SCOPE_PREFIX)) {
+    return [LISTS_ALERT_ORIGIN];
+  }
+
+  return [];
+}
+
+function countAlertDecisions(alerts: AlertRecord[]): number {
+  return alerts.reduce((total, alert) => total + (Array.isArray(alert.decisions) ? alert.decisions.length : 0), 0);
+}
+
+function formatSignedCount(count: number): string {
+  return count > 0 ? `+${count}` : String(count);
+}
+
+function readUpdateCheckOverrides(query: Record<string, string | string[]>): UpdateCheckOverrides {
+  return {
+    branch: readSingleQueryValue(query.branch),
+    commitHash: readSingleQueryValue(query.commit_hash),
+    version: readSingleQueryValue(query.version),
+  };
+}
+
+function readSingleQueryValue(value: string | string[] | undefined): string | undefined {
+  if (Array.isArray(value)) {
+    return value[0];
+  }
+  return value;
+}
+
+export function createApp(options: CreateAppOptions = {}): AppController {
+  const config = options.config || createRuntimeConfig();
+  const database = options.database || new CrowdsecDatabase({ dbDir: config.dbDir });
+  const lapiClient = options.lapiClient || new LapiClient({
+    crowdsecUrl: config.crowdsecUrl,
+    auth: config.crowdsecAuth,
+    simulationsEnabled: config.simulationsEnabled,
+    lookbackPeriod: config.lookbackPeriod,
+    requestTimeoutMs: config.lapiRequestTimeoutMs,
+    version: config.version,
+  });
+  const checkForUpdates = options.updateChecker || createUpdateChecker({
+    dockerImageRef: config.dockerImageRef,
+    branch: config.branch,
+    commitHash: config.commitHash,
+    version: config.version,
+    enabled: config.updateCheckEnabled,
+  });
+  const notificationSecretKey = resolveNotificationSecretKey(database, config.notificationSecretKey);
+  const notificationSecretStore = createNotificationSecretStore(notificationSecretKey);
+  const notificationOutboundGuard = createNotificationOutboundGuard({
+    allowPrivateAddresses: config.notificationAllowPrivateAddresses,
+  });
+  const notificationService = createNotificationService({
+    database,
+    fetchImpl: options.notificationFetchImpl,
+    mqttPublishImpl: options.mqttPublishImpl,
+    updateChecker: checkForUpdates,
+    getLapiStatus: () => lapiClient.getStatus(),
+    outboundGuard: notificationOutboundGuard,
+    secretStore: notificationSecretStore,
+    debugPayloads: config.notificationDebugPayloads,
+  });
+
+  const app = new Hono();
+  const distRoot = options.distRoot || path.resolve(process.cwd(), 'dist/client');
+  const staticFiles = [
+    '/logo.svg',
+    '/favicon.ico',
+    '/robots.txt',
+    '/world-50m.json',
+    '/favicon-96x96.png',
+    '/apple-touch-icon.png',
+    '/android-chrome-192x192.png',
+    '/android-chrome-512x512.png',
+  ];
+
+  const syncStatus: SyncStatus = {
+    isSyncing: false,
+    progress: 0,
+    message: '',
+    startedAt: null,
+    completedAt: null,
+    state: 'idle',
+    errors: [],
+  };
+
+  const cache: CacheState = {
+    isInitialized: false,
+    isComplete: false,
+    lastUpdate: null,
+  };
+  let dashboardStatsCache: DashboardStatsCache | null = null;
+
+  const persistedConfig = loadPersistedConfig(database);
+  let refreshIntervalMs = persistedConfig.refresh_interval_ms ?? config.refreshIntervalMs;
+  let initializationPromise: Promise<SyncHistorySummary | null> | null = null;
+  let isFirstSync = true;
+  let lastRequestTime = Date.now();
+  let lastFullRefreshTime = Date.now();
+  let schedulerTimeout: ReturnType<typeof setTimeout> | null = null;
+  let isSchedulerRunning = false;
+  let bootstrapRetryTimeout: ReturnType<typeof setTimeout> | null = null;
+  let bootstrapPromise: Promise<boolean> | null = null;
+  let bootstrapWaitLogged = false;
+
+  console.log(`Cache Configuration:
+  Lookback Period: ${config.lookbackPeriod} (${config.lookbackMs}ms)
+  Refresh Interval: ${getIntervalName(refreshIntervalMs)} (${persistedConfig.refresh_interval_ms !== undefined ? 'from saved config' : 'from env'})
+  LAPI Request Timeout: ${getIntervalName(config.lapiRequestTimeoutMs)}
+  Alert Sync Chunk: ${getIntervalName(config.alertSyncChunkMs)}
+  Alert Sync Min Chunk: ${getIntervalName(config.alertSyncMinChunkMs)}
+  Auth Mode: ${config.crowdsecAuthMode}
+  Simulations: ${config.simulationsEnabled ? 'Enabled' : 'Disabled'}
+  Alert Filter Mode: ${config.alertFilterMode}
+  Alert Include Origins: ${config.alertIncludeOrigins.length > 0 ? config.alertIncludeOrigins.join(', ') : 'Disabled'}
+  Alert Exclude Origins: ${config.alertExcludeOrigins.length > 0 ? config.alertExcludeOrigins.join(', ') : 'Disabled'}
+  Alert Include CAPI: ${config.alertIncludeCapi ? 'Enabled' : 'Disabled'}
+  Alert Include Origin Empty: ${config.alertIncludeOriginEmpty ? 'Enabled' : 'Disabled'}
+  Alert Exclude Origin Empty: ${config.alertExcludeOriginEmpty ? 'Enabled' : 'Disabled'}
+  Bootstrap Retry: ${config.bootstrapRetryEnabled ? getIntervalName(config.bootstrapRetryDelayMs) : 'Disabled'}
+  Notification Secret Storage: Encrypted (${config.notificationSecretKey ? 'configured key' : 'auto-generated key'})
+  Notification Private Destinations: ${config.notificationAllowPrivateAddresses ? 'Allowed' : 'Blocked'}
+`);
+
+  if (!lapiClient.hasAuthConfig()) {
+    console.warn(
+      'WARNING: CrowdSec LAPI authentication is not configured. Set CROWDSEC_USER/CROWDSEC_PASSWORD or CROWDSEC_TLS_CERT_PATH/CROWDSEC_TLS_KEY_PATH for full functionality.',
+    );
+  }
+
+  app.use('*', compress());
+  app.use('*', async (context, next) => {
+    await next();
+    context.header('X-Content-Type-Options', 'nosniff');
+    context.header('X-Frame-Options', 'DENY');
+    context.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+    context.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  });
+
+  app.use('*', activityTrackerMiddleware);
+
+  const healthHandler = (context: HonoContext) => context.json({ status: 'ok' });
+  app.get('/api/health', healthHandler);
+  if (config.basePath) {
+    app.get(`${config.basePath}/api/health`, healthHandler);
+  }
+
+  app.get(`${config.basePath}/api/alerts`, ensureAuth, async (context) => {
+    try {
+      if (refreshIntervalMs === 0) {
+        await updateCache();
+      }
+
+      if (!cache.isInitialized) {
+        await ensureBootstrapReady('alerts request');
+      }
+
+      const since = new Date(Date.now() - config.lookbackMs).toISOString();
+      const alerts = hydrateAlertsBatch(database.getAlertsSince(since))
+        .map((alert) => applySimulationModeToAlert(alert, config.simulationsEnabled))
+        .filter((alert): alert is AlertRecord => alert !== null)
+        .map((alert) => toSlimAlert(alert))
+        .sort((left, right) => new Date(right.created_at).getTime() - new Date(left.created_at).getTime());
+
+      const pageRequest = getPageRequest(context);
+      if (pageRequest) {
+        const filters = getAlertListFilters(context);
+        const compiledSearch = compileAlertSearch(filters.q, {
+          machineEnabled: true,
+          originEnabled: true,
+        });
+        if (!compiledSearch.ok) {
+          return context.json(toSearchErrorResponse(compiledSearch.error), 400);
+        }
+        const filteredAlerts = alerts.filter((alert) =>
+          matchesAlertListFilters(alert, filters) &&
+          compiledSearch.predicate(alert),
+        );
+        return context.json(toPaginatedResponse(
+          filteredAlerts,
+          pageRequest,
+          alerts.length,
+          filteredAlerts.map((alert) => alert.id),
+        ));
+      }
+
+      return context.json(alerts);
+    } catch (error: any) {
+      console.error('Error serving alerts from database:', error.message);
+      return context.json({ error: 'Failed to retrieve alerts' }, 500);
+    }
+  });
+
+  app.post(`${config.basePath}/api/alerts/bulk-delete`, ensureAuth, async (context) => {
+    const doRequest = async () => {
+      const body = await context.req.json<BulkDeleteRequest>();
+      if (!Array.isArray(body.ids) || body.ids.length === 0) {
+        return context.json({ error: 'At least one alert ID is required' }, 400);
+      }
+      const ids = normalizeDeleteIds(body.ids);
+      if (ids.length !== body.ids.length) {
+        return context.json({ error: 'Alert IDs must be numeric' }, 400);
+      }
+
+      const result = await deleteAlertsByIds(ids);
+      return context.json(result);
+    };
+
+    try {
+      return await doRequest();
+    } catch (error) {
+      return handleApiError(error as AnyError, context, 'bulk deleting alerts', doRequest);
+    }
+  });
+
+  app.get(`${config.basePath}/api/alerts/:id`, ensureAuth, async (context) => {
+    const alertId = String(context.req.param('id'));
+    if (!/^\d+$/.test(alertId)) {
+      return context.json({ error: 'Invalid alert ID' }, 400);
+    }
+
+    const doRequest = async () => {
+      const alertData = await lapiClient.getAlertById(alertId);
+      const normalizedAlert = normalizeAlertDetail(alertData, alertId);
+      if (!normalizedAlert) {
+        return context.json({ error: 'Alert not found' }, 404);
+      }
+
+      const payload = applySimulationModeToAlert(hydrateAlertWithDecisions(normalizedAlert), config.simulationsEnabled);
+      if (!payload) {
+        return context.json({ error: 'Alert not found' }, 404);
+      }
+      return context.json(payload);
+    };
+
+    try {
+      return await doRequest();
+    } catch (error) {
+      return handleApiError(error as AnyError, context, 'fetching alert details', doRequest);
+    }
+  });
+
+  app.delete(`${config.basePath}/api/alerts/:id`, ensureAuth, async (context) => {
+    const alertId = String(context.req.param('id'));
+    if (!/^\d+$/.test(alertId)) {
+      return context.json({ error: 'Invalid alert ID' }, 400);
+    }
+
+    const doRequest = async () => {
+      const result = await deleteAlertFromLapi(alertId);
+      database.deleteAlert(alertId);
+      database.deleteDecisionsByAlertId(alertId);
+      dashboardStatsCache = null;
+      return context.json((result as object) || { message: 'Deleted' });
+    };
+
+    try {
+      return await doRequest();
+    } catch (error) {
+      return handleApiError(error as AnyError, context, 'deleting alert', doRequest);
+    }
+  });
+
+  app.get(`${config.basePath}/api/decisions`, ensureAuth, async (context) => {
+    try {
+      if (refreshIntervalMs === 0) {
+        await updateCache();
+      }
+
+      if (!cache.isInitialized) {
+        await ensureBootstrapReady('decisions request');
+      }
+
+      const includeExpired = context.req.query('include_expired') === 'true';
+      const now = new Date().toISOString();
+      const since = new Date(Date.now() - config.lookbackMs).toISOString();
+      const rows = includeExpired
+        ? database.getDecisionsSince(since, now)
+        : database.getActiveDecisions(now);
+
+      let decisions = rows.map((row) => {
+        const decision = JSON.parse(row.raw_data) as AlertDecision & Record<string, unknown>;
+        if (decision.alert_id === undefined && row.alert_id !== undefined && row.alert_id !== null) {
+          decision.alert_id = row.alert_id;
+        }
+        return toDecisionListItem(decision, includeExpired);
+      });
+      if (!config.simulationsEnabled) {
+        decisions = decisions.filter((decision) => !decision.simulated);
+      }
+      decisions = markDuplicateDecisions(decisions);
+      decisions.sort((left, right) => new Date(right.created_at).getTime() - new Date(left.created_at).getTime());
+
+      const pageRequest = getPageRequest(context);
+      if (pageRequest) {
+        const filters = getDecisionListFilters(context);
+        const compiledSearch = compileDecisionSearch(filters.q, {
+          machineEnabled: true,
+          originEnabled: true,
+        });
+        if (!compiledSearch.ok) {
+          return context.json(toSearchErrorResponse(compiledSearch.error), 400);
+        }
+        const filteredDecisions = decisions.filter((decision) =>
+          matchesDecisionListFilters(decision, filters) &&
+          compiledSearch.predicate(decision),
+        );
+        return context.json(toPaginatedResponse(
+          filteredDecisions,
+          pageRequest,
+          decisions.length,
+          filteredDecisions
+            .filter((decision) => !isDecisionListItemExpired(decision))
+            .map((decision) => decision.id),
+        ));
+      }
+
+      return context.json(decisions);
+    } catch (error: any) {
+      console.error('Error serving decisions from database:', error.message);
+      return context.json({ error: 'Failed to retrieve decisions' }, 500);
+    }
+  });
+
+  app.get(`${config.basePath}/api/config`, ensureAuth, (context) => {
+    const hours = lookbackHours(config.lookbackPeriod);
+    const payload: ConfigResponse = {
+      lookback_period: config.lookbackPeriod,
+      lookback_hours: hours,
+      lookback_days: Math.max(1, Math.round(hours / 24)),
+      refresh_interval: refreshIntervalMs,
+      current_interval_name: getIntervalName(refreshIntervalMs),
+      lapi_status: lapiClient.getStatus(),
+      sync_status: syncStatus,
+      simulations_enabled: config.simulationsEnabled,
+      machine_features_enabled: true,
+      origin_features_enabled: true,
+      table_column_preferences: loadTableColumnPreferences(database),
+    };
+
+    return context.json(payload);
+  });
+
+  app.put(`${config.basePath}/api/config/table-columns`, ensureAuth, async (context) => {
+    try {
+      const body = await context.req.json<UpdateTableColumnsRequest>();
+      const table = body.table;
+      if (!isTableColumnPreferenceTable(table)) {
+        return context.json({ error: 'Invalid table. Must be one of: alerts, decisions' }, 400);
+      }
+      const viewport = body.viewport || 'desktop';
+      if (!isTableColumnPreferenceViewport(viewport)) {
+        return context.json({ error: 'Invalid viewport. Must be one of: desktop, mobile' }, 400);
+      }
+
+      if (!Array.isArray(body.visible_columns)) {
+        return context.json({ error: 'visible_columns must be an array' }, 400);
+      }
+
+      const validColumnIds = getTableColumnIdSet(table);
+      const visibleColumns: TableColumnId[] = [];
+      const seenColumnIds = new Set<string>();
+      for (const columnId of body.visible_columns) {
+        if (typeof columnId !== 'string' || !validColumnIds.has(columnId as TableColumnId)) {
+          return context.json({ error: `Invalid column for ${table}: ${String(columnId)}` }, 400);
+        }
+        if (!seenColumnIds.has(columnId)) {
+          seenColumnIds.add(columnId);
+          visibleColumns.push(columnId as TableColumnId);
+        }
+      }
+
+      const nextPreferences = loadTableColumnPreferences(database);
+      nextPreferences[table][viewport] = visibleColumns;
+      saveTableColumnPreferences(database, nextPreferences);
+
+      return context.json({
+        success: true,
+        table_column_preferences: nextPreferences,
+      });
+    } catch (error: any) {
+      console.error('Error updating table columns:', error.message);
+      return context.json({ error: 'Failed to update table columns' }, 500);
+    }
+  });
+
+  app.put(`${config.basePath}/api/config/refresh-interval`, ensureAuth, async (context) => {
+    try {
+      const body = await context.req.json<{ interval?: string }>();
+      const interval = body.interval;
+
+      if (!interval) {
+        return context.json({ error: 'interval is required' }, 400);
+      }
+
+      const validIntervals = ['manual', '0', '5s', '30s', '1m', '5m'];
+      if (!validIntervals.includes(interval)) {
+        return context.json({ error: `Invalid interval. Must be one of: ${validIntervals.join(', ')}` }, 400);
+      }
+
+      const nextInterval = parseRefreshInterval(interval);
+      const previous = getIntervalName(refreshIntervalMs);
+      refreshIntervalMs = nextInterval;
+      savePersistedConfig(database, { refresh_interval_ms: nextInterval });
+      startRefreshScheduler();
+      console.log(`Refresh interval changed: ${previous} -> ${interval} (${nextInterval}ms)`);
+
+      return context.json({
+        success: true,
+        old_interval: previous,
+        new_interval: interval,
+        new_interval_ms: nextInterval,
+        message: `Refresh interval updated to ${interval}`,
+      });
+    } catch (error: any) {
+      console.error('Error updating refresh interval:', error.message);
+      return context.json({ error: 'Failed to update refresh interval' }, 500);
+    }
+  });
+
+  app.get(`${config.basePath}/api/notifications`, ensureAuth, (context) => {
+    const pageRequest = getPageRequest(context) || { page: 1, pageSize: 50 };
+    return context.json(notificationService.listNotifications(pageRequest.page, pageRequest.pageSize));
+  });
+
+  app.post(`${config.basePath}/api/cleanup/by-ip`, ensureAuth, async (context) => {
+    const doRequest = async () => {
+      const body = await context.req.json<CleanupByIpRequest>();
+      const ip = String(body.ip || '').trim();
+      if (!isValidIpOrRange(ip)) {
+        return context.json({ error: 'Invalid IP address format' }, 400);
+      }
+
+      const result = await deleteEntriesByIp(ip);
+      return context.json(result);
+    };
+
+    try {
+      return await doRequest();
+    } catch (error) {
+      return handleApiError(error as AnyError, context, 'deleting entries by IP', doRequest);
+    }
+  });
+
+  app.post(`${config.basePath}/api/notifications/:id/read`, ensureAuth, (context) => {
+    const id = String(context.req.param('id'));
+    const updated = notificationService.markNotificationRead(id);
+    if (!updated) {
+      return context.json({ error: 'Notification not found' }, 404);
+    }
+    return context.json({ success: true });
+  });
+
+  app.post(`${config.basePath}/api/notifications/bulk-read`, ensureAuth, async (context) => {
+    const body = await context.req.json<BulkDeleteRequest>();
+    const ids = normalizeNotificationIds(body.ids);
+    if (ids.length === 0) {
+      return context.json({ error: 'At least one notification ID is required' }, 400);
+    }
+
+    return context.json({ updated: notificationService.markNotificationsRead(ids) });
+  });
+
+  app.post(`${config.basePath}/api/notifications/bulk-delete`, ensureAuth, async (context) => {
+    const body = await context.req.json<BulkDeleteRequest>();
+    const ids = normalizeNotificationIds(body.ids);
+    if (ids.length === 0) {
+      return context.json({ error: 'At least one notification ID is required' }, 400);
+    }
+
+    return context.json({ deleted: notificationService.deleteNotifications(ids) });
+  });
+
+  app.post(`${config.basePath}/api/notifications/delete-read`, ensureAuth, () =>
+    Response.json({ deleted: notificationService.deleteReadNotifications() }),
+  );
+
+  app.delete(`${config.basePath}/api/notifications/:id`, ensureAuth, (context) => {
+    const id = String(context.req.param('id'));
+    if (!notificationService.deleteNotification(id)) {
+      return context.json({ error: 'Notification not found' }, 404);
+    }
+
+    return context.json({ success: true });
+  });
+
+  app.get(`${config.basePath}/api/notifications/settings`, ensureAuth, () => Response.json(notificationService.listSettings()));
+
+  app.post(`${config.basePath}/api/notification-channels`, ensureAuth, async (context) => {
+    try {
+      const body = await context.req.json<UpsertNotificationChannelRequest>();
+      return context.json(notificationService.createChannel(body), 201);
+    } catch (error: any) {
+      return context.json({ error: error.message || 'Failed to create notification channel' }, 400);
+    }
+  });
+
+  app.put(`${config.basePath}/api/notification-channels/:id`, ensureAuth, async (context) => {
+    try {
+      const id = String(context.req.param('id'));
+      const body = await context.req.json<UpsertNotificationChannelRequest>();
+      return context.json(notificationService.updateChannel(id, body));
+    } catch (error: any) {
+      const status = error.message === 'Notification channel not found' ? 404 : 400;
+      return context.json({ error: error.message || 'Failed to update notification channel' }, status);
+    }
+  });
+
+  app.delete(`${config.basePath}/api/notification-channels/:id`, ensureAuth, (context) => {
+    const id = String(context.req.param('id'));
+    notificationService.deleteChannel(id);
+    return context.json({ success: true });
+  });
+
+  app.post(`${config.basePath}/api/notification-channels/:id/test`, ensureAuth, async (context) => {
+    try {
+      const id = String(context.req.param('id'));
+      await notificationService.testChannel(id);
+      return context.json({ success: true });
+    } catch (error: any) {
+      const status = error.message === 'Notification channel not found' ? 404 : 400;
+      return context.json({ error: error.message || 'Failed to send test notification' }, status);
+    }
+  });
+
+  app.post(`${config.basePath}/api/notification-rules`, ensureAuth, async (context) => {
+    try {
+      const body = await context.req.json<UpsertNotificationRuleRequest>();
+      return context.json(notificationService.createRule(body), 201);
+    } catch (error: any) {
+      return context.json({ error: error.message || 'Failed to create notification rule' }, 400);
+    }
+  });
+
+  app.put(`${config.basePath}/api/notification-rules/:id`, ensureAuth, async (context) => {
+    try {
+      const id = String(context.req.param('id'));
+      const body = await context.req.json<UpsertNotificationRuleRequest>();
+      return context.json(notificationService.updateRule(id, body));
+    } catch (error: any) {
+      const status = error.message === 'Notification rule not found' ? 404 : 400;
+      return context.json({ error: error.message || 'Failed to update notification rule' }, status);
+    }
+  });
+
+  app.delete(`${config.basePath}/api/notification-rules/:id`, ensureAuth, (context) => {
+    const id = String(context.req.param('id'));
+    notificationService.deleteRule(id);
+    return context.json({ success: true });
+  });
+
+  app.post(`${config.basePath}/api/cache/clear`, ensureAuth, async (context) => {
+    try {
+      console.log('Manual cache clear requested');
+      database.clearSyncData();
+      cache.isInitialized = false;
+      cache.lastUpdate = null;
+      dashboardStatsCache = null;
+      isFirstSync = true;
+      await ensureBootstrapReady('manual cache clear');
+
+      return context.json({
+        success: true,
+        message: 'Cache cleared and re-synced',
+        alert_count: database.countAlerts(),
+      });
+    } catch (error: any) {
+      console.error('Error clearing cache:', error.message);
+      return context.json({ error: 'Failed to clear cache' }, 500);
+    }
+  });
+
+  app.get(`${config.basePath}/api/stats/alerts`, ensureAuth, async (context) => {
+    try {
+      if (refreshIntervalMs === 0) {
+        await updateCache();
+      }
+
+      if (!cache.isInitialized) {
+        await ensureBootstrapReady('stats alerts request');
+      }
+
+      const since = new Date(Date.now() - config.lookbackMs).toISOString();
+      const alerts = hydrateAlertsBatch(database.getAlertsSince(since))
+        .map((hydratedAlert) => {
+          const alert = applySimulationModeToAlert(
+            hydratedAlert,
+            config.simulationsEnabled,
+          );
+          if (!alert) {
+            return null;
+          }
+          const payload: StatsAlert = {
+            created_at: alert.created_at,
+            kind: typeof alert.kind === 'string' ? alert.kind : undefined,
+            scenario: resolveAlertScenario(alert),
+            source: alert.source
+              ? {
+                  ip: alert.source.ip,
+                  value: alert.source.value,
+                  range: alert.source.range,
+                  cn: alert.source.cn,
+                  as_name: alert.source.as_name,
+                  scope: alert.source.scope,
+                }
+              : null,
+            target: alert.target,
+            simulated: isAlertSimulated(alert),
+          };
+          return payload;
+        })
+        .filter((alert): alert is StatsAlert => alert !== null)
+        .sort((left, right) => new Date(right.created_at).getTime() - new Date(left.created_at).getTime());
+
+      return context.json(alerts);
+    } catch (error: any) {
+      console.error('Error serving stats alerts from database:', error.message);
+      return context.json({ error: 'Failed to retrieve alert statistics' }, 500);
+    }
+  });
+
+  app.get(`${config.basePath}/api/stats/decisions`, ensureAuth, async (context) => {
+    try {
+      if (refreshIntervalMs === 0) {
+        await updateCache();
+      }
+
+      if (!cache.isInitialized) {
+        await ensureBootstrapReady('stats decisions request');
+      }
+
+      const since = new Date(Date.now() - config.lookbackMs).toISOString();
+      const now = new Date().toISOString();
+      const decisions = database
+        .getDecisionsSince(since, now)
+        .map((row) => {
+          const decision = JSON.parse(row.raw_data) as Record<string, unknown>;
+          const payload: StatsDecision = {
+            id: decision.id as string | number,
+            created_at: String(decision.created_at || ''),
+            scenario: typeof decision.scenario === 'string' ? decision.scenario : undefined,
+            value: typeof decision.value === 'string' ? decision.value : undefined,
+            stop_at: typeof decision.stop_at === 'string' ? decision.stop_at : undefined,
+            target: typeof decision.target === 'string' ? decision.target : undefined,
+            simulated: normalizeDecisionSimulated(decision),
+          };
+          return payload;
+        })
+        .filter((decision) => config.simulationsEnabled || !decision.simulated)
+        .sort((left, right) => new Date(right.created_at).getTime() - new Date(left.created_at).getTime());
+
+      return context.json(decisions);
+    } catch (error: any) {
+      console.error('Error serving stats decisions from database:', error.message);
+      return context.json({ error: 'Failed to retrieve decision statistics' }, 500);
+    }
+  });
+
+  app.get(`${config.basePath}/api/dashboard/stats`, ensureAuth, async (context) => {
+    try {
+      if (refreshIntervalMs === 0) {
+        await updateCache();
+      }
+
+      if (!cache.isInitialized) {
+        await ensureBootstrapReady('dashboard stats request');
+      }
+
+      return context.json(buildDashboardStats(getDashboardStatsFilters(context)));
+    } catch (error: any) {
+      console.error('Error serving dashboard statistics from database:', error.message);
+      return context.json({ error: 'Failed to retrieve dashboard statistics' }, 500);
+    }
+  });
+
+  app.post(`${config.basePath}/api/decisions`, ensureAuth, async (context) => {
+    const doRequest = async () => {
+      const body = await context.req.json<AddDecisionRequest>();
+      const ip = body.ip;
+      const duration = body.duration || '4h';
+      const reason = body.reason || 'manual';
+      const type = body.type || 'ban';
+
+      if (!ip) {
+        return context.json({ error: 'IP address is required' }, 400);
+      }
+
+      if (!isValidIpOrRange(ip)) {
+        return context.json({ error: 'Invalid IP address format' }, 400);
+      }
+
+      const validTypes = ['ban', 'captcha'];
+      if (!validTypes.includes(type)) {
+        return context.json({ error: `Invalid type. Must be one of: ${validTypes.join(', ')}` }, 400);
+      }
+
+      if (!/^\d+[smhd]$/.test(duration)) {
+        return context.json({ error: 'Invalid duration format. Use e.g. "4h", "30m", "1d"' }, 400);
+      }
+
+      const result = await lapiClient.addDecision(ip, type, duration, reason.slice(0, 256));
+      console.log('Refreshing cache after adding decision...');
+      await updateCacheDelta();
+      return context.json({ message: 'Decision added (via Alert)', result });
+    };
+
+    try {
+      return await doRequest();
+    } catch (error) {
+      return handleApiError(error as AnyError, context, 'adding decision', doRequest);
+    }
+  });
+
+  app.post(`${config.basePath}/api/decisions/bulk-delete`, ensureAuth, async (context) => {
+    const doRequest = async () => {
+      const body = await context.req.json<BulkDeleteRequest>();
+      if (!Array.isArray(body.ids) || body.ids.length === 0) {
+        return context.json({ error: 'At least one decision ID is required' }, 400);
+      }
+      const ids = normalizeDeleteIds(body.ids);
+      if (ids.length !== body.ids.length) {
+        return context.json({ error: 'Decision IDs must be numeric' }, 400);
+      }
+
+      const result = await deleteDecisionsByIds(ids);
+      return context.json(result);
+    };
+
+    try {
+      return await doRequest();
+    } catch (error) {
+      return handleApiError(error as AnyError, context, 'bulk deleting decisions', doRequest);
+    }
+  });
+
+  app.delete(`${config.basePath}/api/decisions/:id`, ensureAuth, async (context) => {
+    const decisionId = String(context.req.param('id'));
+    if (!/^\d+$/.test(decisionId)) {
+      return context.json({ error: 'Invalid decision ID' }, 400);
+    }
+
+    const doRequest = async () => {
+      const result = await deleteDecisionFromLapi(decisionId);
+      console.log(`Removing decision ${decisionId} from local cache...`);
+      database.deleteDecision(decisionId);
+      dashboardStatsCache = null;
+      return context.json((result as object) || { message: 'Deleted' });
+    };
+
+    try {
+      return await doRequest();
+    } catch (error) {
+      return handleApiError(error as AnyError, context, 'deleting decision', doRequest);
+    }
+  });
+
+  app.get(`${config.basePath}/api/update-check`, ensureAuth, async (context) => {
+    try {
+      const status = await checkForUpdates(readUpdateCheckOverrides(context.req.query()));
+      context.header('Cache-Control', 'no-store, no-cache, must-revalidate');
+      context.header('Pragma', 'no-cache');
+      return context.json(status);
+    } catch (error: any) {
+      console.error('Error checking for updates:', error.message);
+      context.header('Cache-Control', 'no-store, no-cache, must-revalidate');
+      context.header('Pragma', 'no-cache');
+      return context.json({ error: 'Update check failed' }, 500);
+    }
+  });
+
+  app.use(`${config.basePath}/assets/*`, async (context, next) => {
+    context.header('Cache-Control', 'public, max-age=31536000, immutable');
+    await next();
+  });
+
+  app.use(
+    `${config.basePath}/assets/*`,
+    serveStatic({
+      root: distRoot,
+      rewriteRequestPath: (requestPath) => (config.basePath ? requestPath.replace(config.basePath, '') : requestPath),
+    }),
+  );
+
+  app.get(`${config.basePath}/assets/*`, (context) => {
+    context.header('Cache-Control', 'no-store, no-cache, must-revalidate');
+    context.header('Pragma', 'no-cache');
+    return context.text('Not Found', 404);
+  });
+
+  staticFiles.forEach((file) => {
+    app.use(
+      `${config.basePath}${file}`,
+      serveStatic({
+        root: distRoot,
+        rewriteRequestPath: (requestPath) => (config.basePath ? requestPath.replace(config.basePath, '') : requestPath),
+      }),
+    );
+  });
+
+  app.get(`${config.basePath}/site.webmanifest`, (context) =>
+    context.json({
+      name: 'CrowdSec Web UI',
+      short_name: 'CrowdSec',
+      icons: [
+        { src: `${config.basePath}/android-chrome-192x192.png`, sizes: '192x192', type: 'image/png' },
+        { src: `${config.basePath}/android-chrome-512x512.png`, sizes: '512x512', type: 'image/png' },
+      ],
+      theme_color: '#ffffff',
+      background_color: '#ffffff',
+      display: 'standalone',
+      start_url: config.basePath || '/',
+    }),
+  );
+
+  app.get(`${config.basePath}/*`, (context) => {
+    try {
+      const indexPath = path.join(distRoot, 'index.html');
+      let html = fs.readFileSync(indexPath, 'utf-8');
+      const safePath = config.basePath.replace(/[^a-zA-Z0-9/_-]/g, '');
+      const configScript = `<script>window.__BASE_PATH__="${safePath}";</script>`;
+      html = html.replace('</head>', `${configScript}\n</head>`);
+
+      if (config.basePath) {
+        html = html.replace(/href="\.\//g, `href="${config.basePath}/`);
+        html = html.replace(/src="\.\//g, `src="${config.basePath}/`);
+      }
+
+      context.header('Cache-Control', 'no-store, no-cache, must-revalidate');
+      context.header('Pragma', 'no-cache');
+      context.header('Expires', '0');
+      return context.html(html);
+    } catch {
+      return context.text('Not Found', 404);
+    }
+  });
+
+  if (config.basePath) {
+    app.get('/', (context) => context.redirect(`${config.basePath}/`));
+  }
+
+  function updateSyncStatus(updates: Partial<SyncStatus>): void {
+    Object.assign(syncStatus, updates);
+  }
+
+  async function runNotificationEvaluation(source: string): Promise<void> {
+    try {
+      await notificationService.evaluateRules();
+    } catch (error: any) {
+      console.error(`Notification evaluation failed during ${source}:`, error.message);
+    }
+  }
+
+  function getLegacyAlertSyncQueries(): AlertSyncQuery[] {
+    const queries: AlertSyncQuery[] = [];
+    let includeUnfiltered = false;
+
+    for (const origin of config.legacyAlertOrigins) {
+      if (LEGACY_UNFILTERED_ALERT_ORIGIN_TOKENS.has(origin.trim().toLowerCase())) {
+        includeUnfiltered = true;
+        continue;
+      }
+      queries.push({
+        origin,
+        includeCapi: origin.trim().toUpperCase() === CAPI_ALERT_ORIGIN,
+        singleScopeOnly: usesSingleScopeAlertQuery(origin),
+      });
+    }
+
+    if (includeUnfiltered) {
+      queries.push({ includeCapi: false });
+    }
+
+    for (const scenario of config.legacyAlertExtraScenarios) {
+      queries.push({ scenario, includeCapi: false });
+    }
+
+    return queries;
+  }
+
+  function getNewAlertSyncQueries(): AlertSyncQuery[] {
+    const queries: AlertSyncQuery[] = [];
+    const includedOrigins = new Set(config.alertIncludeOrigins);
+    const needsUnfilteredNonCapiLane = config.alertIncludeOriginEmpty || config.alertIncludeOrigins.length === 0;
+
+    if (needsUnfilteredNonCapiLane) {
+      queries.push({ includeCapi: false });
+    }
+
+    if (config.alertIncludeCapi) {
+      includedOrigins.add(CAPI_ALERT_ORIGIN);
+    }
+
+    for (const origin of includedOrigins) {
+      if (origin === CAPI_ALERT_ORIGIN && config.alertExcludeOrigins.includes(CAPI_ALERT_ORIGIN)) {
+        continue;
+      }
+
+      queries.push({
+        origin,
+        includeCapi: origin === CAPI_ALERT_ORIGIN,
+        singleScopeOnly: usesSingleScopeAlertQuery(origin),
+      });
+    }
+
+    return queries;
+  }
+
+  function getAlertSyncQueries(): AlertSyncQuery[] {
+    if (config.alertFilterMode === 'legacy') {
+      return getLegacyAlertSyncQueries();
+    }
+    if (config.alertFilterMode === 'new') {
+      return getNewAlertSyncQueries();
+    }
+    return [];
+  }
+
+  function hasExplicitNewAlertIncludes(): boolean {
+    return config.alertIncludeOrigins.length > 0 || config.alertIncludeOriginEmpty;
+  }
+
+  function getEffectiveIncludedOrigins(): Set<string> {
+    const includedOrigins = new Set(config.alertIncludeOrigins);
+    if (config.alertIncludeCapi) {
+      includedOrigins.add(CAPI_ALERT_ORIGIN);
+    }
+    return includedOrigins;
+  }
+
+  function shouldIncludeAlertByOrigin(alert: AlertRecord): boolean {
+    if (config.alertFilterMode !== 'new' || !hasExplicitNewAlertIncludes()) {
+      return true;
+    }
+
+    const effectiveOrigins = getAlertFallbackOrigins(alert);
+    if (effectiveOrigins.length === 0) {
+      return config.alertIncludeOriginEmpty;
+    }
+
+    const includedOrigins = getEffectiveIncludedOrigins();
+    return effectiveOrigins.some((origin) => includedOrigins.has(origin));
+  }
+
+  function shouldExcludeAlertByOrigin(alert: AlertRecord): boolean {
+    const effectiveOrigins = getAlertFallbackOrigins(alert);
+    if (effectiveOrigins.length === 0) {
+      return config.alertExcludeOriginEmpty;
+    }
+
+    if (config.alertExcludeOrigins.length === 0) return false;
+    return effectiveOrigins.some((origin) => config.alertExcludeOrigins.includes(origin));
+  }
+
+  function hasLegacyUnfilteredNonCapiLane(): boolean {
+    return config.legacyAlertOrigins.some((origin) =>
+      LEGACY_UNFILTERED_ALERT_ORIGIN_TOKENS.has(origin.trim().toLowerCase()),
+    );
+  }
+
+  function hasLegacyDefaultNonCapiLane(): boolean {
+    return config.legacyAlertOrigins.length === 0 && config.legacyAlertExtraScenarios.length === 0;
+  }
+
+  function isLegacyCapiIncluded(): boolean {
+    return config.legacyAlertOrigins.some((origin) => origin.trim().toUpperCase() === CAPI_ALERT_ORIGIN);
+  }
+
+  function matchesLegacyExtraScenario(alert: AlertRecord): boolean {
+    if (!alert.scenario || config.legacyAlertExtraScenarios.length === 0) {
+      return false;
+    }
+    return config.legacyAlertExtraScenarios.includes(alert.scenario);
+  }
+
+  function isNonCapiOrigin(origin: string): boolean {
+    return origin !== CAPI_ALERT_ORIGIN;
+  }
+
+  function isCachedAlertAllowedByCurrentFilter(alert: AlertRecord): boolean {
+    const effectiveOrigins = getAlertFallbackOrigins(alert);
+
+    if (config.alertFilterMode === 'new') {
+      if (shouldExcludeAlertByOrigin(alert)) {
+        return false;
+      }
+
+      if (hasExplicitNewAlertIncludes()) {
+        return shouldIncludeAlertByOrigin(alert);
+      }
+
+      if (effectiveOrigins.length === 0) {
+        return !config.alertExcludeOriginEmpty;
+      }
+
+      return effectiveOrigins.some(isNonCapiOrigin) || config.alertIncludeCapi;
+    }
+
+    if (config.alertFilterMode === 'legacy') {
+      const legacyIncludesCapi = isLegacyCapiIncluded();
+      const hasUnfilteredNonCapiLane = hasLegacyUnfilteredNonCapiLane() || hasLegacyDefaultNonCapiLane();
+      const matchesExtraScenario = matchesLegacyExtraScenario(alert);
+
+      if (effectiveOrigins.length === 0) {
+        return hasUnfilteredNonCapiLane || matchesExtraScenario;
+      }
+
+      const hasCapiOrigin = effectiveOrigins.includes(CAPI_ALERT_ORIGIN);
+      const hasAllowedExplicitOrigin = effectiveOrigins.some((origin) =>
+        origin === CAPI_ALERT_ORIGIN
+          ? legacyIncludesCapi
+          : config.legacyAlertOrigins.includes(origin),
+      );
+      const hasAllowedUnfilteredOrigin = effectiveOrigins.some(isNonCapiOrigin) && (hasUnfilteredNonCapiLane || matchesExtraScenario);
+
+      return hasAllowedExplicitOrigin || hasAllowedUnfilteredOrigin || (!hasCapiOrigin && matchesExtraScenario);
+    }
+
+    if (effectiveOrigins.length === 0) {
+      return true;
+    }
+
+    return effectiveOrigins.some(isNonCapiOrigin);
+  }
+
+  function isDecisionOriginAllowedByCurrentFilter(origin: string | undefined): boolean {
+    if (!origin) {
+      if (config.alertFilterMode === 'new') {
+        return hasExplicitNewAlertIncludes()
+          ? config.alertIncludeOriginEmpty && !config.alertExcludeOriginEmpty
+          : !config.alertExcludeOriginEmpty;
+      }
+      if (config.alertFilterMode === 'legacy') {
+        return hasLegacyUnfilteredNonCapiLane() || hasLegacyDefaultNonCapiLane();
+      }
+      return true;
+    }
+
+    if (config.alertFilterMode === 'new') {
+      if (config.alertExcludeOrigins.includes(origin)) {
+        return false;
+      }
+      if (hasExplicitNewAlertIncludes()) {
+        return getEffectiveIncludedOrigins().has(origin);
+      }
+      return origin !== CAPI_ALERT_ORIGIN || config.alertIncludeCapi;
+    }
+
+    if (config.alertFilterMode === 'legacy') {
+      if (origin === CAPI_ALERT_ORIGIN) {
+        return isLegacyCapiIncluded();
+      }
+      return hasLegacyUnfilteredNonCapiLane() || hasLegacyDefaultNonCapiLane() || config.legacyAlertOrigins.includes(origin);
+    }
+
+    return origin !== CAPI_ALERT_ORIGIN;
+  }
+
+  function pruneCachedEntriesForCurrentAlertFilters(): { alerts: number; decisions: number } {
+    const cachedAlerts = database.getAllAlerts();
+    const allAlertIds = new Set<string>();
+    const staleAlertIds: string[] = [];
+    const staleAlertIdSet = new Set<string>();
+
+    for (const row of cachedAlerts) {
+      try {
+        const alert = JSON.parse(row.raw_data) as AlertRecord;
+        if (!alert?.id) {
+          continue;
+        }
+
+        const alertId = String(alert.id);
+        allAlertIds.add(alertId);
+        if (!isCachedAlertAllowedByCurrentFilter(alert)) {
+          staleAlertIds.push(alertId);
+          staleAlertIdSet.add(alertId);
+        }
+      } catch {
+        // Keep malformed cache rows; normal sync reconciliation can replace them.
+      }
+    }
+
+    const remainingAlertIds = new Set([...allAlertIds].filter((id) => !staleAlertIdSet.has(id)));
+    const prunedAlerts = database.deleteCachedAlerts(staleAlertIds);
+    const staleDecisionIds: string[] = [];
+
+    for (const row of database.getAllDecisions()) {
+      try {
+        const decision = JSON.parse(row.raw_data) as { id?: string | number; alert_id?: string | number; origin?: unknown };
+        if (decision.id === undefined || decision.id === null) {
+          continue;
+        }
+
+        const alertId = row.alert_id ?? decision.alert_id;
+        if (alertId !== undefined && alertId !== null && remainingAlertIds.has(String(alertId))) {
+          continue;
+        }
+
+        const origin = normalizeOrigin(decision.origin);
+        if (!isDecisionOriginAllowedByCurrentFilter(origin)) {
+          staleDecisionIds.push(String(decision.id));
+        }
+      } catch {
+        // Keep malformed decision rows for the same reason as malformed alert rows.
+      }
+    }
+
+    const orphanDecisions = database.deleteCachedDecisions(staleDecisionIds);
+    const pruned = {
+      alerts: prunedAlerts.alerts,
+      decisions: prunedAlerts.decisions + orphanDecisions,
+    };
+
+    if (pruned.alerts > 0 || pruned.decisions > 0) {
+      dashboardStatsCache = null;
+      console.log(`Alert filter cleanup: removed ${pruned.alerts} stale cached alerts and ${pruned.decisions} stale cached decisions.`);
+    }
+
+    return pruned;
+  }
+
+  async function fetchAlertsForSync(
+    since: string | null = null,
+    until: string | null = null,
+    hasActiveDecision = false,
+    options: { requireComplete?: boolean } = {},
+  ): Promise<AlertRecord[]> {
+    const configuredQueries = getAlertSyncQueries();
+    if (configuredQueries.length === 0 && config.alertFilterMode === 'new' && hasExplicitNewAlertIncludes()) {
+      return [];
+    }
+
+    const queries = configuredQueries.length === 0 ? [{ includeCapi: false }] : configuredQueries;
+    const resultSets = await Promise.all(queries.map((query) =>
+      lapiClient.fetchAlerts(since, until, hasActiveDecision, {
+        ...query,
+        requireAllScopes: options.requireComplete,
+      }),
+    ));
+
+    const merged = new Map<string, AlertRecord>();
+    for (const resultSet of resultSets) {
+      for (const alert of resultSet) {
+        const typedAlert = alert as AlertRecord;
+        if (!typedAlert?.id) continue;
+        merged.set(String(typedAlert.id), typedAlert);
+      }
+    }
+
+    return Array.from(merged.values())
+      .filter((alert) => shouldIncludeAlertByOrigin(alert))
+      .filter((alert) => !shouldExcludeAlertByOrigin(alert));
+  }
+
+  function processAlertForDatabase(alert: AlertRecord): void {
+    if (!alert || !alert.id) return;
+    const decisions = alert.decisions || [];
+    const alertSource = alert.source || null;
+    const sourceValue = getAlertSourceValue(alertSource);
+    const target = getAlertTarget(alert);
+    const machine = resolveMachineName(alert);
+    const normalizedDecisions = decisions.map((decision) => ({
+      ...decision,
+      simulated: normalizeDecisionSimulated(decision, alert),
+    }));
+    const enrichedAlert: AlertRecord = {
+      ...alert,
+      decisions: normalizedDecisions,
+      target,
+      simulated: isAlertSimulated({
+        ...alert,
+        decisions: normalizedDecisions,
+      }),
+    };
+
+    const alertData: AlertInsertParams = {
+      $id: alert.id,
+      $uuid: alert.uuid || String(alert.id),
+      $created_at: alert.created_at,
+      $scenario: alert.scenario,
+      $source_ip: sourceValue,
+      $message: alert.message || '',
+      $raw_data: JSON.stringify(enrichedAlert),
+    };
+
+    try {
+      database.insertAlert(alertData);
+    } catch (error: any) {
+      if (!String(error.message).includes('UNIQUE constraint')) {
+        console.error(`Failed to insert alert ${alert.id}:`, error.message);
+      }
+    }
+
+    const currentDecisionIds: string[] = [];
+    for (const decision of normalizedDecisions) {
+      currentDecisionIds.push(String(decision.id));
+      const createdAt = decision.created_at || alert.created_at;
+      const stopAt = decision.duration
+        ? new Date(Date.now() + parseGoDuration(decision.duration)).toISOString()
+        : decision.stop_at || createdAt;
+
+      const enrichedDecision = {
+        ...decision,
+        created_at: createdAt,
+        stop_at: stopAt,
+        scenario: decision.scenario || alert.scenario || 'unknown',
+        origin: decision.origin || decision.scenario || alert.scenario || 'unknown',
+        alert_id: alert.id,
+        value: decision.value || sourceValue,
+        type: decision.type || 'ban',
+        country: alertSource?.cn,
+        as: alertSource?.as_name,
+        machine,
+        target,
+        simulated: decision.simulated === true,
+        is_duplicate: false,
+      };
+
+      const decisionData: DecisionInsertParams = {
+        $id: String(decision.id),
+        $uuid: String(decision.id),
+        $alert_id: alert.id,
+        $created_at: createdAt,
+        $stop_at: stopAt,
+        $value: enrichedDecision.value,
+        $type: decision.type,
+        $origin: enrichedDecision.origin,
+        $scenario: enrichedDecision.scenario,
+        $raw_data: JSON.stringify(enrichedDecision),
+      };
+
+      try {
+        database.insertDecision(decisionData);
+      } catch (error: any) {
+        console.error(`Failed to insert decision ${decision.id}:`, error.message);
+      }
+    }
+
+    database.deleteDecisionsByAlertIdExcept(alert.id, currentDecisionIds);
+  }
+
+  function reconcileSyncedAlertWindow(alerts: AlertRecord[], start: string, end: string): { alerts: number; decisions: number } {
+    let pruned = { alerts: 0, decisions: 0 };
+    const keepIds = alerts.map((alert) => alert.id);
+    const reconcileTransaction = database.transaction<AlertRecord[]>((items) => {
+      for (const alert of items) {
+        processAlertForDatabase(alert);
+      }
+      pruned = database.deleteAlertsMissingBetween(start, end, keepIds);
+    });
+
+    reconcileTransaction(alerts);
+    if (pruned.alerts > 0 || pruned.decisions > 0) {
+      dashboardStatsCache = null;
+    }
+    return pruned;
+  }
+
+  function reconcileActiveDecisionAlerts(alerts: AlertRecord[], now: string): { alerts: number; decisions: number } {
+    let pruned = { alerts: 0, decisions: 0 };
+    const keepIds = alerts.map((alert) => alert.id);
+    const since = new Date(Date.now() - config.lookbackMs).toISOString();
+    const reconcileTransaction = database.transaction<AlertRecord[]>((items) => {
+      for (const alert of items) {
+        processAlertForDatabase(alert);
+      }
+      pruned = database.deleteActiveAlertsMissing(keepIds, now, since);
+    });
+
+    reconcileTransaction(alerts);
+    if (pruned.alerts > 0 || pruned.decisions > 0) {
+      dashboardStatsCache = null;
+    }
+    return pruned;
+  }
+
+  function persistSyncedAlerts(alerts: AlertRecord[]): void {
+    const persistTransaction = database.transaction<AlertRecord[]>((items) => {
+      for (const alert of items) {
+        processAlertForDatabase(alert);
+      }
+    });
+
+    persistTransaction(alerts);
+  }
+
+  function mergeAlertRecords(alerts: AlertRecord[]): AlertRecord[] {
+    const merged = new Map<string, AlertRecord>();
+    for (const alert of alerts) {
+      if (!alert?.id) continue;
+      merged.set(String(alert.id), alert);
+    }
+    return Array.from(merged.values());
+  }
+
+  function isTimeoutError(error: unknown): boolean {
+    const candidate = error as { code?: string; message?: string } | null | undefined;
+    return candidate?.code === 'ETIMEDOUT' || /timeout/i.test(candidate?.message || '');
+  }
+
+  function combineWindowSummaries(left: WindowSyncSummary, right: WindowSyncSummary): WindowSyncSummary {
+    return {
+      alerts: left.alerts + right.alerts,
+      decisions: left.decisions + right.decisions,
+      errors: [...left.errors, ...right.errors],
+      successfulWindows: left.successfulWindows + right.successfulWindows,
+    };
+  }
+
+  function combineActiveWindowSummaries(left: ActiveWindowSyncSummary, right: ActiveWindowSyncSummary): ActiveWindowSyncSummary {
+    return {
+      alerts: mergeAlertRecords([...left.alerts, ...right.alerts]),
+      errors: [...left.errors, ...right.errors],
+      successfulWindows: left.successfulWindows + right.successfulWindows,
+    };
+  }
+
+  function formatSyncWindow(startMs: number, endMs: number, nowMs: number): string {
+    return `${toDuration(startMs, nowMs)} -> ${toDuration(endMs, nowMs)} ago`;
+  }
+
+  function canSplitWindow(startMs: number, endMs: number): boolean {
+    return endMs - startMs > config.alertSyncMinChunkMs;
+  }
+
+  function splitWindow(startMs: number, endMs: number): [number, number, number] {
+    const midpoint = Math.floor((startMs + endMs) / 2);
+    return [startMs, midpoint, endMs];
+  }
+
+  async function syncHistoricalWindow(startMs: number, endMs: number, nowMs: number): Promise<WindowSyncSummary> {
+    const windowLabel = formatSyncWindow(startMs, endMs, nowMs);
+    const sinceDuration = toDuration(startMs, nowMs);
+    const untilDuration = toDuration(endMs, nowMs);
+
+    try {
+      const alerts = await fetchAlertsForSync(sinceDuration, untilDuration, false, { requireComplete: true });
+      const decisionCount = countAlertDecisions(alerts);
+      const pruned = reconcileSyncedAlertWindow(
+        alerts,
+        new Date(startMs).toISOString(),
+        new Date(endMs).toISOString(),
+      );
+      if (alerts.length > 0) {
+        console.log(`  -> Imported ${alerts.length} alerts and ${decisionCount} decisions.`);
+      }
+      if (pruned.alerts > 0 || pruned.decisions > 0) {
+        console.log(`  -> Pruned ${pruned.alerts} stale alerts and ${pruned.decisions} stale decisions.`);
+      }
+
+      return {
+        alerts: alerts.length,
+        decisions: decisionCount,
+        errors: [],
+        successfulWindows: 1,
+      };
+    } catch (error: any) {
+      if (isTimeoutError(error) && canSplitWindow(startMs, endMs)) {
+        const [, midpoint] = splitWindow(startMs, endMs);
+        console.warn(`Historical sync window timed out (${windowLabel}); splitting into smaller windows.`);
+        const first = await syncHistoricalWindow(startMs, midpoint, nowMs);
+        const second = await syncHistoricalWindow(midpoint, endMs, nowMs);
+        return combineWindowSummaries(first, second);
+      }
+
+      const errorMessage = `Historical ${windowLabel}: ${error.message}`;
+      console.error('Failed to sync chunk:', error.message);
+      return {
+        alerts: 0,
+        decisions: 0,
+        errors: [errorMessage],
+        successfulWindows: 0,
+      };
+    }
+  }
+
+  async function fetchActiveDecisionWindow(startMs: number, endMs: number, nowMs: number): Promise<ActiveWindowSyncSummary> {
+    const windowLabel = formatSyncWindow(startMs, endMs, nowMs);
+    const sinceDuration = toDuration(startMs, nowMs);
+    const untilDuration = toDuration(endMs, nowMs);
+
+    try {
+      const alerts = await fetchAlertsForSync(sinceDuration, untilDuration, true, { requireComplete: true });
+      return {
+        alerts,
+        errors: [],
+        successfulWindows: 1,
+      };
+    } catch (error: any) {
+      if (isTimeoutError(error) && canSplitWindow(startMs, endMs)) {
+        const [, midpoint] = splitWindow(startMs, endMs);
+        console.warn(`Active-decision sync window timed out (${windowLabel}); splitting into smaller windows.`);
+        const first = await fetchActiveDecisionWindow(startMs, midpoint, nowMs);
+        const second = await fetchActiveDecisionWindow(midpoint, endMs, nowMs);
+        return combineActiveWindowSummaries(first, second);
+      }
+
+      const errorMessage = `Active decisions ${windowLabel}: ${error.message}`;
+      console.error('Failed to sync active decisions window:', error.message);
+      return {
+        alerts: [],
+        errors: [errorMessage],
+        successfulWindows: 0,
+      };
+    }
+  }
+
+  async function fetchActiveDecisionAlertsChunked(lookbackStart: number, now: number): Promise<ActiveWindowSyncSummary> {
+    let currentStart = lookbackStart;
+    let summary: ActiveWindowSyncSummary = {
+      alerts: [],
+      errors: [],
+      successfulWindows: 0,
+    };
+
+    while (currentStart < now) {
+      const currentEnd = Math.min(currentStart + config.alertSyncChunkMs, now);
+      const result = await fetchActiveDecisionWindow(currentStart, currentEnd, now);
+      summary = combineActiveWindowSummaries(summary, result);
+      currentStart = currentEnd;
+    }
+
+    return summary;
+  }
+
+  async function syncHistory(): Promise<SyncHistorySummary> {
+    const showOverlay = isFirstSync;
+    isFirstSync = false;
+    console.log('Starting historical data sync...');
+
+    updateSyncStatus({
+      isSyncing: showOverlay,
+      progress: 0,
+      message: 'Starting historical data sync...',
+      startedAt: new Date().toISOString(),
+      completedAt: null,
+      state: 'syncing',
+      errors: [],
+    });
+
+    const now = Date.now();
+    const lookbackStart = now - config.lookbackMs;
+    const chunkSizeMs = config.alertSyncChunkMs;
+    const totalDuration = now - lookbackStart;
+    let currentStart = lookbackStart;
+    let totalAlerts = 0;
+    let totalDecisions = 0;
+    let successfulWindows = 0;
+    const historicalErrors: string[] = [];
+    let activeDecisionAlertsCount = 0;
+    let activeDecisionsCount = 0;
+    let activeNetCachedAlerts = 0;
+    let activeNetCachedDecisions = 0;
+    let activePrunedAlerts = 0;
+    let activePrunedDecisions = 0;
+    let activeErrors: string[] = [];
+
+    const filterPruned = pruneCachedEntriesForCurrentAlertFilters();
+    if (filterPruned.alerts > 0 || filterPruned.decisions > 0) {
+      updateSyncStatus({
+        message: `Removed ${filterPruned.alerts} stale cached alerts and ${filterPruned.decisions} stale cached decisions before sync.`,
+      });
+    }
+
+    while (currentStart < now) {
+      const currentEnd = Math.min(currentStart + chunkSizeMs, now);
+      const progress = Math.round(((currentEnd - lookbackStart) / totalDuration) * 100);
+      const progressMessage = `Syncing: ${formatSyncWindow(currentStart, currentEnd, now)} (${totalAlerts} alerts, ${totalDecisions} decisions)`;
+
+      updateSyncStatus({
+        progress: Math.min(progress, 90),
+        message: progressMessage,
+      });
+      console.log(progressMessage);
+
+      const result = await syncHistoricalWindow(currentStart, currentEnd, now);
+      totalAlerts += result.alerts;
+      totalDecisions += result.decisions;
+      successfulWindows += result.successfulWindows;
+      historicalErrors.push(...result.errors);
+
+      currentStart = currentEnd;
+      await delay(100);
+    }
+
+    updateSyncStatus({ progress: 95, message: 'Syncing active decisions...' });
+    const activeWindowSummary = await fetchActiveDecisionAlertsChunked(lookbackStart, now);
+    const activeDecisionAlerts = mergeAlertRecords(activeWindowSummary.alerts);
+    const activeDecisionCount = countAlertDecisions(activeDecisionAlerts);
+    const cachedAlertsBeforeActiveSync = database.countAlerts();
+    const cachedDecisionsBeforeActiveSync = database.countDecisions();
+    activeDecisionAlertsCount = activeDecisionAlerts.length;
+    activeDecisionsCount = activeDecisionCount;
+    successfulWindows += activeWindowSummary.successfulWindows;
+    activeErrors = activeWindowSummary.errors;
+
+    if (activeErrors.length === 0) {
+      const pruned = reconcileActiveDecisionAlerts(activeDecisionAlerts, new Date().toISOString());
+      activePrunedAlerts = pruned.alerts;
+      activePrunedDecisions = pruned.decisions;
+    } else if (activeDecisionAlerts.length > 0) {
+      persistSyncedAlerts(activeDecisionAlerts);
+    }
+    activeNetCachedAlerts = database.countAlerts() - cachedAlertsBeforeActiveSync;
+    activeNetCachedDecisions = database.countDecisions() - cachedDecisionsBeforeActiveSync;
+
+    const cachedAlerts = database.countAlerts();
+    const cachedDecisions = database.countDecisions();
+    const errors = [...historicalErrors, ...activeErrors];
+    const state = errors.length === 0
+      ? 'complete'
+      : successfulWindows > 0
+        ? 'partial'
+        : 'failed';
+    const message = state === 'complete'
+      ? `Sync complete. ${cachedAlerts} alerts and ${cachedDecisions} decisions cached.`
+      : state === 'partial'
+        ? `Sync partially complete. ${cachedAlerts} alerts and ${cachedDecisions} decisions cached; ${errors.length} window${errors.length === 1 ? '' : 's'} failed.`
+        : `Sync failed: ${errors[0] || 'no alert windows could be synced'}`;
+
+    updateSyncStatus({
+      isSyncing: false,
+      progress: state === 'failed' ? 0 : 100,
+      message,
+      completedAt: new Date().toISOString(),
+      state,
+      errors,
+    });
+
+    return {
+      historicalAlerts: totalAlerts,
+      historicalDecisions: totalDecisions,
+      historicalErrors,
+      activeDecisionAlerts: activeDecisionAlertsCount,
+      activeDecisions: activeDecisionsCount,
+      activeNetCachedAlerts,
+      activeNetCachedDecisions,
+      activePrunedAlerts,
+      activePrunedDecisions,
+      activeErrors,
+      errors,
+      state,
+      cachedAlerts,
+      cachedDecisions,
+    };
+  }
+
+  async function initializeCache(): Promise<SyncHistorySummary | null> {
+    if (initializationPromise) {
+      console.log('Cache initialization already in progress, waiting...');
+      return initializationPromise;
+    }
+
+    initializationPromise = (async () => {
+      try {
+        console.log('Initializing cache with chunked data load...');
+        const syncSummary = await syncHistory();
+        cache.lastUpdate = new Date().toISOString();
+        cache.isInitialized = syncSummary.state !== 'failed';
+        cache.isComplete = syncSummary.state === 'complete';
+        lapiClient.updateStatus(syncSummary.state === 'complete', syncSummary.errors[0] ? { message: syncSummary.errors[0] } : null);
+        await runNotificationEvaluation('cache initialization');
+        const activeDecisionChanged =
+          syncSummary.activeNetCachedAlerts !== 0 ||
+          syncSummary.activeNetCachedDecisions !== 0 ||
+          syncSummary.activePrunedAlerts !== 0 ||
+          syncSummary.activePrunedDecisions !== 0;
+        const activeDecisionSummary = syncSummary.activeErrors.length > 0
+          ? `  Active decisions: incomplete (${syncSummary.activeErrors.length} failed window${syncSummary.activeErrors.length === 1 ? '' : 's'})`
+          : activeDecisionChanged
+            ? `  Active decisions:
+    Checked:      ${syncSummary.activeDecisionAlerts} alerts and ${syncSummary.activeDecisions} decisions
+    Cache change: ${formatSignedCount(syncSummary.activeNetCachedAlerts)} alerts and ${formatSignedCount(syncSummary.activeNetCachedDecisions)} decisions
+    Pruned stale: ${syncSummary.activePrunedAlerts} alerts and ${syncSummary.activePrunedDecisions} decisions`
+            : `  Active decisions: checked ${syncSummary.activeDecisionAlerts} alerts and ${syncSummary.activeDecisions} decisions; no cache changes`;
+        const errorSummary = syncSummary.errors.length > 0
+          ? `  Errors: ${syncSummary.errors.length} window${syncSummary.errors.length === 1 ? '' : 's'} failed
+`
+          : '';
+        const cacheSummary = `Cache ${syncSummary.state === 'complete' ? 'initialized successfully' : 'initialized partially'}:
+  Historical: ${syncSummary.historicalAlerts} alerts and ${syncSummary.historicalDecisions} decisions fetched
+${activeDecisionSummary}
+  Cache: ${syncSummary.cachedAlerts} alerts and ${syncSummary.cachedDecisions} decisions
+${errorSummary}  Status: ${syncSummary.state}
+  Refresh Interval: ${getIntervalName(refreshIntervalMs)}
+`;
+        if (syncSummary.state === 'complete') {
+          console.log(cacheSummary);
+        } else {
+          console.warn(cacheSummary);
+        }
+        return syncSummary;
+      } catch (error: any) {
+        cache.isInitialized = false;
+        cache.isComplete = false;
+        lapiClient.updateStatus(false, error);
+        console.error('Failed to initialize cache:', error.message);
+        updateSyncStatus({
+          isSyncing: false,
+          progress: 0,
+          message: `Sync failed: ${error.message}`,
+          completedAt: new Date().toISOString(),
+          state: 'failed',
+          errors: [error.message],
+        });
+        return null;
+      } finally {
+        initializationPromise = null;
+      }
+    })();
+
+    return initializationPromise;
+  }
+
+  async function updateCacheDelta(): Promise<void> {
+    if (!cache.isInitialized || !cache.lastUpdate) {
+      console.log('Cache not initialized, performing full load...');
+      await ensureBootstrapReady('delta update full load');
+      return;
+    }
+
+    try {
+      const deltaStartedAt = Date.now();
+      const diffSeconds = Math.ceil((deltaStartedAt - new Date(cache.lastUpdate).getTime()) / 1_000) + 10;
+      const sinceDuration = `${diffSeconds}s`;
+      const deltaStart = new Date(deltaStartedAt - diffSeconds * 1_000).toISOString();
+      const deltaEnd = new Date(deltaStartedAt).toISOString();
+      console.log(`Fetching delta updates (since: ${sinceDuration})...`);
+      const activeLookbackStart = deltaStartedAt - config.lookbackMs;
+      const [newAlerts, activeWindowSummary] = await Promise.all([
+        fetchAlertsForSync(sinceDuration, null, false, { requireComplete: true }),
+        fetchActiveDecisionAlertsChunked(activeLookbackStart, deltaStartedAt),
+      ]);
+      const activeDecisionAlerts = mergeAlertRecords(activeWindowSummary.alerts);
+      const newDecisionCount = countAlertDecisions(newAlerts);
+      const activeDecisionCount = countAlertDecisions(activeDecisionAlerts);
+
+      const deltaPruned = reconcileSyncedAlertWindow(newAlerts, deltaStart, deltaEnd);
+      if (newAlerts.length > 0 || deltaPruned.alerts > 0 || deltaPruned.decisions > 0) {
+        console.log(
+          `Delta update: ${newAlerts.length} alerts and ${newDecisionCount} decisions synced, ${deltaPruned.alerts} stale alerts and ${deltaPruned.decisions} stale decisions pruned`,
+        );
+      }
+
+      const activePruned = activeWindowSummary.errors.length === 0
+        ? reconcileActiveDecisionAlerts(activeDecisionAlerts, new Date().toISOString())
+        : { alerts: 0, decisions: 0 };
+      if (activeWindowSummary.errors.length > 0 && activeDecisionAlerts.length > 0) {
+        persistSyncedAlerts(activeDecisionAlerts);
+      }
+      if (activeDecisionAlerts.length > 0 || activePruned.alerts > 0 || activePruned.decisions > 0) {
+        console.log(
+          `Active decision refresh: ${activeDecisionAlerts.length} alerts and ${activeDecisionCount} decisions synced, ${activePruned.alerts} stale alerts and ${activePruned.decisions} stale decisions pruned`,
+        );
+      }
+      if (activeWindowSummary.errors.length > 0) {
+        throw new Error(`Active decision refresh incomplete: ${activeWindowSummary.errors.join('; ')}`);
+      }
+
+      cache.lastUpdate = new Date().toISOString();
+      lapiClient.updateStatus(true);
+      console.log(`Delta update complete: ${newAlerts.length} alerts and ${newDecisionCount} decisions synced, ${activeDecisionAlerts.length} active decision alerts and ${activeDecisionCount} decisions refreshed`);
+    } catch (error: any) {
+      console.error('Failed to update cache delta:', error.message);
+      lapiClient.updateStatus(false, error);
+    }
+  }
+
+  function cleanupOldData(): void {
+    const cutoff = new Date(Date.now() - config.lookbackMs).toISOString();
+    try {
+      const removedAlerts = database.deleteOldAlerts(cutoff);
+      const removedDecisions = database.deleteOldDecisions(cutoff);
+      console.log(`Cleanup: Removed ${removedAlerts} old alerts, ${removedDecisions} old decisions`);
+    } catch (error: any) {
+      console.error('Cleanup failed:', error.message);
+    }
+  }
+
+  async function updateCache(): Promise<void> {
+    await updateCacheDelta();
+    cleanupOldData();
+    await runNotificationEvaluation('cache update');
+  }
+
+  function clearBootstrapRetryTimeout(): void {
+    if (bootstrapRetryTimeout) {
+      clearTimeout(bootstrapRetryTimeout);
+      bootstrapRetryTimeout = null;
+    }
+  }
+
+  function finalizeBootstrapRecovery(): void {
+    clearBootstrapRetryTimeout();
+    bootstrapWaitLogged = false;
+    if (refreshIntervalMs > 0 && !isSchedulerRunning) {
+      console.log('Bootstrap recovery completed. Starting background refresh scheduler.');
+      startRefreshScheduler();
+    }
+  }
+
+  function scheduleBootstrapRetry(reason = 'retry requested', options: { allowInitialized?: boolean } = {}): void {
+    if (
+      !lapiClient.hasAuthConfig() ||
+      !config.bootstrapRetryEnabled ||
+      (!options.allowInitialized && cache.isInitialized) ||
+      bootstrapRetryTimeout
+    ) {
+      return;
+    }
+
+    console.log(`Bootstrap recovery will retry in ${getIntervalName(config.bootstrapRetryDelayMs)}: ${reason}.`);
+    bootstrapRetryTimeout = setTimeout(() => {
+      bootstrapRetryTimeout = null;
+      void ensureBootstrapReady('bootstrap retry');
+    }, config.bootstrapRetryDelayMs);
+  }
+
+  async function ensureBootstrapReady(source = 'bootstrap'): Promise<boolean> {
+    if (!lapiClient.hasAuthConfig()) {
+      return false;
+    }
+
+    const shouldRetryIncompleteCache = cache.isInitialized && !cache.isComplete && source.includes('retry');
+    if (cache.isInitialized && !shouldRetryIncompleteCache) {
+      if (!cache.isComplete) {
+        scheduleBootstrapRetry(`cache is partially initialized during ${source}`, { allowInitialized: true });
+      }
+      finalizeBootstrapRecovery();
+      return true;
+    }
+
+    if (bootstrapPromise) {
+      console.log(`Bootstrap recovery already in progress, waiting (${source})...`);
+      return bootstrapPromise;
+    }
+
+    bootstrapPromise = (async () => {
+      console.log(`Starting bootstrap recovery (${source})...`);
+      if (!lapiClient.hasToken()) {
+        const loginSuccess = await lapiClient.login(`bootstrap: ${source}`);
+        if (!loginSuccess) {
+          scheduleBootstrapRetry(`authentication failed during ${source}`);
+          return false;
+        }
+      }
+
+      const syncSummary = await initializeCache();
+      if (syncSummary?.state === 'complete') {
+        finalizeBootstrapRecovery();
+        console.log(`Bootstrap recovery completed successfully (${source}).`);
+        return true;
+      }
+
+      if (syncSummary?.state === 'partial') {
+        finalizeBootstrapRecovery();
+        console.warn(`Bootstrap recovery completed partially (${source}); retrying incomplete windows in the background.`);
+        scheduleBootstrapRetry(`partial cache initialization during ${source}`, { allowInitialized: true });
+        return true;
+      }
+
+      console.error(`Bootstrap recovery could not initialize the cache (${source}).`);
+      scheduleBootstrapRetry(`cache initialization failed during ${source}`);
+      return false;
+    })();
+
+    try {
+      return await bootstrapPromise;
+    } finally {
+      bootstrapPromise = null;
+    }
+  }
+
+  async function runSchedulerLoop(): Promise<void> {
+    if (!isSchedulerRunning) return;
+
+    const now = Date.now();
+    const isIdle = now - lastRequestTime > config.idleThresholdMs;
+    const doFullRefresh =
+      !isIdle &&
+      config.fullRefreshIntervalMs > 0 &&
+      now - lastFullRefreshTime > config.fullRefreshIntervalMs;
+
+    try {
+      if (!cache.isInitialized) {
+        if (!bootstrapWaitLogged) {
+          bootstrapWaitLogged = true;
+          console.log('Background refresh is waiting for bootstrap recovery to complete.');
+        }
+        scheduleBootstrapRetry('scheduler waiting for bootstrap');
+      } else if (doFullRefresh) {
+        console.log(`Triggering FULL refresh (last full: ${Math.round((now - lastFullRefreshTime) / 1000)}s ago)...`);
+        await initializeCache();
+        if (cache.isInitialized) {
+          finalizeBootstrapRecovery();
+          console.log('Full refresh completed.');
+        }
+        lastFullRefreshTime = Date.now();
+      } else {
+        console.log(`Background refresh triggered (${isIdle ? 'IDLE' : 'ACTIVE'})...`);
+        await updateCache();
+      }
+    } catch (error) {
+      console.error('Scheduler update failed:', error);
+    }
+
+    if (!isSchedulerRunning) return;
+
+    const currentIdle = Date.now() - lastRequestTime > config.idleThresholdMs;
+    let nextInterval = refreshIntervalMs;
+
+    if (nextInterval > 0 && currentIdle && nextInterval < config.idleRefreshIntervalMs) {
+      nextInterval = config.idleRefreshIntervalMs;
+      console.log(`Idle mode active. Next refresh in ${getIntervalName(nextInterval)}.`);
+    }
+
+    if (nextInterval <= 0) {
+      console.log('Scheduler in manual mode. Stopping loop.');
+      isSchedulerRunning = false;
+      return;
+    }
+
+    schedulerTimeout = setTimeout(() => {
+      void runSchedulerLoop();
+    }, nextInterval);
+  }
+
+  function startRefreshScheduler(): void {
+    stopRefreshScheduler(false);
+    if (refreshIntervalMs <= 0) {
+      console.log('Manual refresh mode - cache will update on each request');
+      return;
+    }
+
+    console.log(`Starting smart scheduler (active: ${getIntervalName(refreshIntervalMs)}, idle: ${getIntervalName(config.idleRefreshIntervalMs)})...`);
+    isSchedulerRunning = true;
+    schedulerTimeout = setTimeout(() => {
+      void runSchedulerLoop();
+    }, refreshIntervalMs);
+  }
+
+  function stopRefreshScheduler(logStop = true): void {
+    if (logStop && (isSchedulerRunning || schedulerTimeout || bootstrapRetryTimeout)) {
+      console.log('Stopping refresh scheduler...');
+    }
+    isSchedulerRunning = false;
+    if (schedulerTimeout) {
+      clearTimeout(schedulerTimeout);
+      schedulerTimeout = null;
+    }
+    if (bootstrapRetryTimeout) {
+      clearTimeout(bootstrapRetryTimeout);
+      bootstrapRetryTimeout = null;
+    }
+  }
+
+  async function activityTrackerMiddleware(context: HonoContext, next: HonoNext): Promise<void> {
+    const now = Date.now();
+    const wasIdle = now - lastRequestTime > config.idleThresholdMs;
+    lastRequestTime = now;
+
+    if (wasIdle && isSchedulerRunning) {
+      console.log('System waking up from idle mode. Triggering immediate refresh...');
+      if (schedulerTimeout) {
+        clearTimeout(schedulerTimeout);
+      }
+      void runSchedulerLoop();
+    }
+
+    await next();
+  }
+
+  async function ensureAuth(context: HonoContext, next: HonoNext): Promise<Response | void> {
+    if (!lapiClient.hasToken()) {
+      const success = await lapiClient.login('request authentication');
+      if (!success) {
+        return context.json({ error: 'Failed to authenticate with CrowdSec LAPI' }, 502);
+      }
+
+      if (!cache.isInitialized) {
+        void ensureBootstrapReady('post-auth recovery');
+      }
+    }
+
+    await next();
+  }
+
+  function normalizeDeleteIds(ids: Array<string | number> | undefined): string[] {
+    if (!Array.isArray(ids)) {
+      return [];
+    }
+
+    return Array.from(
+      new Set(
+        ids
+          .map((id) => String(id).trim())
+          .filter((id) => /^\d+$/.test(id)),
+      ),
+    );
+  }
+
+  function normalizeNotificationIds(ids: Array<string | number> | undefined): string[] {
+    if (!Array.isArray(ids)) {
+      return [];
+    }
+
+    return Array.from(
+      new Set(
+        ids
+          .map((id) => String(id).trim())
+          .filter((id) => id.length > 0),
+      ),
+    );
+  }
+
+  function isValidIpOrRange(value: string): boolean {
+    return IPV4_RE.test(value) || IPV6_RE.test(value);
+  }
+
+  function isPermissionError(error: AnyError): boolean {
+    return error.response?.status === 403;
+  }
+
+  function isAlreadyGoneError(error: AnyError): boolean {
+    return error.response?.status === 404 || error.response?.status === 410;
+  }
+
+  function toFailure(kind: 'alert' | 'decision', id: string, error: AnyError): BulkDeleteFailure {
+    return {
+      kind,
+      id,
+      error: error.message || 'Delete failed',
+    };
+  }
+
+  async function deleteAlertFromLapi(id: string): Promise<unknown> {
+    try {
+      return await lapiClient.deleteAlert(id);
+    } catch (error) {
+      const typedError = error as AnyError;
+      if (isAlreadyGoneError(typedError)) {
+        console.log(`Alert ${id} is already missing in LAPI; removing local cache entry.`);
+        return { message: 'Deleted' };
+      }
+      throw typedError;
+    }
+  }
+
+  async function deleteDecisionFromLapi(id: string): Promise<unknown> {
+    try {
+      return await lapiClient.deleteDecision(id);
+    } catch (error) {
+      const typedError = error as AnyError;
+      if (isAlreadyGoneError(typedError)) {
+        console.log(`Decision ${id} is already missing in LAPI; removing local cache entry.`);
+        return { message: 'Deleted' };
+      }
+      throw typedError;
+    }
+  }
+
+  function getCachedAlertsForDeletion(): CachedAlertRecord[] {
+    const since = new Date(Date.now() - config.lookbackMs).toISOString();
+    return database.getAlertsSince(since).flatMap((row) => {
+      try {
+        const alert = JSON.parse(row.raw_data) as AlertRecord;
+        if (!alert?.id) {
+          return [];
+        }
+
+        return [{
+          id: String(alert.id),
+          sourceValue: getAlertSourceValue(alert.source),
+          raw_data: row.raw_data,
+        }];
+      } catch {
+        return [];
+      }
+    });
+  }
+
+  function getCachedDecisionsForDeletion(): CachedDecisionRecord[] {
+    const since = new Date(Date.now() - config.lookbackMs).toISOString();
+    const now = new Date().toISOString();
+    return database.getDecisionsSince(since, now).flatMap((row) => {
+      try {
+        const decision = JSON.parse(row.raw_data) as { id?: string | number; value?: string };
+        if (decision.id === undefined || decision.id === null) {
+          return [];
+        }
+
+        return [{
+          id: String(decision.id),
+          value: typeof decision.value === 'string' ? decision.value : undefined,
+          raw_data: row.raw_data,
+        }];
+      } catch {
+        return [];
+      }
+    });
+  }
+
+  function createDeleteResult(overrides: Partial<BulkDeleteResult> = {}): BulkDeleteResult {
+    return {
+      requested_alerts: 0,
+      requested_decisions: 0,
+      deleted_alerts: 0,
+      deleted_decisions: 0,
+      failed: [],
+      ...overrides,
+    };
+  }
+
+  async function deleteAlertsByIds(ids: string[]): Promise<BulkDeleteResult> {
+    const result = createDeleteResult({ requested_alerts: ids.length });
+    const deletedAlertIds: string[] = [];
+    const deletedDecisionIds = new Set<string>();
+    const alertMap = new Map(getCachedAlertsForDeletion().map((alert) => [alert.id, alert]));
+
+    for (const id of ids) {
+      try {
+        await deleteAlertFromLapi(id);
+        deletedAlertIds.push(id);
+
+        const alert = alertMap.get(id);
+        if (alert) {
+          try {
+            const parsedAlert = JSON.parse(alert.raw_data) as AlertRecord;
+            for (const decision of parsedAlert.decisions || []) {
+              if (decision?.id !== undefined && decision?.id !== null) {
+                deletedDecisionIds.add(String(decision.id));
+              }
+            }
+          } catch {
+            // Ignore cache parse issues and still remove the alert row itself.
+          }
+        }
+      } catch (error) {
+        const typedError = error as AnyError;
+        if (isPermissionError(typedError)) {
+          throw typedError;
+        }
+        result.failed.push(toFailure('alert', id, typedError));
+      }
+    }
+
+    if (deletedAlertIds.length > 0) {
+      const removeAlerts = database.transaction<string[]>((alertIds) => {
+        for (const id of alertIds) {
+          database.deleteAlert(id);
+          database.deleteDecisionsByAlertId(id);
+        }
+      });
+      removeAlerts(deletedAlertIds);
+      dashboardStatsCache = null;
+    }
+
+    result.deleted_alerts = deletedAlertIds.length;
+    result.deleted_decisions = deletedDecisionIds.size;
+    return result;
+  }
+
+  async function deleteDecisionsByIds(ids: string[]): Promise<BulkDeleteResult> {
+    const result = createDeleteResult({ requested_decisions: ids.length });
+    const deletedDecisionIds: string[] = [];
+
+    for (const id of ids) {
+      try {
+        await deleteDecisionFromLapi(id);
+        deletedDecisionIds.push(id);
+      } catch (error) {
+        const typedError = error as AnyError;
+        if (isPermissionError(typedError)) {
+          throw typedError;
+        }
+        result.failed.push(toFailure('decision', id, typedError));
+      }
+    }
+
+    if (deletedDecisionIds.length > 0) {
+      const removeDecisions = database.transaction<string[]>((decisionIds) => {
+        for (const id of decisionIds) {
+          database.deleteDecision(id);
+        }
+      });
+      removeDecisions(deletedDecisionIds);
+      dashboardStatsCache = null;
+    }
+
+    result.deleted_decisions = deletedDecisionIds.length;
+    return result;
+  }
+
+  async function deleteEntriesByIp(ip: string): Promise<BulkDeleteResult> {
+    const alerts = getCachedAlertsForDeletion().filter((alert) => alert.sourceValue === ip);
+    const decisions = getCachedDecisionsForDeletion().filter((decision) => decision.value === ip);
+    const result = createDeleteResult({
+      requested_alerts: alerts.length,
+      requested_decisions: decisions.length,
+      ip,
+    });
+    const deletedAlertIds: string[] = [];
+    const alertDecisionIds = new Set<string>();
+    const deletedDecisionIds = new Set<string>();
+
+    for (const alert of alerts) {
+      try {
+        await deleteAlertFromLapi(alert.id);
+        deletedAlertIds.push(alert.id);
+
+        try {
+          const parsedAlert = JSON.parse(alert.raw_data) as AlertRecord;
+          for (const decision of parsedAlert.decisions || []) {
+            if (decision?.id !== undefined && decision?.id !== null) {
+              const decisionId = String(decision.id);
+              alertDecisionIds.add(decisionId);
+              deletedDecisionIds.add(decisionId);
+            }
+          }
+        } catch {
+          // Keep going even if cache payload is malformed.
+        }
+      } catch (error) {
+        const typedError = error as AnyError;
+        if (isPermissionError(typedError)) {
+          throw typedError;
+        }
+        result.failed.push(toFailure('alert', alert.id, typedError));
+      }
+    }
+
+    for (const decision of decisions) {
+      if (deletedDecisionIds.has(decision.id)) {
+        continue;
+      }
+
+      try {
+        await deleteDecisionFromLapi(decision.id);
+        deletedDecisionIds.add(decision.id);
+      } catch (error) {
+        const typedError = error as AnyError;
+        if (isPermissionError(typedError)) {
+          throw typedError;
+        }
+        result.failed.push(toFailure('decision', decision.id, typedError));
+      }
+    }
+
+    if (deletedAlertIds.length > 0) {
+      const removeAlerts = database.transaction<string[]>((alertIds) => {
+        for (const id of alertIds) {
+          database.deleteAlert(id);
+          database.deleteDecisionsByAlertId(id);
+        }
+      });
+      removeAlerts(deletedAlertIds);
+      dashboardStatsCache = null;
+    }
+
+    const decisionIdsToDelete = Array.from(deletedDecisionIds).filter((id) => !alertDecisionIds.has(id));
+    if (decisionIdsToDelete.length > 0) {
+      const removeDecisions = database.transaction<string[]>((decisionIds) => {
+        for (const id of decisionIds) {
+          database.deleteDecision(id);
+        }
+      });
+      removeDecisions(decisionIdsToDelete);
+      dashboardStatsCache = null;
+    }
+
+    result.deleted_alerts = deletedAlertIds.length;
+    result.deleted_decisions = deletedDecisionIds.size;
+    return result;
+  }
+
+  async function handleApiError(
+    error: AnyError,
+    context: HonoContext,
+    action: string,
+    replayCallback: (() => Promise<Response>) | null,
+  ): Promise<Response> {
+    if (error.response?.status === 401) {
+      console.log(`Received 401 during ${action}, attempting re-login...`);
+      const success = await lapiClient.login(`401 recovery: ${action}`);
+      if (success && replayCallback) {
+        try {
+          return await replayCallback();
+        } catch (retryError) {
+          console.error(`Retry failed for ${action}: ${(retryError as AnyError).message}`);
+          error = retryError as AnyError;
+        }
+      }
+    }
+
+    if (error.response) {
+      console.error(`Error ${action}: ${error.response.status}`);
+      return context.json({ error: `Request failed with status ${error.response.status}` }, error.response.status);
+    }
+    if (error.request) {
+      console.error(`Error ${action}: No response received`);
+      return context.json({ error: 'Bad Gateway: No response from CrowdSec LAPI' }, 502);
+    }
+    console.error(`Error ${action}: ${error.message}`);
+    return context.json({ error: 'Internal server error' }, 500);
+  }
+
+  function hydrateAlertWithDecisions(alert: AlertRecord): AlertRecord {
+    const clone: AlertRecord = { ...alert };
+    const decisions = Array.isArray(clone.decisions) ? clone.decisions : [];
+
+    clone.decisions = decisions.map((decision) => {
+      const databaseDecision = database.getDecisionById(decision.id);
+      const now = new Date();
+      const stopAt = databaseDecision?.stop_at
+        ? new Date(databaseDecision.stop_at)
+        : decision.stop_at
+          ? new Date(decision.stop_at)
+          : null;
+      const isExpired = !stopAt || stopAt < now;
+
+      let duration = decision.duration;
+      if (stopAt && !isExpired) {
+        const remainingMs = stopAt.getTime() - now.getTime();
+        const hours = Math.floor(remainingMs / 3_600_000);
+        const minutes = Math.floor((remainingMs % 3_600_000) / 60_000);
+        const seconds = Math.floor((remainingMs % 60_000) / 1_000);
+        duration = `${hours > 0 ? `${hours}h` : ''}${minutes > 0 || hours > 0 ? `${minutes}m` : ''}${seconds}s`;
+      } else if (isExpired) {
+        duration = '0s';
+      }
+
+      return {
+        ...decision,
+        stop_at: stopAt ? stopAt.toISOString() : decision.stop_at,
+        duration,
+        expired: isExpired,
+        simulated: normalizeDecisionSimulated(decision, clone),
+      };
+    });
+
+    clone.reason = resolveAlertReason(clone);
+    clone.scenario = resolveAlertScenario(clone);
+    clone.simulated = isAlertSimulated(clone);
+
+    return clone;
+  }
+
+  function hydrateAlertWithDecisionsBatch(alert: AlertRecord, stopAtMap: Map<string, string>): AlertRecord {
+    const clone: AlertRecord = { ...alert };
+    const decisions = Array.isArray(clone.decisions) ? clone.decisions : [];
+
+    clone.decisions = decisions.map((decision) => {
+      const cachedStopAt = stopAtMap.get(String(decision.id));
+      const now = new Date();
+      const stopAt = cachedStopAt
+        ? new Date(cachedStopAt)
+        : decision.stop_at
+          ? new Date(decision.stop_at)
+          : null;
+      const isExpired = !stopAt || stopAt < now;
+
+      let duration = decision.duration;
+      if (stopAt && !isExpired) {
+        const remainingMs = stopAt.getTime() - now.getTime();
+        const hours = Math.floor(remainingMs / 3_600_000);
+        const minutes = Math.floor((remainingMs % 3_600_000) / 60_000);
+        const seconds = Math.floor((remainingMs % 60_000) / 1_000);
+        duration = `${hours > 0 ? `${hours}h` : ''}${minutes > 0 || hours > 0 ? `${minutes}m` : ''}${seconds}s`;
+      } else if (isExpired) {
+        duration = '0s';
+      }
+
+      return {
+        ...decision,
+        stop_at: stopAt ? stopAt.toISOString() : decision.stop_at,
+        duration,
+        expired: isExpired,
+        simulated: normalizeDecisionSimulated(decision, clone),
+      };
+    });
+
+    clone.reason = resolveAlertReason(clone);
+    clone.scenario = resolveAlertScenario(clone);
+    clone.simulated = isAlertSimulated(clone);
+
+    return clone;
+  }
+
+  function hydrateAlertsBatch(rows: Array<{ raw_data: string }>): AlertRecord[] {
+    const parsedAlerts = rows.map((row) => JSON.parse(row.raw_data) as AlertRecord);
+    const decisionIds = parsedAlerts.flatMap((alert) =>
+      (Array.isArray(alert.decisions) ? alert.decisions : []).map((decision) => String(decision.id)),
+    );
+    const stopAtMap = database.getDecisionStopAtBatch(decisionIds);
+    return parsedAlerts.map((alert) => hydrateAlertWithDecisionsBatch(alert, stopAtMap));
+  }
+
+  function getDashboardStatsIndex(): DashboardStatsCache {
+    const cacheKey = `${cache.lastUpdate || 'uninitialized'}:${config.lookbackMs}:${config.simulationsEnabled ? 'sim' : 'live'}`;
+    if (dashboardStatsCache?.key === cacheKey) {
+      return dashboardStatsCache;
+    }
+
+    const since = new Date(Date.now() - config.lookbackMs).toISOString();
+    const nowIso = new Date().toISOString();
+    const nowTimestamp = Date.now();
+
+    const alerts = hydrateAlertsBatch(database.getAlertsSince(since))
+      .map((hydratedAlert) => applySimulationModeToAlert(hydratedAlert, config.simulationsEnabled))
+      .filter((alert): alert is AlertRecord => alert !== null)
+      .flatMap((alert): DashboardAlertStatsRecord[] => {
+        const timestamp = Date.parse(alert.created_at);
+        if (!Number.isFinite(timestamp)) {
+          return [];
+        }
+
+        return [{
+          createdAt: alert.created_at,
+          timestamp,
+          country: alert.source?.cn,
+          scenario: resolveAlertScenario(alert),
+          asName: alert.source?.as_name,
+          ip: alert.source?.ip,
+          target: alert.target,
+          simulated: isAlertSimulated(alert),
+        }];
+      });
+
+    const decisions = database
+      .getDecisionsSince(since, nowIso)
+      .flatMap((row): DashboardDecisionStatsRecord[] => {
+        try {
+          const decision = JSON.parse(row.raw_data) as Record<string, unknown>;
+          const createdAt = String(decision.created_at || row.created_at || '');
+          const timestamp = Date.parse(createdAt);
+          if (!Number.isFinite(timestamp)) {
+            return [];
+          }
+
+          const stopAt = typeof decision.stop_at === 'string' ? decision.stop_at : undefined;
+          const stopTimestamp = stopAt ? Date.parse(stopAt) : Number.NaN;
+          return [{
+            createdAt,
+            stopAt,
+            timestamp,
+            stopTimestamp: Number.isFinite(stopTimestamp) ? stopTimestamp : 0,
+            value: typeof decision.value === 'string' ? decision.value : undefined,
+            simulated: normalizeDecisionSimulated(decision as AlertDecision & Record<string, unknown>),
+          }];
+        } catch {
+          return [];
+        }
+      })
+      .filter((decision) => config.simulationsEnabled || !decision.simulated);
+
+    const totals: DashboardStatsTotals = {
+      alerts: alerts.length,
+      decisions: decisions.filter((decision) => !decision.simulated && decision.stopTimestamp > nowTimestamp).length,
+      simulatedAlerts: alerts.filter((alert) => alert.simulated).length,
+      simulatedDecisions: decisions.filter((decision) => decision.simulated && decision.stopTimestamp > nowTimestamp).length,
+    };
+
+    dashboardStatsCache = { key: cacheKey, alerts, decisions, totals };
+    return dashboardStatsCache;
+  }
+
+  function buildDashboardStats(filters: DashboardStatsFilters): DashboardStatsResponse {
+    const statsIndex = getDashboardStatsIndex();
+    const nowTimestamp = Date.now();
+    const lookbackDays = Math.max(1, Math.round(lookbackHours(config.lookbackPeriod) / 24));
+
+    const filteredAlertAccumulator = createDashboardStatsAccumulator();
+    const chartAlertAccumulator = createDashboardStatsAccumulator();
+    const sliderAlertAccumulator = createDashboardStatsAccumulator();
+    const filteredAlertIps = new Set<string>();
+    const sliderAlertIps = new Set<string>();
+
+    for (const alert of statsIndex.alerts) {
+      if (!matchesDashboardSimulationFilter(alert.simulated, filters.simulation)) {
+        continue;
+      }
+
+      if (matchesDashboardAlertFilters(alert, filters, false)) {
+        addDashboardAlert(sliderAlertAccumulator, alert, filters);
+        if (alert.ip) {
+          sliderAlertIps.add(alert.ip);
+        }
+      }
+
+      if (matchesDashboardAlertFilters(alert, filters, true)) {
+        addDashboardAlert(filteredAlertAccumulator, alert, filters);
+        addDashboardAlert(chartAlertAccumulator, alert, filters);
+        if (alert.ip) {
+          filteredAlertIps.add(alert.ip);
+        }
+      }
+    }
+
+    const filteredDecisionAccumulator = createDashboardDecisionAccumulator();
+    const chartDecisionAccumulator = createDashboardDecisionAccumulator();
+    const sliderDecisionAccumulator = createDashboardDecisionAccumulator();
+
+    for (const decision of statsIndex.decisions) {
+      if (!matchesDashboardSimulationFilter(decision.simulated, filters.simulation)) {
+        continue;
+      }
+
+      if (matchesDashboardDecisionFilters(decision, filters, sliderAlertIps, false)) {
+        addDashboardDecision(sliderDecisionAccumulator, decision, filters);
+      }
+
+      if (matchesDashboardDecisionFilters(decision, filters, filteredAlertIps, true)) {
+        addDashboardDecision(chartDecisionAccumulator, decision, filters);
+        if (decision.stopTimestamp > nowTimestamp) {
+          if (decision.simulated) {
+            filteredDecisionAccumulator.simulatedDecisions += 1;
+          } else {
+            filteredDecisionAccumulator.decisions += 1;
+          }
+        }
+      }
+    }
+
+    return {
+      totals: statsIndex.totals,
+      filteredTotals: {
+        alerts: filteredAlertAccumulator.alerts,
+        decisions: filteredDecisionAccumulator.decisions,
+        simulatedAlerts: filteredAlertAccumulator.simulatedAlerts,
+        simulatedDecisions: filteredDecisionAccumulator.simulatedDecisions,
+      },
+      globalTotal: statsIndex.alerts.filter((alert) => matchesDashboardSimulationFilter(alert.simulated, filters.simulation)).length,
+      topTargets: topDashboardEntries(filteredAlertAccumulator.targets),
+      topCountries: dashboardCountryList(filteredAlertAccumulator.countries, 10),
+      allCountries: dashboardWorldMapData(filteredAlertAccumulator.countries),
+      topScenarios: topDashboardEntries(filteredAlertAccumulator.scenarios),
+      topAS: topDashboardEntries(filteredAlertAccumulator.asNames),
+      series: {
+        alertsHistory: dashboardBuckets(chartAlertAccumulator.liveAlertBuckets, filters, lookbackDays),
+        simulatedAlertsHistory: dashboardBuckets(chartAlertAccumulator.simulatedAlertBuckets, filters, lookbackDays),
+        decisionsHistory: dashboardBuckets(chartDecisionAccumulator.liveDecisionBuckets, filters, lookbackDays),
+        simulatedDecisionsHistory: dashboardBuckets(chartDecisionAccumulator.simulatedDecisionBuckets, filters, lookbackDays),
+        unfilteredAlertsHistory: dashboardBuckets(sliderAlertAccumulator.liveAlertBuckets, filters, lookbackDays, true),
+        unfilteredSimulatedAlertsHistory: dashboardBuckets(sliderAlertAccumulator.simulatedAlertBuckets, filters, lookbackDays, true),
+        unfilteredDecisionsHistory: dashboardBuckets(sliderDecisionAccumulator.liveDecisionBuckets, filters, lookbackDays, true),
+        unfilteredSimulatedDecisionsHistory: dashboardBuckets(sliderDecisionAccumulator.simulatedDecisionBuckets, filters, lookbackDays, true),
+      },
+    };
+  }
+  function normalizeAlertDetail(input: unknown, alertId: string): AlertRecord | null {
+    if (Array.isArray(input)) {
+      const matchingAlert = input.find((candidate) => String((candidate as AlertRecord | undefined)?.id) === alertId);
+      const alert = matchingAlert ?? input[0];
+      return alert ? (alert as AlertRecord) : null;
+    }
+
+    if (input && typeof input === 'object') {
+      return input as AlertRecord;
+    }
+
+    return null;
+  }
+
+  if (options.startBackgroundTasks) {
+    startBackgroundTasks();
+  }
+
+  return {
+    app,
+    fetch: app.fetch,
+    config,
+    database,
+    lapiClient,
+    startBackgroundTasks,
+    stopBackgroundTasks: () => stopRefreshScheduler(),
+    getSyncStatus: () => ({ ...syncStatus }),
+    getLapiStatus: () => lapiClient.getStatus(),
+  };
+
+  function startBackgroundTasks(): void {
+    if (!lapiClient.hasAuthConfig()) {
+      console.warn('Cache initialization skipped - CrowdSec LAPI authentication not configured');
+      return;
+    }
+    startRefreshScheduler();
+    void ensureBootstrapReady('startup');
+  }
+
+}
+
+function cloneDefaultTableColumnPreferences(): TableColumnPreferences {
+  return {
+    alerts: {
+      desktop: [...DEFAULT_TABLE_COLUMN_PREFERENCES.alerts.desktop],
+      mobile: [...DEFAULT_TABLE_COLUMN_PREFERENCES.alerts.mobile],
+    },
+    decisions: {
+      desktop: [...DEFAULT_TABLE_COLUMN_PREFERENCES.decisions.desktop],
+      mobile: [...DEFAULT_TABLE_COLUMN_PREFERENCES.decisions.mobile],
+    },
+  };
+}
+
+function getTableColumnIdSet(table: TableColumnPreferenceTable): Set<TableColumnId> {
+  return new Set(TABLE_COLUMN_DEFINITIONS[table].map((column) => column.id));
+}
+
+function isTableColumnPreferenceTable(value: unknown): value is TableColumnPreferenceTable {
+  return value === 'alerts' || value === 'decisions';
+}
+
+function isTableColumnPreferenceViewport(value: unknown): value is TableColumnPreferenceViewport {
+  return value === 'desktop' || value === 'mobile';
+}
+
+function normalizeTableColumnIds(table: TableColumnPreferenceTable, value: unknown): TableColumnId[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+
+  const validColumnIds = getTableColumnIdSet(table);
+  const seenColumnIds = new Set<string>();
+  const nextColumns: TableColumnId[] = [];
+  for (const columnId of value) {
+    if (typeof columnId !== 'string' || !validColumnIds.has(columnId as TableColumnId) || seenColumnIds.has(columnId)) {
+      continue;
+    }
+    seenColumnIds.add(columnId);
+    nextColumns.push(columnId as TableColumnId);
+  }
+  return nextColumns;
+}
+
+function normalizeTableColumnPreferences(value: unknown): TableColumnPreferences {
+  const preferences = cloneDefaultTableColumnPreferences();
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return preferences;
+  }
+
+  const input = value as Partial<Record<TableColumnPreferenceTable, unknown>>;
+  for (const table of ['alerts', 'decisions'] as const) {
+    const rawPreference = input[table];
+    if (Array.isArray(rawPreference)) {
+      const legacyColumns = normalizeTableColumnIds(table, rawPreference);
+      if (legacyColumns) {
+        preferences[table] = {
+          desktop: [...legacyColumns],
+          mobile: [...legacyColumns],
+        };
+      }
+      continue;
+    }
+
+    if (!rawPreference || typeof rawPreference !== 'object') {
+      continue;
+    }
+
+    const viewportInput = rawPreference as Partial<Record<TableColumnPreferenceViewport, unknown>>;
+    for (const viewport of ['desktop', 'mobile'] as const) {
+      const columns = normalizeTableColumnIds(table, viewportInput[viewport]);
+      if (columns) {
+        preferences[table][viewport] = columns;
+      }
+    }
+  }
+
+  return preferences;
+}
+
+function loadTableColumnPreferences(database: CrowdsecDatabase): TableColumnPreferences {
+  try {
+    const row = database.getMeta(TABLE_COLUMN_PREFERENCES_META_KEY);
+    if (!row?.value) {
+      return cloneDefaultTableColumnPreferences();
+    }
+    return normalizeTableColumnPreferences(JSON.parse(row.value));
+  } catch (error) {
+    console.error('Error loading table column preferences from database:', error);
+    return cloneDefaultTableColumnPreferences();
+  }
+}
+
+function saveTableColumnPreferences(database: CrowdsecDatabase, preferences: TableColumnPreferences): void {
+  database.setMeta(TABLE_COLUMN_PREFERENCES_META_KEY, JSON.stringify(normalizeTableColumnPreferences(preferences)));
+}
+
+function loadPersistedConfig(database: CrowdsecDatabase): PersistedConfig {
+  try {
+    const row = database.getMeta('refresh_interval_ms');
+    if (row?.value !== undefined) {
+      const config = { refresh_interval_ms: Number.parseInt(row.value, 10) };
+      console.log('Loaded persisted config from database:', config);
+      return config;
+    }
+  } catch (error) {
+    console.error('Error loading config from database:', error);
+  }
+
+  return {};
+}
+
+function savePersistedConfig(database: CrowdsecDatabase, config: PersistedConfig): void {
+  try {
+    if (config.refresh_interval_ms !== undefined) {
+      database.setMeta('refresh_interval_ms', String(config.refresh_interval_ms));
+    }
+    console.log('Saved config to database:', config);
+  } catch (error) {
+    console.error('Error saving config to database:', error);
+  }
+}
+
+function resolveNotificationSecretKey(database: CrowdsecDatabase, configuredKey?: string): string {
+  const trimmedConfiguredKey = configuredKey?.trim();
+  if (trimmedConfiguredKey) {
+    return trimmedConfiguredKey;
+  }
+
+  const persisted = database.getMeta(NOTIFICATION_SECRET_KEY_META_KEY)?.value?.trim();
+  if (persisted) {
+    return persisted;
+  }
+
+  const generated = crypto.randomBytes(32).toString('base64url');
+  database.setMeta(NOTIFICATION_SECRET_KEY_META_KEY, generated);
+  console.log('Generated a notification encryption key and stored it in application metadata.');
+  return generated;
+}
+
+function lookbackHours(duration: string): number {
+  const match = duration.match(/^(\d+)([hmd])$/);
+  if (!match) return 168;
+  const value = Number.parseInt(match[1], 10);
+  const unit = match[2];
+  if (unit === 'h') return value;
+  if (unit === 'd') return value * 24;
+  return value / 60;
+}
+
+function parseSimulationBoolean(value: unknown): boolean | null {
+  if (value === true || value === false) {
+    return value;
+  }
+
+  if (typeof value !== 'string') {
+    return null;
+  }
+
+  const normalized = value.trim().toLowerCase();
+  if (['1', 'true', 'yes', 'on'].includes(normalized)) {
+    return true;
+  }
+
+  if (['0', 'false', 'no', 'off'].includes(normalized)) {
+    return false;
+  }
+
+  return null;
+}
+
+function hasSimulationMarker(value: unknown): boolean {
+  if (typeof value !== 'string') {
+    return false;
+  }
+
+  const normalized = value.trim().toLowerCase();
+  return normalized.startsWith('(simul)') || normalized.includes('simulated');
+}
+
+function normalizeAlertSimulated(alert: Pick<AlertRecord, 'simulated'> | null | undefined): boolean {
+  const explicit = parseSimulationBoolean(alert?.simulated);
+  if (explicit !== null) {
+    return explicit;
+  }
+
+  return false;
+}
+
+function normalizeDecisionSimulated(
+  decision: Pick<AlertDecision, 'simulated'> | (AlertDecision & Record<string, unknown>),
+  alert?: Pick<AlertRecord, 'simulated'> | null,
+): boolean {
+  const explicit = parseSimulationBoolean(decision.simulated);
+  if (explicit !== null) {
+    return explicit;
+  }
+
+  if (
+    hasSimulationMarker((decision as Record<string, unknown>).type) ||
+    hasSimulationMarker((decision as Record<string, unknown>).action) ||
+    hasSimulationMarker((decision as Record<string, unknown>).decisions)
+  ) {
+    return true;
+  }
+
+  return normalizeAlertSimulated(alert);
+}
+
+function isAlertSimulated(alert: AlertRecord): boolean {
+  if (normalizeAlertSimulated(alert)) {
+    return true;
+  }
+
+  return Array.isArray(alert.decisions) &&
+    alert.decisions.length > 0 &&
+    alert.decisions.every((decision) => normalizeDecisionSimulated(decision, alert));
+}
+
+function applySimulationModeToAlert(alert: AlertRecord, simulationsEnabled: boolean): AlertRecord | null {
+  const alertWithSimulation: AlertRecord = {
+    ...alert,
+    decisions: Array.isArray(alert.decisions)
+      ? alert.decisions.map((decision) => ({
+          ...decision,
+          simulated: normalizeDecisionSimulated(decision, alert),
+        }))
+      : [],
+    simulated: isAlertSimulated(alert),
+  };
+
+  if (!simulationsEnabled && alertWithSimulation.simulated) {
+    return null;
+  }
+
+  if (!simulationsEnabled) {
+    alertWithSimulation.decisions = (alertWithSimulation.decisions || []).filter((decision) => !decision.simulated);
+  }
+
+  return alertWithSimulation;
+}
+
+function toDecisionListItem(
+  decision: AlertDecision & Record<string, unknown>,
+  includeExpired: boolean,
+): DecisionListItem {
+  const expired = includeExpired
+    ? Boolean(decision.stop_at && new Date(String(decision.stop_at)) < new Date())
+    : false;
+
+  return {
+    id: decision.id,
+    created_at: String(decision.created_at || ''),
+    machine: typeof decision.machine === 'string' ? decision.machine : undefined,
+    scenario: typeof decision.scenario === 'string' ? decision.scenario : undefined,
+    value: typeof decision.value === 'string' ? decision.value : undefined,
+    expired,
+    is_duplicate: decision.is_duplicate === true,
+    simulated: normalizeDecisionSimulated(decision),
+    detail: {
+      origin: typeof decision.origin === 'string' ? decision.origin : 'manual',
+      type: typeof decision.type === 'string' ? decision.type : undefined,
+      reason: typeof decision.scenario === 'string' ? decision.scenario : undefined,
+      action: typeof decision.type === 'string' ? decision.type : undefined,
+      country: typeof decision.country === 'string' ? decision.country : 'Unknown',
+      as: typeof decision.as === 'string' ? decision.as : 'Unknown',
+      events_count: typeof decision.events_count === 'number' ? decision.events_count : 0,
+      duration: typeof decision.duration === 'string' ? decision.duration : 'N/A',
+      expiration: typeof decision.stop_at === 'string' ? decision.stop_at : undefined,
+      alert_id: decision.alert_id as string | number | undefined,
+      target: typeof decision.target === 'string' ? decision.target : null,
+      simulated: normalizeDecisionSimulated(decision),
+    },
+  };
+}
+
+function markDuplicateDecisions(decisions: DecisionListItem[]): DecisionListItem[] {
+  const primaryMap = new Map<string | undefined, number>();
+
+  for (const decision of decisions) {
+    if (decision.expired) continue;
+    const key = `${decision.value ?? ''}|${decision.simulated === true ? 'simulated' : 'live'}`;
+    const numericId = getNumericDecisionId(decision.id);
+    const current = primaryMap.get(key);
+    if (current === undefined || numericId < current) {
+      primaryMap.set(key, numericId);
+    }
+  }
+
+  return decisions.map((decision) => {
+    if (decision.expired) {
+      return { ...decision, is_duplicate: false };
+    }
+
+    const primaryId = primaryMap.get(`${decision.value ?? ''}|${decision.simulated === true ? 'simulated' : 'live'}`);
+    return {
+      ...decision,
+      is_duplicate: getNumericDecisionId(decision.id) !== primaryId,
+    };
+  });
+}
+
+function getNumericDecisionId(id: string | number): number {
+  const value = String(id);
+  if (value.startsWith('dup_')) {
+    return Number.POSITIVE_INFINITY;
+  }
+  const numeric = Number.parseInt(value, 10);
+  return Number.isNaN(numeric) ? Number.POSITIVE_INFINITY : numeric;
+}
+
+function getPageRequest(context: HonoContext): PageRequest | null {
+  if (!context.req.query('page')) {
+    return null;
+  }
+
+  const page = Math.max(1, Number.parseInt(context.req.query('page') || '1', 10) || 1);
+  const pageSize = Math.min(200, Math.max(10, Number.parseInt(context.req.query('page_size') || '50', 10) || 50));
+  return { page, pageSize };
+}
+
+function toPaginatedResponse<T>(
+  items: T[],
+  pageRequest: PageRequest,
+  unfilteredTotal: number,
+  selectableIds: Array<string | number>,
+): PaginatedResponse<T> {
+  const offset = (pageRequest.page - 1) * pageRequest.pageSize;
+  return {
+    data: items.slice(offset, offset + pageRequest.pageSize),
+    pagination: {
+      page: pageRequest.page,
+      page_size: pageRequest.pageSize,
+      total: items.length,
+      total_pages: Math.ceil(items.length / pageRequest.pageSize),
+      unfiltered_total: unfilteredTotal,
+    },
+    selectable_ids: selectableIds,
+  };
+}
+
+function getAlertListFilters(context: HonoContext): AlertListFilters {
+  return {
+    q: context.req.query('q') || '',
+    ip: lowerQuery(context, 'ip'),
+    country: lowerQuery(context, 'country'),
+    scenario: lowerQuery(context, 'scenario'),
+    as: lowerQuery(context, 'as'),
+    date: context.req.query('date') || '',
+    dateStart: context.req.query('dateStart') || '',
+    dateEnd: context.req.query('dateEnd') || '',
+    target: lowerQuery(context, 'target'),
+    simulation: context.req.query('simulation') || 'all',
+    timezoneOffsetMinutes: parseTimezoneOffset(context),
+  };
+}
+
+function getDecisionListFilters(context: HonoContext): DecisionListFilters {
+  const alertId = context.req.query('alert_id') || '';
+  return {
+    q: context.req.query('q') || '',
+    alertId,
+    country: context.req.query('country') || '',
+    scenario: context.req.query('scenario') || '',
+    as: context.req.query('as') || '',
+    ip: context.req.query('ip') || '',
+    target: lowerQuery(context, 'target'),
+    dateStart: context.req.query('dateStart') || '',
+    dateEnd: context.req.query('dateEnd') || '',
+    simulation: context.req.query('simulation') || 'all',
+    showDuplicates: context.req.query('hide_duplicates') === 'false' || Boolean(alertId),
+    timezoneOffsetMinutes: parseTimezoneOffset(context),
+  };
+}
+
+function getDashboardStatsFilters(context: HonoContext): DashboardStatsFilters {
+  return {
+    country: context.req.query('country') || '',
+    scenario: context.req.query('scenario') || '',
+    as: context.req.query('as') || '',
+    ip: context.req.query('ip') || '',
+    target: context.req.query('target') || '',
+    dateStart: context.req.query('dateStart') || '',
+    dateEnd: context.req.query('dateEnd') || '',
+    simulation: parseDashboardSimulationFilter(context.req.query('simulation')),
+    granularity: context.req.query('granularity') === 'hour' ? 'hour' : 'day',
+    timezoneOffsetMinutes: parseTimezoneOffset(context),
+  };
+}
+
+function parseDashboardSimulationFilter(value: string | undefined): DashboardSimulationFilter {
+  if (value === 'live' || value === 'simulated') {
+    return value;
+  }
+
+  return 'all';
+}
+
+function createDashboardStatsAccumulator(): DashboardStatsAccumulator {
+  return {
+    alerts: 0,
+    liveAlerts: 0,
+    simulatedAlerts: 0,
+    countries: new Map(),
+    scenarios: new Map(),
+    asNames: new Map(),
+    targets: new Map(),
+    liveAlertBuckets: new Map(),
+    simulatedAlertBuckets: new Map(),
+  };
+}
+
+function createDashboardDecisionAccumulator(): DashboardDecisionAccumulator {
+  return {
+    decisions: 0,
+    simulatedDecisions: 0,
+    liveDecisionBuckets: new Map(),
+    simulatedDecisionBuckets: new Map(),
+  };
+}
+
+function matchesDashboardSimulationFilter(isSimulated: boolean, filter: DashboardSimulationFilter): boolean {
+  return matchesSimulationFilter(isSimulated, filter);
+}
+
+function matchesDashboardAlertFilters(
+  alert: DashboardAlertStatsRecord,
+  filters: DashboardStatsFilters,
+  includeDateRange: boolean,
+): boolean {
+  if (filters.country && alert.country !== filters.country) return false;
+  if (filters.scenario && alert.scenario !== filters.scenario) return false;
+  if (filters.as && alert.asName !== filters.as) return false;
+  if (filters.ip && alert.ip !== filters.ip) return false;
+  if (filters.target && alert.target !== filters.target) return false;
+
+  if (includeDateRange && !matchesDashboardDateRange(alert.createdAt, filters)) {
+    return false;
+  }
+
+  return true;
+}
+
+function matchesDashboardDecisionFilters(
+  decision: DashboardDecisionStatsRecord,
+  filters: DashboardStatsFilters,
+  alertIps: Set<string>,
+  includeDateRange: boolean,
+): boolean {
+  if (filters.ip && decision.value !== filters.ip) return false;
+
+  if (requiresDashboardAlertIpJoin(filters) && (!decision.value || !alertIps.has(decision.value))) {
+    return false;
+  }
+
+  if (includeDateRange && !matchesDashboardDateRange(decision.createdAt, filters)) {
+    return false;
+  }
+
+  return true;
+}
+
+function requiresDashboardAlertIpJoin(filters: DashboardStatsFilters): boolean {
+  return Boolean(filters.country || filters.scenario || filters.as || filters.target);
+}
+
+function matchesDashboardDateRange(isoString: string, filters: DashboardStatsFilters): boolean {
+  if (!filters.dateStart && !filters.dateEnd) {
+    return true;
+  }
+
+  const itemKey = getDateFilterKey(
+    isoString,
+    filters.granularity === 'hour' || filters.dateStart.includes('T') || filters.dateEnd.includes('T'),
+    filters.timezoneOffsetMinutes,
+  );
+
+  if (filters.dateStart && itemKey < filters.dateStart) return false;
+  if (filters.dateEnd && itemKey > filters.dateEnd) return false;
+  return true;
+}
+
+function addDashboardAlert(accumulator: DashboardStatsAccumulator, alert: DashboardAlertStatsRecord, filters: DashboardStatsFilters): void {
+  accumulator.alerts += 1;
+
+  const bucketMap = alert.simulated ? accumulator.simulatedAlertBuckets : accumulator.liveAlertBuckets;
+  incrementCount(bucketMap, getDashboardBucketKey(alert.createdAt, filters));
+
+  if (alert.simulated) {
+    accumulator.simulatedAlerts += 1;
+  } else {
+    accumulator.liveAlerts += 1;
+  }
+
+  if (alert.country && alert.country !== 'Unknown') {
+    const current = accumulator.countries.get(alert.country) || { count: 0, liveCount: 0, simulatedCount: 0 };
+    current.count += 1;
+    if (alert.simulated) {
+      current.simulatedCount += 1;
+    } else {
+      current.liveCount += 1;
+    }
+    accumulator.countries.set(alert.country, current);
+  }
+
+  if (alert.scenario) {
+    incrementCount(accumulator.scenarios, alert.scenario);
+  }
+
+  if (alert.asName && alert.asName !== 'Unknown') {
+    incrementCount(accumulator.asNames, alert.asName);
+  }
+
+  if (alert.target && alert.target !== 'Unknown' && alert.target !== 'N/A') {
+    incrementCount(accumulator.targets, alert.target);
+  }
+}
+
+function addDashboardDecision(accumulator: DashboardDecisionAccumulator, decision: DashboardDecisionStatsRecord, filters: DashboardStatsFilters): void {
+  const bucketMap = decision.simulated ? accumulator.simulatedDecisionBuckets : accumulator.liveDecisionBuckets;
+  incrementCount(bucketMap, getDashboardBucketKey(decision.createdAt, filters));
+}
+
+function incrementCount(map: Map<string, number>, key: string): void {
+  map.set(key, (map.get(key) || 0) + 1);
+}
+
+function topDashboardEntries(map: Map<string, number>, limit = 10): DashboardStatListItem[] {
+  return Array.from(map.entries())
+    .sort((left, right) => right[1] - left[1])
+    .slice(0, limit)
+    .map(([label, count]) => ({ label, count }));
+}
+
+function dashboardCountryList(
+  countries: DashboardStatsAccumulator['countries'],
+  limit: number,
+): DashboardStatListItem[] {
+  return Array.from(countries.entries())
+    .sort((left, right) => right[1].count - left[1].count)
+    .slice(0, limit)
+    .map(([code, summary]) => ({
+      label: getCountryName(code) || code,
+      value: code,
+      count: summary.count,
+      countryCode: code,
+    }));
+}
+
+function dashboardWorldMapData(countries: DashboardStatsAccumulator['countries']): DashboardWorldMapDatum[] {
+  return Array.from(countries.entries())
+    .map(([code, summary]) => ({
+      label: getCountryName(code) || code,
+      count: summary.count,
+      countryCode: code,
+      simulatedCount: summary.simulatedCount,
+      liveCount: summary.liveCount,
+    }));
+}
+
+function dashboardBuckets(
+  counts: Map<string, number>,
+  filters: DashboardStatsFilters,
+  lookbackDays: number,
+  ignoreDateRange = false,
+): DashboardStatsBucket[] {
+  const bucketKeys = getDashboardBucketKeys(filters, lookbackDays, ignoreDateRange);
+  return bucketKeys.map((date) => ({
+    date,
+    count: counts.get(date) || 0,
+    fullDate: getDashboardBucketFullDate(date, filters.timezoneOffsetMinutes),
+  }));
+}
+
+function getDashboardBucketKeys(
+  filters: DashboardStatsFilters,
+  lookbackDays: number,
+  ignoreDateRange: boolean,
+): string[] {
+  const keys: string[] = [];
+  const useExplicitRange = !ignoreDateRange && Boolean(filters.dateStart && filters.dateEnd);
+
+  if (useExplicitRange) {
+    let cursor = parseDashboardBucketKey(filters.dateStart, filters.timezoneOffsetMinutes);
+    const end = parseDashboardBucketKey(filters.dateEnd, filters.timezoneOffsetMinutes);
+    while (cursor <= end) {
+      keys.push(formatDashboardBucketKey(cursor, filters));
+      cursor = addDashboardBucketInterval(cursor, filters.granularity);
+    }
+    return keys;
+  }
+
+  const clientNow = new Date(Date.now() - filters.timezoneOffsetMinutes * 60_000);
+  const end = new Date(Date.UTC(
+    clientNow.getUTCFullYear(),
+    clientNow.getUTCMonth(),
+    clientNow.getUTCDate(),
+    filters.granularity === 'hour' ? clientNow.getUTCHours() : 0,
+    0,
+    0,
+    0,
+  ));
+  let cursor = new Date(Date.UTC(
+    clientNow.getUTCFullYear(),
+    clientNow.getUTCMonth(),
+    clientNow.getUTCDate() - (lookbackDays - 1),
+    0,
+    0,
+    0,
+    0,
+  ));
+
+  while (cursor <= end) {
+    keys.push(formatDashboardClientBucketKey(cursor, filters.granularity));
+    cursor = addDashboardBucketInterval(cursor, filters.granularity);
+  }
+
+  return keys;
+}
+
+function getDashboardBucketKey(isoString: string, filters: DashboardStatsFilters): string {
+  return getDateFilterKey(isoString, filters.granularity === 'hour', filters.timezoneOffsetMinutes);
+}
+
+function parseDashboardBucketKey(key: string, timezoneOffsetMinutes: number): Date {
+  const [datePart, timePart] = key.split('T');
+  const [year, month, day] = datePart.split('-').map(Number);
+  const hour = timePart === undefined ? 0 : Number(timePart);
+  return new Date(Date.UTC(year, month - 1, day, hour, 0, 0, 0) + timezoneOffsetMinutes * 60_000);
+}
+
+function formatDashboardClientBucketKey(date: Date, granularity: DashboardGranularity): string {
+  const year = date.getUTCFullYear();
+  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(date.getUTCDate()).padStart(2, '0');
+  if (granularity === 'hour') {
+    return `${year}-${month}-${day}T${String(date.getUTCHours()).padStart(2, '0')}`;
+  }
+  return `${year}-${month}-${day}`;
+}
+
+function formatDashboardBucketKey(date: Date, filters: DashboardStatsFilters): string {
+  return getDateFilterKey(date.toISOString(), filters.granularity === 'hour', filters.timezoneOffsetMinutes);
+}
+
+function addDashboardBucketInterval(date: Date, granularity: DashboardGranularity): Date {
+  const next = new Date(date);
+  if (granularity === 'hour') {
+    next.setUTCHours(next.getUTCHours() + 1);
+  } else {
+    next.setUTCDate(next.getUTCDate() + 1);
+  }
+  return next;
+}
+
+function getDashboardBucketFullDate(key: string, timezoneOffsetMinutes: number): string {
+  return parseDashboardBucketKey(key, timezoneOffsetMinutes).toISOString();
+}
+function lowerQuery(context: HonoContext, key: string): string {
+  return (context.req.query(key) || '').toLowerCase();
+}
+
+function toSearchErrorResponse(error: SearchParseError): { error: string; details: SearchParseError } {
+  return {
+    error: error.message,
+    details: error,
+  };
+}
+
+function parseTimezoneOffset(context: HonoContext): number {
+  const value = Number.parseInt(context.req.query('tz_offset') || '0', 10);
+  return Number.isFinite(value) ? value : 0;
+}
+
+function matchesAlertListFilters(alert: SlimAlert, filters: AlertListFilters): boolean {
+  if (!matchesSimulationFilter(alert.simulated === true, filters.simulation)) return false;
+
+  const scenario = (alert.scenario || '').toLowerCase();
+  const sourceValue = (getAlertSourceValue(alert.source) || '').toLowerCase();
+  const cn = (alert.source?.cn || '').toLowerCase();
+  const asName = (alert.source?.as_name || '').toLowerCase();
+  const target = (alert.target || '').toLowerCase();
+
+  if (filters.ip && !sourceValue.includes(filters.ip)) return false;
+  if (filters.country && !cn.includes(filters.country)) return false;
+  if (filters.scenario && !scenario.includes(filters.scenario)) return false;
+  if (filters.as && !asName.includes(filters.as)) return false;
+  if (filters.target && !target.includes(filters.target)) return false;
+  if (filters.date && !(alert.created_at && alert.created_at.startsWith(filters.date))) return false;
+
+  if (filters.dateStart || filters.dateEnd) {
+    const itemKey = getDateFilterKey(
+      alert.created_at,
+      filters.dateStart.includes('T') || filters.dateEnd.includes('T'),
+      filters.timezoneOffsetMinutes,
+    );
+    if (filters.dateStart && itemKey < filters.dateStart) return false;
+    if (filters.dateEnd && itemKey > filters.dateEnd) return false;
+  }
+
+  return true;
+}
+
+function matchesDecisionListFilters(decision: DecisionListItem, filters: DecisionListFilters): boolean {
+  if (!filters.showDuplicates && decision.is_duplicate) return false;
+  if (filters.alertId && String(decision.detail.alert_id) !== filters.alertId) return false;
+  if (!matchesSimulationFilter(decision.simulated === true, filters.simulation)) return false;
+  if (filters.country && decision.detail.country !== filters.country) return false;
+  if (filters.scenario && decision.detail.reason !== filters.scenario) return false;
+  if (filters.as && decision.detail.as !== filters.as) return false;
+  if (filters.ip && decision.value !== filters.ip) return false;
+
+  if (filters.target) {
+    const value = (decision.value || '').toLowerCase();
+    const target = (decision.detail.target || '').toLowerCase();
+    if (!value.includes(filters.target) && !target.includes(filters.target)) return false;
+  }
+
+  if (filters.dateStart || filters.dateEnd) {
+    if (!decision.created_at) return false;
+    const itemKey = getDateFilterKey(
+      decision.created_at,
+      filters.dateStart.includes('T') || filters.dateEnd.includes('T'),
+      filters.timezoneOffsetMinutes,
+    );
+    if (filters.dateStart && itemKey < filters.dateStart) return false;
+    if (filters.dateEnd && itemKey > filters.dateEnd) return false;
+  }
+
+  return true;
+}
+
+function matchesSimulationFilter(isSimulated: boolean, filter: string): boolean {
+  if (filter === 'simulated') return isSimulated;
+  if (filter === 'live') return !isSimulated;
+  return true;
+}
+
+function isDecisionListItemExpired(decision: DecisionListItem): boolean {
+  const decisionDuration = decision.detail.duration ?? '';
+  return Boolean(decision.expired || decisionDuration.startsWith('-'));
+}
+
+function getDateFilterKey(isoString: string, includeHour: boolean, timezoneOffsetMinutes: number): string {
+  const source = new Date(isoString);
+  const localDate = new Date(source.getTime() - timezoneOffsetMinutes * 60_000);
+  const year = localDate.getUTCFullYear();
+  const month = String(localDate.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(localDate.getUTCDate()).padStart(2, '0');
+
+  if (includeHour) {
+    const hour = String(localDate.getUTCHours()).padStart(2, '0');
+    return `${year}-${month}-${day}T${hour}`;
+  }
+
+  return `${year}-${month}-${day}`;
+}
+
+function getCountryName(code?: string | null): string | null {
+  if (!code) return null;
+  try {
+    const regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
+    return regionNames.of(code.toUpperCase()) || code;
+  } catch {
+    return code;
+  }
+}

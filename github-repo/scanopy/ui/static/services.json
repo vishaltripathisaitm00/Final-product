@@ -1,0 +1,2117 @@
+[
+  {
+    "category": "Media",
+    "color": "Blue",
+    "description": "User invitation and management system for Jellyfin, Plex, Emby etc",
+    "discovery_pattern": "Endpoint response body from <ip>:5690/static/manifest.json contains \"Wizarr\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/wizarr.svg",
+    "name": "Wizarr"
+  },
+  {
+    "category": "Media",
+    "color": "Blue",
+    "description": "A TV collection manager for Usenet and BitTorrent users.",
+    "discovery_pattern": "Endpoint response body from <ip>:8989/Content/manifest.json contains \"Sonarr\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/sonarr.svg",
+    "name": "Sonarr"
+  },
+  {
+    "category": "Media",
+    "color": "Blue",
+    "description": "A movie collection manager for Usenet and BitTorrent users.",
+    "discovery_pattern": "Any of: (Endpoint response body from <ip>:7878/Content/manifest.json contains \"Radarr\", Endpoint response body from <ip>:9898/Content/manifest.json contains \"Radarr\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/radarr.svg",
+    "name": "Radarr"
+  },
+  {
+    "category": "Media",
+    "color": "Blue",
+    "description": "Cross-platform open-source BitTorrent client",
+    "discovery_pattern": "Any of: (Endpoint response body from <ip>:8080/ contains \"qBittorrent logo\", Endpoint response body from <ip>:8090/ contains \"qBittorrent logo\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/qbittorrent.svg",
+    "name": "qBittorrent"
+  },
+  {
+    "category": "Media",
+    "color": "Blue",
+    "description": "The Ultimate Indexer Manager.",
+    "discovery_pattern": "Endpoint response body from <ip>:3232/Content/Images/Icons/manifest.json contains \"Prowlarr\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/prowlarr.svg",
+    "name": "Prowlarr"
+  },
+  {
+    "category": "IdentityAndAccess",
+    "color": "Yellow",
+    "description": "A Simple OIDC provider that uses passkeys for authentication",
+    "discovery_pattern": "Endpoint response body from <ip>:1411/app.webmanifest contains \"Pocket ID\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/pocket-id-light.svg",
+    "name": "Pocket ID"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "A tiny dashboard for Network UPS Tools",
+    "discovery_pattern": "Endpoint response body from <ip>:8080/api/v1/info contains \"peanut\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/peanut.svg",
+    "name": "PeaNUT"
+  },
+  {
+    "category": "Office",
+    "color": "Blue",
+    "description": "Community-supported document management system",
+    "discovery_pattern": "Endpoint response body from <ip>:8000/static/frontend/en-US/manifest.webmanifest contains \"Paperless-ngx\"",
+    "logo_needs_white_background": true,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/paperless-ngx.svg",
+    "name": "Paperless-NGX"
+  },
+  {
+    "category": "Development",
+    "color": "Red",
+    "description": "Open, extensible, user-friendly ip_address for AI",
+    "discovery_pattern": "Endpoint response body from <ip>:8080/manifest.json contains \"Open WebUI\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/open-webui-light.svg",
+    "name": "Open WebUI"
+  },
+  {
+    "category": "Development",
+    "color": "Red",
+    "description": "An easy way to get up and running with LLMs.",
+    "discovery_pattern": "Endpoint response body from <ip>:11434/ contains \"Ollama is running\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/ollama-dark.svg",
+    "name": "Ollama"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Network UPS Tools",
+    "discovery_pattern": "3493/tcp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/nut.svg",
+    "name": "NUT"
+  },
+  {
+    "category": "Storage",
+    "color": "Green",
+    "description": "PXE Boot Server",
+    "discovery_pattern": "Endpoint response body from <ip>:61208/ contains \"Netbootxyz\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/netbootxyz.svg",
+    "name": "Netbootxyz"
+  },
+  {
+    "category": "Office",
+    "color": "Blue",
+    "description": "An open-source, self-hosted note-taking service.",
+    "discovery_pattern": "Endpoint response body from <ip>:5230/explore contains \"Memos\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/memos.png",
+    "name": "Memos"
+  },
+  {
+    "category": "HomeAutomation",
+    "color": "Blue",
+    "description": "A self-hosted recipe manager and meal planner",
+    "discovery_pattern": "All of: (Endpoint response body from <ip>:9000/ contains \"Mealie\", Endpoint response body from <ip>:9000/ contains \"recipe\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/mealie.svg",
+    "name": "Mealie"
+  },
+  {
+    "category": "Media",
+    "color": "Blue",
+    "description": "Self-hosted YouTube downloader",
+    "discovery_pattern": "Endpoint response body from <ip>:8081/manifest.webmanifest contains \"MeTube\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/metube.svg",
+    "name": "MeTube"
+  },
+  {
+    "category": "HomeAutomation",
+    "color": "Blue",
+    "description": "Vehicle Maintenance Records and Fuel Mileage Tracker",
+    "discovery_pattern": "Endpoint response body from <ip>:8080/ contains \"Garage - LubeLogger\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/lubelogger.png",
+    "name": "Lubelogger"
+  },
+  {
+    "category": "Media",
+    "color": "Blue",
+    "description": "A music collection manager for Usenet and BitTorrent users.",
+    "discovery_pattern": "Endpoint response body from <ip>:8686/Content/manifest.json contains \"Lidarr\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/lidarr.svg",
+    "name": "Lidarr"
+  },
+  {
+    "category": "Media",
+    "color": "Blue",
+    "description": "The Bookmark Everything App",
+    "discovery_pattern": "Endpoint response body from <ip>:3000/manifest.json contains \"Karakeep\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/karakeep.svg",
+    "name": "Karakeep"
+  },
+  {
+    "category": "Office",
+    "color": "Blue",
+    "description": "A simple, self-hosted app for your checklists and notes",
+    "discovery_pattern": "Endpoint response body from <ip>:3000/site.webmanifest contains \"jotty\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/jotty.svg",
+    "name": "Jotty"
+  },
+  {
+    "category": "Media",
+    "color": "Blue",
+    "description": "Finds missing media and upgrades your existing content.",
+    "discovery_pattern": "9705/tcp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/huntarr.png",
+    "name": "Huntarr"
+  },
+  {
+    "category": "HomeAutomation",
+    "color": "Blue",
+    "description": "Web-based self-hosted groceries & household management solution",
+    "discovery_pattern": "Any of: (Endpoint response body from <ip>:80/ contains \"grocy.css\", Endpoint response body from <ip>:443/ contains \"grocy.css\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/grocy.svg",
+    "name": "Grocy"
+  },
+  {
+    "category": "Publishing",
+    "color": "Purple",
+    "description": "A free, self-hostable news aggregator",
+    "discovery_pattern": "Endpoint response body from <ip>:80/themes/manifest.json contains \"FreshRSS feed aggregator\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/freshrss.svg",
+    "name": "FreshRSS"
+  },
+  {
+    "category": "Media",
+    "color": "Blue",
+    "description": "Torrent cleanup tool for Sonarr and Radarr",
+    "discovery_pattern": "11011/tcp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/cleanuperr.svg",
+    "name": "Cleanuparr"
+  },
+  {
+    "category": "Backup",
+    "color": "Gray",
+    "description": "Web UI and orchestrator for Restic",
+    "discovery_pattern": "Endpoint response body from <ip>:9898/ contains \"BackRest\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/backrest-light.svg",
+    "name": "BackRest"
+  },
+  {
+    "category": "Media",
+    "color": "Blue",
+    "description": "The modern autodl-irssi replacement.",
+    "discovery_pattern": "7474/tcp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/autobrr.svg",
+    "name": "Autobrr"
+  },
+  {
+    "category": "Office",
+    "color": "Blue",
+    "description": "A local-first personal finance app",
+    "discovery_pattern": "Endpoint response body from <ip>:5006/manifest.webmanifest contains \"@actual-app/web\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/actual-budget.svg",
+    "name": "Actual Budget"
+  },
+  {
+    "category": "Printer",
+    "color": "Gray",
+    "description": "A generic printing service",
+    "discovery_pattern": "Any of: (631/tcp is open, 515/tcp is open, 515/udp is open)",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "Print Server"
+  },
+  {
+    "category": "Printer",
+    "color": "Gray",
+    "description": "HP JetDirect RAW printing protocol",
+    "discovery_pattern": "9100/tcp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "JetDirect"
+  },
+  {
+    "category": "Printer",
+    "color": "Gray",
+    "description": "An HP Printer",
+    "discovery_pattern": "All of: (Any of: (Endpoint response body from <ip>:80 contains \"LaserJet\", Endpoint response body from <ip>:80 contains \"DeskJet\", Endpoint response body from <ip>:80 contains \"OfficeJet\", Endpoint response body from <ip>:8080 contains \"LaserJet\", Endpoint response body from <ip>:8080 contains \"DeskJet\", Endpoint response body from <ip>:8080 contains \"OfficeJet\"), Any of: (631/tcp is open, 515/tcp is open, 515/udp is open))",
+    "logo_needs_white_background": true,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/hp.svg",
+    "name": "HP Printer"
+  },
+  {
+    "category": "Printer",
+    "color": "Gray",
+    "description": "Common Unix Printing System",
+    "discovery_pattern": "All of: (631/tcp is open, Endpoint response body from <ip>:80/ contains \"CUPS\")",
+    "logo_needs_white_background": true,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/cups.svg",
+    "name": "CUPS"
+  },
+  {
+    "category": "IoT",
+    "color": "Yellow",
+    "description": "ESP device firmware",
+    "discovery_pattern": "No match pattern provided",
+    "logo_needs_white_background": true,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/tasmota.svg",
+    "name": "Tasmota"
+  },
+  {
+    "category": "IoT",
+    "color": "Yellow",
+    "description": "Sonos wireless speaker system",
+    "discovery_pattern": "All of: (MAC Address belongs to Sonos, Inc., Any of: (445/tcp is open, 3445/tcp is open, 1400/tcp is open, 1410/tcp is open, 1843/tcp is open, 3400/tcp is open, 3401/tcp is open, 3500/tcp is open))",
+    "logo_needs_white_background": true,
+    "logo_url": "https://simpleicons.org/icons/sonos.svg",
+    "name": "Sonos Speaker"
+  },
+  {
+    "category": "IoT",
+    "color": "Yellow",
+    "description": "Roku streaming device or TV",
+    "discovery_pattern": "All of: (MAC Address belongs to Roku, Inc, 8060/tcp is open)",
+    "logo_needs_white_background": true,
+    "logo_url": "https://simpleicons.org/icons/roku.svg",
+    "name": "Roku Media Player"
+  },
+  {
+    "category": "IoT",
+    "color": "Yellow",
+    "description": "Roborock robot vacuum cleaner",
+    "discovery_pattern": "All of: (MAC Address belongs to Beijing Roborock Technology Co., Ltd., 58867/tcp is open)",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.prod.website-files.com/6720fa7290112f642d0a83ac/674de5c03f0d05e27b16b2cf_roborock_logo.webp",
+    "name": "Roborock Vacuum"
+  },
+  {
+    "category": "IoT",
+    "color": "Yellow",
+    "description": "Ring video doorbell or security camera",
+    "discovery_pattern": "All of: (MAC Address belongs to Amazon Technologies Inc., Any of: (8557/tcp is open, 9998/tcp is open, 19302/tcp is open, 9999/tcp is open))",
+    "logo_needs_white_background": true,
+    "logo_url": "https://simpleicons.org/icons/ring.svg",
+    "name": "Ring Doorbell"
+  },
+  {
+    "category": "IoT",
+    "color": "Yellow",
+    "description": "Google Nest smart thermostat",
+    "discovery_pattern": "All of: (Any of: (MAC Address belongs to Nest Labs Inc., MAC Address belongs to Google, Inc.), 9543/tcp is open)",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/google-home.svg",
+    "name": "Nest Thermostat"
+  },
+  {
+    "category": "IoT",
+    "color": "Yellow",
+    "description": "Google Nest smoke and CO detector",
+    "discovery_pattern": "All of: (Any of: (MAC Address belongs to Nest Labs Inc., MAC Address belongs to Google, Inc.), 11095/tcp is open)",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/google-home.svg",
+    "name": "Nest Protect"
+  },
+  {
+    "category": "IoT",
+    "color": "Yellow",
+    "description": "A generic IoT Service",
+    "discovery_pattern": "No match pattern provided",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "IoT"
+  },
+  {
+    "category": "IoT",
+    "color": "Yellow",
+    "description": "Google Home smart speaker or display",
+    "discovery_pattern": "All of: (Any of: (MAC Address belongs to Nest Labs Inc., MAC Address belongs to Google, Inc.), All of: (8008/tcp is open, 8009/tcp is open))",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/google-home.svg",
+    "name": "Google Home"
+  },
+  {
+    "category": "IoT",
+    "color": "Yellow",
+    "description": "NVR with realtime object detection for IP Cameras",
+    "discovery_pattern": "Any of: (Endpoint response body from <ip>:443/ contains \"<title>Frigate</title>\", Endpoint response body from <ip>:5000/ contains \"<title>Frigate</title>\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/frigate.svg",
+    "name": "Frigate"
+  },
+  {
+    "category": "IoT",
+    "color": "Yellow",
+    "description": "Google Chromecast streaming device",
+    "discovery_pattern": "All of: (MAC Address belongs to Google, Inc., 8008/tcp is open, 8009/tcp is open)",
+    "logo_needs_white_background": true,
+    "logo_url": "https://simpleicons.org/icons/googlecast.svg",
+    "name": "Chromecast"
+  },
+  {
+    "category": "IoT",
+    "color": "Yellow",
+    "description": "Camera with RTSP Streaming",
+    "discovery_pattern": "554/tcp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "RTSP Camera"
+  },
+  {
+    "category": "IoT",
+    "color": "Yellow",
+    "description": "Building automation and control network protocol",
+    "discovery_pattern": "47808/udp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "BACnet"
+  },
+  {
+    "category": "IoT",
+    "color": "Yellow",
+    "description": "Amazon Echo smart speaker",
+    "discovery_pattern": "All of: (MAC Address belongs to Amazon Technologies Inc., 40317/tcp is open)",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/alexa.svg",
+    "name": "Amazon Echo"
+  },
+  {
+    "category": "Mobile",
+    "color": "Blue",
+    "description": "A generic client device that initiates connections to services",
+    "discovery_pattern": "No match pattern provided",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "Client"
+  },
+  {
+    "category": "Workstation",
+    "color": "Green",
+    "description": "Desktop computer for productivity work",
+    "discovery_pattern": "All of: (3389/tcp is open, 445/tcp is open)",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "Workstation"
+  },
+  {
+    "category": "Telephony",
+    "color": "Orange",
+    "description": "Session initiation protocol",
+    "discovery_pattern": "Any of: (5060/tcp is open, 5061/tcp is open)",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "SIP Server"
+  },
+  {
+    "category": "Email",
+    "color": "Rose",
+    "description": "Open-source mail server suite (Dockerized)",
+    "discovery_pattern": "Endpoint response body from <ip>:443/api/v1/get/status contains \"mailcow\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/mailcow.svg",
+    "name": "mailcow"
+  },
+  {
+    "category": "Conferencing",
+    "color": "Teal",
+    "description": "Video conferencing",
+    "discovery_pattern": "Endpoint response body from <ip>:8443/ contains \"jitsilogo.png\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/jitsi-meet.svg",
+    "name": "Jitsi Meet"
+  },
+  {
+    "category": "Telephony",
+    "color": "Orange",
+    "description": "PBX web ip_address",
+    "discovery_pattern": "All of: (Endpoint response body from <ip>:80/ contains \"freepbx\", 5060/tcp is open)",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/freepbx.svg",
+    "name": "FreePBX"
+  },
+  {
+    "category": "Conferencing",
+    "color": "Teal",
+    "description": "Web conferencing system",
+    "discovery_pattern": "Endpoint response status is between 200 and 300, and response body from <ip>:80/bigbluebutton/api contains \"\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://simpleicons.org/icons/bigbluebutton.svg",
+    "name": "BigBlueButton"
+  },
+  {
+    "category": "Telephony",
+    "color": "Orange",
+    "description": "PBX and VoIP server",
+    "discovery_pattern": "Endpoint response body from <ip>:8088/httpstatus contains \"asterisk\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/asterisk.png",
+    "name": "Asterisk"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Distributed tracing system",
+    "discovery_pattern": "Endpoint response body from <ip>:9411/api/v2/services contains \"\"",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "Zipkin"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Monitoring agent for Zabbix server",
+    "discovery_pattern": "10050/tcp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/zabbix.svg",
+    "name": "Zabbix Agent"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Enterprise monitoring solution",
+    "discovery_pattern": "Endpoint response body from <ip>:80/zabbix contains \"zabbix\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/zabbix.svg",
+    "name": "Zabbix"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Security platform",
+    "discovery_pattern": "Endpoint response body from <ip>:55000/ contains \"wazuh\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/wazuh.svg",
+    "name": "Wazuh"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Self-hosted uptime monitoring tool",
+    "discovery_pattern": "Endpoint response body from <ip>:80/ contains \"Uptime Kuma\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/uptime-kuma.svg",
+    "name": "UptimeKuma"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Data analytics platform",
+    "discovery_pattern": "Endpoint response body from <ip>:8000/ contains \"splunk\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/splunk.svg",
+    "name": "Splunk"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Error tracking platform",
+    "discovery_pattern": "Endpoint response body from <ip>:9000/api/0/ contains \"sentry\"",
+    "logo_needs_white_background": true,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/sentry.svg",
+    "name": "Sentry"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Monitoring framework",
+    "discovery_pattern": "Endpoint response body from <ip>:4567/health contains \"sensu\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/sensu.svg",
+    "name": "Sensu"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Proxmox node/cluster/VM/LXC monitor",
+    "discovery_pattern": "Endpoint response body from <ip>:7655/ contains \"Pulse\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/pulse.svg",
+    "name": "Pulse"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Agent which ships logs to Grafana Loki",
+    "discovery_pattern": "Any of: (Endpoint response body from <ip>:9080/metrics contains \"promtail_build_info\", Endpoint response body from <ip>:9080/targets contains \"Promtail\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/loki.svg",
+    "name": "Promtail"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Prometheus exporter for hardware and OS metrics",
+    "discovery_pattern": "Endpoint response body from <ip>:9100/metrics contains \"node_exporter\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/prometheus.svg",
+    "name": "Prometheus Node Exporter"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Time-series monitoring and alerting system",
+    "discovery_pattern": "Any of: (Endpoint response body from <ip>:80/metrics contains \"Prometheus\", Endpoint response body from <ip>:80/graph contains \"Prometheus\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/prometheus.svg",
+    "name": "Prometheus"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Self-hosted network speed test application",
+    "discovery_pattern": "Any of: (Endpoint response body from <ip>:3000/ contains \"OpenSpeedTest-Server\", Endpoint response body from <ip>:3001/ contains \"OpenSpeedTest-Server\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/openspeedtest.svg",
+    "name": "OpenSpeedTest"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Prometheus exporter for Nvidia GPU metrics",
+    "discovery_pattern": "Endpoint response body from <ip>:9835/metrics contains \"nvidia_gpu_exporter\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/nvidia.svg",
+    "name": "Nvidia GPU Exporter"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Real-time performance monitoring",
+    "discovery_pattern": "Endpoint response body from <ip>:19999/api/v1/info contains \"netdata\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/netdata.svg",
+    "name": "Netdata"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Nagios Cross-Platform Agent for monitoring",
+    "discovery_pattern": "Endpoint response body from <ip>:5693/ contains \"NCPA\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/nagios.svg",
+    "name": "NCPA Agent"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Infrastructure monitoring",
+    "discovery_pattern": "Endpoint response body from <ip>:80/nagios contains \"nagios\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/nagios.svg",
+    "name": "Nagios"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Log aggregation system inspired by Prometheus",
+    "discovery_pattern": "Any of: (Endpoint response body from <ip>:3100/metrics contains \"loki_build_info\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/loki.svg",
+    "name": "Loki"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Distributed tracing system",
+    "discovery_pattern": "Endpoint response body from <ip>:16686/ contains \"jaeger\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/jaeger.svg",
+    "name": "Jaeger"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Infrastructure monitoring",
+    "discovery_pattern": "Endpoint response body from <ip>:5665/v1 contains \"icinga\"",
+    "logo_needs_white_background": true,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/icinga.svg",
+    "name": "Icinga"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Security Information and Event Management (SIEM) solution and log analytics platform",
+    "discovery_pattern": "All of: (Endpoint response from <ip> has header \"content-security-policy\" with value \"graylog\", Endpoint response body from <ip>:9000/ contains \"Graylog\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/graylog.svg",
+    "name": "Graylog"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Analytics and monitoring visualization platform",
+    "discovery_pattern": "Any of: (Endpoint response body from <ip>:80/login contains \"app-grafana\", Endpoint response body from <ip>:3000/login contains \"app-grafana\", Endpoint response body from <ip>:80/ contains \"grafana.com\", Endpoint response body from <ip>:3000/ contains \"grafana.com\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/grafana.svg",
+    "name": "Grafana"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "An open-source system cross-platform monitoring tool.",
+    "discovery_pattern": "Endpoint response body from <ip>:61208/ contains \"Glances\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/glances.svg",
+    "name": "Glances"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Automated developer-oriented status page",
+    "discovery_pattern": "Endpoint response body from <ip>:8080/manifest.json contains \"Gatus\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/gatus.svg",
+    "name": "Gatus"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Application performance monitoring",
+    "discovery_pattern": "Endpoint response body from <ip>:8200/ contains \"apm\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/elastic.svg",
+    "name": "Elastic APM"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Monitor temperatures, fan speeds, and power in real time.",
+    "discovery_pattern": "Endpoint response body from <ip>:11987/ contains \"CoolerControl\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/cooler-control.svg",
+    "name": "CoolerControl"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Monitoring agent for CheckMK server",
+    "discovery_pattern": "6556/tcp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/checkmk.svg",
+    "name": "CheckMK Agent"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Monitoring for container",
+    "discovery_pattern": "Endpoint response body from <ip>:8080/api/v1.0/containers/ contains \"cAdvisor\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/cadvisor.png",
+    "name": "cAdvisor"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Lightweight server monitoring agent",
+    "discovery_pattern": "45876/tcp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/beszel.svg",
+    "name": "Beszel Agent"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "APC Network-Connected UPS",
+    "discovery_pattern": "Endpoint response body from <ip>:80/ contains \"Schneider Electric\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/apc.svg",
+    "name": "APC"
+  },
+  {
+    "category": "Dashboard",
+    "color": "Purple",
+    "description": "A single pane of glass for managing clustered & non-clustered Proxmox nodes",
+    "discovery_pattern": "Endpoint response body from <ip>:8443/ contains \"pdm-ui_bundle.js\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/proxmox.svg",
+    "name": "Proxmox Datacenter Manager"
+  },
+  {
+    "category": "Dashboard",
+    "color": "Purple",
+    "description": "A highly customizable link sharing platform",
+    "discovery_pattern": "All of: (Endpoint response from <ip> has header \"set-cookie\" with value \"linkstack_session\", Endpoint response body from <ip>:8080/ contains \"LinkStack\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/linkstack.svg",
+    "name": "LinkStack"
+  },
+  {
+    "category": "Dashboard",
+    "color": "Purple",
+    "description": "A self-hosted startpage and real-time status page",
+    "discovery_pattern": "Endpoint response body from <ip>:8123/ contains \"Jump\"",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "Jump"
+  },
+  {
+    "category": "Dashboard",
+    "color": "Purple",
+    "description": "A self-hosted dashboard for your homelab",
+    "discovery_pattern": "Endpoint response body from <ip>:3000/site.webmanifest contains \"Homepage\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/webp/homepage.webp",
+    "name": "Homepage"
+  },
+  {
+    "category": "Dashboard",
+    "color": "Purple",
+    "description": "A sleek, modern dashboard",
+    "discovery_pattern": "7575/tcp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/homarr.svg",
+    "name": "Homarr"
+  },
+  {
+    "category": "Dashboard",
+    "color": "Purple",
+    "description": "A self-hosted dashboard that puts all your feeds in one place",
+    "discovery_pattern": "Endpoint response body from <ip>:8080/manifest.json contains \"Glance\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/glance.svg",
+    "name": "Glance"
+  },
+  {
+    "category": "IdentityAndAccess",
+    "color": "Yellow",
+    "description": "Self-hosted Bitwarden-compatible server, written in Rust",
+    "discovery_pattern": "Endpoint response body from <ip>:8000/manifest.json contains \"Vaultwarden Web\"",
+    "logo_needs_white_background": true,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/vaultwarden.svg",
+    "name": "Vaultwarden"
+  },
+  {
+    "category": "IdentityAndAccess",
+    "color": "Yellow",
+    "description": "Secrets management",
+    "discovery_pattern": "Endpoint response body from <ip>:8200/v1/sys/health contains \"vault\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/hashicorp-vault.svg",
+    "name": "Vault"
+  },
+  {
+    "category": "IdentityAndAccess",
+    "color": "Yellow",
+    "description": "Generic LDAP directory service",
+    "discovery_pattern": "Any of: (389/tcp is open, 636/tcp is open)",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/openldap.svg",
+    "name": "Open LDAP"
+  },
+  {
+    "category": "IdentityAndAccess",
+    "color": "Yellow",
+    "description": "Identity and access management",
+    "discovery_pattern": "Endpoint response body from <ip>:8080/ contains \"/keycloak/\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/keycloak.svg",
+    "name": "Keycloak"
+  },
+  {
+    "category": "IdentityAndAccess",
+    "color": "Yellow",
+    "description": "Kerberos authentication service",
+    "discovery_pattern": "88/tcp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "Kerberos"
+  },
+  {
+    "category": "IdentityAndAccess",
+    "color": "Yellow",
+    "description": "Identity management system",
+    "discovery_pattern": "Endpoint response status is between 200 and 300, and response body from <ip>:80/ipa/ui contains \"\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/freeipa.svg",
+    "name": "FreeIPA"
+  },
+  {
+    "category": "IdentityAndAccess",
+    "color": "Yellow",
+    "description": "Password manager",
+    "discovery_pattern": "Endpoint response body from <ip>:80/api/config contains \"bitwarden\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/bitwarden.svg",
+    "name": "Bitwarden"
+  },
+  {
+    "category": "IdentityAndAccess",
+    "color": "Yellow",
+    "description": "A self-hosted, open source identity provider",
+    "discovery_pattern": "Any of: (Endpoint response body from <ip>:9000/ contains \"window.authentik\", Endpoint response body from <ip>:9443/ contains \"window.authentik\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/authentik.svg",
+    "name": "Authentik"
+  },
+  {
+    "category": "IdentityAndAccess",
+    "color": "Yellow",
+    "description": "Microsoft directory service",
+    "discovery_pattern": "All of: (389/tcp is open, 445/tcp is open, 88/tcp is open)",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/microsoft.svg",
+    "name": "Active Directory"
+  },
+  {
+    "category": "Publishing",
+    "color": "Purple",
+    "description": "Content management system",
+    "discovery_pattern": "Endpoint response body from <ip>:80/ contains \"wp-content\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/wordpress.svg",
+    "name": "WordPress"
+  },
+  {
+    "category": "Unknown",
+    "color": "Gray",
+    "description": "A generic web service",
+    "discovery_pattern": "No match pattern provided",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "Web Service"
+  },
+  {
+    "category": "Development",
+    "color": "Red",
+    "description": "Java servlet container",
+    "discovery_pattern": "Endpoint response body from <ip>:8080/ contains \"apache tomcat\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/apache-tomcat.svg",
+    "name": "Tomcat"
+  },
+  {
+    "category": "Publishing",
+    "color": "Purple",
+    "description": "Publishing platform",
+    "discovery_pattern": "Endpoint response body from <ip>:2368/ contains \"ghost\"",
+    "logo_needs_white_background": true,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/ghost.png",
+    "name": "Ghost"
+  },
+  {
+    "category": "Development",
+    "color": "Red",
+    "description": "CI/CD server",
+    "discovery_pattern": "Endpoint response body from <ip>:8111/ contains \"teamcity\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/teamcity-light.svg",
+    "name": "TeamCity"
+  },
+  {
+    "category": "Development",
+    "color": "Red",
+    "description": "Multi-cloud CD platform",
+    "discovery_pattern": "No match pattern provided",
+    "logo_needs_white_background": true,
+    "logo_url": "https://simpleicons.org/icons/spinnaker.svg",
+    "name": "Spinnaker"
+  },
+  {
+    "category": "MessageQueue",
+    "color": "Green",
+    "description": "Cloud-native messaging system",
+    "discovery_pattern": "Endpoint response body from <ip>:8222/varz contains \"\"",
+    "logo_needs_white_background": true,
+    "logo_url": "https://simpleicons.org/icons/natsdotio.svg",
+    "name": "NATS"
+  },
+  {
+    "category": "Development",
+    "color": "Red",
+    "description": "Open source workflow automation platform",
+    "discovery_pattern": "Endpoint response body from <ip>:5678/ contains \"n8n\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/n8n.svg",
+    "name": "n8n"
+  },
+  {
+    "category": "Development",
+    "color": "Red",
+    "description": "Automation server for CI/CD",
+    "discovery_pattern": "Any of: (Endpoint response body from <ip>:8080/ contains \"jenkins.io\", Endpoint response status is between 200 and 500, and response from <ip>:443 has header \"x-jenkins\" with value \"\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/jenkins.svg",
+    "name": "Jenkins"
+  },
+  {
+    "category": "Development",
+    "color": "Red",
+    "description": "DevOps platform",
+    "discovery_pattern": "All of: (Endpoint response from <ip> has header \"content-security-policy\" with value \"gitlab\", Endpoint response body from <ip>:80/ contains \"gitlab\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/gitlab.svg",
+    "name": "GitLab"
+  },
+  {
+    "category": "Development",
+    "color": "Red",
+    "description": "Self-hosted GitHub",
+    "discovery_pattern": "No match pattern provided",
+    "logo_needs_white_background": true,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/github.svg",
+    "name": "GitHub"
+  },
+  {
+    "category": "Development",
+    "color": "Red",
+    "description": "DevOps platform",
+    "discovery_pattern": "Endpoint response body from <ip>:3000/explore/repos contains \"Powered by Gitea\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/gitea.svg",
+    "name": "Gitea"
+  },
+  {
+    "category": "Development",
+    "color": "Red",
+    "description": "DevOps platform",
+    "discovery_pattern": "Endpoint response body from <ip>:3000/explore/repos contains \"Powered by Forgejo\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/forgejo.svg",
+    "name": "Forgejo"
+  },
+  {
+    "category": "Development",
+    "color": "Red",
+    "description": "Container-native CI platform",
+    "discovery_pattern": "All of: (Endpoint response body from <ip>:80/ contains \"drone\", Endpoint response body from <ip>:80/api/user contains \"\")",
+    "logo_needs_white_background": true,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/drone.png",
+    "name": "Drone"
+  },
+  {
+    "category": "Development",
+    "color": "Red",
+    "description": "Git repository management",
+    "discovery_pattern": "Endpoint response body from <ip>:7990/ contains \"bitbucket\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/bitbucket.svg",
+    "name": "Bitbucket Server"
+  },
+  {
+    "category": "Development",
+    "color": "Red",
+    "description": "CI/CD server",
+    "discovery_pattern": "Endpoint response body from <ip>:8085/ contains \"bamboo\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/atlassian-bamboo.svg",
+    "name": "Bamboo"
+  },
+  {
+    "category": "Development",
+    "color": "Red",
+    "description": "GitOps continuous delivery",
+    "discovery_pattern": "Endpoint response body from <ip>:8080/api/version contains \"argocd\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/argo-cd.svg",
+    "name": "ArgoCD"
+  },
+  {
+    "category": "Development",
+    "color": "Red",
+    "description": "Open-source backend-as-a-service platform",
+    "discovery_pattern": "Any of: (Endpoint response body from <ip>:80/ contains \"appwrite.io\", Endpoint response body from <ip>:443/ contains \"appwrite.io\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/appwrite.svg",
+    "name": "Appwrite"
+  },
+  {
+    "category": "Development",
+    "color": "Red",
+    "description": "Ansible automation platform",
+    "discovery_pattern": "Endpoint response status is between 200 and 300, and response body from <ip>:80/api/v2/ contains \"awx\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/ansible.svg",
+    "name": "AWX"
+  },
+  {
+    "category": "Messaging",
+    "color": "Green",
+    "description": "Team communication platform",
+    "discovery_pattern": "Endpoint response body from <ip>:3000/api/info contains \"rocket\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/rocket-chat.svg",
+    "name": "Rocket.Chat"
+  },
+  {
+    "category": "Office",
+    "color": "Blue",
+    "description": "Free and Open-Source CalDAV and CardDAV Server",
+    "discovery_pattern": "Endpoint response body from <ip>:5232/.web/ contains \"Radicale Web Interface\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/radicale.svg",
+    "name": "Radicale"
+  },
+  {
+    "category": "Messaging",
+    "color": "Green",
+    "description": "Team messaging platform",
+    "discovery_pattern": "Endpoint response body from <ip>:8065/api/v4/system/ping contains \"\"",
+    "logo_needs_white_background": true,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/mattermost.svg",
+    "name": "Mattermost"
+  },
+  {
+    "category": "ProjectManagement",
+    "color": "Indigo",
+    "description": "Project management platform",
+    "discovery_pattern": "Endpoint response status is between 200 and 300, and response body from <ip>:8080/rest/api/2/serverInfo contains \"jira\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/jira.svg",
+    "name": "Jira"
+  },
+  {
+    "category": "Publishing",
+    "color": "Purple",
+    "description": "Discussion platform",
+    "discovery_pattern": "Endpoint response body from <ip>:80/srv/status contains \"discourse\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/discourse.svg",
+    "name": "Discourse"
+  },
+  {
+    "category": "ProjectManagement",
+    "color": "Indigo",
+    "description": "Team collaboration wiki",
+    "discovery_pattern": "Endpoint response body from <ip>:8090/ contains \"confluence\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/confluence.svg",
+    "name": "Confluence"
+  },
+  {
+    "category": "MessageQueue",
+    "color": "Green",
+    "description": "Message broker",
+    "discovery_pattern": "Endpoint response body from <ip>:15672/ contains \"rabbitmq\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/rabbitmq.svg",
+    "name": "RabbitMQ"
+  },
+  {
+    "category": "MessageQueue",
+    "color": "Green",
+    "description": "Simple HTTP-based pub-sub notification service",
+    "discovery_pattern": "Any of: (Endpoint response body from <ip>:80/ contains \"ntfy web\", Endpoint response body from <ip>:2856/ contains \"ntfy web\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/ntfy.svg",
+    "name": "Ntfy"
+  },
+  {
+    "category": "MessageQueue",
+    "color": "Green",
+    "description": "Generic MQTT broker",
+    "discovery_pattern": "Any of: (1883/tcp is open, 8883/tcp is open)",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/mqtt.svg",
+    "name": "MQTT"
+  },
+  {
+    "category": "MessageQueue",
+    "color": "Green",
+    "description": "Event streaming platform",
+    "discovery_pattern": "9092/tcp is open",
+    "logo_needs_white_background": true,
+    "logo_url": "https://simpleicons.org/icons/apachekafka.svg",
+    "name": "Kafka"
+  },
+  {
+    "category": "MessageQueue",
+    "color": "Green",
+    "description": "Advanced Message Queuing Protocol",
+    "discovery_pattern": "Any of: (5672/tcp is open, 5671/tcp is open)",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "AMQP"
+  },
+  {
+    "category": "MessageQueue",
+    "color": "Green",
+    "description": "Message broker",
+    "discovery_pattern": "Endpoint response body from <ip>:8161/admin contains \"activemq\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://www.vectorlogo.zone/logos/apache_activemq/apache_activemq-icon.svg",
+    "name": "ActiveMQ"
+  },
+  {
+    "category": "Database",
+    "color": "Gray",
+    "description": "In-memory data store and cache",
+    "discovery_pattern": "6379/tcp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/redis.svg",
+    "name": "Redis"
+  },
+  {
+    "category": "Database",
+    "color": "Gray",
+    "description": "Open-source relational database",
+    "discovery_pattern": "5432/tcp is open",
+    "logo_needs_white_background": true,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/postgresql.svg",
+    "name": "PostgreSQL"
+  },
+  {
+    "category": "Database",
+    "color": "Gray",
+    "description": "Enterprise relational database",
+    "discovery_pattern": "1521/tcp is open",
+    "logo_needs_white_background": true,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/oracle.svg",
+    "name": "Oracle Database"
+  },
+  {
+    "category": "Database",
+    "color": "Gray",
+    "description": "Graph database",
+    "discovery_pattern": "Any of: (7473/tcp is open, 7687/tcp is open)",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/neo4j.png",
+    "name": "Neo4j"
+  },
+  {
+    "category": "Database",
+    "color": "Gray",
+    "description": "Open-source relational database",
+    "discovery_pattern": "3306/tcp is open",
+    "logo_needs_white_background": true,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/mysql.svg",
+    "name": "MySQL"
+  },
+  {
+    "category": "Database",
+    "color": "Gray",
+    "description": "Microsoft relational database",
+    "discovery_pattern": "1433/tcp is open",
+    "logo_needs_white_background": true,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/microsoft-sql-server-light.svg",
+    "name": "Microsoft SQL Server"
+  },
+  {
+    "category": "Database",
+    "color": "Gray",
+    "description": "NoSQL document database",
+    "discovery_pattern": "27017/tcp is open",
+    "logo_needs_white_background": true,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/mongodb.svg",
+    "name": "MongoDB"
+  },
+  {
+    "category": "Database",
+    "color": "Gray",
+    "description": "MySQL-compatible relational database",
+    "discovery_pattern": "No match pattern provided",
+    "logo_needs_white_background": true,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/mariadb.svg",
+    "name": "MariaDB"
+  },
+  {
+    "category": "Database",
+    "color": "Gray",
+    "description": "Time series database",
+    "discovery_pattern": "8086/tcp is open",
+    "logo_needs_white_background": true,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/influxdb.svg",
+    "name": "InfluxDB"
+  },
+  {
+    "category": "Database",
+    "color": "Gray",
+    "description": "Distributed search and analytics engine",
+    "discovery_pattern": "Endpoint response body from <ip>:9200/ contains \"lucene\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/elasticsearch.svg",
+    "name": "Elasticsearch"
+  },
+  {
+    "category": "Database",
+    "color": "Gray",
+    "description": "Data virtualization",
+    "discovery_pattern": "All of: (9990/tcp is open, 9996/tcp is open, 9090/tcp is open, 9099/tcp is open)",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/denodo.svg",
+    "name": "Denodo"
+  },
+  {
+    "category": "Database",
+    "color": "Gray",
+    "description": "NoSQL document database",
+    "discovery_pattern": "Endpoint response body from <ip>:5984/ contains \"couchdb\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/couchdb.svg",
+    "name": "CouchDB"
+  },
+  {
+    "category": "Database",
+    "color": "Gray",
+    "description": "Distributed NoSQL database",
+    "discovery_pattern": "9042/tcp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/apache-cassandra.svg",
+    "name": "Cassandra"
+  },
+  {
+    "category": "Orchestrator",
+    "color": "Purple",
+    "description": "Kubernetes management",
+    "discovery_pattern": "Endpoint response body from <ip>:80/v3 contains \"rancher\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/rancher.svg",
+    "name": "Rancher"
+  },
+  {
+    "category": "Hypervisor",
+    "color": "Amber",
+    "description": "Open-source virtualization management platform",
+    "discovery_pattern": "Any of: (Endpoint response body from <ip>:8006/ contains \"proxmox\", 8006/tcp is open)",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/proxmox.svg",
+    "name": "Proxmox VE"
+  },
+  {
+    "category": "Orchestrator",
+    "color": "Purple",
+    "description": "Orchestration platform for Docker, K8s, and Podman",
+    "discovery_pattern": "Any of: (Endpoint response body from <ip>:9443/#!/auth contains \"portainer.io\", Endpoint response body from <ip>:9000/ contains \"portainer.io\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/portainer.svg",
+    "name": "Portainer"
+  },
+  {
+    "category": "Orchestrator",
+    "color": "Purple",
+    "description": "Enterprise Kubernetes",
+    "discovery_pattern": "Endpoint response body from <ip>:6443/healthz contains \"openshift\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/openshift.svg",
+    "name": "OpenShift"
+  },
+  {
+    "category": "Orchestrator",
+    "color": "Purple",
+    "description": "Workload orchestration",
+    "discovery_pattern": "Endpoint response body from <ip>:4646/v1/status/leader contains \"\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/nomad.svg",
+    "name": "Nomad"
+  },
+  {
+    "category": "Orchestrator",
+    "color": "Purple",
+    "description": "Container orchestration platform",
+    "discovery_pattern": "All of: (6443/tcp is open, Any of: (10250/tcp is open, 10259/tcp is open, 10257/tcp is open, 10256/tcp is open))",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/kubernetes.svg",
+    "name": "Kubernetes"
+  },
+  {
+    "category": "Orchestrator",
+    "color": "Purple",
+    "description": "Docker compose stack management UI",
+    "discovery_pattern": "Endpoint response body from <ip>:5001/ contains \"Dockge\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/dockge.svg",
+    "name": "Dockge"
+  },
+  {
+    "category": "Orchestrator",
+    "color": "Purple",
+    "description": "Docker native clustering and orchestration",
+    "discovery_pattern": "All of: (2377/tcp is open, 7946/tcp is open)",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/docker.svg",
+    "name": "Docker Swarm"
+  },
+  {
+    "category": "ContainerRuntime",
+    "color": "Blue",
+    "description": "Docker",
+    "discovery_pattern": "Client probe Docker succeeded",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/docker.svg",
+    "name": "Docker"
+  },
+  {
+    "category": "Container",
+    "color": "Blue",
+    "description": "A generic docker container",
+    "discovery_pattern": "All of: (Service is running in a docker container, A custom match pattern evaluated at runtime)",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "Docker Container"
+  },
+  {
+    "category": "HomeAutomation",
+    "color": "Blue",
+    "description": "Z-Wave controller server",
+    "discovery_pattern": "Endpoint response body from <ip>:8091/health contains \"\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/z-wave-js-ui.svg",
+    "name": "Z-Wave JS"
+  },
+  {
+    "category": "HomeAutomation",
+    "color": "Blue",
+    "description": "Zigbee to MQTT bridge",
+    "discovery_pattern": "Endpoint response body from <ip>:8080/ contains \"Zigbee2MQTT WindFront\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/zigbee2mqtt.svg",
+    "name": "Zigbee2MQTT"
+  },
+  {
+    "category": "IoT",
+    "color": "Yellow",
+    "description": "Philips Hue Bridge for lighting control",
+    "discovery_pattern": "All of: (MAC Address belongs to Philips Lighting BV, Endpoint response body from <ip>:80/ contains \"hue\")",
+    "logo_needs_white_background": true,
+    "logo_url": "https://simpleicons.org/icons/philipshue.svg",
+    "name": "Philips Hue Bridge"
+  },
+  {
+    "category": "HomeAutomation",
+    "color": "Blue",
+    "description": "Home automation platform",
+    "discovery_pattern": "Endpoint response body from <ip>:8080/rest/ contains \"openhab\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/openhab.svg",
+    "name": "openHAB"
+  },
+  {
+    "category": "HomeAutomation",
+    "color": "Blue",
+    "description": "Open-source home automation platform",
+    "discovery_pattern": "Endpoint response body from <ip>:8123/ contains \"home assistant\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/home-assistant.svg",
+    "name": "Home Assistant"
+  },
+  {
+    "category": "HomeAutomation",
+    "color": "Blue",
+    "description": "ESP device management",
+    "discovery_pattern": "6052/tcp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/esphome.svg",
+    "name": "ESPHome"
+  },
+  {
+    "category": "HomeAutomation",
+    "color": "Blue",
+    "description": "Home automation system",
+    "discovery_pattern": "Endpoint response body from <ip>:8080/json.htm contains \"domoticz\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/domoticz.png",
+    "name": "Domoticz"
+  },
+  {
+    "category": "Media",
+    "color": "Blue",
+    "description": "Monitor, view analytics, and receive notifications about your Plex Media Server.",
+    "discovery_pattern": "Endpoint response body from <ip>:8181/ contains \"Tautulli\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/tautulli.svg",
+    "name": "Tautulli"
+  },
+  {
+    "category": "Media",
+    "color": "Blue",
+    "description": "A modern client-server application for the Soulseek file-sharing network",
+    "discovery_pattern": "All of: (Endpoint response body from <ip>:5030/ contains \"slskd\", Endpoint response body from <ip>:5030/api/v0/session/enabled contains \"true\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/slskd.svg",
+    "name": "Slskd"
+  },
+  {
+    "category": "Media",
+    "color": "Blue",
+    "description": "A NZB Files Downloader.",
+    "discovery_pattern": "Endpoint response body from <ip>:8080/Content/manifest.json contains \"SABnzbd\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/sabnzbd.svg",
+    "name": "SABnzbd"
+  },
+  {
+    "category": "Media",
+    "color": "Blue",
+    "description": "Media server for streaming personal content",
+    "discovery_pattern": "Any of: (Endpoint response body from <ip>:32400/web/index.html contains \"Plex\", Endpoint response status is between 401 and 401, and response from <ip>:32400 has header \"X-Plex-Protocol\" with value \"1.0\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/plex.svg",
+    "name": "Plex Media Server"
+  },
+  {
+    "category": "Media",
+    "color": "Blue",
+    "description": "Open source software application for managing requests for your media library.",
+    "discovery_pattern": "All of: (Endpoint response body from <ip>:5055/site.webmanifest contains \"Overseerr\", Not (Endpoint response body from <ip>:5055/ contains \"Jellyseerr\"))",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/overseerr.svg",
+    "name": "Overseerr"
+  },
+  {
+    "category": "Media",
+    "color": "Blue",
+    "description": "A media server for your comics, mangas, BDs, magazines and eBooks.",
+    "discovery_pattern": "Endpoint response body from <ip>:25600/ contains \"Komga\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/komga.svg",
+    "name": "Komga"
+  },
+  {
+    "category": "Media",
+    "color": "Blue",
+    "description": "Open source software application for managing requests for your media library.",
+    "discovery_pattern": "All of: (Endpoint response body from <ip>:3000/ contains \"Jellystat\", Endpoint response body from <ip>:3000/ contains \"Jellyfin stats for the masses\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/jellystat.svg",
+    "name": "Jellystat"
+  },
+  {
+    "category": "Media",
+    "color": "Blue",
+    "description": "Open source software application for managing requests for your media library.",
+    "discovery_pattern": "Endpoint response body from <ip>:5055/ contains \"Jellyseerr\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/jellyseerr.svg",
+    "name": "Jellyseerr"
+  },
+  {
+    "category": "Media",
+    "color": "Blue",
+    "description": "Free media server for personal streaming",
+    "discovery_pattern": "Endpoint response body from <ip>:80/System/Info/Public contains \"Jellyfin\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/jellyfin.svg",
+    "name": "Jellyfin"
+  },
+  {
+    "category": "Media",
+    "color": "Blue",
+    "description": "Self-hosted photo and video management solution",
+    "discovery_pattern": "Endpoint response body from <ip>:2283/photos contains \"Immich\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/immich.svg",
+    "name": "Immich"
+  },
+  {
+    "category": "Media",
+    "color": "Blue",
+    "description": "Personal media server with streaming capabilities",
+    "discovery_pattern": "Endpoint response body from <ip>:8096/emby/System/Info/Public contains \"Emby\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/emby.svg",
+    "name": "Emby"
+  },
+  {
+    "category": "Media",
+    "color": "Blue",
+    "description": "A self-hosted, multi-user digital library.",
+    "discovery_pattern": "Endpoint response body from <ip>:6060/ contains \"booklore-app\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/book-lore.svg",
+    "name": "BookLore"
+  },
+  {
+    "category": "Media",
+    "color": "Blue",
+    "description": "A companion application to Sonarr and Radarr that manages and downloads subtitles",
+    "discovery_pattern": "6767/tcp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/bazarr.svg",
+    "name": "Bazarr"
+  },
+  {
+    "category": "Media",
+    "color": "Blue",
+    "description": "Self-hosted audiobook and podcast server.",
+    "discovery_pattern": "13378/tcp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/audiobookshelf.svg",
+    "name": "AudioBookShelf"
+  },
+  {
+    "category": "Backup",
+    "color": "Gray",
+    "description": "Backup and replication",
+    "discovery_pattern": "9392/tcp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/veeam.svg",
+    "name": "Veeam"
+  },
+  {
+    "category": "Backup",
+    "color": "Gray",
+    "description": "Fast and secure backup program",
+    "discovery_pattern": "All of: (8000/tcp is open, Endpoint response body from <ip>:80/ contains \"restic\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/restic.png",
+    "name": "Restic"
+  },
+  {
+    "category": "Backup",
+    "color": "Gray",
+    "description": "Encrypted, incremental and deduplicated backups for Proxmox VMs, LXCs, and hosts",
+    "discovery_pattern": "Any of: (Endpoint response body from <ip>:8007/ contains \"proxmox-backup-gui\", 8007/tcp is open)",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/proxmox.svg",
+    "name": "Proxmox Backup Server"
+  },
+  {
+    "category": "Backup",
+    "color": "Gray",
+    "description": "Cross-platform backup client with encryption",
+    "discovery_pattern": "Endpoint response body from <ip>:8200/ngax/index.html contains \"Duplicati\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/duplicati.svg",
+    "name": "Duplicati"
+  },
+  {
+    "category": "Backup",
+    "color": "Gray",
+    "description": "Network backup solution",
+    "discovery_pattern": "9101/tcp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/bacula.png",
+    "name": "Bacula"
+  },
+  {
+    "category": "Storage",
+    "color": "Green",
+    "description": "Open-source network attached storage system",
+    "discovery_pattern": "All of: (445/tcp is open, Endpoint response body from <ip>:80/ contains \"TrueNAS\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/truenas.svg",
+    "name": "TrueNAS"
+  },
+  {
+    "category": "Storage",
+    "color": "Green",
+    "description": "Synology DiskStation Manager NAS system",
+    "discovery_pattern": "Any of: (All of: (Endpoint response body from <ip>:80/ contains \"synology\", 21/tcp is open), Endpoint response body from <ip>:80/ contains \"Synology Web Station\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/synology.svg",
+    "name": "Synology DSM"
+  },
+  {
+    "category": "Backup",
+    "color": "Gray",
+    "description": "Continuous file synchronization service",
+    "discovery_pattern": "All of: (Endpoint response body from <ip>:80/ contains \"Syncthing\", 22000/tcp is open)",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/syncthing.svg",
+    "name": "Syncthing"
+  },
+  {
+    "category": "Office",
+    "color": "Blue",
+    "description": "File hosting platform",
+    "discovery_pattern": "Endpoint response body from <ip>:8000/api2/ping contains \"seafile\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/seafile.svg",
+    "name": "Seafile"
+  },
+  {
+    "category": "Storage",
+    "color": "Green",
+    "description": "Generic SMB file server",
+    "discovery_pattern": "445/tcp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "Samba"
+  },
+  {
+    "category": "Storage",
+    "color": "Green",
+    "description": "QNAP network attached storage system",
+    "discovery_pattern": "Any of: (All of: (21/tcp is open, Any of: (Endpoint response body from <ip>:80/ contains \"QNAP\", Endpoint response body from <ip>:8080/ contains \"QNAP\")), Endpoint response from <ip>:443 has header \"server\" with value \"http server\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/qnap.svg",
+    "name": "QNAP NAS"
+  },
+  {
+    "category": "Office",
+    "color": "Blue",
+    "description": "File sync and share",
+    "discovery_pattern": "Endpoint response body from <ip>:80/status.php contains \"owncloud\"",
+    "logo_needs_white_background": true,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/owncloud.svg",
+    "name": "ownCloud"
+  },
+  {
+    "category": "Storage",
+    "color": "Green",
+    "description": "Debian-based NAS solution",
+    "discovery_pattern": "All of: (445/tcp is open, Endpoint response body from <ip>:80/ contains \"openmediavault\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/openmediavault.svg",
+    "name": "OpenMediaVault"
+  },
+  {
+    "category": "Storage",
+    "color": "Green",
+    "description": "Generic network file system",
+    "discovery_pattern": "2049/tcp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "NFS"
+  },
+  {
+    "category": "Office",
+    "color": "Blue",
+    "description": "Self-hosted cloud storage and collaboration platform",
+    "discovery_pattern": "Endpoint response body from <ip>:80/core/css/server.css contains \"Nextcloud GmbH\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/nextcloud.svg",
+    "name": "NextCloud"
+  },
+  {
+    "category": "Storage",
+    "color": "Green",
+    "description": "Object storage",
+    "discovery_pattern": "Endpoint response status is between 200 and 300, and response body from <ip>:9000/minio/health/live contains \"\"",
+    "logo_needs_white_background": true,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/minio.svg",
+    "name": "MinIO"
+  },
+  {
+    "category": "Storage",
+    "color": "Green",
+    "description": "FTP server",
+    "discovery_pattern": "All of: (21/tcp is open, 14147/tcp is open)",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/filezilla.svg",
+    "name": "FileZilla Server"
+  },
+  {
+    "category": "Storage",
+    "color": "Green",
+    "description": "Generic FTP file sharing service",
+    "discovery_pattern": "21/tcp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "FTP Server"
+  },
+  {
+    "category": "Storage",
+    "color": "Green",
+    "description": "Distributed storage",
+    "discovery_pattern": "Endpoint response body from <ip>:8080/ contains \"ceph dashboard\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/ceph.svg",
+    "name": "Ceph"
+  },
+  {
+    "category": "AdBlock",
+    "color": "Emerald",
+    "description": "Network-wide ad blocking DNS service",
+    "discovery_pattern": "All of: (Any of: (53/udp is open, 53/tcp is open), Endpoint response body from <ip>:80/admin contains \"pi-hole\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/pi-hole.svg",
+    "name": "Pi-Hole"
+  },
+  {
+    "category": "AdBlock",
+    "color": "Emerald",
+    "description": "Network-wide ad and tracker blocking",
+    "discovery_pattern": "All of: (All of: (53/udp is open, 53/tcp is open), Endpoint response body from <ip>:80/ contains \"AdGuard Home\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/adguard-home.svg",
+    "name": "Adguard Home"
+  },
+  {
+    "category": "ReverseProxy",
+    "color": "Cyan",
+    "description": "API gateway",
+    "discovery_pattern": "Endpoint response status is between 200 and 300, and response body from <ip>:8080/hello contains \"tyk\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://www.vectorlogo.zone/logos/tyk/tyk-icon.svg",
+    "name": "Tyk"
+  },
+  {
+    "category": "ReverseProxy",
+    "color": "Cyan",
+    "description": "Modern reverse proxy and load balancer",
+    "discovery_pattern": "Endpoint response body from <ip>:80/dashboard contains \"traefik\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/traefik.svg",
+    "name": "Traefik"
+  },
+  {
+    "category": "ReverseProxy",
+    "color": "Cyan",
+    "description": "Web-based Nginx proxy management ip_address",
+    "discovery_pattern": "Endpoint response body from <ip>:80 contains \"nginx proxy manager\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/nginx-proxy-manager.svg",
+    "name": "Nginx Proxy Manager"
+  },
+  {
+    "category": "ReverseProxy",
+    "color": "Cyan",
+    "description": "API gateway",
+    "discovery_pattern": "Endpoint response body from <ip>:8001/ contains \"kong\"",
+    "logo_needs_white_background": true,
+    "logo_url": "https://simpleicons.org/icons/kong.svg",
+    "name": "Kong"
+  },
+  {
+    "category": "ReverseProxy",
+    "color": "Cyan",
+    "description": "Load balancer and proxy",
+    "discovery_pattern": "Endpoint response body from <ip>:8404/stats contains \"haproxy\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/haproxy.svg",
+    "name": "HAProxy"
+  },
+  {
+    "category": "ReverseProxy",
+    "color": "Cyan",
+    "description": "Lightweight & versatile reverse proxy, web & file server",
+    "discovery_pattern": "Endpoint response body from <ip>:2019/reverse_proxy/upstreams contains \"num_requests\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/caddy.svg",
+    "name": "Caddy"
+  },
+  {
+    "category": "VPN",
+    "color": "Green",
+    "description": "WireGuard VPN",
+    "discovery_pattern": "51820/udp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/wireguard.svg",
+    "name": "WireGuard"
+  },
+  {
+    "category": "Dashboard",
+    "color": "Purple",
+    "description": "Wireguard dashboard for visualizing and managing wireguard clients and server",
+    "discovery_pattern": "All of: (10086/tcp is open, Not (Subnet is type VpnTunnel))",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/wireguard.svg",
+    "name": "WGDashboard"
+  },
+  {
+    "category": "VPN",
+    "color": "Green",
+    "description": "OpenVPN server",
+    "discovery_pattern": "1194/udp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/openvpn.svg",
+    "name": "OpenVPN"
+  },
+  {
+    "category": "ReverseProxy",
+    "color": "Cyan",
+    "description": "Cloudflare tunnel daemon",
+    "discovery_pattern": "Endpoint response body from <ip>:80/metrics contains \"cloudflared\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/cloudflare.svg",
+    "name": "Cloudflared"
+  },
+  {
+    "category": "DNS",
+    "color": "Emerald",
+    "description": "Recursive DNS resolver with control ip_address",
+    "discovery_pattern": "All of: (53/udp is open, 8953/tcp is open)",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/unbound.svg",
+    "name": "Unbound DNS"
+  },
+  {
+    "category": "DNS",
+    "color": "Emerald",
+    "description": "Authoritative DNS server with API",
+    "discovery_pattern": "All of: (53/udp is open, 53/tcp is open, 8081/tcp is open)",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/powerdns.svg",
+    "name": "PowerDNS"
+  },
+  {
+    "category": "DNS",
+    "color": "Emerald",
+    "description": "A generic DNS server",
+    "discovery_pattern": "Any of: (53/tcp is open, 53/udp is open)",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "DNS Server"
+  },
+  {
+    "category": "DNS",
+    "color": "Emerald",
+    "description": "Berkeley Internet Name Domain DNS server",
+    "discovery_pattern": "All of: (53/udp is open, 8053/tcp is open)",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "Bind9"
+  },
+  {
+    "category": "NetworkAppliance",
+    "color": "Red",
+    "description": "Open-source firewall and router platform",
+    "discovery_pattern": "All of: (22/tcp is open, Endpoint response body from <ip>:80/ contains \"pfsense\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/pfsense.svg",
+    "name": "pfSense"
+  },
+  {
+    "category": "AdBlock",
+    "color": "Emerald",
+    "description": "PfSense package for DNS/IP blocking",
+    "discovery_pattern": "All of: (All of: (53/tcp is open, 53/udp is open), Endpoint response body from <ip>:80/pfblockerng contains \"pfblockerng\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/pfsense.svg",
+    "name": "pfBlockerNG"
+  },
+  {
+    "category": "NetworkAppliance",
+    "color": "Red",
+    "description": "Open-source firewall and routing platform",
+    "discovery_pattern": "All of: (Any of: (Endpoint response body from <ip>:80/ contains \"opnsense\", Endpoint response body from <ip>:443/ contains \"opnsense\"), Any of: (53/tcp is open, 53/udp is open, 22/tcp is open, 123/udp is open, 67/udp is open))",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/opnsense.svg",
+    "name": "OPNsense"
+  },
+  {
+    "category": "NetworkAppliance",
+    "color": "Red",
+    "description": "Fortinet security appliance",
+    "discovery_pattern": "Endpoint response body from <ip>:80/login contains \"fortinet\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/fortinet.svg",
+    "name": "Fortinet"
+  },
+  {
+    "category": "NetworkAppliance",
+    "color": "Red",
+    "description": "Generic network security appliance",
+    "discovery_pattern": "No match pattern provided",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "Firewall"
+  },
+  {
+    "category": "Monitoring",
+    "color": "Orange",
+    "description": "Crowdsourced protection against malicious IPs",
+    "discovery_pattern": "Endpoint response status is between 401 and 401, and response body from <ip>:8080/v1/allowlists contains \"cookie token is empty\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/crowdsec.svg",
+    "name": "CrowdSec"
+  },
+  {
+    "category": "NetworkAccess",
+    "color": "Green",
+    "description": "Ubiquiti UniFi network controller",
+    "discovery_pattern": "Endpoint response body from <ip>:8443/manage contains \"UniFi\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/unifi.svg",
+    "name": "UniFi Controller"
+  },
+  {
+    "category": "NetworkAccess",
+    "color": "Green",
+    "description": "Ubiquiti UniFi wireless access point",
+    "discovery_pattern": "All of: (MAC Address belongs to Ubiquiti Inc, Endpoint response body from <ip>:80/ contains \"Unifi\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/unifi.svg",
+    "name": "Unifi Access Point"
+  },
+  {
+    "category": "NetworkAccess",
+    "color": "Green",
+    "description": "Ubiquiti device discovery service",
+    "discovery_pattern": "All of: (MAC Address belongs to Ubiquiti Inc, 10001/udp is open)",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/ubiquiti.svg",
+    "name": "Ubiquiti Discovery"
+  },
+  {
+    "category": "NetworkAccess",
+    "color": "Green",
+    "description": "TP-Link EAP wireless access point",
+    "discovery_pattern": "All of: (MAC Address belongs to TP-LINK TECHNOLOGIES CO.,LTD, Endpoint response body from <ip>:80/ contains \"tp-link\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/tp-link.svg",
+    "name": "TP-Link EAP"
+  },
+  {
+    "category": "NetworkAppliance",
+    "color": "Red",
+    "description": "MikroTik RouterOS network device",
+    "discovery_pattern": "Endpoint response body from <ip>:80/ contains \"MikroTik RouterOS\"",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/mikrotik.svg",
+    "name": "MikroTik"
+  },
+  {
+    "category": "NetworkAccess",
+    "color": "Green",
+    "description": "Google Nest Wifi router",
+    "discovery_pattern": "All of: (Any of: (MAC Address belongs to Nest Labs Inc., MAC Address belongs to Google, Inc.), Host IP is a gateway in daemon's routing tables, or ends in .1 or .254., Endpoint response body from <ip>:80/ contains \"Nest Wifi\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/google-home.svg",
+    "name": "Google Nest router"
+  },
+  {
+    "category": "NetworkAccess",
+    "color": "Green",
+    "description": "Google Nest Wifi repeater",
+    "discovery_pattern": "All of: (Any of: (MAC Address belongs to Nest Labs Inc., MAC Address belongs to Google, Inc.), Not (Host IP is a gateway in daemon's routing tables, or ends in .1 or .254.), Endpoint response body from <ip>:80/ contains \"Nest Wifi\")",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/google-home.svg",
+    "name": "Google Nest repeater"
+  },
+  {
+    "category": "NetworkAccess",
+    "color": "Green",
+    "description": "Fios device providing routing and gateway services",
+    "discovery_pattern": "All of: (Endpoint response body from <ip>:80/#/login/ contains \"fios\", Host IP is a gateway in daemon's routing tables, or ends in .1 or .254.)",
+    "logo_needs_white_background": true,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/fios.svg",
+    "name": "Fios Gateway"
+  },
+  {
+    "category": "NetworkAccess",
+    "color": "Green",
+    "description": "Fios device providing mesh networking services",
+    "discovery_pattern": "All of: (Endpoint response body from <ip>:80/#/login/ contains \"fios\", Not (Host IP is a gateway in daemon's routing tables, or ends in .1 or .254.))",
+    "logo_needs_white_background": true,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/fios.svg",
+    "name": "Fios Extender"
+  },
+  {
+    "category": "NetworkAccess",
+    "color": "Green",
+    "description": "Eero device providing mesh network services",
+    "discovery_pattern": "All of: (MAC Address belongs to eero Inc, Not (Host IP is a gateway in daemon's routing tables, or ends in .1 or .254.))",
+    "logo_needs_white_background": true,
+    "logo_url": "https://www.vectorlogo.zone/logos/eero/eero-icon.svg",
+    "name": "Eero Repeater"
+  },
+  {
+    "category": "NetworkAccess",
+    "color": "Green",
+    "description": "Eero device providing routing and gateway services",
+    "discovery_pattern": "All of: (MAC Address belongs to eero Inc, Host IP is a gateway in daemon's routing tables, or ends in .1 or .254.)",
+    "logo_needs_white_background": true,
+    "logo_url": "https://www.vectorlogo.zone/logos/eero/eero-icon.svg",
+    "name": "Eero Gateway"
+  },
+  {
+    "category": "NetworkAccess",
+    "color": "Green",
+    "description": "A generic wireless access point for WiFi connectivity",
+    "discovery_pattern": "No match pattern provided",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "Access Point"
+  },
+  {
+    "category": "RemoteAccess",
+    "color": "Amber",
+    "description": "Telnet remote access",
+    "discovery_pattern": "23/tcp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "Telnet"
+  },
+  {
+    "category": "NetworkCore",
+    "color": "Yellow",
+    "description": "Generic network switch for local area networking",
+    "discovery_pattern": "All of: (Not (Host IP is a gateway in daemon's routing tables, or ends in .1 or .254.), All of: (80/tcp is open, 23/tcp is open))",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "Switch"
+  },
+  {
+    "category": "RemoteAccess",
+    "color": "Amber",
+    "description": "Secure Shell remote access",
+    "discovery_pattern": "22/tcp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "SSH"
+  },
+  {
+    "category": "NetworkCore",
+    "color": "Yellow",
+    "description": "Simple Network Management Protocol",
+    "discovery_pattern": "Client probe Snmp succeeded",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "SNMP"
+  },
+  {
+    "category": "Development",
+    "color": "Red",
+    "description": "A Salt Proxy server acts as a proxy between the Salt Master and the minions.",
+    "discovery_pattern": "All of: (4505/tcp is open, 4506/tcp is open, 8022/tcp is open)",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/salt-project.svg",
+    "name": "Salt Proxy"
+  },
+  {
+    "category": "Development",
+    "color": "Red",
+    "description": "A Salt master server acts as a central control bus for the clients, which are called minions.",
+    "discovery_pattern": "All of: (4505/tcp is open, 4506/tcp is open, Not (8022/tcp is open))",
+    "logo_needs_white_background": false,
+    "logo_url": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/salt-project.svg",
+    "name": "Salt Master"
+  },
+  {
+    "category": "RemoteAccess",
+    "color": "Amber",
+    "description": "Remote Desktop Protocol (RDP)",
+    "discovery_pattern": "3389/tcp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "Remote Desktop"
+  },
+  {
+    "category": "NetworkCore",
+    "color": "Yellow",
+    "description": "Network Time Protocol server",
+    "discovery_pattern": "123/udp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "NTP Server"
+  },
+  {
+    "category": "NetworkCore",
+    "color": "Yellow",
+    "description": "A generic gateway",
+    "discovery_pattern": "All of: (Host IP is a gateway in daemon's routing tables, or ends in .1 or .254., A custom match pattern evaluated at runtime)",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "Gateway"
+  },
+  {
+    "category": "NetworkCore",
+    "color": "Yellow",
+    "description": "A generic DHCP server",
+    "discovery_pattern": "67/udp is open",
+    "logo_needs_white_background": false,
+    "logo_url": "",
+    "name": "DHCP Server"
+  }
+]

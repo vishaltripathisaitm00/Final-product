@@ -1,0 +1,112 @@
+site_name: OpenShift AIOps Self-Healing Platform
+site_url: https://kubeheal.github.io/openshift-aiops-platform/
+site_description: Production-ready AIOps platform for OpenShift with ML-powered anomaly detection
+site_author: KubeHeal Team
+repo_url: https://github.com/KubeHeal/openshift-aiops-platform
+repo_name: openshift-aiops-platform
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  language: en
+  palette:
+    - scheme: default
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - scheme: slate
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.instant
+    - navigation.tracking
+    - navigation.tabs
+    - navigation.sections
+    - navigation.expand
+    - navigation.top
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+
+plugins:
+  - search
+  - git-revision-date-localized:
+      enable_creation_date: true
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.highlight:
+      use_pygments: false
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.inlinehilite
+  - toc:
+      permalink: true
+  - tables
+  - footnotes
+  - attr_list
+  - md_in_html
+  - def_list
+  - abbr
+
+nav:
+  - Home: index.md
+  - Getting Started:
+      - Quick Start: quick-start.md
+      - Complete Deployment Guide: how-to/complete-deployment-guide.md
+      - Quick Deployment: how-to/quick-deployment.md
+      - Fresh Cluster Guide: guides/FRESH-CLUSTER-DEPLOYMENT.md
+  - Tutorials:
+      - Overview: tutorials/index.md
+      - Getting Started: tutorials/getting-started.md
+      - Deploy Your First ML Model: tutorials/deploy-first-ml-model.md
+      - Build Self-Healing Automation: tutorials/build-first-self-healing-automation.md
+      - Workbench Development: tutorials/workbench-development-guide.md
+  - How-To Guides:
+      - Overview: how-to/index.md
+      - Complete Deployment Guide: how-to/complete-deployment-guide.md
+      - Quick Deployment: how-to/quick-deployment.md
+      - Configure Values Files: how-to/configure-values-files.md
+      - Deploy on SNO: how-to/deploy-on-sno.md
+      - Access Workbench: how-to/access-workbench.md
+      - Deploy MCP Server: how-to/deploy-mcp-server-lightspeed.md
+  - Reference:
+      - Overview: reference/index.md
+      - ADRs: adrs/README.md
+      - API Documentation: reference/api-documentation.md
+      - Configuration Reference: reference/configuration-reference.md
+      - Troubleshooting Reference: reference/troubleshooting-reference.md
+      - Operator Versions: reference/operator-versions.md
+  - Explanation:
+      - Overview: explanation/index.md
+      - Architecture: explanation/architecture-overview.md
+      - AI Agent Development Guide: explanation/ai-agent-development-guide.md
+  - ADRs:
+      - Index: adrs/README.md
+      - Cross-Reference: ADR-CROSS-REFERENCE-MATRIX.md
+      - Implementation Tracker: adrs/IMPLEMENTATION-TRACKER.md
+  - Guides:
+      - Fresh Cluster Deployment: guides/FRESH-CLUSTER-DEPLOYMENT.md
+      - Troubleshooting: guides/TROUBLESHOOTING-GUIDE.md
+      - Validated Patterns Submission: guides/VALIDATED-PATTERNS-SUBMISSION.md
+      - Junior Developer: guides/JUNIOR-DEVELOPER-DEPLOYMENT-GUIDE.md
+      - CI/CD Integration: guides/CI-CD-GITHUB-ACTIONS.md
+  - Blog:
+      - Overview: blog/index.md
+  - Contributing:
+      - Guidelines: CONTRIBUTING.md
+      - Code of Conduct: CODE_OF_CONDUCT.md
+      - Agents Guide: AGENTS.md
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/KubeHeal/openshift-aiops-platform

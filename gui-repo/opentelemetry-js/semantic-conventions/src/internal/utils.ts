@@ -1,0 +1,23 @@
+/*
+ * Copyright The OpenTelemetry Authors
+ */
+
+/**
+ * Creates a const map from the given values
+ * @param values - An array of values to be used as keys and values in the map.
+ * @returns A populated version of the map with the values and keys derived from the values.
+ */
+/*#__NO_SIDE_EFFECTS__*/
+export function createConstMap<T>(values: Array<T[keyof T]>): T {
+  // eslint-disable-next-line prefer-const, @typescript-eslint/no-explicit-any
+  let res: any = {};
+  const len = values.length;
+  for (let lp = 0; lp < len; lp++) {
+    const val = values[lp];
+    if (val) {
+      res[String(val).toUpperCase().replace(/[-.]/g, '_')] = val;
+    }
+  }
+
+  return res as T;
+}

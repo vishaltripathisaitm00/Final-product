@@ -1,0 +1,26 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "theme-switcher-button",
+  "type": "registry:ui",
+  "title": "Theme Switcher Button",
+  "description": "Button-based theme switcher with rotating icons",
+  "registryDependencies": ["button"],
+  "dependencies": ["next-themes"],
+  "files": [
+    {
+      "path": "registry/default/blocks/theme-switcher/theme-switcher-button/components/elements/theme-switcher-button.tsx",
+      "type": "registry:component"
+    },
+    {
+      "path": "registry/default/blocks/theme-switcher/theme-switcher-button/routes/layout.tsx",
+      "type": "registry:page",
+      "target": "app/layout.tsx"
+    },
+    {
+      "path": "registry/default/blocks/theme-switcher/theme-switcher-button/routes/page.tsx",
+      "type": "registry:page",
+      "target": "app/theme-switcher-button/page.tsx"
+    }
+  ],
+  "docs": "\u26a0\ufe0f Requires ThemeProvider setup! Wrap your app with <ThemeProvider> and add suppressHydrationWarning to <html>. Button-based theme switcher with rotating icons."
+}

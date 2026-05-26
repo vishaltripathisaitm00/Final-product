@@ -1,0 +1,17 @@
+/*
+ * Copyright The OpenTelemetry Authors
+ */
+import type { LogAttributes } from './LogRecord';
+
+export interface LoggerOptions {
+  /**
+   * The schemaUrl of the tracer or instrumentation library
+   * @default ''
+   */
+  schemaUrl?: string;
+
+  /**
+   * The instrumentation scope attributes to associate with emitted telemetry
+   */
+  scopeAttributes?: LogAttributes;
+}

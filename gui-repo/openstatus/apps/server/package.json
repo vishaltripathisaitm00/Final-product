@@ -1,0 +1,43 @@
+{
+  "name": "@openstatus/server",
+  "version": "0.0.1",
+  "description": "",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "env": "bun env.ts",
+    "dev": "bun run --hot src/index.ts",
+    "start": "NODE_ENV=production bun run src/index.ts",
+    "test": "bun test",
+    "tsc": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hono/sentry": "1.2.0",
+    "@hono/zod-openapi": "0.15.1",
+    "@hono/zod-validator": "0.2.2",
+    "@openstatus/analytics": "workspace:*",
+    "@openstatus/assertions": "workspace:*",
+    "@openstatus/db": "workspace:*",
+    "@openstatus/emails": "workspace:*",
+    "@openstatus/error": "workspace:*",
+    "@openstatus/tinybird": "workspace:*",
+    "@openstatus/tracker": "workspace:*",
+    "@openstatus/upstash": "workspace:*",
+    "@openstatus/utils": "workspace:*",
+    "@scalar/hono-api-reference": "0.8.5",
+    "@t3-oss/env-core": "0.7.1",
+    "@unkey/api": "0.26.1",
+    "@upstash/qstash": "2.6.2",
+    "hono": "4.5.3",
+    "nanoid": "5.0.7",
+    "percentile": "1.6.0",
+    "validator": "13.12.0",
+    "zod": "3.23.8"
+  },
+  "devDependencies": {
+    "@openstatus/tsconfig": "workspace:*",
+    "@types/validator": "13.11.6",
+    "bun-types": "1.0.11",
+    "dotenv": "16.3.1"
+  }
+}

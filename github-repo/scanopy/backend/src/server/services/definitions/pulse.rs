@@ -1,0 +1,30 @@
+use crate::server::ports::r#impl::base::PortType;
+use crate::server::services::definitions::{ServiceDefinitionFactory, create_service};
+use crate::server::services::r#impl::categories::ServiceCategory;
+use crate::server::services::r#impl::definitions::ServiceDefinition;
+use crate::server::services::r#impl::patterns::Pattern;
+
+#[derive(Default, Clone, Eq, PartialEq, Hash)]
+pub struct Pulse;
+
+impl ServiceDefinition for Pulse {
+    fn name(&self) -> &'static str {
+        "Pulse"
+    }
+    fn description(&self) -> &'static str {
+        "Proxmox node/cluster/VM/LXC monitor"
+    }
+    fn category(&self) -> ServiceCategory {
+        ServiceCategory::Monitoring
+    }
+
+    fn discovery_pattern(&self) -> Pattern<'_> {
+        Pattern::Endpoint(PortType::new_tcp(7655), "/", "Pulse", None)
+    }
+
+    fn logo_url(&self) -> &'static str {
+        "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/pulse.svg"
+    }
+}
+
+inventory::submit!(ServiceDefinitionFactory::new(create_service::<Pulse>));

@@ -1,0 +1,20 @@
+name: Validate Docs and Schema
+on:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+
+      - name: Setup golang
+        uses: ./.github/actions/golang
+
+      - name: Docs and schemas
+        run: "make test-docs-and-schema"
+
+      - name: Save logs
+        if: always()
+        uses: ./.github/actions/save-logs

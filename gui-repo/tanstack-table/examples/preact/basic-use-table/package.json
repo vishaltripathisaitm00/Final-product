@@ -1,0 +1,22 @@
+{
+  "name": "tanstack-preact-table-example-basic-use-table",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "serve": "vite preview",
+    "start": "vite",
+    "lint": "eslint ./src",
+    "test:types": "tsc"
+  },
+  "dependencies": {
+    "@tanstack/preact-table": "^9.0.0-alpha.49",
+    "preact": "^10.29.2"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.5",
+    "typescript": "6.0.3",
+    "vite": "^8.0.13"
+  }
+}

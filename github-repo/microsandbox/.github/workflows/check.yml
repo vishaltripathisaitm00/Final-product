@@ -1,0 +1,672 @@
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  LIBKRUNFW_VERSION: "5.2.1"
+  LIBKRUNFW_ABI: "5"
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Detect whether the diff touches anything outside docs/. When it doesn't,
+  # every downstream job is gated off and posts as "skipped", which satisfies
+  # the required status checks on main without burning CI minutes.
+  # ---------------------------------------------------------------------------
+  changes:
+    name: Detect code changes
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            code:
+              - '!docs/**'
+
+  # ---------------------------------------------------------------------------
+  # Build kernel.c on Linux for macOS libkrunfw linking
+  # ---------------------------------------------------------------------------
+  build-kernel:
+    name: Build kernel.c (aarch64)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Cache kernel.c
+        id: cache-kernel
+        uses: actions/cache@v4
+        with:
+          path: vendor/libkrunfw/kernel.c
+          key: kernel-c-aarch64-${{ hashFiles('vendor/libkrunfw/**') }}
+
+      - name: Install kernel build deps
+        if: steps.cache-kernel.outputs.cache-hit != 'true'
+        run: sudo apt-get update && sudo apt-get install -y libcap-ng-dev gcc make flex bison libelf-dev bc python3-pyelftools
+
+      - name: Build kernel.c
+        if: steps.cache-kernel.outputs.cache-hit != 'true'
+        run: |
+          cd vendor/libkrunfw
+          make -j$(nproc)
+
+      - name: Upload kernel.c
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernel-c-aarch64
+          path: vendor/libkrunfw/kernel.c
+
+  # ---------------------------------------------------------------------------
+  # Build agentd on Linux for macOS packaging
+  # ---------------------------------------------------------------------------
+  build-agentd-aarch64:
+    name: Build agentd (aarch64-linux-musl)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-bin: false
+
+      - name: Install agentd build deps
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      - name: Build agentd
+        run: |
+          rustup target add --toolchain stable aarch64-unknown-linux-musl
+          cargo +stable build --release --manifest-path crates/agentd/Cargo.toml --target aarch64-unknown-linux-musl
+          mkdir -p build
+          cp crates/agentd/target/aarch64-unknown-linux-musl/release/agentd build/agentd
+
+      - name: Upload agentd
+        uses: actions/upload-artifact@v4
+        with:
+          name: agentd-aarch64-linux-musl
+          path: build/agentd
+
+  # ---------------------------------------------------------------------------
+  # Check
+  # ---------------------------------------------------------------------------
+  check:
+    name: Check (${{ matrix.target }})
+    needs: [build-kernel, build-agentd-aarch64, changes]
+    if: always() && needs.changes.outputs.code == 'true'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            runner: ubuntu-latest
+            arch: x86_64
+            os: linux
+            agentd_target: x86_64-unknown-linux-musl
+            libkrunfw_file: libkrunfw.so.5.2.1
+          - target: linux-aarch64
+            runner: ubuntu-24.04-arm
+            arch: aarch64
+            os: linux
+            agentd_target: aarch64-unknown-linux-musl
+            libkrunfw_file: libkrunfw.so.5.2.1
+          - target: darwin-aarch64
+            runner: macos-14
+            arch: aarch64
+            os: darwin
+            libkrunfw_file: libkrunfw.5.dylib
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-bin: false
+
+      # -- Linux build deps --
+      - name: Install build deps (Linux)
+        if: matrix.os == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools libcap-ng-dev gcc make flex bison libelf-dev bc python3-pyelftools
+
+      # -- agentd (Linux: native musl) --
+      - name: Build agentd (musl)
+        if: matrix.os == 'linux'
+        run: |
+          rustup target add --toolchain stable ${{ matrix.agentd_target }}
+          cargo +stable build --release --manifest-path crates/agentd/Cargo.toml --target ${{ matrix.agentd_target }}
+          mkdir -p build
+          cp crates/agentd/target/${{ matrix.agentd_target }}/release/agentd build/agentd
+
+      # -- agentd (macOS: download prebuilt Linux artifact) --
+      - name: Download agentd (macOS)
+        if: matrix.os == 'darwin'
+        uses: actions/download-artifact@v4
+        with:
+          name: agentd-aarch64-linux-musl
+          path: build/
+
+      # -- libkrunfw (cached) --
+      - name: Cache libkrunfw
+        id: cache-libkrunfw
+        uses: actions/cache@v4
+        with:
+          path: build/libkrunfw*
+          key: libkrunfw-${{ matrix.target }}-${{ hashFiles('vendor/libkrunfw/**') }}
+
+      - name: Build libkrunfw (Linux)
+        if: steps.cache-libkrunfw.outputs.cache-hit != 'true' && matrix.os == 'linux'
+        run: |
+          cd vendor/libkrunfw
+          make -j$(nproc)
+          cd ../..
+          mkdir -p build
+          cp vendor/libkrunfw/libkrunfw.so.${{ env.LIBKRUNFW_VERSION }} build/
+          cd build
+          ln -sf libkrunfw.so.${{ env.LIBKRUNFW_VERSION }} libkrunfw.so.${{ env.LIBKRUNFW_ABI }}
+          ln -sf libkrunfw.so.${{ env.LIBKRUNFW_ABI }} libkrunfw.so
+
+      - name: Download kernel.c (macOS)
+        if: steps.cache-libkrunfw.outputs.cache-hit != 'true' && matrix.os == 'darwin'
+        uses: actions/download-artifact@v4
+        with:
+          name: kernel-c-aarch64
+          path: vendor/libkrunfw/
+
+      - name: Build libkrunfw (macOS)
+        if: steps.cache-libkrunfw.outputs.cache-hit != 'true' && matrix.os == 'darwin'
+        run: |
+          cd vendor/libkrunfw
+          cc -fPIC -DABI_VERSION=${{ env.LIBKRUNFW_ABI }} -shared -o libkrunfw.${{ env.LIBKRUNFW_ABI }}.dylib kernel.c
+          cd ../..
+          mkdir -p build
+          cp vendor/libkrunfw/libkrunfw.${{ env.LIBKRUNFW_ABI }}.dylib build/
+          cd build
+          ln -sf libkrunfw.${{ env.LIBKRUNFW_ABI }}.dylib libkrunfw.dylib
+
+      - name: Build msb
+        run: |
+          cargo build --release --no-default-features --features net -p microsandbox-cli
+          mkdir -p build
+          cp target/release/msb build/msb
+
+      - name: Codesign msb (macOS)
+        if: matrix.os == 'darwin'
+        run: codesign --entitlements msb-entitlements.plist --force -s - build/msb
+
+      # -- Checks (workspace) --
+      - name: Format
+        run: cargo +stable fmt --all -- --check
+
+      - name: Clippy
+        run: cargo +stable clippy --workspace -- -D warnings
+
+      - name: Docs
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+        run: cargo +stable doc --workspace --no-deps
+
+      # -- Checks (agentd — excluded from workspace, Linux-only) --
+      - name: Format agentd
+        if: matrix.os == 'linux'
+        run: cargo +stable fmt --manifest-path crates/agentd/Cargo.toml -- --check
+
+      - name: Clippy agentd
+        if: matrix.os == 'linux'
+        run: cargo +stable clippy --manifest-path crates/agentd/Cargo.toml --target ${{ matrix.agentd_target }} -- -D warnings
+
+      # -- Checks (Node SDK) --
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build Node SDK
+        working-directory: sdk/node-ts
+        run: npm ci && npm run build
+
+      # -- Checks (Python SDK) --
+      - uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+          cache-dependency-glob: "sdk/python/uv.lock"
+
+      - name: Sync Python dev environment
+        working-directory: sdk/python
+        run: uv sync --group dev
+
+      - name: Stage runtime bundle (Python SDK)
+        run: |
+          mkdir -p sdk/python/microsandbox/_bundled/bin
+          mkdir -p sdk/python/microsandbox/_bundled/lib
+          cp build/msb sdk/python/microsandbox/_bundled/bin/
+          cp build/${{ matrix.libkrunfw_file }} sdk/python/microsandbox/_bundled/lib/
+          cd sdk/python/microsandbox/_bundled/lib
+          if [ "${{ matrix.os }}" = "darwin" ]; then
+            ln -sf ${{ matrix.libkrunfw_file }} libkrunfw.dylib
+          else
+            ln -sf ${{ matrix.libkrunfw_file }} libkrunfw.so.${{ env.LIBKRUNFW_ABI }}
+            ln -sf libkrunfw.so.${{ env.LIBKRUNFW_ABI }} libkrunfw.so
+          fi
+
+      - name: Build Python SDK (editable)
+        working-directory: sdk/python
+        run: uv run maturin develop --release
+
+      - name: Test Python SDK
+        working-directory: sdk/python
+        run: uv run pytest
+
+      - name: Lint Python SDK (ruff)
+        working-directory: sdk/python
+        run: uv run ruff check .
+
+      - name: Sanity wheel build (Python SDK)
+        working-directory: sdk/python
+        run: uv build --wheel
+
+      # -- Checks (Go SDK) --
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          # No cache-dependency-path: sdk/go has zero external deps,
+          # nothing to cache.
+          cache: false
+
+      - name: Build Go SDK
+        working-directory: sdk/go
+        run: go build ./...
+
+      - name: Vet Go SDK
+        working-directory: sdk/go
+        run: go vet ./...
+
+      - name: Unit-test Go SDK
+        working-directory: sdk/go
+        # Unit tests don't dlopen the FFI lib, so no MICROSANDBOX_FFI_PATH
+        # needed. Integration tests live under ./integration with the
+        # `integration` build tag and run in the go-sdk-test job below.
+        run: go test -count=1 .
+
+      # -- Build Go FFI cdylib (linux-x86_64 only, for the integration job) --
+      - name: Build microsandbox-go cdylib
+        if: matrix.target == 'linux-x86_64'
+        run: |
+          cargo build -p microsandbox-go
+          mkdir -p build
+          cp target/debug/libmicrosandbox_go_ffi.so build/
+
+      # -- Smoke-test the FFI boundary (no KVM needed) --
+      # Released SDK builds embed the FFI library; here we use the
+      # microsandbox_ffi_path build tag to swap the embed for the
+      # freshly-built local .so.
+      - name: Smoke-test Go SDK FFI
+        if: matrix.target == 'linux-x86_64'
+        working-directory: sdk/go
+        env:
+          MICROSANDBOX_FFI_PATH: ${{ github.workspace }}/build/libmicrosandbox_go_ffi.so
+        run: go test -tags "smoke microsandbox_ffi_path" -count=1 -timeout 2m .
+
+      # -- Upload artifacts (linux-x86_64 only, for SDK smoke tests) --
+      - name: Upload build artifacts
+        if: matrix.target == 'linux-x86_64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: msb-linux-x86_64
+          path: build/
+
+      - name: Upload Node SDK artifacts
+        if: matrix.target == 'linux-x86_64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-sdk-linux-x86_64
+          path: |
+            sdk/node-ts/native/index.cjs
+            sdk/node-ts/native/index.d.ts
+            sdk/node-ts/native/microsandbox.*.node
+            sdk/node-ts/dist/
+            sdk/node-ts/package.json
+            sdk/node-ts/package-lock.json
+            sdk/node-ts/tests/
+            sdk/node-ts/tsconfig.json
+            sdk/node-ts/vitest.config.ts
+
+      # -- Checks (MCP server) --
+      - name: Build MCP server
+        working-directory: mcp
+        run: |
+          node -e "
+            const fs = require('fs');
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            pkg.dependencies.microsandbox = 'file:../sdk/node-ts';
+            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2));
+          "
+          npm install --no-package-lock --ignore-scripts
+          npm run build
+
+  # ---------------------------------------------------------------------------
+  # Integration tests (requires KVM)
+  # ---------------------------------------------------------------------------
+  integration-test:
+    name: Integration Tests
+    needs: [check, changes]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: self-hosted-ubuntu-2404-x64
+    steps:
+      - name: Clean workspace
+        run: rm -rf "${{ github.workspace }}"/{build}
+
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-bin: false
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+
+      # -- Download pre-built artifacts --
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: msb-linux-x86_64
+          path: build/
+
+      # -- Install msb + libkrunfw --
+      - name: Install msb
+        run: |
+          chmod +x build/msb
+          mkdir -p ~/.microsandbox/bin ~/.microsandbox/lib
+          install -m755 build/msb ~/.microsandbox/bin/msb
+          install -m644 build/libkrunfw.so.${{ env.LIBKRUNFW_VERSION }} ~/.microsandbox/lib/
+          ln -sf libkrunfw.so.${{ env.LIBKRUNFW_VERSION }} ~/.microsandbox/lib/libkrunfw.so.${{ env.LIBKRUNFW_ABI }}
+          ln -sf libkrunfw.so.${{ env.LIBKRUNFW_ABI }} ~/.microsandbox/lib/libkrunfw.so
+
+      # -- Build deps (mirrors the Linux install in the check job) --
+      - name: Install build deps
+        run: sudo apt-get update && sudo apt-get install -y musl-tools libcap-ng-dev gcc make flex bison libelf-dev bc python3-pyelftools
+
+      - name: Build agentd
+        run: |
+          rustup target add x86_64-unknown-linux-musl
+          cargo build --release --manifest-path crates/agentd/Cargo.toml --target x86_64-unknown-linux-musl
+          cp crates/agentd/target/x86_64-unknown-linux-musl/release/agentd build/agentd
+
+      # -- Run integration tests --
+      # MSB_TEST_ISOLATE_HOME=1 turns on per-test ~/.microsandbox isolation
+      # (see crates/test-utils), so nextest can run tests in parallel without
+      # sqlite/image-cache contention.
+      - name: Run integration tests
+        env:
+          MSB_TEST_ISOLATE_HOME: "1"
+        run: |
+          export PATH="$HOME/.microsandbox/bin:$PATH"
+          export LD_LIBRARY_PATH="${{ github.workspace }}/build:$HOME/.microsandbox/lib"
+          cargo nextest run -p microsandbox --tests --run-ignored=only
+
+  # ---------------------------------------------------------------------------
+  # Node.js SDK smoke tests (requires KVM)
+  #
+  # Runs the smoke suite under both Node and Bun. The two are sequential
+  # in one job so they don't fight over the workspace on the self-hosted
+  # runner.
+  #
+  # No `~/.microsandbox` install: the SDK uses its bundled platform-pkg
+  # binaries. We patch in the freshly-built msb + libkrunfw so the test
+  # exercises current code, not the lagged published binary. With no home
+  # fallback, the bridge is the only path msb can reach native — under Bun
+  # pre-fix, sandbox creation fails clean instead of being silently masked.
+  # ---------------------------------------------------------------------------
+  node-sdk-test:
+    name: Node.js SDK Tests
+    needs: [check, changes]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: self-hosted-ubuntu-2404-x64
+    steps:
+      - name: Clean workspace
+        run: |
+          rm -rf "${{ github.workspace }}"/{sdk,build}
+          rm -rf ~/.microsandbox
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: msb-linux-x86_64
+          path: build/
+
+      - name: Download Node SDK artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: node-sdk-linux-x86_64
+          path: sdk/node-ts/
+
+      - name: Install Node.js dependencies
+        working-directory: sdk/node-ts
+        run: npm ci --ignore-scripts
+
+      # The published platform-pkg msb may lag the SDK; replace it with the
+      # freshly-built binaries so the smoke test runs against current code.
+      - name: Use fresh runtime binaries in platform package
+        working-directory: sdk/node-ts
+        run: |
+          PKG=node_modules/@superradcompany/microsandbox-linux-x64-gnu
+          chmod +x ${{ github.workspace }}/build/msb
+          install -m755 ${{ github.workspace }}/build/msb $PKG/bin/msb
+          rm -f $PKG/lib/libkrunfw*
+          cp -P ${{ github.workspace }}/build/libkrunfw.so* $PKG/lib/
+
+      - name: Run SDK tests (Node)
+        working-directory: sdk/node-ts
+        env:
+          MSB_HOME: ${{ runner.temp }}/msb-home-${{ github.run_id }}-node
+        run: npm test
+
+      # setup-bun downloads a zipped release; unzip isn't preinstalled on
+      # the self-hosted runner.
+      - name: Install unzip
+        run: sudo apt-get update && sudo apt-get install -y unzip
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Run SDK tests (Bun)
+        working-directory: sdk/node-ts
+        env:
+          MSB_HOME: ${{ runner.temp }}/msb-home-${{ github.run_id }}-bun
+        run: bunx --bun vitest run
+
+  # ---------------------------------------------------------------------------
+  # Python SDK integration tests (requires KVM)
+  #
+  # Downloads the pre-built msb + libkrunfw from the `check` job, then builds
+  # the Python extension locally and runs the integration suite against those
+  # fresh runtime binaries.
+  # ---------------------------------------------------------------------------
+  python-sdk-test:
+    name: Python SDK Tests
+    needs: [check, changes]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: self-hosted-ubuntu-2404-x64
+    steps:
+      - name: Clean workspace
+        run: |
+          rm -rf "${{ github.workspace }}"/{build}
+          rm -rf ~/.microsandbox
+
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-bin: false
+
+      - uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+          cache-dependency-glob: "sdk/python/uv.lock"
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: msb-linux-x86_64
+          path: build/
+
+      - name: Stage runtime bundle
+        run: |
+          chmod +x build/msb
+          mkdir -p sdk/python/microsandbox/_bundled/bin
+          mkdir -p sdk/python/microsandbox/_bundled/lib
+          cp build/msb sdk/python/microsandbox/_bundled/bin/
+          cp build/libkrunfw.so.${{ env.LIBKRUNFW_VERSION }} sdk/python/microsandbox/_bundled/lib/
+          cd sdk/python/microsandbox/_bundled/lib
+          ln -sf libkrunfw.so.${{ env.LIBKRUNFW_VERSION }} libkrunfw.so.${{ env.LIBKRUNFW_ABI }}
+          ln -sf libkrunfw.so.${{ env.LIBKRUNFW_ABI }} libkrunfw.so
+
+      - name: Sync Python dev environment
+        working-directory: sdk/python
+        run: uv sync --group dev
+
+      - name: Build Python SDK (editable)
+        working-directory: sdk/python
+        run: uv run maturin develop --release
+
+      - name: Run Python integration tests
+        working-directory: sdk/python
+        env:
+          MSB_PATH: ${{ github.workspace }}/build/msb
+          LD_LIBRARY_PATH: ${{ github.workspace }}/build:${{ github.workspace }}/sdk/python/microsandbox/_bundled/lib
+        run: |
+          MSB_HOME=$(mktemp -d -p /tmp XXX)
+          trap "rm -rf '$MSB_HOME'" EXIT
+          export MSB_HOME
+          uv run pytest integration
+
+  # ---------------------------------------------------------------------------
+  # Go SDK integration tests (requires KVM)
+  #
+  # Downloads the pre-built msb + libkrunfw + libmicrosandbox_go_ffi.so from
+  # the `check` job, then runs `go test -tags integration ./integration/...`.
+  # Mirrors the node-sdk-test pattern.
+  # ---------------------------------------------------------------------------
+  go-sdk-test:
+    name: Go SDK Tests
+    needs: [check, changes]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: self-hosted-ubuntu-2404-x64
+    steps:
+      - name: Clean workspace
+        run: |
+          rm -rf "${{ github.workspace }}"/build
+          rm -rf ~/.microsandbox
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          # No cache-dependency-path: sdk/go has zero external deps,
+          # nothing to cache.
+          cache: false
+
+      # -- Download pre-built artifacts (msb + libkrunfw + cdylib all in build/) --
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: msb-linux-x86_64
+          path: build/
+
+      # -- Install msb + libkrunfw --
+      - name: Install msb
+        run: |
+          chmod +x build/msb
+          mkdir -p ~/.microsandbox/bin ~/.microsandbox/lib
+          install -m755 build/msb ~/.microsandbox/bin/msb
+          install -m644 build/libkrunfw.so.${{ env.LIBKRUNFW_VERSION }} ~/.microsandbox/lib/
+          ln -sf libkrunfw.so.${{ env.LIBKRUNFW_VERSION }} ~/.microsandbox/lib/libkrunfw.so.${{ env.LIBKRUNFW_ABI }}
+          ln -sf libkrunfw.so.${{ env.LIBKRUNFW_ABI }} ~/.microsandbox/lib/libkrunfw.so
+
+      # -- Run integration tests --
+      - name: Run Go integration tests
+        working-directory: sdk/go
+        env:
+          # SDK builds embed the FFI; the microsandbox_ffi_path build tag
+          # swaps the embed for a reader of this env var so we test
+          # against the freshly-built local .so.
+          MICROSANDBOX_FFI_PATH: ${{ github.workspace }}/build/libmicrosandbox_go_ffi.so
+          # Force the SDK to spawn the freshly-built msb (mirrors node-sdk-test
+          # reasoning: avoid running against a stale bundled binary).
+          MSB_PATH: ${{ github.workspace }}/build/msb
+        # Linux unix-socket paths are 108 bytes — anchor MSB_HOME under
+        # /tmp/XXX so sandboxes/<long-name>/runtime/agent.sock fits.
+        run: |
+          MSB_HOME=$(mktemp -d -p /tmp XXX)
+          trap "rm -rf '$MSB_HOME'" EXIT
+          export MSB_HOME
+          export PATH="$HOME/.microsandbox/bin:$PATH"
+          export LD_LIBRARY_PATH="${{ github.workspace }}/build:$HOME/.microsandbox/lib"
+          go test -tags "integration microsandbox_ffi_path" -count=1 -timeout 20m ./integration/...
+
+  # ---------------------------------------------------------------------------
+  # Aggregator: a single status check that always reports, regardless of
+  # whether the matrix jobs ran. Branch protection requires only this job,
+  # so docs-only PRs (where the matrix is skipped) still satisfy the gate.
+  # ---------------------------------------------------------------------------
+  summary:
+    name: Check Summary
+    if: always()
+    needs:
+      - changes
+      - build-kernel
+      - build-agentd-aarch64
+      - check
+      - integration-test
+      - node-sdk-test
+      - python-sdk-test
+      - go-sdk-test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Aggregate results
+        run: |
+          results='${{ toJson(needs.*.result) }}'
+          echo "needs results: $results"
+          if echo "$results" | grep -qE '"failure"|"cancelled"'; then
+            echo "::error::A required job failed or was cancelled"
+            exit 1
+          fi
+          echo "All required jobs passed or were skipped"

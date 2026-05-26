@@ -1,0 +1,41 @@
+---
+title: useListAccounts
+description: Retrieve the current user's linked social accounts.
+---
+
+Keyed per-user; waits for the active session before firing.
+
+## Usage
+
+```tsx
+import { useAuth, useListAccounts } from "@better-auth-ui/react"
+
+const { authClient } = useAuth()
+const { data: accounts } = useListAccounts(authClient)
+
+// With React Query options
+const { data: accounts } = useListAccounts(authClient, { refetchOnMount: false })
+```
+
+## Options factory
+
+```tsx
+import { listAccountsOptions } from "@better-auth-ui/react"
+import { useQuery } from "@tanstack/react-query"
+
+const { data: accounts } = useQuery(listAccountsOptions(authClient, userId))
+```
+
+## Invalidation
+
+```ts
+import { listAccountsOptions } from "@better-auth-ui/react"
+
+queryClient.invalidateQueries({
+  queryKey: listAccountsOptions(authClient, userId).queryKey
+})
+```
+
+## Params
+
+<auto-type-table path="../../../../../../packages/react/src/queries/settings/list-accounts-query.ts" name="ListAccountsParams" />

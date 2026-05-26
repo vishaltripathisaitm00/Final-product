@@ -1,0 +1,70 @@
+---
+title: useSession
+description: Read, prefetch, and invalidate the current authenticated session.
+---
+
+## Usage
+
+```tsx
+import { useAuth, useSession } from "@better-auth-ui/react"
+
+const { authClient } = useAuth()
+
+// Most common
+const { data: session } = useSession(authClient)
+
+// React Query options
+const { data: session } = useSession(authClient, { staleTime: 30_000 })
+
+// Better Auth params
+const { data: session } = useSession(authClient, {
+  query: { disableCookieCache: true }
+})
+
+// Both in one object
+const { data: session } = useSession(authClient, {
+  query: { disableCookieCache: true },
+  staleTime: 30_000
+})
+```
+
+## Options factory
+
+```tsx
+import { sessionOptions } from "@better-auth-ui/react"
+import { useQuery } from "@tanstack/react-query"
+
+const { data: session } = useQuery(sessionOptions(authClient))
+```
+
+## Server-side prefetching
+
+Seed the cache from an already-resolved session.
+
+```tsx
+import { sessionOptions } from "@better-auth-ui/react"
+
+queryClient.setQueryData(sessionOptions(authClient).queryKey, session)
+```
+
+## Invalidation
+
+```ts
+import { sessionOptions } from "@better-auth-ui/react"
+
+queryClient.invalidateQueries({
+  queryKey: sessionOptions(authClient).queryKey
+})
+```
+
+Or, equivalently, via the shared key factory:
+
+```ts
+import { authQueryKeys } from "@better-auth-ui/core"
+
+queryClient.invalidateQueries({ queryKey: authQueryKeys.session })
+```
+
+## Params
+
+<auto-type-table path="../../../../../../packages/react/src/queries/auth/session-query.ts" name="SessionParams" />

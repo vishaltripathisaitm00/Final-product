@@ -1,0 +1,31 @@
+---
+title: useSendVerificationEmail
+description: Resend the verification email to an address.
+---
+
+## Usage
+
+```tsx
+import { useAuth, useSendVerificationEmail } from "@better-auth-ui/react"
+
+const { authClient } = useAuth()
+const { mutate: sendVerificationEmail } = useSendVerificationEmail(authClient)
+
+sendVerificationEmail({
+  email: "alice@example.com",
+  callbackURL: "/dashboard"
+})
+```
+
+## Options factory
+
+```tsx
+import { sendVerificationEmailOptions } from "@better-auth-ui/react"
+import { useMutation } from "@tanstack/react-query"
+
+const { mutate } = useMutation(sendVerificationEmailOptions(authClient))
+```
+
+## Params
+
+<auto-type-table path="../../../../../../packages/react/src/mutations/auth/send-verification-email-mutation.ts" name="SendVerificationEmailParams" />

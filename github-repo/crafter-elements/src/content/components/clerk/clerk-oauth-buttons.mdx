@@ -1,0 +1,58 @@
+---
+title: Clerk OAuth Buttons
+description: Social login buttons with Google, GitHub, Apple, and Microsoft
+category: Authentication
+---
+
+<ComponentPreviewItem
+  componentKey="clerk-oauth-buttons"
+  installUrl="@elements/clerk-oauth-buttons"
+  category="Authentication"
+  name="Clerk OAuth Buttons"
+>
+  <ClerkOAuthButtonsDemo />
+</ComponentPreviewItem>
+
+## Overview
+
+Functional social login buttons using Clerk Core 3's `useSignIn()` hook. Brand-accurate SVG logos with three visual variants and two layout options.
+
+## Installation
+
+```bash
+npx shadcn@latest add "https://elements.crfrst.dev/r/clerk-oauth-buttons"
+```
+
+## Usage
+
+```tsx
+import { ClerkOauthButtons } from "@/components/elements/clerk-oauth-buttons";
+
+export function LoginPage() {
+  return (
+    <ClerkOauthButtons
+      providers={["google", "github", "apple"]}
+      variant="default"
+    />
+  );
+}
+```
+
+## Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `providers` | `("google" \| "github" \| "apple" \| "microsoft")[]` | All 4 | Providers to show |
+| `variant` | `"default" \| "outline" \| "icon"` | `"default"` | Visual style |
+| `layout` | `"horizontal" \| "vertical"` | `"vertical"` | Button layout |
+| `size` | `"sm" \| "default" \| "lg"` | `"default"` | Button size |
+| `redirectUrl` | `string` | `"/"` | Final redirect after auth |
+| `afterSSOUrl` | `string` | `"/sso-callback"` | OAuth callback page URL |
+
+## Features
+
+- Brand-accurate SVG logos for each provider
+- Three variants: default (icon+text), outline, icon-only
+- Horizontal and vertical layouts
+- Loading state per provider
+- Customizable provider selection

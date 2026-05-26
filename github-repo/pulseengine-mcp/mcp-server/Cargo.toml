@@ -1,0 +1,55 @@
+[package]
+name = "pulseengine-mcp-server"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Generic MCP server infrastructure with pluggable backends - PulseEngine MCP Framework"
+homepage.workspace = true
+repository.workspace = true
+documentation = "https://docs.rs/pulseengine-mcp-server"
+readme = "README.md"
+keywords.workspace = true
+categories = ["web-programming::http-server", "api-bindings"]
+rust-version.workspace = true
+
+[dependencies]
+pulseengine-mcp-protocol = { workspace = true, features = ["logging"] }
+pulseengine-auth = { workspace = true }
+pulseengine-mcp-transport = { workspace = true }
+pulseengine-mcp-security = { workspace = true }
+pulseengine-logging = { workspace = true }
+
+# System info for metrics collection (from merged mcp-monitoring)
+sysinfo = "0.32"
+
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+async-trait = { workspace = true }
+uuid = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }
+futures = { workspace = true }
+
+# Web framework for health and metrics endpoints
+axum = "0.7"
+
+# Metrics export
+prometheus = "0.14"
+
+# Date/time handling
+chrono = { workspace = true }
+
+# Optional stdio logging support
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"], optional = true }
+
+[features]
+default = ["stdio-logging"]
+stdio-logging = ["dep:tracing-subscriber"]
+
+[dev-dependencies]
+tokio-test = "0.4"
+tempfile = "3.0"
+axum-test = "15.0"

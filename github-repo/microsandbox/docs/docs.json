@@ -1,0 +1,206 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "maple",
+  "name": "microsandbox",
+  "logo": {
+    "light": "/images/microsandbox-banner-light.svg",
+    "dark": "/images/microsandbox-banner-dark.svg",
+    "href": "https://microsandbox.dev"
+  },
+  "favicon": "/logo/favicon.png",
+  "colors": {
+    "primary": "#BF84FE",
+    "light": "#BF84FE",
+    "dark": "#BF84FE"
+  },
+  "navbar": {
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/superradcompany/microsandbox"
+    }
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Getting Started",
+            "icon": "rocket",
+            "pages": [
+              "getting-started/introduction",
+              "getting-started/quickstart",
+              "getting-started/agents"
+            ]
+          },
+          {
+            "group": "Sandboxes",
+            "icon": "box",
+            "pages": [
+              "sandboxes/overview",
+              "sandboxes/lifecycle",
+              "sandboxes/commands",
+              "sandboxes/filesystem",
+              "sandboxes/volumes",
+              "sandboxes/secrets",
+              "sandboxes/customize",
+              "sandboxes/snapshots",
+              "sandboxes/logs",
+              "sandboxes/metrics",
+              "sandboxes/events"
+            ]
+          },
+          {
+            "group": "Networking",
+            "icon": "network-wired",
+            "pages": [
+              "networking/overview",
+              "networking/dns",
+              "networking/tls",
+              "networking/security-model"
+            ]
+          },
+          {
+            "group": "Images",
+            "icon": "layer-group",
+            "pages": [
+              "images/overview",
+              "images/disk-images"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "icon": "gear",
+            "pages": [
+              "configuration"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "SDK Reference",
+        "groups": [
+          {
+            "group": "Getting Started",
+            "icon": "flag",
+            "pages": [
+              "sdk/overview",
+              "sdk/errors"
+            ]
+          },
+          {
+            "group": "Rust SDK",
+            "icon": "rust",
+            "pages": [
+              "sdk/rust/sandbox",
+              "sdk/rust/execution",
+              "sdk/rust/filesystem",
+              "sdk/rust/volumes",
+              "sdk/rust/networking",
+              "sdk/rust/secrets",
+              "sdk/rust/snapshots",
+              "sdk/rust/events"
+            ]
+          },
+          {
+            "group": "TypeScript SDK",
+            "icon": "js",
+            "pages": [
+              "sdk/typescript/sandbox",
+              "sdk/typescript/execution",
+              "sdk/typescript/filesystem",
+              "sdk/typescript/volumes",
+              "sdk/typescript/networking",
+              "sdk/typescript/secrets",
+              "sdk/typescript/snapshots",
+              "sdk/typescript/events"
+            ]
+          },
+          {
+            "group": "Python SDK",
+            "icon": "python",
+            "pages": [
+              "sdk/python/sandbox",
+              "sdk/python/execution",
+              "sdk/python/filesystem",
+              "sdk/python/volumes",
+              "sdk/python/networking",
+              "sdk/python/secrets",
+              "sdk/python/snapshots",
+              "sdk/python/events"
+            ]
+          },
+          {
+            "group": "Go SDK",
+            "icon": "golang",
+            "pages": [
+              "sdk/go/sandbox",
+              "sdk/go/execution",
+              "sdk/go/filesystem",
+              "sdk/go/volumes",
+              "sdk/go/images",
+              "sdk/go/networking",
+              "sdk/go/secrets",
+              "sdk/go/snapshots",
+              "sdk/go/events"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "CLI Reference",
+        "groups": [
+          {
+            "group": "CLI",
+            "icon": "terminal",
+            "pages": [
+              "cli/overview",
+              "cli/sandbox-commands",
+              "cli/volume-commands",
+              "cli/image-commands"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Recipes",
+        "groups": [
+          {
+            "group": "Docker",
+            "icon": "docker",
+            "pages": [
+              "recipes/docker",
+              "recipes/docker-in-sandbox",
+              "recipes/local-images"
+            ]
+          },
+          {
+            "group": "Guest",
+            "icon": "server",
+            "pages": [
+              "recipes/systemd-services"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "integrations": {
+    "posthog": {
+      "apiKey": "phc_mMJPTEQbarHl4JMTdFBcgw5v612dmQrvKv5mcK3KJ3O",
+      "apiHost": "https://g.microsandbox.dev"
+    }
+  },
+  "appearance": {
+    "default": "system"
+  },
+  "description": "Every agent deserves its own machine",
+  "footer": {
+    "socials": {
+      "github": "https://github.com/superradcompany/microsandbox",
+      "discord": "https://discord.gg/NQMWDfp7",
+      "linkedin": "https://www.linkedin.com/company/superradcompany",
+      "x": "https://x.com/microsandbox"
+    }
+  }
+}

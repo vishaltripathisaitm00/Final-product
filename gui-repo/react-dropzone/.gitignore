@@ -1,0 +1,23 @@
+# Logs
+logs
+*.log
+
+# Dependency directory
+node_modules
+
+# Generated files
+dist
+styleguide
+*.tgz
+
+#IDE
+.idea
+
+.DS_Store
+
+.envrc
+
+coverage
+Changelog.md
+package-lock.json
+

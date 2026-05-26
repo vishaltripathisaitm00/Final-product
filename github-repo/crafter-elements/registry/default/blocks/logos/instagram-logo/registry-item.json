@@ -1,0 +1,24 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "instagram-logo",
+  "type": "registry:ui",
+  "title": "Instagram Logo",
+  "description": "Instagram logo component with brand gradient and theme-aware icon",
+  "registryDependencies": [],
+  "dependencies": [],
+  "files": [
+    {
+      "path": "registry/default/blocks/logos/instagram-logo/components/logos/instagram.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "docs": "Instagram logo with 2 variants (icon, brand). Icon uses currentColor for theme-awareness, brand features Instagram's iconic gradient.",
+  "categories": ["Social", "logo", "brand"],
+  "meta": {
+    "hasVariants": true,
+    "variants": ["icon", "brand"],
+    "variantTypes": {
+      "base": ["icon", "brand"]
+    }
+  }
+}

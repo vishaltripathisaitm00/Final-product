@@ -1,0 +1,17 @@
+{
+  "version": "1.13.0",
+  "command": {
+    "version": {
+      "allowBranch": "release-*"
+    },
+    "publish": {
+      "ignoreChanges": [
+        "**/tests/**",
+        "**/*.test.js"
+      ],
+      "message": "chore: publish new version: %v"
+    }
+  },
+  "$schema": "node_modules/lerna/schemas/lerna-schema.json",
+  "npmClient": "pnpm"
+}

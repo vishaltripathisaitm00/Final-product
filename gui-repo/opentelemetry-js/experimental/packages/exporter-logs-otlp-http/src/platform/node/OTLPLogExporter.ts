@@ -1,0 +1,34 @@
+/*
+ * Copyright The OpenTelemetry Authors
+ */
+
+import type {
+  ReadableLogRecord,
+  LogRecordExporter,
+} from '@opentelemetry/sdk-logs';
+import type { OTLPExporterNodeConfigBase } from '@opentelemetry/otlp-exporter-base';
+import { OTLPExporterBase } from '@opentelemetry/otlp-exporter-base';
+import { JsonLogsSerializer } from '@opentelemetry/otlp-transformer';
+import {
+  convertLegacyHttpOptions,
+  createOtlpHttpExportDelegate,
+} from '@opentelemetry/otlp-exporter-base/node-http';
+
+/**
+ * Collector Logs Exporter for Node
+ */
+export class OTLPLogExporter
+  extends OTLPExporterBase<ReadableLogRecord[]>
+  implements LogRecordExporter
+{
+  constructor(config: OTLPExporterNodeConfigBase = {}) {
+    super(
+      createOtlpHttpExportDelegate(
+        convertLegacyHttpOptions(config, 'LOGS', 'v1/logs', {
+          'Content-Type': 'application/json',
+        }),
+        JsonLogsSerializer
+      )
+    );
+  }
+}

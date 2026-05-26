@@ -1,0 +1,1808 @@
+import { type Dispatch, type ReactNode, type SetStateAction, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import Sortable from 'sortablejs';
+import { Bell, Check, CheckCheck, GripVertical, Plus, Send, SendHorizontal, SquarePen, Trash2 } from 'lucide-react';
+import {
+  bulkDeleteNotifications,
+  createNotificationChannel,
+  createNotificationRule,
+  deleteNotification,
+  deleteNotificationChannel,
+  deleteNotificationRule,
+  deleteReadNotifications,
+  fetchNotificationsPaginated,
+  fetchNotificationSettings,
+  markNotificationRead,
+  markNotificationsRead,
+  testNotificationChannel,
+  updateNotificationChannel,
+  updateNotificationRule,
+} from '../lib/api';
+import {
+  coerceEmailConfig,
+  coerceGotifyConfig,
+  coerceMqttConfig,
+  coerceNtfyConfig,
+  coerceWebhookConfig,
+  defaultChannelConfig,
+  hasStoredSecret,
+  STORED_SECRET_SENTINEL,
+  validateNotificationChannelConfig,
+  type EmailConfig,
+  type GotifyConfig,
+  type MqttConfig,
+  type NtfyConfig,
+  type WebhookAuthConfig,
+  type WebhookBodyConfig,
+  type WebhookConfig,
+  type WebhookField,
+} from '../lib/notification-config';
+import { useNotificationUnreadCount } from '../contexts/useNotificationUnreadCount';
+import { useRefresh } from '../contexts/useRefresh';
+import { Badge } from '../components/ui/Badge';
+import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
+import { Modal } from '../components/ui/Modal';
+import { Switch } from '../components/ui/Switch';
+import type {
+  AlertMetaValue,
+  NotificationChannel,
+  NotificationChannelType,
+  NotificationItem,
+  NotificationRule,
+  NotificationRuleType,
+  NotificationSeverity,
+  UpsertNotificationRuleRequest,
+} from '../types';
+
+type ChannelFormState = {
+  name: string;
+  type: NotificationChannelType;
+  enabled: boolean;
+  config: Record<string, AlertMetaValue>;
+};
+
+type RuleFormState = {
+  name: string;
+  type: NotificationRuleType;
+  enabled: boolean;
+  severity: NotificationSeverity;
+  channel_ids: string[];
+  filters: { scenario: string; target: string; include_simulated: boolean };
+  config: Record<string, string>;
+};
+
+type ToastState = {
+  message: string;
+  tone: 'error' | 'success';
+} | null;
+
+type NotificationDeleteAction =
+  | { kind: 'single'; id: string }
+  | { kind: 'selected'; ids: string[] }
+  | { kind: 'read' };
+
+const RULE_DEFAULTS: Record<NotificationRuleType, Record<string, string>> = {
+  'alert-spike': { window_minutes: '60', percent_increase: '100', minimum_current_alerts: '10' },
+  'alert-threshold': { window_minutes: '60', alert_threshold: '25' },
+  'new-cve': { max_cve_age_days: '14' },
+  'application-update': {},
+  'lapi-availability': { outage_threshold_seconds: '60', notify_on_recovery: 'false' },
+};
+
+const CHANNEL_ORDER_STORAGE_KEY = 'crowdsec-web-ui:notifications:destination-order';
+const RULE_ORDER_STORAGE_KEY = 'crowdsec-web-ui:notifications:rule-order';
+
+const defaultChannelForm = (type: NotificationChannelType = 'ntfy'): ChannelFormState => ({
+  name: '',
+  type,
+  enabled: true,
+  config: cloneConfig(defaultChannelConfig(type)),
+});
+
+const defaultRuleForm = (type: NotificationRuleType = 'alert-spike'): RuleFormState => ({
+  name: '',
+  type,
+  enabled: true,
+  severity: 'warning',
+  channel_ids: [],
+  filters: { scenario: '', target: '', include_simulated: false },
+  config: { ...RULE_DEFAULTS[type] },
+});
+
+function cloneConfig<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function readStoredOrder(storageKey: string): string[] {
+  if (typeof window === 'undefined') {
+    return [];
+  }
+
+  try {
+    const rawValue = window.localStorage.getItem(storageKey);
+    if (!rawValue) {
+      return [];
+    }
+    const parsedValue = JSON.parse(rawValue);
+    return Array.isArray(parsedValue) ? parsedValue.filter((value): value is string => typeof value === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveStoredOrder(storageKey: string, order: string[]): string[] {
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(order));
+    } catch {
+      // List order is a local convenience; the backend remains the source of truth.
+    }
+  }
+
+  return order;
+}
+
+function mergeStoredOrder(storedOrder: string[], itemIds: string[]): string[] {
+  const itemIdSet = new Set(itemIds);
+  const orderedExistingIds = storedOrder.filter((id) => itemIdSet.has(id));
+  const orderedIdSet = new Set(orderedExistingIds);
+  return [...orderedExistingIds, ...itemIds.filter((id) => !orderedIdSet.has(id))];
+}
+
+function syncStoredOrder(
+  storageKey: string,
+  itemIds: string[],
+  setOrder: Dispatch<SetStateAction<string[]>>,
+): void {
+  if (itemIds.length === 0) {
+    return;
+  }
+
+  setOrder((current) => {
+    const storedOrder = readStoredOrder(storageKey);
+    const sourceOrder = storedOrder.length > 0 ? storedOrder : current;
+    const nextOrder = mergeStoredOrder(sourceOrder, itemIds);
+    if (nextOrder.length === current.length && nextOrder.every((id, index) => id === current[index])) {
+      return current;
+    }
+
+    return saveStoredOrder(storageKey, nextOrder);
+  });
+}
+
+function applyStoredOrder<T>(items: T[], order: string[], getId: (item: T) => string): T[] {
+  if (items.length <= 1) {
+    return items;
+  }
+
+  const itemsById = new Map(items.map((item) => [getId(item), item]));
+  const orderedItems: T[] = [];
+  for (const id of order) {
+    const item = itemsById.get(id);
+    if (item) {
+      orderedItems.push(item);
+      itemsById.delete(id);
+    }
+  }
+
+  return [...orderedItems, ...itemsById.values()];
+}
+
+function sortNotificationsNewestFirst(items: NotificationItem[]): NotificationItem[] {
+  return [...items].sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at));
+}
+
+function moveItem<T>(items: T[], oldIndex: number, newIndex: number): T[] {
+  if (oldIndex < 0 || newIndex < 0 || oldIndex >= items.length || newIndex >= items.length) {
+    return items;
+  }
+
+  const nextItems = [...items];
+  const [item] = nextItems.splice(oldIndex, 1);
+  if (item === undefined) {
+    return items;
+  }
+
+  nextItems.splice(newIndex, 0, item);
+  return nextItems;
+}
+
+function buildRulePayload(ruleForm: RuleFormState): UpsertNotificationRuleRequest {
+  const basePayload = {
+    name: ruleForm.name,
+    type: ruleForm.type,
+    enabled: ruleForm.enabled,
+    severity: ruleForm.severity,
+    channel_ids: ruleForm.channel_ids,
+  } as const;
+  const filters = {
+    scenario: ruleForm.filters.scenario.trim(),
+    target: ruleForm.filters.target.trim(),
+    include_simulated: ruleForm.filters.include_simulated,
+  };
+
+  if (ruleForm.type === 'alert-spike') {
+    return {
+      ...basePayload,
+      type: 'alert-spike',
+      config: {
+        window_minutes: Number(ruleForm.config.window_minutes || '0'),
+        percent_increase: Number(ruleForm.config.percent_increase || '0'),
+        minimum_current_alerts: Number(ruleForm.config.minimum_current_alerts || '0'),
+        filters,
+      },
+    };
+  }
+
+  if (ruleForm.type === 'alert-threshold') {
+    return {
+      ...basePayload,
+      type: 'alert-threshold',
+      config: {
+        window_minutes: Number(ruleForm.config.window_minutes || '0'),
+        alert_threshold: Number(ruleForm.config.alert_threshold || '0'),
+        filters,
+      },
+    };
+  }
+
+  if (ruleForm.type === 'application-update') {
+    return {
+      ...basePayload,
+      type: 'application-update',
+      config: {},
+    };
+  }
+
+  if (ruleForm.type === 'lapi-availability') {
+    return {
+      ...basePayload,
+      type: 'lapi-availability',
+      config: {
+        outage_threshold_seconds: Number(ruleForm.config.outage_threshold_seconds || '0'),
+        notify_on_recovery: ruleForm.config.notify_on_recovery === 'true',
+      },
+    };
+  }
+
+  return {
+    ...basePayload,
+    type: 'new-cve',
+    config: {
+      max_cve_age_days: Number(ruleForm.config.max_cve_age_days || '0'),
+      filters,
+    },
+  };
+}
+
+export function Notifications() {
+  const { refreshSignal } = useRefresh();
+  const { unreadCount, setUnreadCount } = useNotificationUnreadCount();
+  const [channels, setChannels] = useState<NotificationChannel[]>([]);
+  const [rules, setRules] = useState<NotificationRule[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [channelOrder, setChannelOrder] = useState<string[]>(() => readStoredOrder(CHANNEL_ORDER_STORAGE_KEY));
+  const [ruleOrder, setRuleOrder] = useState<string[]>(() => readStoredOrder(RULE_ORDER_STORAGE_KEY));
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [backgroundLoading, setBackgroundLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [channelModalOpen, setChannelModalOpen] = useState(false);
+  const [ruleModalOpen, setRuleModalOpen] = useState(false);
+  const [editingChannel, setEditingChannel] = useState<NotificationChannel | null>(null);
+  const [editingRule, setEditingRule] = useState<NotificationRule | null>(null);
+  const [channelForm, setChannelForm] = useState<ChannelFormState>(defaultChannelForm());
+  const [ruleForm, setRuleForm] = useState<RuleFormState>(defaultRuleForm());
+  const [toast, setToast] = useState<ToastState>(null);
+  const [saving, setSaving] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(0);
+  const [totalNotifications, setTotalNotifications] = useState(0);
+  const [selectableNotificationIds, setSelectableNotificationIds] = useState<string[]>([]);
+  const [selectedNotificationIds, setSelectedNotificationIds] = useState<string[]>([]);
+  const [pendingDeleteAction, setPendingDeleteAction] = useState<NotificationDeleteAction | null>(null);
+  const [deleteInProgress, setDeleteInProgress] = useState(false);
+  const linkedChannelIds = new Set(rules.flatMap((rule) => rule.channel_ids));
+  const PAGE_SIZE = 50;
+  const hasMoreNotifications = currentPage < totalPages;
+  const currentPageRef = useRef(1);
+  const observer = useRef<IntersectionObserver | null>(null);
+  const selectAllNotificationsRef = useRef<HTMLInputElement | null>(null);
+  const notificationScrollRef = useRef<HTMLDivElement | null>(null);
+  const hasLoadedNotificationsRef = useRef(false);
+  const inFlightLoadKeysRef = useRef(new Set<string>());
+  const lastCompletedLoadRef = useRef<{ key: string; completedAt: number } | null>(null);
+
+  const showToast = useCallback((message: string, tone: 'error' | 'success' = 'error') => {
+    setToast({ message, tone });
+  }, []);
+
+  useEffect(() => {
+    if (!toast) {
+      return undefined;
+    }
+
+    const timeout = window.setTimeout(() => {
+      setToast(null);
+    }, 3500);
+
+    return () => window.clearTimeout(timeout);
+  }, [toast]);
+
+  const loadSettings = useCallback(async () => {
+    const settings = await fetchNotificationSettings();
+    setChannels(settings.channels);
+    setRules(settings.rules);
+  }, []);
+
+  const loadNotifications = useCallback(async ({
+    page = 1,
+    append = false,
+    preserveLoadedPages = false,
+  }: {
+    page?: number;
+    append?: boolean;
+    preserveLoadedPages?: boolean;
+  } = {}) => {
+    const loadKey = JSON.stringify({
+      page,
+      append,
+      preserveLoadedPages,
+      loadedPage: preserveLoadedPages ? currentPageRef.current : undefined,
+    });
+    const lastCompletedLoad = lastCompletedLoadRef.current;
+    if (
+      inFlightLoadKeysRef.current.has(loadKey) ||
+      (lastCompletedLoad?.key === loadKey && Date.now() - lastCompletedLoad.completedAt < 250)
+    ) {
+      return;
+    }
+
+    inFlightLoadKeysRef.current.add(loadKey);
+    let completedSuccessfully = false;
+    const shouldBlockWithInitialLoading = !append && !hasLoadedNotificationsRef.current;
+
+    try {
+      if (append) {
+        setLoadingMore(true);
+      } else if (shouldBlockWithInitialLoading) {
+        setInitialLoading(true);
+      } else {
+        setBackgroundLoading(true);
+      }
+
+      const notificationPage = await fetchNotificationsPaginated(page, PAGE_SIZE);
+      let nextNotifications = notificationPage.data;
+      let nextPage = notificationPage.pagination.page;
+
+      if (!append && preserveLoadedPages) {
+        const maxPageToRefresh = Math.max(1, Math.min(currentPageRef.current, notificationPage.pagination.total_pages || 1));
+        if (maxPageToRefresh > 1) {
+          const remainingPages = await Promise.all(
+            Array.from({ length: maxPageToRefresh - 1 }, (_, index) =>
+              fetchNotificationsPaginated(index + 2, PAGE_SIZE),
+            ),
+          );
+          nextNotifications = [notificationPage, ...remainingPages].flatMap((result) => result.data);
+          nextPage = maxPageToRefresh;
+        }
+      }
+
+      const nextSelectableIds = notificationPage.selectable_ids.map(String);
+      setNotifications((current) => sortNotificationsNewestFirst(append ? [...current, ...notificationPage.data] : nextNotifications));
+      currentPageRef.current = append ? notificationPage.pagination.page : nextPage;
+      setCurrentPage(currentPageRef.current);
+      setTotalPages(notificationPage.pagination.total_pages);
+      setTotalNotifications(notificationPage.pagination.total);
+      setSelectableNotificationIds(nextSelectableIds);
+      setSelectedNotificationIds((current) => current.filter((id) => nextSelectableIds.includes(id)));
+      setUnreadCount(notificationPage.unread_count);
+      hasLoadedNotificationsRef.current = true;
+      completedSuccessfully = true;
+    } finally {
+      inFlightLoadKeysRef.current.delete(loadKey);
+      if (completedSuccessfully) {
+        lastCompletedLoadRef.current = { key: loadKey, completedAt: Date.now() };
+      }
+
+      if (append) {
+        setLoadingMore(false);
+      } else if (shouldBlockWithInitialLoading) {
+        setInitialLoading(false);
+      } else {
+        setBackgroundLoading(false);
+      }
+    }
+  }, [setUnreadCount]);
+
+  const loadData = useCallback(async ({ preserveLoadedPages = false }: { preserveLoadedPages?: boolean } = {}) => {
+    try {
+      setError(null);
+      await Promise.all([
+        loadSettings(),
+        loadNotifications({ preserveLoadedPages }),
+      ]);
+    } catch (err) {
+      console.error(err);
+      setError(err instanceof Error ? err.message : 'Failed to load notifications');
+    }
+  }, [loadNotifications, loadSettings]);
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      void loadData();
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [loadData]);
+
+  useEffect(() => {
+    if (refreshSignal > 0) {
+      const timeoutId = window.setTimeout(() => {
+        void loadData({ preserveLoadedPages: true });
+      }, 0);
+
+      return () => window.clearTimeout(timeoutId);
+    }
+  }, [refreshSignal, loadData]);
+
+  useEffect(() => () => observer.current?.disconnect(), []);
+
+  const lastNotificationElementRef = useCallback((node: HTMLDivElement | null) => {
+    if (loadingMore || initialLoading) {
+      return;
+    }
+
+    observer.current?.disconnect();
+
+    if (!node || !hasMoreNotifications) {
+      return;
+    }
+
+    observer.current = new IntersectionObserver((entries) => {
+      if (entries[0]?.isIntersecting) {
+        void loadNotifications({ page: currentPageRef.current + 1, append: true }).catch((err) => {
+          console.error(err);
+          setError(err instanceof Error ? err.message : 'Failed to load more notifications');
+        });
+      }
+    }, {
+      root: notificationScrollRef.current,
+      rootMargin: '0px 0px 160px 0px',
+    });
+
+    observer.current.observe(node);
+  }, [hasMoreNotifications, initialLoading, loadingMore, loadNotifications]);
+
+  const allNotificationsSelected = selectableNotificationIds.length > 0 && selectedNotificationIds.length === selectableNotificationIds.length;
+  const someNotificationsSelected = selectedNotificationIds.length > 0 && !allNotificationsSelected;
+  const selectedUnreadCount = notifications.filter((item) => selectedNotificationIds.includes(item.id) && !item.read_at).length;
+  const canMarkSelectedRead = selectedUnreadCount > 0 || (allNotificationsSelected && unreadCount > 0);
+  const readNotificationCount = Math.max(0, totalNotifications - unreadCount);
+  const tableBusy = initialLoading || backgroundLoading || loadingMore;
+  const orderedChannels = applyStoredOrder(channels, channelOrder, (channel) => channel.id);
+  const orderedRules = applyStoredOrder(rules, ruleOrder, (rule) => rule.id);
+
+  useEffect(() => {
+    if (selectAllNotificationsRef.current) {
+      selectAllNotificationsRef.current.indeterminate = someNotificationsSelected;
+    }
+  }, [someNotificationsSelected]);
+
+  useEffect(() => {
+    syncStoredOrder(CHANNEL_ORDER_STORAGE_KEY, channels.map((channel) => channel.id), setChannelOrder);
+  }, [channels]);
+
+  useEffect(() => {
+    syncStoredOrder(RULE_ORDER_STORAGE_KEY, rules.map((rule) => rule.id), setRuleOrder);
+  }, [rules]);
+
+  const reorderChannels = (oldIndex: number, newIndex: number) => {
+    const nextOrder = moveItem(orderedChannels.map((channel) => channel.id), oldIndex, newIndex);
+    setChannelOrder(saveStoredOrder(CHANNEL_ORDER_STORAGE_KEY, nextOrder));
+  };
+
+  const reorderRules = (oldIndex: number, newIndex: number) => {
+    const nextOrder = moveItem(orderedRules.map((rule) => rule.id), oldIndex, newIndex);
+    setRuleOrder(saveStoredOrder(RULE_ORDER_STORAGE_KEY, nextOrder));
+  };
+
+  const toggleNotificationSelection = (id: string) => {
+    setSelectedNotificationIds((current) =>
+      current.includes(id)
+        ? current.filter((value) => value !== id)
+        : [...current, id],
+    );
+  };
+
+  const toggleAllNotifications = () => {
+    setSelectedNotificationIds((current) => (allNotificationsSelected ? current.filter((id) => !selectableNotificationIds.includes(id)) : selectableNotificationIds));
+  };
+
+  const openCreateChannel = () => {
+    setEditingChannel(null);
+    setChannelForm(defaultChannelForm());
+    setChannelModalOpen(true);
+  };
+
+  const openCreateRule = () => {
+    setEditingRule(null);
+    setRuleForm(defaultRuleForm());
+    setRuleModalOpen(true);
+  };
+
+  const openEditChannel = (channel: NotificationChannel) => {
+    setEditingChannel(channel);
+    setChannelForm({
+      name: channel.name,
+      type: channel.type,
+      enabled: channel.enabled,
+      config: cloneConfig(channel.config),
+    });
+    setChannelModalOpen(true);
+  };
+
+  const openEditRule = (rule: NotificationRule) => {
+    setEditingRule(rule);
+    const filters = 'filters' in rule.config && rule.config.filters ? rule.config.filters : undefined;
+    setRuleForm({
+      name: rule.name,
+      type: rule.type,
+      enabled: rule.enabled,
+      severity: rule.severity,
+      channel_ids: [...rule.channel_ids],
+      filters: {
+        scenario: filters?.scenario || '',
+        target: filters?.target || '',
+        include_simulated: filters?.include_simulated === true,
+      },
+      config: Object.fromEntries(
+        Object.entries(rule.config)
+          .filter(([key]) => key !== 'filters')
+          .map(([key, value]) => [key, String(value ?? '')]),
+      ),
+    });
+    setRuleModalOpen(true);
+  };
+
+  const saveChannel = async () => {
+    try {
+      setSaving(true);
+      const validationError = validateNotificationChannelConfig(channelForm.type, channelForm.config);
+      if (validationError) {
+        throw new Error(validationError);
+      }
+
+      const payload = {
+        name: channelForm.name,
+        type: channelForm.type,
+        enabled: channelForm.enabled,
+        config: channelForm.config,
+      };
+
+      if (editingChannel) {
+        await updateNotificationChannel(editingChannel.id, payload);
+      } else {
+        await createNotificationChannel(payload);
+      }
+
+      setChannelModalOpen(false);
+      await loadData({ preserveLoadedPages: true });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to save destination');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveRule = async () => {
+    try {
+      setSaving(true);
+      const payload = buildRulePayload(ruleForm);
+      if (editingRule) {
+        await updateNotificationRule(editingRule.id, payload);
+      } else {
+        await createNotificationRule(payload);
+      }
+      setRuleModalOpen(false);
+      await loadData({ preserveLoadedPages: true });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to save rule');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const sendTestNotification = async (channel: NotificationChannel) => {
+    try {
+      await testNotificationChannel(channel.id);
+      await loadData({ preserveLoadedPages: true });
+      showToast(`Test notification sent to ${channel.name}`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to send test notification');
+    }
+  };
+
+  const handleMarkRead = async (id: string) => {
+    try {
+      setError(null);
+      await markNotificationRead(id);
+      await loadNotifications({ preserveLoadedPages: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to mark notification as read');
+    }
+  };
+
+  const handleMarkSelectedRead = async () => {
+    try {
+      setError(null);
+      await markNotificationsRead(selectedNotificationIds);
+      await loadNotifications({ preserveLoadedPages: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to mark selected notifications as read');
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!pendingDeleteAction) {
+      return;
+    }
+
+    try {
+      setDeleteInProgress(true);
+      setError(null);
+      if (pendingDeleteAction.kind === 'single') {
+        await deleteNotification(pendingDeleteAction.id);
+      } else if (pendingDeleteAction.kind === 'selected') {
+        await bulkDeleteNotifications(pendingDeleteAction.ids);
+      } else {
+        await deleteReadNotifications();
+      }
+
+      setPendingDeleteAction(null);
+      await loadNotifications({ preserveLoadedPages: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete notifications');
+    } finally {
+      setDeleteInProgress(false);
+    }
+  };
+
+  if (initialLoading) {
+    return <div className="p-8 text-center text-gray-500">Loading notifications...</div>;
+  }
+
+  const deleteActionTitle = pendingDeleteAction?.kind === 'single'
+    ? 'Delete Notification?'
+    : pendingDeleteAction?.kind === 'selected'
+      ? 'Delete Selected Notifications?'
+      : pendingDeleteAction?.kind === 'read'
+        ? 'Delete All Read Notifications?'
+        : 'Delete';
+  const pendingSingleNotificationId = pendingDeleteAction?.kind === 'single' ? pendingDeleteAction.id : null;
+
+  return (
+    <div className="space-y-6">
+      {toast && <ToastBanner toast={toast} onClose={() => setToast(null)} />}
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900/40 dark:bg-red-950/40 dark:text-red-300">
+          {error}
+        </div>
+      )}
+
+      <div className="grid grid-cols-3 gap-3 sm:gap-4 lg:gap-6">
+        <SummaryCard icon={<Bell className="h-6 w-6" />} label="Unread Notifications" value={String(unreadCount)} />
+        <SummaryCard
+          icon={<Send className="h-6 w-6" />}
+          label="Destinations"
+          value={String(channels.length)}
+          sublabel={`${channels.filter((channel) => channel.enabled).length} active`}
+        />
+        <SummaryCard
+          icon={<CheckCheck className="h-6 w-6" />}
+          label="Rules"
+          value={String(rules.length)}
+          sublabel={`${rules.filter((rule) => rule.enabled).length} active`}
+        />
+      </div>
+
+      <Card>
+        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle>Recent Notifications</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="inline-flex items-center gap-2 rounded-md border border-gray-200 px-3 py-2 text-sm text-gray-700 dark:border-gray-700 dark:text-gray-200">
+              <input
+                ref={selectAllNotificationsRef}
+                type="checkbox"
+                aria-label="Select all notifications"
+                checked={allNotificationsSelected}
+                disabled={selectableNotificationIds.length === 0}
+                onChange={toggleAllNotifications}
+                className="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-50"
+              />
+              Select all
+            </label>
+            <button
+              type="button"
+              onClick={() => void handleMarkSelectedRead()}
+              disabled={!canMarkSelectedRead || tableBusy}
+              className="inline-flex items-center gap-2 rounded-lg bg-gray-100 px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-gray-700 dark:text-gray-100 dark:hover:bg-gray-600"
+            >
+              <CheckCheck className="h-4 w-4" />
+              Mark Selected Read
+            </button>
+            <button
+              type="button"
+              onClick={() => setPendingDeleteAction({ kind: 'selected', ids: selectedNotificationIds })}
+              disabled={selectedNotificationIds.length === 0 || tableBusy}
+              className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Trash2 className="h-4 w-4" />
+              Delete Selected
+            </button>
+            <button
+              type="button"
+              onClick={() => setPendingDeleteAction({ kind: 'read' })}
+              disabled={readNotificationCount === 0 || tableBusy}
+              className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-100 px-3 py-2 text-sm font-medium text-red-700 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-gray-700 dark:text-red-300 dark:hover:bg-red-900/20"
+            >
+              <Trash2 className="h-4 w-4" />
+              Delete All Read
+            </button>
+            <span
+              className={`ml-auto inline-flex items-center gap-2 text-xs text-gray-500 transition-opacity dark:text-gray-400 ${backgroundLoading ? 'opacity-100' : 'opacity-0'}`}
+              aria-live="polite"
+            >
+              <span className="h-2 w-2 animate-pulse rounded-full bg-primary-500" aria-hidden="true" />
+              Refreshing...
+            </span>
+          </div>
+
+          {notifications.length === 0 ? (
+            <p className="text-sm text-gray-500 dark:text-gray-400">No notifications yet.</p>
+          ) : (
+            <div
+              ref={notificationScrollRef}
+              className="max-h-[32rem] overflow-y-auto pr-1 [scrollbar-gutter:stable]"
+              aria-busy={tableBusy}
+            >
+              <div className="space-y-4">
+                {notifications.map((item, index) => (
+                  <NotificationRow
+                    key={item.id}
+                    item={item}
+                    selected={selectedNotificationIds.includes(item.id)}
+                    onSelect={() => toggleNotificationSelection(item.id)}
+                    onMarkRead={() => void handleMarkRead(item.id)}
+                    onDelete={() => setPendingDeleteAction({ kind: 'single', id: item.id })}
+                    rowRef={index === notifications.length - 1 ? lastNotificationElementRef : undefined}
+                  />
+                ))}
+                {loadingMore && <p className="py-2 text-center text-sm text-gray-500 dark:text-gray-400">Loading more notifications...</p>}
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <div className="grid gap-6 xl:grid-cols-2">
+        <ResourceCard title="Destinations" actionLabel="Add Destination" onAction={openCreateChannel}>
+          {channels.length === 0
+            ? <p className="text-sm text-gray-500 dark:text-gray-400">No outbound destinations configured yet.</p>
+            : (
+              <SortableList className="space-y-4" itemCount={orderedChannels.length} onMove={reorderChannels}>
+                {orderedChannels.map((channel) => (
+                  <ChannelRow
+                    key={channel.id}
+                    channel={channel}
+                    dragHandle={<DragHandle label={`Reorder destination ${channel.name}`} />}
+                    hasAttachedRule={linkedChannelIds.has(channel.id)}
+                    onEdit={() => openEditChannel(channel)}
+                    onTest={() => void sendTestNotification(channel)}
+                    onDelete={() => void deleteNotificationChannel(channel.id).then(() => loadData({ preserveLoadedPages: true })).catch((err) => setError(err instanceof Error ? err.message : 'Failed to delete destination'))}
+                  />
+                ))}
+              </SortableList>
+            )}
+        </ResourceCard>
+
+        <ResourceCard title="Rules" actionLabel="Add Rule" onAction={openCreateRule}>
+          {rules.length === 0
+            ? <p className="text-sm text-gray-500 dark:text-gray-400">No notification rules configured yet.</p>
+            : (
+              <SortableList className="space-y-4" itemCount={orderedRules.length} onMove={reorderRules}>
+                {orderedRules.map((rule) => (
+                  <RuleRow
+                    key={rule.id}
+                    rule={rule}
+                    dragHandle={<DragHandle label={`Reorder rule ${rule.name}`} />}
+                    channels={channels}
+                    hasDestinations={rule.channel_ids.length > 0}
+                    onEdit={() => openEditRule(rule)}
+                    onDelete={() => void deleteNotificationRule(rule.id).then(() => loadData({ preserveLoadedPages: true })).catch((err) => setError(err instanceof Error ? err.message : 'Failed to delete rule'))}
+                  />
+                ))}
+              </SortableList>
+            )}
+        </ResourceCard>
+      </div>
+
+      <Modal
+        isOpen={!!pendingDeleteAction}
+        onClose={() => !deleteInProgress && setPendingDeleteAction(null)}
+        title={deleteActionTitle}
+        maxWidth="max-w-sm"
+        showCloseButton={false}
+      >
+        <p className="mb-6 text-gray-600 dark:text-gray-300">
+          {pendingSingleNotificationId ? (
+            <>
+              Are you sure you want to delete notification <span className="font-mono text-sm font-bold">{pendingSingleNotificationId}</span>? This action cannot be undone.
+            </>
+          ) : pendingDeleteAction?.kind === 'read' ? (
+            <>Are you sure you want to delete all read notifications? This action cannot be undone.</>
+          ) : (
+            <>Are you sure you want to delete {selectedNotificationIds.length} selected notification{selectedNotificationIds.length === 1 ? '' : 's'}? This action cannot be undone.</>
+          )}
+        </p>
+        <div className="flex justify-end gap-3">
+          <button
+            type="button"
+            onClick={() => setPendingDeleteAction(null)}
+            disabled={deleteInProgress}
+            className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => void confirmDelete()}
+            disabled={deleteInProgress}
+            className="rounded-md border border-transparent bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {deleteInProgress ? 'Deleting...' : 'Delete'}
+          </button>
+        </div>
+      </Modal>
+
+      <ChannelModal
+        open={channelModalOpen}
+        editingChannel={editingChannel}
+        form={channelForm}
+        saving={saving}
+        onClose={() => setChannelModalOpen(false)}
+        onSave={() => void saveChannel()}
+        onSetForm={setChannelForm}
+      />
+      <RuleModal
+        open={ruleModalOpen}
+        editingRule={editingRule}
+        form={ruleForm}
+        channels={channels}
+        saving={saving}
+        onClose={() => setRuleModalOpen(false)}
+        onSave={() => void saveRule()}
+        onSetForm={setRuleForm}
+      />
+    </div>
+  );
+}
+
+function SummaryCard({ icon, label, value, sublabel }: { icon: ReactNode; label: string; value: string; sublabel?: string }) {
+  return (
+    <Card>
+      <CardContent className="flex flex-col items-center gap-2 p-3 text-center sm:flex-row sm:items-center sm:gap-3 sm:p-4 sm:text-left lg:gap-4 lg:p-6">
+        <div className="rounded-full bg-blue-100 p-2 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">{icon}</div>
+        <div className="min-w-0">
+          <p className="text-xs text-gray-500 dark:text-gray-400 sm:text-sm">{label}</p>
+          <p className="text-xl font-bold leading-none sm:text-2xl lg:text-3xl">{value}</p>
+          {sublabel && <p className="text-xs text-gray-500 dark:text-gray-400">{sublabel}</p>}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function ResourceCard({ title, actionLabel, onAction, children }: { title: string; actionLabel: string; onAction: () => void; children: ReactNode }) {
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between">
+        <CardTitle>{title}</CardTitle>
+        <button onClick={onAction} className="inline-flex items-center gap-2 rounded-lg bg-primary-600 px-3 py-2 text-sm font-medium text-white hover:bg-primary-700">
+          <Plus className="h-4 w-4" />
+          {actionLabel}
+        </button>
+      </CardHeader>
+      <CardContent className="space-y-4">{children}</CardContent>
+    </Card>
+  );
+}
+
+function SortableList({
+  className,
+  itemCount,
+  onMove,
+  children,
+}: {
+  className?: string;
+  itemCount: number;
+  onMove: (oldIndex: number, newIndex: number) => void;
+  children: ReactNode;
+}) {
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const sortableRef = useRef<Sortable | null>(null);
+
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list || itemCount <= 1) {
+      sortableRef.current?.destroy();
+      sortableRef.current = null;
+      return;
+    }
+
+    sortableRef.current?.destroy();
+    sortableRef.current = new Sortable(list, {
+      animation: 150,
+      handle: '.drag-handle',
+      ghostClass: 'sortable-ghost',
+      chosenClass: 'sortable-chosen',
+      onEnd: (event) => {
+        const oldIndex = event.oldIndex;
+        const newIndex = event.newIndex;
+        if (
+          oldIndex === undefined ||
+          newIndex === undefined ||
+          oldIndex === newIndex
+        ) {
+          return;
+        }
+
+        onMove(oldIndex, newIndex);
+      },
+    });
+
+    return () => {
+      sortableRef.current?.destroy();
+      sortableRef.current = null;
+    };
+  }, [itemCount, onMove]);
+
+  return <div ref={listRef} className={className}>{children}</div>;
+}
+
+function DragHandle({ label }: { label: string }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      className="drag-handle mt-0.5 inline-flex h-8 w-8 shrink-0 cursor-grab items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 active:cursor-grabbing dark:text-gray-500 dark:hover:bg-gray-700/60 dark:hover:text-gray-300"
+    >
+      <GripVertical className="h-4 w-4" aria-hidden="true" />
+    </button>
+  );
+}
+
+function NotificationRow({
+  item,
+  dragHandle,
+  selected,
+  onSelect,
+  onMarkRead,
+  onDelete,
+  rowRef,
+}: {
+  item: NotificationItem;
+  dragHandle?: ReactNode;
+  selected: boolean;
+  onSelect: () => void;
+  onMarkRead: () => void;
+  onDelete: () => void;
+  rowRef?: (node: HTMLDivElement | null) => void;
+}) {
+  return (
+    <div
+      ref={rowRef}
+      className={`rounded-xl border p-4 ${item.read_at ? 'border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800' : 'border-blue-200 bg-blue-50/70 dark:border-blue-900/40 dark:bg-blue-950/20'}`}
+    >
+      <div className="flex gap-3">
+        {dragHandle}
+        <div className="pt-1">
+          <input
+            type="checkbox"
+            aria-label={`Select notification ${item.id}`}
+            checked={selected}
+            onChange={onSelect}
+            className="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+          />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-3 md:flex-row md:items-start md:justify-between">
+          <div className="min-w-0 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-semibold">{item.title}</h3>
+              <Badge variant={item.severity === 'critical' ? 'danger' : item.severity === 'warning' ? 'warning' : 'info'}>{item.severity}</Badge>
+              {!item.read_at && <Badge variant="secondary">Unread</Badge>}
+            </div>
+            <p className="text-sm text-gray-700 dark:text-gray-300">{item.message}</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400">Rule: {item.rule_name} • {new Date(item.created_at).toLocaleString()}</p>
+            <div className="flex flex-wrap gap-2">
+              {item.deliveries.map((delivery, index) => (
+                <Badge key={`${delivery.channel_id}-${index}`} variant={delivery.status === 'delivered' ? 'success' : 'danger'}>
+                  {delivery.channel_name}: {delivery.status}
+                </Badge>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2 md:self-start">
+            {!item.read_at && <ActionIconButton label="Mark read" icon={<Check className="h-4 w-4" />} onClick={onMarkRead} variant="accent" />}
+            <ActionIconButton label="Delete notification" icon={<Trash2 className="h-4 w-4" />} onClick={onDelete} variant="danger" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ChannelRow({
+  channel,
+  dragHandle,
+  hasAttachedRule,
+  onEdit,
+  onTest,
+  onDelete,
+}: {
+  channel: NotificationChannel;
+  dragHandle?: ReactNode;
+  hasAttachedRule: boolean;
+  onEdit: () => void;
+  onTest: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+      <div className="flex gap-3">
+        {dragHandle}
+        <div className="flex min-w-0 flex-1 flex-col gap-3 md:flex-row md:items-start md:justify-between">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="font-semibold">{channel.name}</h3>
+            <Badge variant={channel.enabled ? 'success' : 'secondary'}>{channel.enabled ? 'Enabled' : 'Disabled'}</Badge>
+            <Badge variant="outline">{channel.type}</Badge>
+            {!hasAttachedRule && <Badge variant="warning">No rule attached</Badge>}
+          </div>
+          <p className="text-xs text-gray-500 dark:text-gray-400">Updated {new Date(channel.updated_at).toLocaleString()}</p>
+          {channel.configured_secrets.length > 0 && (
+            <p className="text-xs text-gray-500 dark:text-gray-400">Saved secrets: {channel.configured_secrets.join(', ')}</p>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2 md:self-start">
+          <ActionIconButton label="Send test notification" icon={<SendHorizontal className="h-4 w-4" />} onClick={onTest} />
+          <ActionIconButton label="Edit destination" icon={<SquarePen className="h-4 w-4" />} onClick={onEdit} />
+          <ActionIconButton label="Delete destination" icon={<Trash2 className="h-4 w-4" />} onClick={onDelete} variant="danger" />
+        </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RuleRow({
+  rule,
+  dragHandle,
+  channels,
+  hasDestinations,
+  onEdit,
+  onDelete,
+}: {
+  rule: NotificationRule;
+  dragHandle?: ReactNode;
+  channels: NotificationChannel[];
+  hasDestinations: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+      <div className="flex gap-3">
+        {dragHandle}
+        <div className="flex min-w-0 flex-1 flex-col gap-3 md:flex-row md:items-start md:justify-between">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="font-semibold">{rule.name}</h3>
+            <Badge variant={rule.enabled ? 'success' : 'secondary'}>{rule.enabled ? 'Enabled' : 'Disabled'}</Badge>
+            <Badge variant="outline">{rule.type}</Badge>
+            <Badge variant={rule.severity === 'critical' ? 'danger' : rule.severity === 'warning' ? 'warning' : 'info'}>{rule.severity}</Badge>
+            {!hasDestinations && <Badge variant="warning">No destinations</Badge>}
+          </div>
+          <p className="text-xs text-gray-500 dark:text-gray-400">
+            Channels: {rule.channel_ids.map((id) => channels.find((channel) => channel.id === id)?.name || id).join(', ') || 'In-app only'}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2 md:self-start">
+          <ActionIconButton label="Edit rule" icon={<SquarePen className="h-4 w-4" />} onClick={onEdit} />
+          <ActionIconButton label="Delete rule" icon={<Trash2 className="h-4 w-4" />} onClick={onDelete} variant="danger" />
+        </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ActionIconButton({
+  label,
+  icon,
+  onClick,
+  variant = 'neutral',
+}: {
+  label: string;
+  icon: ReactNode;
+  onClick: () => void;
+  variant?: 'neutral' | 'danger' | 'accent';
+}) {
+  const styles = {
+    neutral: 'text-gray-500 hover:text-gray-700 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-gray-200 dark:hover:bg-gray-700/60',
+    danger: 'text-red-600 hover:text-red-900 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-900/20',
+    accent: 'text-blue-600 hover:text-blue-800 hover:bg-blue-50 dark:text-blue-400 dark:hover:text-blue-300 dark:hover:bg-blue-900/20',
+  } satisfies Record<'neutral' | 'danger' | 'accent', string>;
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors ${styles[variant]}`}
+    >
+      {icon}
+    </button>
+  );
+}
+
+function ToastBanner({ toast, onClose }: { toast: NonNullable<ToastState>; onClose: () => void }) {
+  const styles = toast.tone === 'success'
+    ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/40 dark:bg-emerald-950/60 dark:text-emerald-200'
+    : 'border-red-200 bg-red-50 text-red-800 dark:border-red-900/40 dark:bg-red-950/60 dark:text-red-200';
+
+  return createPortal(
+    <div className="pointer-events-none fixed right-4 top-4 z-[11000]">
+      <div className={`pointer-events-auto flex max-w-sm items-start gap-3 rounded-xl border px-4 py-3 text-sm shadow-2xl ${styles}`}>
+        <p className="flex-1">{toast.message}</p>
+        <button type="button" onClick={onClose} className="rounded-md px-1 text-current/70 hover:bg-black/5 hover:text-current dark:hover:bg-white/10">
+          ×
+        </button>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+function ChannelModal({
+  open,
+  editingChannel,
+  form,
+  saving,
+  onClose,
+  onSave,
+  onSetForm,
+}: {
+  open: boolean;
+  editingChannel: NotificationChannel | null;
+  form: ChannelFormState;
+  saving: boolean;
+  onClose: () => void;
+  onSave: () => void;
+  onSetForm: Dispatch<SetStateAction<ChannelFormState>>;
+}) {
+  return (
+    <Modal isOpen={open} onClose={onClose} title={editingChannel ? 'Edit Destination' : 'New Destination'} maxWidth="max-w-4xl">
+      <div className="space-y-5">
+        <div className="grid gap-4 md:grid-cols-2">
+          <LabeledInput label="Name" value={form.name} onChange={(value) => onSetForm((current) => ({ ...current, name: value }))} />
+          <label className="space-y-2 text-sm">
+            <span className="font-medium">Type</span>
+            <select
+              value={form.type}
+              onChange={(event) => onSetForm((current) => ({ ...current, type: event.target.value as NotificationChannelType, config: cloneConfig(defaultChannelConfig(event.target.value as NotificationChannelType)) }))}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-700 dark:bg-gray-900"
+            >
+              <option value="ntfy">ntfy</option>
+              <option value="gotify">Gotify</option>
+              <option value="email">Email</option>
+              <option value="mqtt">MQTT</option>
+              <option value="webhook">Webhook</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <Switch id="channel-enabled" checked={form.enabled} onCheckedChange={(checked) => onSetForm((current) => ({ ...current, enabled: checked }))} />
+          <label htmlFor="channel-enabled" className="text-sm font-medium">Enabled</label>
+        </div>
+
+        <ChannelConfigFields form={form} onSetForm={onSetForm} />
+
+        <div className="flex justify-end gap-3">
+          <button onClick={onClose} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium dark:border-gray-700">Cancel</button>
+          <button onClick={onSave} disabled={saving} className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-60">
+            {saving ? 'Saving...' : 'Save Destination'}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function RuleModal({
+  open,
+  editingRule,
+  form,
+  channels,
+  saving,
+  onClose,
+  onSave,
+  onSetForm,
+}: {
+  open: boolean;
+  editingRule: NotificationRule | null;
+  form: RuleFormState;
+  channels: NotificationChannel[];
+  saving: boolean;
+  onClose: () => void;
+  onSave: () => void;
+  onSetForm: Dispatch<SetStateAction<RuleFormState>>;
+}) {
+  const supportsAlertFilters = form.type !== 'application-update' && form.type !== 'lapi-availability';
+
+  return (
+    <Modal isOpen={open} onClose={onClose} title={editingRule ? 'Edit Rule' : 'New Rule'} maxWidth="max-w-3xl">
+      <div className="space-y-4">
+        <div className="grid gap-4 md:grid-cols-2">
+          <LabeledInput label="Name" value={form.name} onChange={(value) => onSetForm((current) => ({ ...current, name: value }))} />
+          <label className="space-y-2 text-sm">
+            <span className="font-medium">Rule Type</span>
+            <select
+              value={form.type}
+              onChange={(event) => onSetForm((current) => ({ ...current, type: event.target.value as NotificationRuleType, config: { ...RULE_DEFAULTS[event.target.value as NotificationRuleType] } }))}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-700 dark:bg-gray-900"
+            >
+              <option value="alert-spike">Alert Spike</option>
+              <option value="alert-threshold">Alert Threshold</option>
+              <option value="new-cve">Recent CVE</option>
+              <option value="application-update">Application Update</option>
+              <option value="lapi-availability">LAPI Availability</option>
+            </select>
+          </label>
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          <label className="space-y-2 text-sm">
+            <span className="font-medium">Severity</span>
+            <select value={form.severity} onChange={(event) => onSetForm((current) => ({ ...current, severity: event.target.value as NotificationSeverity }))} className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-700 dark:bg-gray-900">
+              <option value="info">Info</option>
+              <option value="warning">Warning</option>
+              <option value="critical">Critical</option>
+            </select>
+          </label>
+          <div className="flex items-center gap-3 pt-7">
+            <Switch id="rule-enabled" checked={form.enabled} onCheckedChange={(checked) => onSetForm((current) => ({ ...current, enabled: checked }))} />
+            <label htmlFor="rule-enabled" className="text-sm font-medium">Enabled</label>
+          </div>
+        </div>
+        <div className="space-y-3">
+          <p className="text-sm font-medium">Outbound Destinations</p>
+          {channels.length === 0
+            ? (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-4 text-sm text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/20 dark:text-amber-200">
+                No outbound destinations exist yet. Create a destination first if this rule should deliver outside the in-app notification list.
+              </div>
+            )
+            : (
+              <>
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  Select one or more destinations. If none are selected, alerts from this rule stay in-app only.
+                </p>
+                <div className="grid gap-2 md:grid-cols-2">
+                  {channels.map((channel) => (
+                    <label key={channel.id} className="flex items-center gap-3 rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700">
+                      <input
+                        type="checkbox"
+                        checked={form.channel_ids.includes(channel.id)}
+                        onChange={(event) => onSetForm((current) => ({ ...current, channel_ids: event.target.checked ? [...current.channel_ids, channel.id] : current.channel_ids.filter((value) => value !== channel.id) }))}
+                      />
+                      <span>{channel.name}</span>
+                    </label>
+                  ))}
+                </div>
+              </>
+            )}
+        </div>
+        {supportsAlertFilters && (
+          <div className="grid gap-4 md:grid-cols-3">
+            <LabeledInput label="Scenario Contains" value={form.filters.scenario} onChange={(value) => onSetForm((current) => ({ ...current, filters: { ...current.filters, scenario: value } }))} />
+            <LabeledInput label="Target Contains" value={form.filters.target} onChange={(value) => onSetForm((current) => ({ ...current, filters: { ...current.filters, target: value } }))} />
+            <div className="flex items-center gap-3 pt-7">
+              <Switch id="rule-include-simulated" checked={form.filters.include_simulated} onCheckedChange={(checked) => onSetForm((current) => ({ ...current, filters: { ...current.filters, include_simulated: checked } }))} />
+              <label htmlFor="rule-include-simulated" className="text-sm font-medium">Include simulated alerts</label>
+            </div>
+          </div>
+        )}
+        <RuleConfigFields
+          form={form}
+          onChange={(key, value) => onSetForm((current) => ({ ...current, config: { ...current.config, [key]: value } }))}
+          onSetForm={onSetForm}
+        />
+        <div className="flex justify-end gap-3">
+          <button onClick={onClose} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium dark:border-gray-700">Cancel</button>
+          <button onClick={onSave} disabled={saving} className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-60">{saving ? 'Saving...' : 'Save Rule'}</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function LabeledInput({
+  label,
+  value,
+  onChange,
+  type = 'text',
+  placeholder,
+  autoComplete = 'off',
+}: {
+  label: string;
+  value: string | number;
+  onChange: (value: string) => void;
+  type?: string;
+  placeholder?: string;
+  autoComplete?: string;
+}) {
+  const id = useId();
+  const name = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || id.replace(/:/g, '');
+
+  return (
+    <label className="space-y-2 text-sm" htmlFor={id}>
+      <span className="font-medium">{label}</span>
+      <input
+        id={id}
+        name={name}
+        type={type}
+        value={value}
+        placeholder={placeholder}
+        autoComplete={autoComplete}
+        onChange={(event) => onChange(event.target.value)}
+        className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-700 dark:bg-gray-900"
+      />
+    </label>
+  );
+}
+
+function LabeledTextArea({
+  label,
+  value,
+  onChange,
+  rows = 6,
+  placeholder,
+  autoComplete = 'off',
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  rows?: number;
+  placeholder?: string;
+  autoComplete?: string;
+}) {
+  const id = useId();
+  const name = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || id.replace(/:/g, '');
+
+  return (
+    <label className="space-y-2 text-sm" htmlFor={id}>
+      <span className="font-medium">{label}</span>
+      <textarea
+        id={id}
+        name={name}
+        value={value}
+        rows={rows}
+        placeholder={placeholder}
+        autoComplete={autoComplete}
+        onChange={(event) => onChange(event.target.value)}
+        className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-700 dark:bg-gray-900"
+      />
+    </label>
+  );
+}
+
+function SecretInput({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <LabeledInput
+      label={label}
+      type="password"
+      value={hasStoredSecret(value) ? '' : value}
+      placeholder={hasStoredSecret(value) ? '(unchanged)' : undefined}
+      autoComplete="new-password"
+      onChange={(next) => onChange(next || (hasStoredSecret(value) ? STORED_SECRET_SENTINEL : next))}
+    />
+  );
+}
+
+function updateChannelConfig<T>(
+  onSetForm: Dispatch<SetStateAction<ChannelFormState>>,
+  buildNext: (current: T) => T,
+) {
+  onSetForm((current) => ({
+    ...current,
+    config: buildNext(cloneConfig(current.config) as T) as unknown as Record<string, AlertMetaValue>,
+  }));
+}
+
+function ChannelConfigFields({
+  form,
+  onSetForm,
+}: {
+  form: ChannelFormState;
+  onSetForm: Dispatch<SetStateAction<ChannelFormState>>;
+}) {
+  if (form.type === 'email') {
+    const email = coerceEmailConfig(form.config);
+    return <EmailChannelFields config={email} onSetForm={onSetForm} />;
+  }
+  if (form.type === 'gotify') {
+    const gotify = coerceGotifyConfig(form.config);
+    return <GotifyChannelFields config={gotify} onSetForm={onSetForm} />;
+  }
+  if (form.type === 'mqtt') {
+    const mqtt = coerceMqttConfig(form.config);
+    return <MqttChannelFields config={mqtt} onSetForm={onSetForm} />;
+  }
+  if (form.type === 'webhook') {
+    const webhook = coerceWebhookConfig(form.config);
+    return <WebhookChannelFields config={webhook} onSetForm={onSetForm} />;
+  }
+  const ntfy = coerceNtfyConfig(form.config);
+  return <NtfyChannelFields config={ntfy} onSetForm={onSetForm} />;
+}
+
+function EmailChannelFields({ config, onSetForm }: { config: EmailConfig; onSetForm: Dispatch<SetStateAction<ChannelFormState>> }) {
+  return (
+    <div className="space-y-4 rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+      <div className="grid gap-4 md:grid-cols-2">
+        <LabeledInput label="SMTP Host" value={config.smtpHost} onChange={(value) => updateChannelConfig<EmailConfig>(onSetForm, (current) => ({ ...coerceEmailConfig(current), smtpHost: value }))} />
+        <LabeledInput label="SMTP Port" type="number" value={config.smtpPort} onChange={(value) => updateChannelConfig<EmailConfig>(onSetForm, (current) => ({ ...coerceEmailConfig(current), smtpPort: Number(value || '0') }))} />
+        <label className="space-y-2 text-sm">
+          <span className="font-medium">SMTP Security</span>
+          <select value={config.smtpTlsMode} onChange={(event) => updateChannelConfig<EmailConfig>(onSetForm, (current) => ({ ...coerceEmailConfig(current), smtpTlsMode: event.target.value as EmailConfig['smtpTlsMode'] }))} className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-700 dark:bg-gray-900">
+            <option value="plain">Plain SMTP</option>
+            <option value="starttls">STARTTLS</option>
+            <option value="tls">SMTPS / Implicit TLS</option>
+          </select>
+        </label>
+        <LabeledInput label="SMTP User" value={config.smtpUser} onChange={(value) => updateChannelConfig<EmailConfig>(onSetForm, (current) => ({ ...coerceEmailConfig(current), smtpUser: value }))} />
+        <SecretInput label="SMTP Password" value={config.smtpPassword} onChange={(value) => updateChannelConfig<EmailConfig>(onSetForm, (current) => ({ ...coerceEmailConfig(current), smtpPassword: value || current.smtpPassword }))} />
+        <LabeledInput label="From Address" value={config.smtpFrom} onChange={(value) => updateChannelConfig<EmailConfig>(onSetForm, (current) => ({ ...coerceEmailConfig(current), smtpFrom: value }))} />
+        <LabeledInput label="To Address(es)" value={config.emailTo} onChange={(value) => updateChannelConfig<EmailConfig>(onSetForm, (current) => ({ ...coerceEmailConfig(current), emailTo: value }))} />
+        <label className="space-y-2 text-sm">
+          <span className="font-medium">Importance</span>
+          <select value={config.emailImportanceOverride} onChange={(event) => updateChannelConfig<EmailConfig>(onSetForm, (current) => ({ ...coerceEmailConfig(current), emailImportanceOverride: event.target.value as EmailConfig['emailImportanceOverride'] }))} className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-700 dark:bg-gray-900">
+            <option value="auto">Auto</option>
+            <option value="normal">Normal</option>
+            <option value="important">Important</option>
+          </select>
+        </label>
+      </div>
+      {config.smtpTlsMode !== 'plain' && (
+        <label className="flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm dark:border-amber-800/60 dark:bg-amber-950/20">
+          <Switch id="email-allow-insecure-tls" checked={config.allowInsecureTls} onCheckedChange={(checked) => updateChannelConfig<EmailConfig>(onSetForm, (current) => ({ ...coerceEmailConfig(current), allowInsecureTls: checked }))} />
+          <span className="font-medium">Allow insecure TLS for trusted self-signed SMTP endpoints</span>
+        </label>
+      )}
+    </div>
+  );
+}
+
+function GotifyChannelFields({ config, onSetForm }: { config: GotifyConfig; onSetForm: Dispatch<SetStateAction<ChannelFormState>> }) {
+  return (
+    <div className="grid gap-4 rounded-xl border border-gray-200 p-4 md:grid-cols-2 dark:border-gray-700">
+      <LabeledInput label="Gotify URL" value={config.gotifyUrl} onChange={(value) => updateChannelConfig<GotifyConfig>(onSetForm, (current) => ({ ...coerceGotifyConfig(current), gotifyUrl: value }))} />
+      <label className="space-y-2 text-sm">
+        <span className="font-medium">Priority</span>
+        <select value={config.gotifyPriorityOverride} onChange={(event) => updateChannelConfig<GotifyConfig>(onSetForm, (current) => ({ ...coerceGotifyConfig(current), gotifyPriorityOverride: event.target.value }))} className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-700 dark:bg-gray-900">
+          <option value="auto">Auto</option>
+          {[0, 1, 3, 5, 7, 8, 10].map((value) => <option key={value} value={String(value)}>{value}</option>)}
+        </select>
+      </label>
+      <div className="md:col-span-2">
+        <SecretInput label="App Token" value={config.gotifyToken} onChange={(value) => updateChannelConfig<GotifyConfig>(onSetForm, (current) => ({ ...coerceGotifyConfig(current), gotifyToken: value || current.gotifyToken }))} />
+      </div>
+    </div>
+  );
+}
+
+function NtfyChannelFields({ config, onSetForm }: { config: NtfyConfig; onSetForm: Dispatch<SetStateAction<ChannelFormState>> }) {
+  return (
+    <div className="grid gap-4 rounded-xl border border-gray-200 p-4 md:grid-cols-2 dark:border-gray-700">
+      <LabeledInput label="Server URL" value={config.ntfyUrl} onChange={(value) => updateChannelConfig<NtfyConfig>(onSetForm, (current) => ({ ...coerceNtfyConfig(current), ntfyUrl: value }))} />
+      <LabeledInput label="Topic" value={config.ntfyTopic} onChange={(value) => updateChannelConfig<NtfyConfig>(onSetForm, (current) => ({ ...coerceNtfyConfig(current), ntfyTopic: value }))} />
+      <SecretInput label="Access Token" value={config.ntfyToken} onChange={(value) => updateChannelConfig<NtfyConfig>(onSetForm, (current) => ({ ...coerceNtfyConfig(current), ntfyToken: value || current.ntfyToken }))} />
+      <label className="space-y-2 text-sm">
+        <span className="font-medium">Priority</span>
+        <select value={config.ntfyPriorityOverride} onChange={(event) => updateChannelConfig<NtfyConfig>(onSetForm, (current) => ({ ...coerceNtfyConfig(current), ntfyPriorityOverride: event.target.value }))} className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-700 dark:bg-gray-900">
+          {['auto', 'min', 'low', 'default', 'high', 'urgent'].map((priority) => <option key={priority} value={priority}>{priority}</option>)}
+        </select>
+      </label>
+    </div>
+  );
+}
+
+function MqttChannelFields({ config, onSetForm }: { config: MqttConfig; onSetForm: Dispatch<SetStateAction<ChannelFormState>> }) {
+  return (
+    <div className="space-y-4 rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+      <div className="grid gap-4 md:grid-cols-2">
+        <div className="md:col-span-2">
+          <LabeledInput label="Broker URL" value={config.brokerUrl} onChange={(value) => updateChannelConfig<MqttConfig>(onSetForm, (current) => ({ ...coerceMqttConfig(current), brokerUrl: value }))} placeholder="mqtt://broker.example.com:1883" />
+        </div>
+        <LabeledInput label="Username" value={config.username} onChange={(value) => updateChannelConfig<MqttConfig>(onSetForm, (current) => ({ ...coerceMqttConfig(current), username: value }))} />
+        <SecretInput label="Password" value={config.password} onChange={(value) => updateChannelConfig<MqttConfig>(onSetForm, (current) => ({ ...coerceMqttConfig(current), password: value || current.password }))} />
+        <LabeledInput label="Client ID" value={config.clientId} onChange={(value) => updateChannelConfig<MqttConfig>(onSetForm, (current) => ({ ...coerceMqttConfig(current), clientId: value }))} />
+        <label className="space-y-2 text-sm">
+          <span className="font-medium">QoS</span>
+          <select value={String(config.qos)} onChange={(event) => updateChannelConfig<MqttConfig>(onSetForm, (current) => ({ ...coerceMqttConfig(current), qos: event.target.value === '0' ? 0 : 1 }))} className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-700 dark:bg-gray-900">
+            <option value="0">0</option>
+            <option value="1">1</option>
+          </select>
+        </label>
+        <LabeledInput label="Keepalive (seconds)" type="number" value={config.keepaliveSeconds} onChange={(value) => updateChannelConfig<MqttConfig>(onSetForm, (current) => ({ ...coerceMqttConfig(current), keepaliveSeconds: Number(value || '0') }))} />
+        <LabeledInput label="Connect Timeout (ms)" type="number" value={config.connectTimeoutMs} onChange={(value) => updateChannelConfig<MqttConfig>(onSetForm, (current) => ({ ...coerceMqttConfig(current), connectTimeoutMs: Number(value || '0') }))} />
+        <div className="md:col-span-2">
+          <LabeledInput label="Topic" value={config.topic} onChange={(value) => updateChannelConfig<MqttConfig>(onSetForm, (current) => ({ ...coerceMqttConfig(current), topic: value }))} placeholder="crowdsec/notifications" />
+        </div>
+      </div>
+      <label className="flex items-center gap-3 rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700">
+        <Switch id="mqtt-retain-events" checked={config.retainEvents} onCheckedChange={(checked) => updateChannelConfig<MqttConfig>(onSetForm, (current) => ({ ...coerceMqttConfig(current), retainEvents: checked }))} />
+        <span className="font-medium">Retain MQTT payloads</span>
+      </label>
+    </div>
+  );
+}
+
+function WebhookChannelFields({ config, onSetForm }: { config: WebhookConfig; onSetForm: Dispatch<SetStateAction<ChannelFormState>> }) {
+  const bearerAuth = config.auth.mode === 'bearer' ? config.auth : null;
+  const basicAuth = config.auth.mode === 'basic' ? config.auth : null;
+  const formBody = config.body.mode === 'form' ? config.body : null;
+  const templateBody = config.body.mode === 'form' ? null : config.body;
+
+  const setWebhookConfig = (next: WebhookConfig) => {
+    updateChannelConfig<WebhookConfig>(onSetForm, () => cloneConfig(next));
+  };
+
+  const updateHeader = (index: number, field: Partial<WebhookField>) => {
+    const headers = [...config.headers];
+    headers[index] = { ...headers[index], ...field };
+    setWebhookConfig({ ...config, headers });
+  };
+
+  const updateQuery = (index: number, field: Partial<{ name: string; value: string }>) => {
+    const query = [...config.query];
+    query[index] = { ...query[index], ...field };
+    setWebhookConfig({ ...config, query });
+  };
+
+  const updateFormField = (index: number, field: Partial<WebhookField>) => {
+    if (!formBody) return;
+    const fields = [...formBody.fields];
+    fields[index] = { ...fields[index], ...field };
+    setWebhookConfig({ ...config, body: { mode: 'form', fields } });
+  };
+
+  return (
+    <div className="space-y-4 rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+      <div className="grid gap-4 md:grid-cols-2">
+        <label className="space-y-2 text-sm">
+          <span className="font-medium">Method</span>
+          <select value={config.method} onChange={(event) => setWebhookConfig({ ...config, method: event.target.value as WebhookConfig['method'] })} className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-700 dark:bg-gray-900">
+            <option value="POST">POST</option>
+            <option value="PUT">PUT</option>
+            <option value="PATCH">PATCH</option>
+          </select>
+        </label>
+        <LabeledInput label="URL" value={config.url} onChange={(value) => setWebhookConfig({ ...config, url: value })} />
+      </div>
+
+      <SectionHeader
+        title="Query Parameters"
+        actionLabel="Add query"
+        onAction={() => setWebhookConfig({ ...config, query: [...config.query, { name: '', value: '' }] })}
+      />
+      <div className="space-y-3">
+        {config.query.length === 0 && <p className="text-sm text-gray-500 dark:text-gray-400">No query parameters.</p>}
+        {config.query.map((entry, index) => (
+          <RowEditor key={`query-${index}`} onRemove={() => setWebhookConfig({ ...config, query: config.query.filter((_, currentIndex) => currentIndex !== index) })}>
+            <LabeledInput label="Name" value={entry.name} onChange={(value) => updateQuery(index, { name: value })} />
+            <LabeledInput label="Value" value={entry.value} onChange={(value) => updateQuery(index, { value })} />
+          </RowEditor>
+        ))}
+      </div>
+
+      <SectionHeader
+        title="Headers"
+        actionLabel="Add header"
+        onAction={() => setWebhookConfig({ ...config, headers: [...config.headers, { name: '', value: '', sensitive: false }] })}
+      />
+      <div className="space-y-3">
+        {config.headers.length === 0 && <p className="text-sm text-gray-500 dark:text-gray-400">No headers.</p>}
+        {config.headers.map((header, index) => (
+          <RowEditor key={`header-${index}`} onRemove={() => setWebhookConfig({ ...config, headers: config.headers.filter((_, currentIndex) => currentIndex !== index) })}>
+            <LabeledInput label="Name" value={header.name} onChange={(value) => updateHeader(index, { name: value })} />
+            <SecretInput label="Value" value={header.value} onChange={(value) => updateHeader(index, { value: value || header.value })} />
+            <label className="flex items-center gap-3 rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700">
+              <Switch id={`header-sensitive-${index}`} checked={header.sensitive} onCheckedChange={(checked) => updateHeader(index, { sensitive: checked })} />
+              <span className="font-medium">Sensitive</span>
+            </label>
+          </RowEditor>
+        ))}
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-3">
+        <label className="space-y-2 text-sm">
+          <span className="font-medium">Authentication</span>
+          <select value={config.auth.mode} onChange={(event) => {
+            const mode = event.target.value as WebhookAuthConfig['mode'];
+            if (mode === 'bearer') {
+              setWebhookConfig({ ...config, auth: { mode: 'bearer', token: '' } });
+            } else if (mode === 'basic') {
+              setWebhookConfig({ ...config, auth: { mode: 'basic', username: '', password: '' } });
+            } else {
+              setWebhookConfig({ ...config, auth: { mode: 'none' } });
+            }
+          }} className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-700 dark:bg-gray-900">
+            <option value="none">None</option>
+            <option value="bearer">Bearer</option>
+            <option value="basic">Basic</option>
+          </select>
+        </label>
+        {bearerAuth && (
+          <div className="md:col-span-2">
+            <SecretInput label="Bearer Token" value={bearerAuth.token} onChange={(value) => setWebhookConfig({ ...config, auth: { mode: 'bearer', token: value || bearerAuth.token } })} />
+          </div>
+        )}
+        {basicAuth && (
+          <>
+            <LabeledInput label="Username" value={basicAuth.username} onChange={(value) => setWebhookConfig({ ...config, auth: { mode: 'basic', username: value, password: basicAuth.password } })} />
+            <SecretInput label="Password" value={basicAuth.password} onChange={(value) => setWebhookConfig({ ...config, auth: { mode: 'basic', username: basicAuth.username, password: value || basicAuth.password } })} />
+          </>
+        )}
+      </div>
+
+      <div className="space-y-4 rounded-lg border border-gray-200 p-4 dark:border-gray-700">
+        <label className="space-y-2 text-sm">
+          <span className="font-medium">Body Mode</span>
+          <select value={config.body.mode} onChange={(event) => {
+            const mode = event.target.value as WebhookBodyConfig['mode'];
+            if (mode === 'form') {
+              setWebhookConfig({ ...config, body: { mode: 'form', fields: [] } });
+            } else {
+              setWebhookConfig({ ...config, body: { mode: mode === 'json' ? 'json' : 'text', template: config.body.mode === 'form' ? '' : config.body.template } });
+            }
+          }} className="w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-700 dark:bg-gray-900">
+            <option value="json">JSON</option>
+            <option value="text">Text</option>
+            <option value="form">Form</option>
+          </select>
+        </label>
+
+        {formBody ? (
+          <div className="space-y-3">
+            <div className="pt-2">
+              <SectionHeader title="Form Fields" actionLabel="Add field" onAction={() => setWebhookConfig({ ...config, body: { mode: 'form', fields: [...formBody.fields, { name: '', value: '', sensitive: false }] } })} />
+            </div>
+            {formBody.fields.length === 0 && <p className="text-sm text-gray-500 dark:text-gray-400">No form fields.</p>}
+            {formBody.fields.map((field, index) => (
+              <RowEditor key={`form-field-${index}`} onRemove={() => setWebhookConfig({ ...config, body: { mode: 'form', fields: formBody.fields.filter((_, currentIndex: number) => currentIndex !== index) } })}>
+                <LabeledInput label="Name" value={field.name} onChange={(value) => updateFormField(index, { name: value })} />
+                <SecretInput label="Value" value={field.value} onChange={(value) => updateFormField(index, { value: value || field.value })} />
+                <label className="flex items-center gap-3 rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700">
+                  <Switch id={`body-field-sensitive-${index}`} checked={field.sensitive} onCheckedChange={(checked) => updateFormField(index, { sensitive: checked })} />
+                  <span className="font-medium">Sensitive</span>
+                </label>
+              </RowEditor>
+            ))}
+          </div>
+        ) : (
+          <LabeledTextArea label="Body Template" rows={8} value={templateBody?.template || ''} onChange={(value) => setWebhookConfig({ ...config, body: { mode: templateBody?.mode === 'json' ? 'json' : 'text', template: value } })} />
+        )}
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-3">
+        <LabeledInput label="Timeout (ms)" type="number" value={config.timeoutMs} onChange={(value) => setWebhookConfig({ ...config, timeoutMs: Number(value || '0') })} />
+        <LabeledInput label="Retry Attempts" type="number" value={config.retryAttempts} onChange={(value) => setWebhookConfig({ ...config, retryAttempts: Number(value || '0') })} />
+        <LabeledInput label="Retry Delay (ms)" type="number" value={config.retryDelayMs} onChange={(value) => setWebhookConfig({ ...config, retryDelayMs: Number(value || '0') })} />
+      </div>
+
+      <label className="flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm dark:border-amber-800/60 dark:bg-amber-950/20">
+        <Switch id="webhook-allow-insecure-tls" checked={config.allowInsecureTls} onCheckedChange={(checked) => setWebhookConfig({ ...config, allowInsecureTls: checked })} />
+        <span className="font-medium">Allow insecure TLS for trusted self-signed webhook endpoints</span>
+      </label>
+    </div>
+  );
+}
+
+function SectionHeader({ title, actionLabel, onAction }: { title: string; actionLabel: string; onAction: () => void }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <p className="text-sm font-medium">{title}</p>
+      <button
+        type="button"
+        onClick={onAction}
+        className="relative z-10 shrink-0 cursor-pointer rounded-lg border border-gray-300 px-3 py-1 text-xs font-medium hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800"
+      >
+        {actionLabel}
+      </button>
+    </div>
+  );
+}
+
+function RowEditor({ children, onRemove }: { children: ReactNode; onRemove: () => void }) {
+  return (
+    <div className="grid gap-3 rounded-lg border border-gray-200 p-3 md:grid-cols-[1fr_1fr_auto_auto] dark:border-gray-700">
+      {children}
+      <button
+        type="button"
+        onClick={onRemove}
+        className="relative z-10 self-end rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 dark:border-red-900/40 dark:text-red-300 dark:hover:bg-red-950/30"
+      >
+        Remove
+      </button>
+    </div>
+  );
+}
+
+function RuleConfigFields({
+  form,
+  onChange,
+  onSetForm,
+}: {
+  form: RuleFormState;
+  onChange: (key: string, value: string) => void;
+  onSetForm: Dispatch<SetStateAction<RuleFormState>>;
+}) {
+  const input = (key: string, label: string) => <LabeledInput key={key} label={label} value={form.config[key] || ''} onChange={(value) => onChange(key, value)} />;
+  if (form.type === 'alert-spike') return <div className="grid gap-4 md:grid-cols-3">{input('window_minutes', 'Window Minutes')}{input('percent_increase', 'Percent Increase')}{input('minimum_current_alerts', 'Minimum Alerts')}</div>;
+  if (form.type === 'alert-threshold') return <div className="grid gap-4 md:grid-cols-2">{input('window_minutes', 'Window Minutes')}{input('alert_threshold', 'Alert Threshold')}</div>;
+  if (form.type === 'application-update') {
+    return (
+      <div className="rounded-xl border border-blue-200 bg-blue-50/80 p-4 text-sm text-blue-900 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-200">
+        This rule uses the built-in update check and fires when a newer CrowdSec Web UI version is available.
+      </div>
+    );
+  }
+  if (form.type === 'lapi-availability') {
+    return (
+      <div className="space-y-4">
+        <div className="grid gap-4 md:grid-cols-2">
+          {input('outage_threshold_seconds', 'Outage Threshold (seconds)')}
+        </div>
+        <label className="flex items-center gap-3 rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700">
+          <Switch
+            id="rule-notify-on-recovery"
+            checked={form.config.notify_on_recovery === 'true'}
+            onCheckedChange={(checked) => onSetForm((current) => ({
+              ...current,
+              config: {
+                ...current.config,
+                notify_on_recovery: checked ? 'true' : 'false',
+              },
+            }))}
+          />
+          <span className="font-medium">Send recovery notification</span>
+        </label>
+      </div>
+    );
+  }
+  return <div className="grid gap-4 md:grid-cols-2">{input('max_cve_age_days', 'Maximum CVE Age (days)')}</div>;
+}

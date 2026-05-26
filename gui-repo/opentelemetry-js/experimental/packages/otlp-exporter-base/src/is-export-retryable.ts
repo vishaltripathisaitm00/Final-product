@@ -1,0 +1,32 @@
+/*
+ * Copyright The OpenTelemetry Authors
+ */
+
+export function isExportHTTPErrorRetryable(statusCode: number): boolean {
+  return (
+    statusCode === 429 ||
+    statusCode === 502 ||
+    statusCode === 503 ||
+    statusCode === 504
+  );
+}
+
+export function parseRetryAfterToMills(
+  retryAfter?: string | undefined | null
+): number | undefined {
+  if (retryAfter == null) {
+    return undefined;
+  }
+
+  const seconds = Number.parseInt(retryAfter, 10);
+  if (Number.isInteger(seconds)) {
+    return seconds > 0 ? seconds * 1000 : -1;
+  }
+  // https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Retry-After#directives
+  const delay = new Date(retryAfter).getTime() - Date.now();
+
+  if (delay >= 0) {
+    return delay;
+  }
+  return 0;
+}

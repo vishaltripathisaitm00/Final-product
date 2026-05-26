@@ -1,0 +1,158 @@
+[workspace]
+members = [
+    "mcp-protocol",
+    "pulseengine-logging",
+    "pulseengine-auth",
+    "mcp-security",
+    "pulseengine-security",
+    "mcp-transport",
+    "mcp-server",
+    "mcp-client",
+    "mcp-macros",
+    "mcp-external-validation",
+    "integration-tests",
+    "conformance-tests",
+    # Examples (5 total - consolidated from 19)
+    "examples/hello-world",           # Minimal starter example
+    "examples/hello-world-with-auth", # Security/auth integration
+    "examples/ultra-simple",          # Macro showcase (8 lines)
+    "examples/ui-enabled-server",     # MCP Apps Extension (SEP-1865)
+    "examples/resources-demo",        # Resource handling patterns
+    "pulseengine-mcp-resources",
+    "pulseengine-mcp-apps",
+]
+
+resolver = "2"
+
+[workspace.package]
+version = "0.17.0"
+rust-version = "1.89"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+authors = ["PulseEngine Contributors"]
+repository = "https://github.com/pulseengine/mcp"
+homepage = "https://github.com/pulseengine/mcp"
+documentation = "https://docs.rs/pulseengine-mcp-protocol"
+keywords = ["mcp", "protocol", "framework", "server", "ai"]
+categories = ["api-bindings", "development-tools", "asynchronous"]
+
+[workspace.lints.rust]
+unsafe_code = "warn"
+missing_docs = "warn"
+
+[workspace.dependencies]
+# Core dependencies
+tokio = { version = "1.40", features = ["full"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+async-trait = "0.1"
+uuid = { version = "1.11", features = ["v4", "serde"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+anyhow = "1.0"
+thiserror = "2.0"
+
+# Validation
+validator = { version = "0.20", features = ["derive"] }
+
+# Time handling
+chrono = { version = "0.4", features = ["serde"] }
+
+# System
+dirs = "5.0"
+
+# Crypto
+sha2 = "0.10"
+base64 = "0.22"
+rand = "0.8"
+
+# Keyring
+keyring = { version = "3.5" }
+
+# JWT support
+jsonwebtoken = "9.2"
+once_cell = "1.19"
+
+# CLI dependencies
+clap = { version = "4.0", features = ["derive", "env"] }
+toml = "0.8"
+url = "2.4"
+
+# HTTP/Web
+axum = { version = "0.7", features = ["ws"] }
+tower = { version = "0.4" }
+tower-http = { version = "0.5", features = ["cors", "auth"] }
+hyper = { version = "1.4", features = ["full"] }
+
+# WebSocket
+tokio-tungstenite = { version = "0.20", features = ["rustls-tls-webpki-roots"] }
+tungstenite = { version = "0.24" }
+
+# Async utilities
+futures = "0.3"
+futures-util = "0.3"
+
+# External validation dependencies
+reqwest = { version = "0.11", features = ["json", "stream"] }
+jsonschema = "0.18"
+schemars = "0.8"
+proptest = "1.0"
+proptest-derive = "0.4"
+tempfile = "3.0"
+assert_matches = "1.5"
+serde_yaml = "0.9"
+
+# Framework internal dependencies (published versions)
+pulseengine-mcp-protocol = { version = "0.17.0", path = "mcp-protocol" }
+pulseengine-logging = { version = "0.17.0", path = "pulseengine-logging" }
+pulseengine-auth = { version = "0.17.0", path = "pulseengine-auth" }
+pulseengine-mcp-security = { version = "0.17.0", path = "mcp-security" }
+pulseengine-security = { version = "0.17.0", path = "pulseengine-security" }
+pulseengine-mcp-transport = { version = "0.17.0", path = "mcp-transport" }
+pulseengine-mcp-server = { version = "0.17.0", path = "mcp-server" }
+pulseengine-mcp-macros = { version = "0.17.0", path = "mcp-macros" }
+pulseengine-mcp-external-validation = { version = "0.17.0", path = "mcp-external-validation" }
+pulseengine-mcp-client = { version = "0.17.0", path = "mcp-client" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[profile.release.package."*"]
+opt-level = "s"
+
+[profile.dev]
+opt-level = 0
+debug = true
+incremental = true
+
+[profile.test]
+# Enable debug info for coverage
+debug = true
+
+[profile.coverage]
+# Profile optimized for coverage collection
+inherits = "test"
+# Disable optimizations for accurate coverage
+opt-level = 0
+# Enable full debug info
+debug = 2
+# Disable inlining for accurate coverage
+codegen-units = 1
+# Disable link-time optimization
+lto = false
+
+[patch.crates-io]
+# Patch published crates to use local versions for development
+pulseengine-mcp-protocol = { path = "mcp-protocol" }
+pulseengine-logging = { path = "pulseengine-logging" }
+pulseengine-auth = { path = "pulseengine-auth" }
+pulseengine-mcp-security = { path = "mcp-security" }
+pulseengine-security = { path = "pulseengine-security" }
+pulseengine-mcp-transport = { path = "mcp-transport" }
+pulseengine-mcp-server = { path = "mcp-server" }
+pulseengine-mcp-macros = { path = "mcp-macros" }
+pulseengine-mcp-external-validation = { path = "mcp-external-validation" }
+pulseengine-mcp-client = { path = "mcp-client" }

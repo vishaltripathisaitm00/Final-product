@@ -1,0 +1,26 @@
+[package]
+name = "awp-types"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage = "https://agenticwebprotocol.com"
+repository.workspace = true
+description = "Shared protocol types for the Agentic Web Protocol (AWP)"
+documentation = "https://docs.rs/awp-types"
+readme = "README.md"
+keywords = ["awp", "agent", "protocol", "agentic", "web"]
+categories = ["web-programming", "data-structures"]
+include = ["src/**/*", "Cargo.toml", "README.md"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v7", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+thiserror = "2.0"
+
+[dev-dependencies]
+proptest = "1"
+toml = "0.8"

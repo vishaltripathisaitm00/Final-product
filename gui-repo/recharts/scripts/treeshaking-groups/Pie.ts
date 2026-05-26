@@ -1,0 +1,16 @@
+export const expectedInBundle = [
+  'Cell',
+  'Curve',
+  'DefaultZIndexes',
+  'getNiceTickValues',
+  'Global',
+  'interpolate',
+  'Label',
+  'LabelList',
+  'Layer',
+  'Pie',
+  'Sector',
+  'Text',
+  'ZIndexLayer',
+  'useChartLayout',
+] as const;

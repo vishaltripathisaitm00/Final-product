@@ -1,0 +1,137 @@
+---
+title: Clerk
+description: Authentication and user management components built for Clerk Core 3
+category: Authentication
+brandColor: "#6C47FF"
+---
+
+## Overview
+
+Functional authentication and user management components built with [Clerk](https://clerk.com) Core 3 hooks. These components use `useSignIn()`, `useSignUp()`, `useWaitlist()`, `useUser()`, and `useOrganizationList()` directly — install via shadcn and they work out of the box.
+
+## Components
+
+### Sign In
+
+Multi-step sign-in form with email/password and social OAuth buttons.
+
+<ComponentPreviewItem
+  componentKey="clerk-sign-in"
+  installUrl="@elements/clerk-sign-in"
+  category="Authentication"
+  name="Clerk Sign In"
+>
+  <ClerkSignInDemo />
+</ComponentPreviewItem>
+
+### Sign Up
+
+Multi-step sign-up form with email verification via 6-digit OTP input.
+
+<ComponentPreviewItem
+  componentKey="clerk-sign-up"
+  installUrl="@elements/clerk-sign-up"
+  category="Authentication"
+  name="Clerk Sign Up"
+>
+  <ClerkSignUpDemo />
+</ComponentPreviewItem>
+
+### Waitlist
+
+Waitlist signup form with animated success state. Built for Clerk Core 3's new `useWaitlist()` hook.
+
+<ComponentPreviewItem
+  componentKey="clerk-waitlist"
+  installUrl="@elements/clerk-waitlist"
+  category="Authentication"
+  name="Clerk Waitlist"
+>
+  <ClerkWaitlistDemo />
+</ComponentPreviewItem>
+
+### OAuth Buttons
+
+Social login button group with Google, GitHub, Apple, and Microsoft.
+
+<ComponentPreviewItem
+  componentKey="clerk-oauth-buttons"
+  installUrl="@elements/clerk-oauth-buttons"
+  category="Authentication"
+  name="Clerk OAuth Buttons"
+>
+  <ClerkOAuthButtonsDemo />
+</ComponentPreviewItem>
+
+### User Button
+
+User avatar dropdown with profile, settings, and sign-out actions.
+
+<ComponentPreviewItem
+  componentKey="clerk-user-button"
+  installUrl="@elements/clerk-user-button"
+  category="Authentication"
+  name="Clerk User Button"
+>
+  <ClerkUserButtonDemo />
+</ComponentPreviewItem>
+
+### Organization Switcher
+
+Organization switcher dropdown with role badges and personal account option.
+
+<ComponentPreviewItem
+  componentKey="clerk-org-switcher"
+  installUrl="@elements/clerk-org-switcher"
+  category="Authentication"
+  name="Clerk Organization Switcher"
+>
+  <ClerkOrgSwitcherDemo />
+</ComponentPreviewItem>
+
+## Setup
+
+### 1. Install Clerk
+
+```bash
+bun add @clerk/nextjs
+```
+
+### 2. Get API Keys
+
+From [dashboard.clerk.com](https://dashboard.clerk.com):
+
+```bash
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_...
+CLERK_SECRET_KEY=sk_...
+```
+
+### 3. Use Components
+
+Components are fully functional — just render them:
+
+```tsx
+import { ClerkSignIn } from "@/components/elements/clerk-sign-in";
+
+export default function LoginPage() {
+  return <ClerkSignIn redirectUrl="/dashboard" />;
+}
+```
+
+For OAuth flows, add an SSO callback page:
+
+```tsx
+// app/sso-callback/page.tsx
+import { AuthenticateWithRedirectCallback } from "@clerk/nextjs";
+
+export default function SSOCallbackPage() {
+  return <AuthenticateWithRedirectCallback />;
+}
+```
+
+## Resources
+
+- [Clerk Documentation](https://clerk.com/docs)
+- [Clerk Core 3 Upgrade Guide](https://clerk.com/docs/guides/development/upgrading/overview)
+- [Custom Flows Guide](https://clerk.com/docs/guides/development/custom-flows/overview)
+- [Dashboard](https://dashboard.clerk.com)

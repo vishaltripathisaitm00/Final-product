@@ -1,0 +1,30 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "linkedin-logo",
+  "type": "registry:ui",
+  "title": "LinkedIn Logo",
+  "description": "LinkedIn logo component with color schemes and variants",
+  "registryDependencies": [],
+  "dependencies": [],
+  "files": [
+    {
+      "path": "registry/default/blocks/logos/linkedin-logo/components/logos/linkedin.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "docs": "LinkedIn logo with 2 variants (icon, wordmark) and 2 color schemes (brand blue, grayscale). Grayscale uses currentColor for theme-awareness.",
+  "categories": ["Social", "logo", "brand"],
+  "meta": {
+    "hasVariants": true,
+    "variants": [
+      "icon-brand",
+      "icon-grayscale",
+      "wordmark-brand",
+      "wordmark-grayscale"
+    ],
+    "variantTypes": {
+      "base": ["icon", "wordmark"],
+      "colorSchemes": ["brand", "grayscale"]
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "astro-logo",
+  "type": "registry:block",
+  "title": "Astro Logo",
+  "description": "Astro web framework logo with icon and icon-mono variants",
+  "dependencies": [],
+  "registryDependencies": [],
+  "categories": ["DevTools", "logo", "brand"],
+  "meta": {
+    "hasVariants": true,
+    "variants": ["icon", "icon-mono-dark", "icon-mono-light"],
+    "variantTypes": {
+      "base": ["icon", "icon-mono"],
+      "modes": ["dark", "light"]
+    }
+  },
+  "files": [
+    {
+      "path": "registry/default/blocks/logos/astro-logo/components/logos/astro.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "docs": "Astro logo with 2 base variants (icon full-color with gradient, icon-mono) and dark/light modes = 3 total combinations. Icon variant uses official red-to-magenta gradient on the flame."
+}

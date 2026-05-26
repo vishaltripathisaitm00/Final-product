@@ -1,0 +1,30 @@
+---
+title: useUnlinkAccount
+description: Unlink a social provider from the current user.
+---
+
+Refetches the linked accounts list on success.
+
+## Usage
+
+```tsx
+import { useAuth, useUnlinkAccount } from "@better-auth-ui/react"
+
+const { authClient } = useAuth()
+const { mutate: unlinkAccount } = useUnlinkAccount(authClient)
+
+unlinkAccount({ providerId: "github", accountId: "acc_123" })
+```
+
+## Options factory
+
+```tsx
+import { unlinkAccountOptions } from "@better-auth-ui/react"
+import { useMutation } from "@tanstack/react-query"
+
+const { mutate } = useMutation(unlinkAccountOptions(authClient))
+```
+
+## Params
+
+<auto-type-table path="../../../../../../packages/react/src/mutations/settings/unlink-account-mutation.ts" name="UnlinkAccountParams" />

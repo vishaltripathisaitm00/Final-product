@@ -1,0 +1,22 @@
+kind: ZarfPackageConfig
+metadata:
+  name: "init-package-zarf-agent"
+  description: "Install the zarf agent mutating webhook on a new cluster"
+
+constants:
+  - name: AGENT_IMAGE
+    value: "###ZARF_PKG_VAR_AGENT_IMAGE###"
+
+components:
+  - name: zarf-agent
+    required: true
+    images:
+      - "ghcr.io/defenseunicorns/zarf/###ZARF_PKG_VAR_AGENT_IMAGE###"
+    manifests:
+      - name: zarf-agent
+        namespace: zarf
+        files:
+          - manifests/service.yaml
+          - manifests/secret.yaml
+          - manifests/deployment.yaml
+          - manifests/webhook.yaml

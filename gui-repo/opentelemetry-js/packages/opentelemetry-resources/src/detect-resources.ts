@@ -1,0 +1,33 @@
+/*
+ * Copyright The OpenTelemetry Authors
+ */
+
+import { diag } from '@opentelemetry/api';
+import type { Resource } from './Resource';
+import { emptyResource, resourceFromDetectedResource } from './ResourceImpl';
+import type { ResourceDetectionConfig } from './config';
+
+/**
+ * Runs all resource detectors and returns the results merged into a single Resource.
+ *
+ * @param config Configuration for resource detection
+ */
+export const detectResources = (
+  config: ResourceDetectionConfig = {}
+): Resource => {
+  const resources: Resource[] = (config.detectors || []).map(d => {
+    try {
+      const resource = resourceFromDetectedResource(d.detect(config));
+      diag.debug(`${d.constructor.name} found resource.`, resource);
+      return resource;
+    } catch (e) {
+      diag.debug(`${d.constructor.name} failed: ${e.message}`);
+      return emptyResource();
+    }
+  });
+
+  return resources.reduce(
+    (acc, resource) => acc.merge(resource),
+    emptyResource()
+  );
+};

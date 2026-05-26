@@ -1,0 +1,48 @@
+version: "0.1.1"
+name: "catalyst-ui"
+description: "Cyberpunk-themed React component library shipping 50+ components, 8 synthwave themes, a D3.js ForceGraph engine with 4 layout algorithms, and a full observability stack — all tree-shakeable ESM exports"
+repo_url: "https://github.com/TheBranchDriftCatalyst/catalyst-ui"
+private: false
+status: "active"
+
+tech_stack:
+  languages:
+    - "typescript"
+    - "css"
+  frameworks:
+    - "react"
+    - "tailwindcss"
+    - "radix-ui"
+    - "d3"
+    - "framer-motion"
+    - "react-three-fiber"
+    - "react-hook-form"
+    - "zod"
+    - "i18next"
+  tools:
+    - "vite"
+    - "vitest"
+    - "storybook"
+    - "typedoc"
+    - "husky"
+
+groups:
+  - "catalyst-core"
+  - "component-library"
+  - "design-system"
+
+badges:
+  stars: true
+  issues: true
+  prs: true
+  license: true
+
+highlights:
+  - "50+ components across 33 Radix UI primitives, 14 advanced components (ForceGraph, CodeBlock, Timeline, ThreeJS), and specialty cards including a print-ready RPG character sheet resume"
+  - "8 synthwave CSS themes (Catalyst, Dracula, Dungeon, Gold, Laracon, Nature, Netflix, Nord) with 6 cyberpunk effect layers: glow, scanlines, border lasers, gradients, keyframe animations, and debug overlays"
+  - "D3.js ForceGraph engine with 4 layout algorithms (force-directed, Dagre, ELK hierarchical, community detection), orthogonal edge routing, and localStorage position persistence"
+  - "133 tests at 99% coverage with Vitest + Testing Library, enforced via CI alongside automated Storybook deployment to GitHub Pages"
+  - "11 animation primitives (CSS and Framer Motion) with scroll-snap containers, tilt effects, and 5 motion variants (fade, scale, slide, stagger, text)"
+  - "Built-in observability: GA4 analytics, React Error Boundaries, Web Vitals monitoring (LCP/FID/CLS/TTFB/INP), and live real-time dashboard"
+  - "Zero-dependency SEO system with dynamic meta tags, Open Graph, Twitter Cards, JSON-LD structured data, and auto-generated sitemap.xml"
+  - "Tree-shakeable ESM library with per-component CSS code splitting and automatic 'use client' directive preservation for Next.js App Router"

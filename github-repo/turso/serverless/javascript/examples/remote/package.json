@@ -1,0 +1,9 @@
+{
+  "name": "remote",
+  "version": "1.0.0",
+  "main": "index.mjs",
+  "author": "Giovanni Benussi",
+  "dependencies": {
+    "@tursodatabase/serverless": "../.."
+  }
+}

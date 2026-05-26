@@ -1,0 +1,10 @@
+{
+  "title": "Custom Backend",
+  "pages": [
+    "overview",
+    "local-runtime",
+    "external-store",
+    "data-stream",
+    "assistant-transport"
+  ]
+}

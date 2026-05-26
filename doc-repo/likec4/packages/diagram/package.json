@@ -1,0 +1,142 @@
+{
+  "name": "@likec4/diagram",
+  "version": "1.56.0",
+  "license": "MIT",
+  "bugs": "https://github.com/likec4/likec4/issues",
+  "homepage": "https://likec4.dev",
+  "author": "Denis Davydkov <denis@davydkov.com>",
+  "description": "A React component library for rendering software architecture diagrams",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/likec4/likec4.git",
+    "directory": "packages/diagram"
+  },
+  "sponsor": {
+    "url": "https://github.com/sponsors/davydkov"
+  },
+  "files": [
+    "dist",
+    "**/package.json",
+    "*.css",
+    "panda.buildinfo.json",
+    "!**/*.spec.*",
+    "!**/__*/**",
+    "!**/*.d.ts.map"
+  ],
+  "sideEffects": false,
+  "type": "module",
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org",
+    "access": "public",
+    "types": "dist/index.d.ts",
+    "module": "dist/index.js"
+  },
+  "exports": {
+    ".": {
+      "sources": "./src/index.ts",
+      "default": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "default": "./dist/index.js"
+      }
+    },
+    "./adhoc-editor": {
+      "sources": "./src/adhoc-editor/index.ts",
+      "default": {
+        "types": "./dist/adhoc-editor/index.d.ts",
+        "import": "./dist/adhoc-editor/index.js",
+        "default": "./dist/adhoc-editor/index.js"
+      }
+    },
+    "./custom": {
+      "sources": "./src/custom/index.ts",
+      "default": {
+        "types": "./dist/custom/index.d.ts",
+        "import": "./dist/custom/index.js",
+        "default": "./dist/custom/index.js"
+      }
+    },
+    "./panda.buildinfo.json": "./panda.buildinfo.json",
+    "./styles-min.css": "./styles-min.css",
+    "./styles-font.css": "./styles-font.css",
+    "./styles-xyflow.css": "./styles-xyflow.css",
+    "./styles.css": "./styles.css",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "typecheck": "tsc --build --verbose",
+    "build": "vite build -m production",
+    "prepack": "likec4ops prepack",
+    "pack": "pnpm pack",
+    "postpack": "likec4ops postpack",
+    "test": "vitest run --no-isolate",
+    "clean": "likec4ops clean",
+    "lint": "oxlint --type-aware",
+    "lint:fix": "oxlint --type-aware --fix",
+    "lint:package": "pnpx publint ./package.tgz"
+  },
+  "dependencies": {
+    "@dagrejs/dagre": "catalog:",
+    "@floating-ui/dom": "catalog:react",
+    "@likec4/core": "workspace:*",
+    "@likec4/styles": "workspace:*",
+    "@lume/kiwi": "catalog:utils",
+    "@mantine/core": "catalog:mantine",
+    "@mantine/hooks": "catalog:mantine",
+    "@nanostores/media-query": "catalog:react",
+    "@nanostores/react": "catalog:react",
+    "@react-hookz/web": "catalog:react",
+    "@xstate/react": "catalog:xstate",
+    "@xstate/store": "catalog:xstate",
+    "@xyflow/react": "catalog:xyflow",
+    "@xyflow/system": "catalog:xyflow",
+    "@zag-js/collection": "catalog:zag",
+    "@zag-js/react": "catalog:zag",
+    "@zag-js/tree-view": "catalog:zag",
+    "bezier-js": "^6.1.4",
+    "d3-shape": "^3.2.0",
+    "defu": "catalog:utils",
+    "fast-equals": "catalog:utils",
+    "immer": "catalog:utils",
+    "motion": "catalog:react",
+    "nanostores": "catalog:react",
+    "react-error-boundary": "catalog:react",
+    "react-shadow": "catalog:react",
+    "remeda": "catalog:utils",
+    "type-fest": "catalog:externals",
+    "xstate": "catalog:xstate",
+    "@tabler/icons-react": "catalog:react"
+  },
+  "peerDependencies": {
+    "@pandacss/dev": "catalog:css",
+    "react": "^18.x || ^19.x",
+    "react-dom": "^18.x || ^19.x"
+  },
+  "peerDependenciesMeta": {
+    "@pandacss/dev": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@likec4/devops": "workspace:*",
+    "@likec4/tsconfig": "workspace:*",
+    "@pandacss/dev": "catalog:css",
+    "@statelyai/inspect": "^0.4.0",
+    "@types/bezier-js": "^4.1.3",
+    "@types/d3-shape": "^3.1.8",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:react",
+    "@types/react-dom": "catalog:react",
+    "@vitejs/plugin-react": "catalog:vite",
+    "react-compiler-runtime": "catalog:react",
+    "oxlint": "catalog:",
+    "postcss": "catalog:css",
+    "react": "catalog:react",
+    "react-dom": "catalog:react",
+    "typescript": "catalog:",
+    "vite": "catalog:vite",
+    "vite-plugin-dts": "5.0.0-beta.6",
+    "vitest": "catalog:vitest",
+    "zx": "catalog:"
+  }
+}

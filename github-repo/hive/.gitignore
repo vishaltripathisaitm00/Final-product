@@ -1,0 +1,62 @@
+# Build outputs
+hive/target/
+dist/
+lib/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+nul
+
+# Local tool configs (not for GitHub)
+CLAUDE.md
+.claude/
+.serena/
+hive/.serena/
+
+# Legacy Electron artifacts
+images/
+test-electron-app/
+fresh-electron-test/
+node_modules/
+package-lock.json
+*.js.map
+
+# Test artifacts & screenshots
+hive/test_screenshots/
+hive/test_*.ps1
+hive/take_screen*.ps1
+hive/screenshot_*.png
+hive_app_screenshot.png
+
+# Temp files
+*.log
+*.tmp
+
+# Environment
+.env
+.env.local
+
+# Git Worktrees (parallel agent workspaces)
+worktree-*/
+
+# Agent metadata
+AGENT_BOARD.md.lock
+.agent-*/
+
+# Local runtime/workflow artifacts
+.hive/
+hive/target_nolock/
+hive/target_check/
+hive/target-check/
+hive/target-*/
+.worktrees/
+
+# Third-party agent tooling
+.agent/

@@ -1,0 +1,161 @@
+---
+title: GitHub
+description: Display GitHub repository statistics with visual charts
+category: Integration
+brandColor: "#24292F"
+---
+
+## Overview
+
+Full-stack components that fetch real-time data from the GitHub API and display it with beautiful visualizations. Each component is independent and can be installed separately.
+
+## Components
+
+### GitHub Repo Card
+
+Display repository information in a beautiful card format.
+
+<ComponentPreviewItem
+  componentKey="github-repo-card"
+  installUrl="@elements/github-repo-card"
+  category="Integration"
+  name="GitHub Repo Card"
+>
+  <GitHubRepoCard />
+</ComponentPreviewItem>
+
+### GitHub Stars
+
+Display repository star count with history visualization.
+
+<ComponentPreviewItem
+  componentKey="github-stars"
+  installUrl="@elements/github-stars"
+  category="Integration"
+  name="GitHub Stars"
+>
+  <GitHubStars />
+</ComponentPreviewItem>
+
+### GitHub Contributions
+
+Display contribution activity grid like GitHub's profile.
+
+<ComponentPreviewItem
+  componentKey="github-contributions"
+  installUrl="@elements/github-contributions"
+  category="Integration"
+  name="GitHub Contributions"
+>
+  <GitHubContributions />
+</ComponentPreviewItem>
+
+### GitHub Languages
+
+Display repository language breakdown with colored bar.
+
+<ComponentPreviewItem
+  componentKey="github-languages"
+  installUrl="@elements/github-languages"
+  category="Integration"
+  name="GitHub Languages"
+>
+  <GitHubLanguages />
+</ComponentPreviewItem>
+
+### GitHub Star Button
+
+Interactive star button with live count.
+
+<ComponentPreviewItem
+  componentKey="github-star-button"
+  installUrl="@elements/github-star-button"
+  category="Integration"
+  name="GitHub Star Button"
+>
+  <GitHubStarButton />
+</ComponentPreviewItem>
+
+### GitHub Profile Card
+
+Display user profile information in a card.
+
+<ComponentPreviewItem
+  componentKey="github-profile-card"
+  installUrl="@elements/github-profile-card"
+  category="Integration"
+  name="GitHub Profile Card"
+>
+  <GitHubProfileCard />
+</ComponentPreviewItem>
+
+### GitHub Activity Calendar
+
+The iconic contribution calendar with customizable colors.
+
+<ComponentPreviewItem
+  componentKey="github-activity-calendar"
+  installUrl="@elements/github-activity-calendar"
+  category="Integration"
+  name="GitHub Activity Calendar"
+>
+  <GitHubActivityCalendar />
+</ComponentPreviewItem>
+
+## Installation
+
+Install any component individually:
+
+```bash
+bunx shadcn@latest add @elements/github-repo-card
+bunx shadcn@latest add @elements/github-stars
+bunx shadcn@latest add @elements/github-contributions
+bunx shadcn@latest add @elements/github-languages
+bunx shadcn@latest add @elements/github-star-button
+bunx shadcn@latest add @elements/github-profile-card
+bunx shadcn@latest add @elements/github-activity-calendar
+```
+
+## Environment Variables
+
+For higher API rate limits, set a GitHub token:
+
+```bash
+GITHUB_TOKEN=your_github_token
+```
+
+Without a token, you're limited to 60 requests/hour. With a token, 5,000 requests/hour.
+
+## Usage
+
+```tsx
+import { GitHubRepoCard } from "@/components/elements/github/github-repo-card";
+import { GitHubStars } from "@/components/elements/github/github-stars";
+import { GitHubContributions } from "@/components/elements/github/github-contributions";
+import { GitHubLanguages } from "@/components/elements/github/github-languages";
+import { GitHubStarButton } from "@/components/elements/github/github-star-button";
+import { GitHubProfileCard } from "@/components/elements/github/github-profile-card";
+import { GitHubActivityCalendar } from "@/components/elements/github/github-activity-calendar";
+
+export function RepoMetrics() {
+  return (
+    <div className="space-y-4">
+      <GitHubRepoCard owner="shadcn-ui" repo="ui" />
+      <GitHubStars owner="shadcn-ui" repo="ui" />
+      <GitHubContributions owner="shadcn-ui" repo="ui" />
+      <GitHubLanguages owner="shadcn-ui" repo="ui" />
+      <GitHubStarButton owner="shadcn-ui" repo="ui" />
+      <GitHubProfileCard username="shadcn" />
+      <GitHubActivityCalendar username="shadcn" />
+    </div>
+  );
+}
+```
+
+## Features
+
+- Real-time data from GitHub API
+- Built-in loading and error states
+- Self-contained components with inline chart visualizations
+- Handles API rate limiting gracefully
+- Theme-compatible styling

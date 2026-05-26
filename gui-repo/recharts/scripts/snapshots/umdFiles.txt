@@ -1,0 +1,5 @@
+[
+  "umd/Recharts.js",
+  "umd/Recharts.js.map",
+  "umd/report.html",
+]

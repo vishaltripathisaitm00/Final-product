@@ -1,0 +1,17 @@
+# Example config file, use "zarf prepare generate-config" to generate a new one
+log_level = 'info'
+
+[package]
+[package.create]
+skip_sbom = false
+
+[package.create.set]
+zebra = 'stripes'
+leopard = 'spots'
+
+[package.deploy]
+components = 'lion'
+
+[package.deploy.set]
+scorpion = 'iridescent'
+camel_spider = 'matte'

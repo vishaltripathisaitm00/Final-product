@@ -1,0 +1,44 @@
+import { useAuth, useSignOut } from "@better-auth-ui/react"
+import { cn, Spinner, toast } from "@heroui/react"
+import { useEffect, useRef } from "react"
+
+export type SignOutProps = {
+  className?: string
+}
+
+/**
+ * Initiates sign-out on mount and renders a loading card while sign-out proceeds.
+ *
+ * @returns A Card containing a centered Spinner shown during the sign-out process
+ */
+export function SignOut({ className }: SignOutProps) {
+  const { authClient, basePaths, navigate, viewPaths } = useAuth()
+
+  const { mutate: signOut } = useSignOut(authClient, {
+    onError: (error) => {
+      toast.danger(error.error?.message || error.message)
+      navigate({
+        to: `${basePaths.auth}/${viewPaths.auth.signIn}`,
+        replace: true
+      })
+    },
+    onSuccess: () =>
+      navigate({
+        to: `${basePaths.auth}/${viewPaths.auth.signIn}`,
+        replace: true
+      })
+  })
+
+  const hasSignedOut = useRef(false)
+
+  useEffect(() => {
+    if (hasSignedOut.current) return
+    hasSignedOut.current = true
+
+    signOut()
+  }, [signOut])
+
+  return (
+    <Spinner className={cn("mx-auto my-auto", className)} color="current" />
+  )
+}

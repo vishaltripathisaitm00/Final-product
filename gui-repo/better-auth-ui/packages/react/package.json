@@ -1,0 +1,79 @@
+{
+  "name": "@better-auth-ui/react",
+  "version": "1.6.8",
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "dev": "tsc --watch",
+    "email": "email dev --dir src/components/auth/email -p 9000",
+    "test": "vitest"
+  },
+  "files": [
+    "src",
+    "dist"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./email": {
+      "types": "./dist/email.d.ts",
+      "import": "./dist/email.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js"
+    },
+    "./plugins": {
+      "types": "./dist/plugins.d.ts",
+      "import": "./dist/plugins.js"
+    }
+  },
+  "devDependencies": {
+    "@better-auth/api-key": "^1.6.9",
+    "@better-auth/passkey": "^1.6.10",
+    "@react-email/components": "^1.0.12",
+    "@react-email/preview-server": "^5.2.10",
+    "@tanstack/react-query": "^5.100.9",
+    "@testing-library/react": "^16.3.2",
+    "@testing-library/user-event": "^14.5.2",
+    "@types/react": "^19.2.14",
+    "@vitejs/plugin-react": "^6.0.1",
+    "@vitest/browser-playwright": "^4.1.5",
+    "better-auth": "^1.6.10",
+    "clsx": "^2.1.1",
+    "playwright": "^1.59.1",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6",
+    "react-email": "^6.1.1",
+    "tailwind-merge": "^3.5.0",
+    "tailwindcss": "^4.3.0",
+    "vitest": "^4.1.5",
+    "zod": "^4.4.3"
+  },
+  "peerDependencies": {
+    "@better-auth-ui/core": "*",
+    "@better-auth/api-key": ">=1.6.9",
+    "@better-auth/passkey": ">=1.6.10",
+    "@react-email/components": ">=1.0.12",
+    "@tanstack/react-query": ">=5.100.9",
+    "better-auth": ">=1.6.10",
+    "clsx": ">=2.0.0",
+    "react": ">=19.2.6",
+    "react-dom": ">=19.2.6",
+    "tailwind-merge": ">=3.5.0",
+    "tailwindcss": ">=4.3.0",
+    "zod": ">=4.4.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/better-auth-ui/better-auth-ui",
+    "directory": "packages/react"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

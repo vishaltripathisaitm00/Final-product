@@ -1,0 +1,7 @@
+paths-ignore:
+  - src/pkg/packager/network.go
+  - src/pkg/utils/network.go
+
+query-filters:
+  - exclude:
+      id: go/path-injection

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "target": "esnext",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": [
+      "ESNext",
+      "DOM"
+    ]
+  },
+  "include": [
+    "src/"
+  ],
+  "references": [
+    {
+      "path": "../core/"
+    },
+    {
+      "path": "../diagram/tsconfig.src.json"
+    },
+    {
+      "path": "../vite-plugin/"
+    },
+    {
+      "path": "../../styled-system/preset/"
+    },
+    {
+      "path": "../../styled-system/styles/"
+    }
+  ]
+}

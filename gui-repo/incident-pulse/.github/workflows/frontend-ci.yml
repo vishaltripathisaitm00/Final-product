@@ -1,0 +1,74 @@
+name: Frontend CI/CD
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "frontend/**"
+      - ".github/workflows/frontend-ci.yml"
+  pull_request:
+    paths:
+      - "frontend/**"
+      - ".github/workflows/frontend-ci.yml"
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: "frontend/package-lock.json"
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Type check
+        working-directory: frontend
+        run: npm run typecheck
+
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Build
+        working-directory: frontend
+        run: npm run build
+
+      - name: Install Playwright browsers
+        working-directory: frontend
+        run: npx playwright install --with-deps
+
+      - name: Start Next.js server
+        working-directory: frontend
+        env:
+          NEXT_PUBLIC_API_BASE: http://localhost:4000
+        run: |
+          npm run start -- --hostname 0.0.0.0 --port 3000 &
+          echo $! > .next-server-pid
+          npx wait-on http://127.0.0.1:3000/status
+
+      - name: Run Playwright smoke tests
+        working-directory: frontend
+        env:
+          NEXT_PUBLIC_API_BASE: http://localhost:4000
+        run: npx playwright test
+
+      - name: Stop Next.js server
+        if: always()
+        working-directory: frontend
+        run: |
+          if [ -f .next-server-pid ]; then
+            kill $(cat .next-server-pid) || true
+            rm .next-server-pid
+          fi

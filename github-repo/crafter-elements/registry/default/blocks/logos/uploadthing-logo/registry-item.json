@@ -1,0 +1,31 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "uploadthing-logo",
+  "type": "registry:ui",
+  "title": "UploadThing Logo",
+  "description": "UploadThing logo component with brand and grayscale color schemes",
+  "registryDependencies": [],
+  "dependencies": [],
+  "files": [
+    {
+      "path": "registry/default/blocks/logos/uploadthing-logo/components/logos/uploadthing.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "docs": "UploadThing file upload service logo with icon and wordmark variants, 2 color schemes (brand with red accent, grayscale), and 2 modes (light, dark) = 8 total combinations. Theme-aware: automatically adapts colors when you switch themes.",
+  "categories": ["DevTools", "logo", "brand"],
+  "meta": {
+    "hasVariants": true,
+    "variants": [
+      "icon-brand",
+      "icon-grayscale",
+      "wordmark-brand",
+      "wordmark-grayscale"
+    ],
+    "variantTypes": {
+      "base": ["icon", "wordmark"],
+      "colorSchemes": ["brand", "grayscale"],
+      "modes": ["dark", "light"]
+    }
+  }
+}

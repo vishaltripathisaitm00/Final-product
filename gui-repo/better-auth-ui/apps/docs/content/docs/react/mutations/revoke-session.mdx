@@ -1,0 +1,30 @@
+---
+title: useRevokeSession
+description: Revoke an active session (sign out another device).
+---
+
+Refetches the sessions list on success.
+
+## Usage
+
+```tsx
+import { useAuth, useRevokeSession } from "@better-auth-ui/react"
+
+const { authClient } = useAuth()
+const { mutate: revokeSession } = useRevokeSession(authClient)
+
+revokeSession({ token: session.token })
+```
+
+## Options factory
+
+```tsx
+import { revokeSessionOptions } from "@better-auth-ui/react"
+import { useMutation } from "@tanstack/react-query"
+
+const { mutate } = useMutation(revokeSessionOptions(authClient))
+```
+
+## Params
+
+<auto-type-table path="../../../../../../packages/react/src/mutations/settings/revoke-session-mutation.ts" name="RevokeSessionParams" />

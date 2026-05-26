@@ -1,0 +1,25 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "elevenlabs-logo",
+  "type": "registry:block",
+  "title": "ElevenLabs Logo",
+  "description": "ElevenLabs AI voice platform logo with icon and wordmark variants",
+  "dependencies": [],
+  "registryDependencies": [],
+  "categories": ["AI", "logo", "brand"],
+  "meta": {
+    "hasVariants": true,
+    "variants": ["icon", "wordmark"],
+    "variantTypes": {
+      "base": ["icon", "wordmark"],
+      "modes": ["dark", "light"]
+    }
+  },
+  "files": [
+    {
+      "path": "registry/default/blocks/logos/elevenlabs-logo/components/logos/elevenlabs.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "docs": "ElevenLabs logo with 2 base variants (icon symbol and full wordmark) and 2 modes (dark, light) = 4 total combinations. Uses official brand assets."
+}

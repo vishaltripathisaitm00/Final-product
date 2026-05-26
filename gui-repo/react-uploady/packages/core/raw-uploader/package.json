@@ -1,0 +1,41 @@
+{
+  "version": "1.13.0",
+  "name": "@rpldy/raw-uploader",
+  "description": "placeholder package for now",
+  "author": "yoav niran (https://github.com/yoavniran)",
+  "main": "lib/cjs/index.js",
+  "module": "lib/esm/index.js",
+  "main:dev": "src/index.js",
+  "types": "types/index.d.ts",
+  "license": "MIT",
+  "homepage": "https://react-uploady.org",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rpldy/react-uploady.git",
+    "directory": "packages/raw-uploader"
+  },
+  "funding": {
+    "type": "opencollective",
+    "url": "https://opencollective.com/react-uploady"
+  },
+  "keywords": [
+    "file",
+    "upload",
+    "file upload",
+    "react",
+    "hooks"
+  ],
+  "scripts": {
+    "build": "node ../../../scripts/build.mjs"
+  },
+  "dependencies": {
+    "@rpldy/life-events": "workspace:*",
+    "@rpldy/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "flow-bin": "^0.291.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

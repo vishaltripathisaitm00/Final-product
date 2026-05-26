@@ -1,0 +1,17 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "zed-logo",
+  "type": "registry:ui",
+  "title": "Zed Logo",
+  "description": "Zed - The editor for what's next",
+  "registryDependencies": [],
+  "dependencies": [],
+  "files": [
+    {
+      "path": "registry/default/blocks/logos/zed-logo/components/logos/zed.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "docs": "Zed logo component. Uses currentColor for theme adaptation.",
+  "categories": ["DevTools", "logo", "brand"]
+}

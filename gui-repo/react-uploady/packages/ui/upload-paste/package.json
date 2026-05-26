@@ -1,0 +1,53 @@
+{
+  "version": "1.13.0",
+  "name": "@rpldy/upload-paste",
+  "description": "easily add paste-to-upload to React components",
+  "author": "yoav niran (https://github.com/yoavniran)",
+  "main": "lib/cjs/index.js",
+  "module": "lib/esm/index.js",
+  "main:dev": "src/index.js",
+  "types": "types/index.d.ts",
+  "license": "MIT",
+  "homepage": "https://react-uploady.org",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rpldy/react-uploady.git",
+    "directory": "packages/ui/upload-paste"
+  },
+  "funding": {
+    "type": "opencollective",
+    "url": "https://opencollective.com/react-uploady"
+  },
+  "keywords": [
+    "file",
+    "upload",
+    "file upload",
+    "react",
+    "hooks",
+    "paste",
+    "copy&paste"
+  ],
+  "scripts": {
+    "build": "node ../../../scripts/build.mjs"
+  },
+  "dependencies": {
+    "@rpldy/shared-ui": "workspace:*"
+  },
+  "devDependencies": {
+    "@rpldy/shared": "workspace:*",
+    "@rpldy/upload-button": "workspace:*",
+    "@rpldy/upload-drop-zone": "workspace:*",
+    "@rpldy/uploady": "workspace:*",
+    "@testing-library/react": "^16",
+    "flow-bin": "^0.291.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "styled-components": "^6.1.19"
+  },
+  "peerDependencies": {
+    "react": ">=16.8"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

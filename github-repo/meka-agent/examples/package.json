@@ -1,0 +1,33 @@
+{
+  "name": "@trymeka/examples",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "clean": "git clean -xdf .turbo node_modules dist .cache",
+    "format": "pnpx @biomejs/biome@1.9.4 format . --write",
+    "lint": "pnpx @biomejs/biome@1.9.4 lint . --write",
+    "typecheck": "tsc --noEmit --emitDeclarationOnly false"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^2.0.1",
+    "@ai-sdk/google": "^2.0.3",
+    "@ai-sdk/openai": "^2.0.5",
+    "@trymeka/ai-provider-vercel": "workspace:*",
+    "@trymeka/computer-provider-anchor-browser": "workspace:*",
+    "@trymeka/computer-provider-e2b": "workspace:*",
+    "@trymeka/computer-provider-scrapybara": "workspace:*",
+    "@trymeka/core": "workspace:*",
+    "zod": "^3.24.4"
+  },
+  "devDependencies": {
+    "@trymeka/typescript": "workspace:*",
+    "typescript": "^5.8.3"
+  }
+}

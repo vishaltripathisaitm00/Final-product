@@ -1,0 +1,12 @@
+{
+    "index": "Home",
+    "installation": "Installation",
+    "usage": "Usage",
+    "validation": "Validation",
+    "customization": "Customization",
+    "---": {
+      "type": "separator"
+    },
+    "apiref": "API Reference"
+  }
+  

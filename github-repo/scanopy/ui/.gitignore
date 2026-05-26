@@ -1,0 +1,23 @@
+node_modules
+
+.output
+.wrangler
+/.svelte-kit
+/.vscode
+/build
+
+.DS_Store
+Thumbs.db
+
+# Vite
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
+
+# Generated i18n files (compiled by paraglide-js)
+/src/lib/paraglide/
+
+# Generated billing/metadata fixtures (from backend generate_billing_fixtures test)
+/src/lib/data/
+
+# Generated service logos (downloaded during make generate-fixtures)
+/static/logos/services/

@@ -1,0 +1,307 @@
+{
+  "version": "0.16.0",
+  "exchanges": [
+    {
+      "method": "POST",
+      "path": "/api/initialize",
+      "request_body": {
+        "api_key": "scp_d_UQ29CAIrxoqDh9SKw98eaJuHNufQKopK",
+        "network_id": "02893cac-6d83-48a0-a165-6058524e7abe"
+      },
+      "response_status": 200,
+      "response_body": {
+        "data": "Daemon initialized successfully",
+        "meta": {
+          "api_version": 1,
+          "server_version": "0.16.0"
+        },
+        "success": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/first-contact",
+      "request_body": {
+        "daemon_id": "8c2a1175-7503-45e2-ac80-09421f434161",
+        "server_capabilities": {
+          "minimum_daemon_version": "0.12.0",
+          "server_version": "0.16.0"
+        }
+      },
+      "response_status": 200,
+      "response_body": {
+        "data": {
+          "capabilities": {
+            "has_docker_socket": false,
+            "interfaced_subnet_ids": []
+          },
+          "has_docker_socket": false,
+          "interfaced_subnets": [
+            {
+              "cidr": "127.0.0.0/8",
+              "created_at": "2026-04-18T01:07:54.435297592Z",
+              "description": null,
+              "id": "04334e2b-34fc-4692-b845-a58a92cfe7c1",
+              "name": "127.0.0.0/8",
+              "network_id": "02893cac-6d83-48a0-a165-6058524e7abe",
+              "source": {
+                "metadata": [
+                  {
+                    "daemon_id": "8c2a1175-7503-45e2-ac80-09421f434161",
+                    "date": "2026-04-18T01:07:54.435293656Z",
+                    "host_id": "8c2a1175-7503-45e2-ac80-09421f434161",
+                    "type": "SelfReport"
+                  }
+                ],
+                "type": "Discovery"
+              },
+              "subnet_type": "Loopback",
+              "tags": [],
+              "updated_at": "2026-04-18T01:07:54.435297592Z"
+            },
+            {
+              "cidr": "172.25.0.0/28",
+              "created_at": "2026-04-18T01:07:54.435318834Z",
+              "description": null,
+              "id": "dcfcf808-ba37-46cb-b53a-e1b3a9e3ce0e",
+              "name": "172.25.0.0/28",
+              "network_id": "02893cac-6d83-48a0-a165-6058524e7abe",
+              "source": {
+                "metadata": [
+                  {
+                    "daemon_id": "8c2a1175-7503-45e2-ac80-09421f434161",
+                    "date": "2026-04-18T01:07:54.435318594Z",
+                    "host_id": "8c2a1175-7503-45e2-ac80-09421f434161",
+                    "type": "SelfReport"
+                  }
+                ],
+                "type": "Discovery"
+              },
+              "subnet_type": "Lan",
+              "tags": [],
+              "updated_at": "2026-04-18T01:07:54.435318834Z"
+            }
+          ],
+          "mode": "server_poll",
+          "name": "scanopy-daemon-serverpoll",
+          "ready_for_work": true,
+          "version": "0.16.0"
+        },
+        "meta": {
+          "api_version": 1,
+          "server_version": "0.16.0"
+        },
+        "success": true
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/poll",
+      "request_body": {},
+      "response_status": 200,
+      "response_body": {
+        "data": {
+          "entities": {
+            "hosts": [],
+            "subnets": []
+          },
+          "progress": null
+        },
+        "meta": {
+          "api_version": 1,
+          "server_version": "0.16.0"
+        },
+        "success": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/discovery/initiate",
+      "request_body": {
+        "credential_mappings": [],
+        "discovery_id": "6b552988-a1be-4f68-8187-f69624148974",
+        "discovery_type": {
+          "host_id": "e9d19327-eb77-47c7-85d4-e590c7aa90a1",
+          "host_naming_fallback": "BestService",
+          "scan_settings": {
+            "arp_rate_pps": null,
+            "arp_retries": null,
+            "arp_scan_cutoff": null,
+            "full_scan_interval": null,
+            "is_full_scan": false,
+            "port_scan_batch_size": null,
+            "probe_raw_socket_ports": false,
+            "scan_rate_pps": null,
+            "use_npcap_arp": false
+          },
+          "subnet_ids": null,
+          "type": "Unified"
+        },
+        "session_id": "34fe487d-22ef-418c-9099-42fa3376ded0"
+      },
+      "response_status": 200,
+      "response_body": {
+        "data": {
+          "session_id": "34fe487d-22ef-418c-9099-42fa3376ded0"
+        },
+        "meta": {
+          "api_version": 1,
+          "server_version": "0.16.0"
+        },
+        "success": true
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/status",
+      "request_body": {},
+      "response_status": 200,
+      "response_body": {
+        "data": {
+          "capabilities": {
+            "has_docker_socket": false,
+            "interfaced_subnet_ids": []
+          },
+          "has_docker_socket": false,
+          "interfaced_subnets": [
+            {
+              "cidr": "127.0.0.0/8",
+              "created_at": "2026-04-18T01:08:24.433113180Z",
+              "description": null,
+              "id": "ea73082c-f945-4bc4-9583-13bc3cf1f329",
+              "name": "127.0.0.0/8",
+              "network_id": "02893cac-6d83-48a0-a165-6058524e7abe",
+              "source": {
+                "metadata": [
+                  {
+                    "daemon_id": "8c2a1175-7503-45e2-ac80-09421f434161",
+                    "date": "2026-04-18T01:08:24.433108913Z",
+                    "host_id": "8c2a1175-7503-45e2-ac80-09421f434161",
+                    "type": "SelfReport"
+                  }
+                ],
+                "type": "Discovery"
+              },
+              "subnet_type": "Loopback",
+              "tags": [],
+              "updated_at": "2026-04-18T01:08:24.433113180Z"
+            },
+            {
+              "cidr": "172.25.0.0/28",
+              "created_at": "2026-04-18T01:08:24.433138158Z",
+              "description": null,
+              "id": "a055df08-80f2-4076-84ec-0715ead61eeb",
+              "name": "172.25.0.0/28",
+              "network_id": "02893cac-6d83-48a0-a165-6058524e7abe",
+              "source": {
+                "metadata": [
+                  {
+                    "daemon_id": "8c2a1175-7503-45e2-ac80-09421f434161",
+                    "date": "2026-04-18T01:08:24.433137947Z",
+                    "host_id": "8c2a1175-7503-45e2-ac80-09421f434161",
+                    "type": "SelfReport"
+                  }
+                ],
+                "type": "Discovery"
+              },
+              "subnet_type": "Lan",
+              "tags": [],
+              "updated_at": "2026-04-18T01:08:24.433138158Z"
+            }
+          ],
+          "mode": "server_poll",
+          "name": "scanopy-daemon-serverpoll",
+          "ready_for_work": false,
+          "version": "0.16.0"
+        },
+        "meta": {
+          "api_version": 1,
+          "server_version": "0.16.0"
+        },
+        "success": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/discovery/entities-created",
+      "request_body": {
+        "hosts": [],
+        "subnets": [
+          [
+            "befb31fd-195a-4f7c-96e3-f0882f579416",
+            {
+              "cidr": "172.25.0.0/28",
+              "created_at": "2026-04-18T01:07:54.435318Z",
+              "description": null,
+              "id": "dcfcf808-ba37-46cb-b53a-e1b3a9e3ce0e",
+              "name": "172.25.0.0/28",
+              "network_id": "02893cac-6d83-48a0-a165-6058524e7abe",
+              "source": {
+                "metadata": [
+                  {
+                    "daemon_id": "8c2a1175-7503-45e2-ac80-09421f434161",
+                    "date": "2026-04-18T01:07:54.435318594Z",
+                    "host_id": "8c2a1175-7503-45e2-ac80-09421f434161",
+                    "type": "SelfReport"
+                  }
+                ],
+                "type": "Discovery"
+              },
+              "subnet_type": "Lan",
+              "tags": [],
+              "updated_at": "2026-04-18T01:07:54.435318Z"
+            }
+          ],
+          [
+            "c49f8d98-729c-49e2-9280-d41f653e2653",
+            {
+              "cidr": "127.0.0.0/8",
+              "created_at": "2026-04-18T01:07:54.435297Z",
+              "description": null,
+              "id": "04334e2b-34fc-4692-b845-a58a92cfe7c1",
+              "name": "127.0.0.0/8",
+              "network_id": "02893cac-6d83-48a0-a165-6058524e7abe",
+              "source": {
+                "metadata": [
+                  {
+                    "daemon_id": "8c2a1175-7503-45e2-ac80-09421f434161",
+                    "date": "2026-04-18T01:07:54.435293656Z",
+                    "host_id": "8c2a1175-7503-45e2-ac80-09421f434161",
+                    "type": "SelfReport"
+                  }
+                ],
+                "type": "Discovery"
+              },
+              "subnet_type": "Loopback",
+              "tags": [],
+              "updated_at": "2026-04-18T01:07:54.435297Z"
+            }
+          ]
+        ]
+      },
+      "response_status": 200,
+      "response_body": {
+        "data": "Created entities acknowledged",
+        "meta": {
+          "api_version": 1,
+          "server_version": "0.16.0"
+        },
+        "success": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/discovery/cancel",
+      "request_body": "00000000-0000-0000-0000-000000000000",
+      "response_status": 409,
+      "response_body": {
+        "error": "Discovery session not currently running",
+        "meta": {
+          "api_version": 1,
+          "server_version": "0.16.0"
+        },
+        "success": false
+      }
+    }
+  ]
+}

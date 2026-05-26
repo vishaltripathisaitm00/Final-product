@@ -1,0 +1,60 @@
+kind: ZarfPackageConfig
+metadata:
+  name: "init-package-zarf-registry"
+  description: "Used to establish a new Zarf cluster"
+
+variables:
+  - name: REGISTRY_EXISTING_PVC
+    description: "Optional: Use an existing PVC for the registry instead of creating a new one. If this is set, the REGISTRY_PVC_SIZE variable will be ignored."
+    default: ""
+
+  - name: REGISTRY_PVC_SIZE
+    description: "The size of the persistent volume claim for the registry"
+    default: "20Gi"
+
+  - name: REGISTRY_CPU_REQ
+    description: "The CPU request for the registry"
+    default: "100m"
+
+  - name: REGISTRY_MEM_REQ
+    description: "The memory request for the registry"
+    default: "256Mi"
+
+  - name: REGISTRY_CPU_LIMIT
+    description: "The CPU limit for the registry"
+    default: "3"
+
+  - name: REGISTRY_MEM_LIMIT
+    description: "The memory limit for the registry"
+    default: "2Gi"
+
+components:
+  - name: zarf-seed-registry
+    charts:
+      - name: docker-registry
+        releaseName: zarf-docker-registry
+        localPath: packages/zarf-registry/chart
+        version: 1.0.0
+        namespace: zarf
+        valuesFiles:
+          - registry-values.yaml
+          - registry-values-seed.yaml
+
+  - name: zarf-registry
+    manifests:
+      - name: registry-connect
+        namespace: zarf
+        files:
+          - connect.yaml
+      - name: kep-1755-registry-annotation
+        namespace: zarf
+        files:
+          - configmap.yaml
+    charts:
+      - name: docker-registry
+        releaseName: zarf-docker-registry
+        localPath: packages/zarf-registry/chart
+        version: 1.0.0
+        namespace: zarf
+        valuesFiles:
+          - registry-values.yaml

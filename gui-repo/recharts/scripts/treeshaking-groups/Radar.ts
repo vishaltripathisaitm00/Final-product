@@ -1,0 +1,16 @@
+export const expectedInBundle = [
+  'DefaultZIndexes',
+  'Dot',
+  'getNiceTickValues',
+  'Global',
+  'interpolate',
+  'Label',
+  'LabelList',
+  'Layer',
+  'Polygon',
+  'Radar',
+  'Text',
+  'useActiveTooltipDataPoints',
+  'ZIndexLayer',
+  'useChartLayout',
+] as const;

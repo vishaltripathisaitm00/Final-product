@@ -1,0 +1,31 @@
+{
+  "name": "@openstatus/emails",
+  "version": "1.0.0",
+  "description": "",
+  "main": "./src/index.ts",
+  "scripts": {
+    "dev:email": "email dev"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@react-email/button": "0.0.19",
+    "@react-email/components": "0.0.36",
+    "@react-email/head": "0.0.12",
+    "@react-email/html": "0.0.11",
+    "@react-email/render": "1.0.6",
+    "@react-email/tailwind": "1.0.4",
+    "@t3-oss/env-core": "0.7.0",
+    "react-email": "4.0.7",
+    "resend": "4.3.0",
+    "zod": "3.23.8"
+  },
+  "devDependencies": {
+    "@openstatus/tsconfig": "workspace:*",
+    "@types/node": "22.10.2",
+    "@types/react": "19.1.0",
+    "react": "19.1.0",
+    "typescript": "5.6.2"
+  }
+}

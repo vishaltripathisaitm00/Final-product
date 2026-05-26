@@ -1,0 +1,38 @@
+# Data directory
+/data/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+node_modules/
+*/node_modules/
+package-lock.json
+.claude
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+/target
+
+# Environment
+.env
+oidc.toml
+
+# Private keys
+*private*.pem
+
+# Manual testing
+TEST_PLAN.json
+TEST_RESULTS.json
+tools/test-plans.js
+tools/test-runner.html
+
+# AI
+CLAUDE.md
+CLAUDE-WORKER.md
+TASK.md

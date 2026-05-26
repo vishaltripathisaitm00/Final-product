@@ -1,0 +1,266 @@
+project_name: "kubewall"
+version: 2
+
+before:
+  hooks:
+    - sh -c "git config --global url.\"https://x-access-token:${GORELEASER_TOKEN}@github.com/\".insteadOf \"https://github.com/\""
+    - sh -c "cd client && git clone https://github.com/kubewall/enterprise-client enterprise-client && node enterprise-client/scripts/generate-capabilities.js --config enterprise-client/configs/free.json && cd .."
+    - sh -c "yarn --cwd client install && yarn --cwd client run build && rm -rf client/node_modules && rm -rf backend/routes/static && mv client/dist backend/routes/static"
+    - sh -c "cd backend && go mod edit -dropreplace github.com/kubewall/addons && GOPRIVATE=github.com/kubewall/addons GONOSUMDB=github.com/kubewall/addons go mod tidy && cd .."
+    
+builds:
+  - main: .
+    dir: ./backend
+    binary: kubewall
+    goos: ["linux", "darwin", "windows"]
+    goarch: ["386", "amd64", "arm64"]
+    flags:
+      - -trimpath
+      - -tags=podexec
+    ldflags:
+      - -s
+      - -w
+      - -X main.version={{.Version}}
+      - -X main.commit={{.ShortCommit}}
+    ignore:
+      - goos: darwin
+        goarch: "386"
+    env:
+      - CGO_ENABLED=0
+      - GOPRIVATE=github.com/kubewall/addons
+      - GONOSUMDB=github.com/kubewall/addons
+
+universal_binaries:
+  - replace: true
+
+archives:
+  - formats: ["tar.gz"]
+    # this name template makes the OS and Arch compatible with the results of `uname`.
+    name_template: >-
+      {{ .ProjectName }}_
+      {{- title .Os }}_
+      {{- if eq .Arch "amd64" }}x86_64
+      {{- else if eq .Arch "386" }}i386
+      {{- else }}{{ .Arch }}{{ end }}
+      {{- if .Arm }}v{{ .Arm }}{{ end }}
+    # use zip for windows archives
+    format_overrides:
+      - goos: windows
+        formats: ["zip"]
+
+sboms:
+  - artifacts: archive
+
+nfpms:
+  - id: kubewall
+    vendor: kubewall
+    homepage: "https://github.com/kubewall/kubewall"
+    maintainer: "Abhimanyu Sharma <abhimanyusharma003@gmail.com>"
+    description: "kubewall is a single binary to manage multiple clusters."
+    license: "Apache License 2.0"
+    formats:
+      - deb
+      - rpm
+      - archlinux
+    bindir: /usr/bin
+    recommends:
+      - kubectl
+
+homebrew_casks:
+  - name: kubewall
+    homepage: "https://github.com/kubewall/kubewall"
+    description: "kubewall is a single binary to manage multiple clusters."
+    repository:
+      owner: kubewall
+      name: homebrew-tap
+    hooks:
+      post:
+        # This hook is needed until this binary is signed and notarized
+        install: |
+          if system_command("/usr/bin/xattr", args: ["-h"]).exit_status == 0
+            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/kubewall"]
+          end
+    custom_block: |
+      def caveats
+        <<~EOS
+          \e[1mTo run kubewall cli simply run:\e[0m
+            \e[32mkubewall\e[0m
+
+          \e[1mTo run kubewall on specific ip and port:\e[0m
+            \e[32mkubewall --listen :7080\e[0m
+        EOS
+      end
+
+scoops:
+  - repository:
+      owner: kubewall
+      name: scoop-bucket
+      token: "{{ .Env.GITHUB_TOKEN }}"
+    name: kubewall
+    homepage: "https://github.com/kubewall/kubewall"
+    description: "kubewall is a single binary to manage multiple clusters."
+    license: "Apache License 2.0"
+
+aurs:
+  - name: kubewall-bin
+    homepage: "https://github.com/kubewall/kubewall"
+    description: "kubewall is a single binary to manage multiple clusters."
+    maintainers:
+      - "Abhimanyu Sharma <abhimanyusharma003@gmail.com>"
+    license: "Apache License 2.0"
+    private_key: "{{ .Env.AUR_KEY }}"
+    git_url: "ssh://aur@aur.archlinux.org/kubewall-bin.git"
+    commit_author:
+      name: Abhimanyu Sharma
+      email: abhimanyusharma003@gmail.com
+
+snapcrafts:
+  - name: kubewall
+    publish: true
+    summary: A single binary Kubernetes Open-Source Dashboard.
+    description: |
+      kubewall is single binary Kubernetes Open-Source Dashboard.
+    grade: stable
+    confinement: strict
+    license: "Apache-2.0"
+    base: core22
+    channel_templates:
+      - stable
+    apps:
+      kubewall:
+        plugs: ["home", "network", "network-bind"]
+
+dockers:
+  - skip_push: false
+    goarch: amd64
+    use: buildx
+    dockerfile: .goreleaser.Dockerfile
+    image_templates:
+      - ghcr.io/kubewall/{{ .ProjectName }}:{{ .Version }}-amd64
+      - docker.io/kubewall/{{ .ProjectName }}:{{ .Version }}-amd64
+    build_flag_templates:
+      - --platform=linux/amd64
+      - --label=org.opencontainers.image.version={{ .Version }}
+      - --label=org.opencontainers.image.revision={{ .Commit }}
+      - --label=org.opencontainers.image.title={{ .ProjectName }}
+      - --label=org.opencontainers.image.created={{ .Date }}
+      - --label=org.opencontainers.image.description=a single binary to manage multiple clusters
+      - --label=org.opencontainers.image.vendor=kubewall
+      - --label=org.opencontainers.image.licenses=Apache License 2.0
+      - --label=org.opencontainers.image.source=https://github.com/kubewall/kubewall
+      - --label=org.opencontainers.image.authors=Abhimanyu Sharma <abhimanyusharma003@gmail.com>
+
+  - skip_push: false
+    goarch: arm64
+    use: buildx
+    dockerfile: .goreleaser.Dockerfile
+    image_templates:
+      - ghcr.io/kubewall/{{ .ProjectName }}:{{ .Version }}-arm64
+      - docker.io/kubewall/{{ .ProjectName }}:{{ .Version }}-arm64
+    build_flag_templates:
+      - --platform=linux/arm64
+      - --label=org.opencontainers.image.version={{ .Version }}
+      - --label=org.opencontainers.image.revision={{ .Commit }}
+      - --label=org.opencontainers.image.title={{ .ProjectName }}
+      - --label=org.opencontainers.image.created={{ .Date }}
+      - --label=org.opencontainers.image.description=a single binary to manage multiple clusters
+      - --label=org.opencontainers.image.vendor=kubewall
+      - --label=org.opencontainers.image.licenses=Apache License 2.0
+      - --label=org.opencontainers.image.source=https://github.com/kubewall/kubewall
+      - --label=org.opencontainers.image.authors=Abhimanyu Sharma <abhimanyusharma003@gmail.com>
+docker_manifests:
+  - name_template: ghcr.io/kubewall/{{ .ProjectName }}:{{ .Version }}
+    image_templates:
+      - ghcr.io/kubewall/{{ .ProjectName }}:{{ .Version }}-amd64
+      - ghcr.io/kubewall/{{ .ProjectName }}:{{ .Version }}-arm64
+  - name_template: ghcr.io/kubewall/{{ .ProjectName }}:latest
+    image_templates:
+      - ghcr.io/kubewall/{{ .ProjectName }}:{{ .Version }}-amd64
+      - ghcr.io/kubewall/{{ .ProjectName }}:{{ .Version }}-arm64
+  - name_template: docker.io/kubewall/{{ .ProjectName }}:{{ .Version }}
+    image_templates:
+      - docker.io/kubewall/{{ .ProjectName }}:{{ .Version }}-amd64
+      - docker.io/kubewall/{{ .ProjectName }}:{{ .Version }}-arm64
+  - name_template: docker.io/kubewall/{{ .ProjectName }}:latest
+    image_templates:
+      - docker.io/kubewall/{{ .ProjectName }}:{{ .Version }}-amd64
+      - docker.io/kubewall/{{ .ProjectName }}:{{ .Version }}-arm64
+
+signs:
+  - cmd: cosign
+    signature: "${artifact}.sigstore.json"
+    output: true
+    artifacts: checksum
+    args:
+      - sign-blob
+      - "--bundle=${signature}"
+      - "${artifact}"
+      - --yes
+
+docker_signs:
+  - cmd: cosign
+    artifacts: manifests
+    output: true
+    args:
+      - "sign"
+      - "--oidc-provider=github-actions"
+      - "${artifact}@${digest}"
+      - --yes
+
+winget:
+  - name: kubewall
+    publisher: kubewall
+    publisher_url: https://github.com/kubewall/kubewall
+    short_description: A single binary kubernetes dashboard to manage your multiple clusters.
+    license: "Apache License 2.0"
+    commit_author:
+      name: Abhimanyu Sharma
+      email: abhimanyusharma003@gmail.com
+    homepage: https://github.com/kubewall/kubewall
+    license_url: https://github.com/kubewall/kubewall/blob/master/LICENSE
+    copyright: Copyright (c) 2024-{{ .Now.Format "2006" }} kubewall
+    release_notes: "{{ .Changelog }}"
+    release_notes_url: https://github.com/kubewall/kubewall/releases/tag/{{ .Tag }}
+    tags:
+      - kubernetes
+      - kubernetes-dashboard
+      - kubernetes-gui
+      - transform
+      - devutil
+      - productivity
+    author: Abhimanyu Sharma
+    publisher_support_url: https://github.com/kubewall/kubewall/issues
+    repository:
+      owner: kubewall
+      name: winget-pkgs
+      branch: kubewall-{{ .Version }}
+      token: "{{ .Env.GITHUB_TOKEN }}"
+      pull_request:
+        enabled: true
+        base:
+          owner: microsoft
+          name: winget-pkgs
+          branch: master
+
+release:
+  footer: |
+    ## Quick Download Links - {{ .Tag }}
+
+    **MacOS**
+    [Binary](https://github.com/kubewall/kubewall/releases/download/{{ .Tag }}/kubewall_Darwin_all.tar.gz) ( Multi-Architecture )
+
+    **Linux (Binaries)**
+    [amd64](https://github.com/kubewall/kubewall/releases/download/{{ .Tag }}/kubewall_Linux_x86_64.tar.gz) | [arm64](https://github.com/kubewall/kubewall/releases/download/{{ .Tag }}/kubewall_Linux_arm64.tar.gz) | [i386](https://github.com/kubewall/kubewall/releases/download/{{ .Tag }}/kubewall_Linux_i386.tar.gz)
+
+    **Windows (Exe)**
+    [amd64](https://github.com/kubewall/kubewall/releases/download/{{ .Tag }}/kubewall_Windows_x86_64.zip) | [arm64](https://github.com/kubewall/kubewall/releases/download/{{ .Tag }}/kubewall_Windows_arm64.zip) | [i386](https://github.com/kubewall/kubewall/releases/download/{{ .Tag }}/kubewall_Windows_i386.zip)
+
+    **Packages**
+    * **Debian / Ubuntu (.deb):**
+    [amd64](https://github.com/kubewall/kubewall/releases/download/{{ .Tag }}/kubewall_{{ replace .Tag "v" "" }}_linux_amd64.deb) | [arm64](https://github.com/kubewall/kubewall/releases/download/{{ .Tag }}/kubewall_{{ replace .Tag "v" "" }}_linux_arm64.deb) | [i386](https://github.com/kubewall/kubewall/releases/download/{{ .Tag }}/kubewall_{{ replace .Tag "v" "" }}_linux_386.deb)
+
+    * **Red Hat / CentOS / Fedora (.rpm):**
+    [amd64](https://github.com/kubewall/kubewall/releases/download/{{ .Tag }}/kubewall_{{ replace .Tag "v" "" }}_linux_amd64.rpm) | [arm64](https://github.com/kubewall/kubewall/releases/download/{{ .Tag }}/kubewall_{{ replace .Tag "v" "" }}_linux_arm64.rpm) | [i386](https://github.com/kubewall/kubewall/releases/download/{{ .Tag }}/kubewall_{{ replace .Tag "v" "" }}_linux_386.rpm)
+
+    * **Arch Linux (.pkg.tar.zst):**
+    [amd64](https://github.com/kubewall/kubewall/releases/download/{{ .Tag }}/kubewall_{{ replace .Tag "v" "" }}_linux_amd64.pkg.tar.zst) | [arm64](https://github.com/kubewall/kubewall/releases/download/{{ .Tag }}/kubewall_{{ replace .Tag "v" "" }}_linux_arm64.pkg.tar.zst) | [i386](https://github.com/kubewall/kubewall/releases/download/{{ .Tag }}/kubewall_{{ replace .Tag "v" "" }}_linux_386.pkg.tar.zst)

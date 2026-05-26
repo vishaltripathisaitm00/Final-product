@@ -1,0 +1,189 @@
+---
+title: TanStack Start
+description: Integrate Better Auth UI with TanStack Start
+icon: TanStackStart
+---
+
+import { Step, Steps } from 'fumadocs-ui/components/steps';
+
+## Prerequisites
+
+Make sure you've completed the [Quick Start](/docs/shadcn) guide first.
+
+## Integration
+
+<Steps>
+<Step>
+### Configure AuthProvider
+
+Configure `AuthProvider` with TanStack Router's navigation.
+
+```tsx title="components/providers.tsx" file=<rootDir>/../../examples/start-shadcn-example/src/components/providers.tsx
+```
+
+The `navigate` and `Link` props integrate with TanStack Router's navigation system. For TanStack Router, you can pass the `navigate` function directly since it accepts `{ to, replace }` options.
+
+</Step>
+<Step>
+### Update the Root Route
+
+Wrap your application with the `Providers` component in your root route.
+
+```tsx title="routes/__root.tsx" file=<rootDir>/../../examples/start-shadcn-example/src/routes/__root.tsx
+```
+
+</Step>
+<Step>
+### Create the Auth Page
+
+Install the auth components and create a dynamic auth page that renders the appropriate authentication view based on the path.
+
+```npm
+npx shadcn@latest add https://better-auth-ui.com/r/auth.json
+```
+
+```tsx title="routes/auth/$path.tsx" file=<rootDir>/../../examples/start-shadcn-example/src/routes/auth/$path.tsx
+```
+
+The `viewPaths.auth` object contains the built-in auth paths: `sign-in`, `sign-up`, `sign-out`, `forgot-password`, and `reset-password`.
+
+</Step>
+<Step>
+### Create the Settings page
+
+If you installed the `settings` component, create a dynamic settings route that renders the `Settings` component for the URL segment. Validate the segment against `viewPaths.settings` so unknown paths return a 404.
+
+```npm
+npx shadcn@latest add https://better-auth-ui.com/r/settings.json
+```
+
+```tsx title="routes/settings/$path.tsx" file=<rootDir>/../../examples/start-shadcn-example/src/routes/settings/$path.tsx
+```
+
+The `viewPaths.settings` object contains valid settings path segments: `account` and `security`.
+
+</Step>
+</Steps>
+
+## Protecting Routes
+
+Better Auth UI supports two route protection patterns depending on whether your route is server-rendered or prerendered.
+
+### Server-rendered routes (`beforeLoad`)
+
+For SSR routes, check the session in `beforeLoad` so unauthenticated users are redirected before any component renders — no flash of unauthenticated UI. Use `createIsomorphicFn` to run `ensureSessionServer` on the server (direct `auth.api` call, no HTTP hop) and `ensureSessionClient` on the client (goes through `authClient`). Both share the same TanStack Query cache under `authQueryKeys.session`, so the session is hydrated from SSR and reused by any child `useSession` call.
+
+```tsx title="routes/dashboard.tsx"
+import { ensureSession as ensureSessionClient } from "@better-auth-ui/react"
+import { ensureSession as ensureSessionServer } from "@better-auth-ui/react/server"
+import { createFileRoute, Link, redirect } from "@tanstack/react-router"
+import { createIsomorphicFn } from "@tanstack/react-start"
+import { getRequestHeaders } from "@tanstack/react-start/server"
+
+import { auth } from "@/lib/auth"
+import { authClient } from "@/lib/auth-client"
+
+export const Route = createFileRoute("/dashboard")({
+  async beforeLoad({ context: { queryClient }, location }) {
+    const ensureSession = createIsomorphicFn()
+      .server(() =>
+        ensureSessionServer(queryClient, auth, { headers: getRequestHeaders() })
+      )
+      .client(() => ensureSessionClient(queryClient, authClient))
+
+    const session = await ensureSession()
+
+    if (!session) {
+      throw redirect({
+        to: "/auth/$path",
+        params: { path: "sign-in" },
+        search: { redirectTo: location.href }
+      })
+    }
+
+    return { session }
+  },
+  component: Dashboard
+})
+
+function Dashboard() {
+  const { session } = Route.useRouteContext()
+
+  return (
+    <div className="flex flex-col items-center my-auto">
+      <h1 className="text-2xl">Hello, {session.user.email}</h1>
+
+      <Link to="/auth/$path" params={{ path: "sign-out" }}>
+        Sign Out
+      </Link>
+    </div>
+  )
+}
+```
+
+The returned `{ session }` is available to child routes and components via `Route.useRouteContext()`. Because `ensureSessionServer` populates the query cache during SSR, downstream `useSession` calls render synchronously without a loading state.
+
+### Reactive protection & prerendered routes (`useAuthenticate`)
+
+`beforeLoad` only runs when the route loads — it can't react to session changes that happen *while* the page is mounted (token expiry, sign-out in another tab via `multiSessionPlugin`, a revoked session from the server, etc.). And for statically prerendered or purely client-rendered routes there's no server to call in the first place. The `useAuthenticate` hook covers both: it subscribes to `useSession` and redirects unauthenticated users to the sign-in page the moment the session goes away, preserving the current URL as a `redirectTo` query param.
+
+Use it in two situations:
+
+1. **Alongside `beforeLoad`** for server-rendered routes, as a second layer that keeps the UI in sync after the initial load.
+2. **On its own** for statically prerendered or purely client-rendered routes (SSG output, SPA routes, marketing pages), where server-side session access isn't available.
+
+```tsx title="routes/dashboard.tsx"
+import { useAuth, useAuthenticate } from "@better-auth-ui/react"
+import { createFileRoute, Link } from "@tanstack/react-router"
+
+import { Spinner } from "@/components/ui/spinner"
+
+export const Route = createFileRoute("/dashboard")({
+  component: Dashboard
+})
+
+function Dashboard() {
+  const { authClient } = useAuth()
+  const { data: session } = useAuthenticate(authClient)
+
+  if (!session) {
+    return (
+      <div className="flex justify-center my-auto">
+        <Spinner color="current" />
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col items-center my-auto">
+      <h1 className="text-2xl">Hello, {session.user.email}</h1>
+
+      <Link to="/auth/$path" params={{ path: "sign-out" }}>
+        Sign Out
+      </Link>
+    </div>
+  )
+}
+```
+
+In combination, `beforeLoad` handles the initial render (including SSR hydration with no auth flash) and `useAuthenticate` handles everything after — giving you both first-paint protection and live reactivity to session changes.
+
+## Example Project
+
+For a complete working example, see [start-shadcn-example](https://github.com/better-auth-ui/better-auth-ui/tree/main/examples/start-shadcn-example) in the repository.
+
+## Next Steps
+
+Explore the shared React hooks and query primitives powering every Better Auth UI component.
+
+<Cards>
+  <Card icon={<React />} title="React Reference" href="/docs/react">
+    Hooks, queries, and mutations for every Better Auth endpoint.
+  </Card>
+  <Card icon={<React />} title="Queries" href="/docs/react/queries">
+    Every auth read, with usage and server-side recipes.
+  </Card>
+  <Card icon={<React />} title="Mutations" href="/docs/react/mutations">
+    Every auth write, with mutation keys and cache side effects.
+  </Card>
+</Cards>

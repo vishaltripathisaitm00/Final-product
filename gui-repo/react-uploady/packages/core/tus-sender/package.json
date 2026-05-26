@@ -1,0 +1,46 @@
+{
+  "version": "1.13.0",
+  "name": "@rpldy/tus-sender",
+  "description": "react-uploady sender implementation of the TUS protocol",
+  "author": "yoav niran (https://github.com/yoavniran)",
+  "main": "lib/cjs/index.js",
+  "module": "lib/esm/index.js",
+  "main:dev": "src/index.js",
+  "types": "types/index.d.ts",
+  "license": "MIT",
+  "homepage": "https://react-uploady.org",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rpldy/react-uploady.git",
+    "directory": "packages/tus-sender"
+  },
+  "funding": {
+    "type": "opencollective",
+    "url": "https://opencollective.com/react-uploady"
+  },
+  "keywords": [
+    "tus",
+    "resumable",
+    "upload",
+    "send",
+    "file upload"
+  ],
+  "scripts": {
+    "build": "node ../../../scripts/build.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@rpldy/chunked-sender": "workspace:*",
+    "@rpldy/safe-storage": "workspace:*",
+    "@rpldy/sender": "workspace:*",
+    "@rpldy/shared": "workspace:*",
+    "@rpldy/simple-state": "workspace:*"
+  },
+  "devDependencies": {
+    "@rpldy/life-events": "workspace:*",
+    "@rpldy/uploader": "workspace:*",
+    "flow-bin": "^0.291.0"
+  }
+}

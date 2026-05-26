@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en" class="theme-catalyst dark">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- Primary Meta Tags -->
+    <title>Catalyst UI - Production-Ready React Component Library</title>
+    <meta name="title" content="Catalyst UI - Production-Ready React Component Library" />
+    <meta name="description" content="A production-ready React component library featuring cyberpunk aesthetics with Radix UI primitives, 7 synthwave themes, advanced data visualization, and comprehensive developer tooling." />
+    <meta name="keywords" content="react, component library, ui, tailwind, radix ui, storybook, typescript, cyberpunk, synthwave, data visualization, d3.js, analytics, observability" />
+    <meta name="author" content="Catalyst UI" />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://catalyst-ui.dev" />
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://catalyst-ui.dev" />
+    <meta property="og:title" content="Catalyst UI - Production-Ready React Component Library" />
+    <meta property="og:description" content="Build modern web applications with beautiful, accessible React components. Features Storybook, Radix UI, and Tailwind CSS." />
+    <meta property="og:image" content="https://catalyst-ui.dev/og-image.png" />
+    <meta property="og:image:alt" content="Catalyst UI Component Library" />
+    <meta property="og:site_name" content="Catalyst UI" />
+    <meta property="og:locale" content="en_US" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="https://catalyst-ui.dev" />
+    <meta name="twitter:title" content="Catalyst UI - Production-Ready React Component Library" />
+    <meta name="twitter:description" content="Build modern web applications with beautiful, accessible React components. Features Storybook, Radix UI, and Tailwind CSS." />
+    <meta name="twitter:image" content="https://catalyst-ui.dev/og-image.png" />
+    <meta name="twitter:image:alt" content="Catalyst UI Component Library" />
+    <meta name="twitter:site" content="@catalyst_ui" />
+    <meta name="twitter:creator" content="@catalyst_ui" />
+
+    <!-- Additional Meta Tags -->
+    <meta name="theme-color" content="#00ffff" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="application-name" content="Catalyst UI" />
+
+    <!-- JSON-LD Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "Catalyst UI",
+      "url": "https://catalyst-ui.dev",
+      "description": "Production-ready React component library with Storybook, Radix UI, and Tailwind CSS",
+      "inLanguage": "en-US"
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      "name": "Catalyst UI",
+      "url": "https://catalyst-ui.dev",
+      "logo": "https://catalyst-ui.dev/logo.png",
+      "sameAs": [
+        "https://github.com/catalyst-ui",
+        "https://twitter.com/catalyst_ui"
+      ]
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "Catalyst UI",
+      "applicationCategory": "DeveloperApplication",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "operatingSystem": "Web Browser"
+    }
+    </script>
+
+    <!-- Inline blocking script to prevent FOUC (Flash of Unstyled Content) -->
+    <!-- This runs BEFORE React loads and applies the saved theme immediately -->
+    <script>
+      (function() {
+        try {
+          // Read theme preferences from localStorage
+          const themeJson = localStorage.getItem('theme:name');
+          const variantJson = localStorage.getItem('theme:variant');
+
+          // Parse JSON values (localStorage stores as JSON strings)
+          const theme = themeJson ? JSON.parse(themeJson) : 'catalyst';
+          const variant = variantJson ? JSON.parse(variantJson) : 'dark';
+
+          // Apply theme classes immediately to prevent flash
+          document.documentElement.className = `theme-${theme} ${variant}`;
+        } catch (e) {
+          // Fallback to default if anything fails (localStorage unavailable, parse error, etc.)
+          document.documentElement.className = 'theme-catalyst dark';
+        }
+      })();
+    </script>
+
+    <!-- Preconnect to required origins for performance -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- Runtime configuration - loaded before app for environment-specific settings -->
+    <script src="/config.js"></script>
+    <script type="module" src="/main.tsx"></script>
+  </body>
+</html>

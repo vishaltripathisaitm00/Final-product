@@ -1,0 +1,14 @@
+services:
+  app:
+    image: uffizzicloud/app
+
+  db:
+    image: postgres:latest
+
+  nginx:
+    image: nginx:1.32
+
+x-uffizzi:
+  ingress:
+    service: nginx
+    port: 80

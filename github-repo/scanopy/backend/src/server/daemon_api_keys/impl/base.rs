@@ -1,0 +1,144 @@
+use std::fmt::Display;
+
+use crate::server::shared::api_key_common::{ApiKeyCommon, ApiKeyType};
+use crate::server::shared::entities::ChangeTriggersTopologyStaleness;
+use crate::server::shared::types::api::serialize_sensitive_info;
+use chrono::{DateTime, Utc};
+use secrecy::SecretString;
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+use uuid::Uuid;
+use validator::Validate;
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema, Validate)]
+pub struct DaemonApiKeyBase {
+    #[serde(default)]
+    #[serde(serialize_with = "serialize_sensitive_info")]
+    #[schema(read_only, required)]
+    pub key: String,
+    pub name: String,
+    #[serde(default)]
+    #[schema(read_only, required)]
+    pub last_used: Option<DateTime<Utc>>,
+    pub expires_at: Option<DateTime<Utc>>,
+    pub network_id: Uuid,
+    #[serde(default)]
+    pub is_enabled: bool,
+    #[serde(default)]
+    #[schema(required)]
+    pub tags: Vec<Uuid>,
+    /// Plaintext API key for ServerPoll mode daemons only.
+    /// Never serialized or logged - wrapped in SecretString for protection.
+    /// NULL for DaemonPoll daemons (server doesn't need to send key).
+    #[serde(skip)]
+    #[validate(skip)]
+    pub plaintext: Option<SecretString>,
+}
+
+// PartialEq ignores plaintext - we never compare secrets
+impl PartialEq for DaemonApiKeyBase {
+    fn eq(&self, other: &Self) -> bool {
+        self.key == other.key
+            && self.name == other.name
+            && self.last_used == other.last_used
+            && self.expires_at == other.expires_at
+            && self.network_id == other.network_id
+            && self.is_enabled == other.is_enabled
+            && self.tags == other.tags
+    }
+}
+
+impl Eq for DaemonApiKeyBase {}
+
+impl std::hash::Hash for DaemonApiKeyBase {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.key.hash(state);
+        self.name.hash(state);
+        self.last_used.hash(state);
+        self.expires_at.hash(state);
+        self.network_id.hash(state);
+        self.is_enabled.hash(state);
+        self.tags.hash(state);
+        // plaintext intentionally excluded from hash
+    }
+}
+
+#[derive(
+    Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash, Default, ToSchema, Validate,
+)]
+pub struct DaemonApiKey {
+    #[serde(default)]
+    #[schema(read_only, required)]
+    pub id: Uuid,
+    #[serde(default)]
+    #[schema(read_only, required)]
+    pub updated_at: DateTime<Utc>,
+    #[serde(default)]
+    #[schema(read_only, required)]
+    pub created_at: DateTime<Utc>,
+    #[serde(flatten)]
+    #[validate(nested)]
+    pub base: DaemonApiKeyBase,
+}
+
+impl DaemonApiKey {
+    pub fn suppress_logs(&self, other: &Self) -> bool {
+        self.base.key == other.base.key
+            && self.base.name == other.base.name
+            && self.base.expires_at == other.base.expires_at
+            && self.base.network_id == other.base.network_id
+            && self.base.is_enabled == other.base.is_enabled
+    }
+}
+
+impl Display for DaemonApiKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.base.name, self.id)
+    }
+}
+
+impl ChangeTriggersTopologyStaleness<DaemonApiKey> for DaemonApiKey {
+    fn triggers_staleness(&self, _other: Option<DaemonApiKey>) -> bool {
+        false
+    }
+}
+
+impl ApiKeyCommon for DaemonApiKey {
+    const KEY_TYPE: ApiKeyType = ApiKeyType::Daemon;
+
+    fn key(&self) -> &str {
+        &self.base.key
+    }
+
+    fn name(&self) -> &str {
+        &self.base.name
+    }
+
+    fn is_enabled(&self) -> bool {
+        self.base.is_enabled
+    }
+
+    fn expires_at(&self) -> Option<DateTime<Utc>> {
+        self.base.expires_at
+    }
+
+    fn last_used(&self) -> Option<DateTime<Utc>> {
+        self.base.last_used
+    }
+
+    fn tags(&self) -> &[Uuid] {
+        &self.base.tags
+    }
+
+    fn set_key(&mut self, key: String) {
+        self.base.key = key;
+    }
+
+    fn set_is_enabled(&mut self, enabled: bool) {
+        self.base.is_enabled = enabled;
+    }
+
+    fn set_last_used(&mut self, time: Option<DateTime<Utc>>) {
+        self.base.last_used = time;
+    }
+}
