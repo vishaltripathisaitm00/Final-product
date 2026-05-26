@@ -1,0 +1,168 @@
+name: indrajala
+
+# Adapted from v2_workspace/docker-compose.yml and hardened with the
+# no-new-privileges pattern used by v2_repo/litellm/docker-compose.hardened.yml.
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: indrajala-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-indrajala}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-indrajala_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-indrajala}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - indrajala
+
+  redis:
+    image: redis:7-alpine
+    container_name: indrajala-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - indrajala
+
+  temporal:
+    image: temporalio/auto-setup:latest
+    container_name: indrajala-temporal
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB: postgres12
+      DB_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-indrajala}
+      POSTGRES_PWD: ${POSTGRES_PASSWORD:-indrajala_dev_password}
+      POSTGRES_SEEDS: postgres
+      DYNAMIC_CONFIG_FILE_PATH: config/dynamicconfig/development-sql.yaml
+    ports:
+      - "${TEMPORAL_GRPC_PORT:-7233}:7233"
+    healthcheck:
+      test: ["CMD-SHELL", "tctl --address temporal:7233 workflow list --limit 1 >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - indrajala
+
+  temporal-ui:
+    image: temporalio/ui:latest
+    container_name: indrajala-temporal-ui
+    restart: unless-stopped
+    profiles: ["ui"]
+    depends_on:
+      temporal:
+        condition: service_healthy
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_CORS_ORIGINS: http://localhost:3000
+    ports:
+      - "${TEMPORAL_UI_PORT:-8080}:8080"
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - indrajala
+
+  opa:
+    image: openpolicyagent/opa:latest
+    container_name: indrajala-opa
+    restart: unless-stopped
+    command:
+      - run
+      - --server
+      - --addr=0.0.0.0:8181
+      - --log-level=${OPA_LOG_LEVEL:-info}
+      - /policies
+    ports:
+      - "${OPA_PORT:-8181}:8181"
+    volumes:
+      - ../v2_engineering_pack/opa-policies.rego:/policies/indrajala.rego:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://localhost:8181/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - indrajala
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: indrajala-qdrant
+    restart: unless-stopped
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:-indrajala_dev_qdrant_key}
+    ports:
+      - "${QDRANT_HTTP_PORT:-6333}:6333"
+      - "${QDRANT_GRPC_PORT:-6334}:6334"
+    volumes:
+      - qdrant_storage:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:6333/healthz >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - indrajala
+
+  minio:
+    image: minio/minio:latest
+    container_name: indrajala-minio
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-indrajala}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-indrajala_dev_minio_password}
+    ports:
+      - "${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - indrajala
+
+networks:
+  indrajala:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  qdrant_storage:
+  minio_data:
