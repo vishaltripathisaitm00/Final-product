@@ -14,12 +14,13 @@ import {
   Activity,
   Settings,
   Bell,
-  Sparkles,
+  Server,
+  MessageSquare,
 } from "lucide-react";
 
+import { Logo } from "@/components/logo";
 import { NavMain } from "@/components/nav-main";
 import { NavUser } from "@/components/nav-user";
-import { SidebarNotification } from "@/components/sidebar-notification";
 import {
   Sidebar,
   SidebarContent,
@@ -41,6 +42,7 @@ const navData = {
       label: "Command Center",
       items: [
         { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
+        { title: "Nārada AI", url: "/narada", icon: MessageSquare },
         { title: "Live Activity", url: "/activity", icon: Activity },
       ],
     },
@@ -50,6 +52,12 @@ const navData = {
         { title: "Cards", url: "/cards", icon: Layers },
         { title: "Approvals", url: "/approvals", icon: ShieldCheck },
         { title: "Sandbox", url: "/sandbox", icon: Beaker },
+      ],
+    },
+    {
+      label: "Infrastructure",
+      items: [
+        { title: "Platforms", url: "/platforms", icon: Server },
       ],
     },
     {
@@ -70,11 +78,10 @@ const navData = {
           url: "#",
           icon: Settings,
           items: [
-            { title: "User", url: "/settings/user" },
-            { title: "Account", url: "/settings/account" },
-            { title: "Appearance", url: "/settings/appearance" },
-            { title: "Notifications", url: "/settings/notifications" },
-            { title: "Connections", url: "/settings/connections" },
+            { title: "User", url: "/settings" },
+            { title: "Appearance", url: "/settings#appearance" },
+            { title: "API", url: "/settings#api" },
+            { title: "Security", url: "/settings#security" },
           ],
         },
       ],
@@ -89,15 +96,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild>
-              <Link href="/dashboard">
-                <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-info text-primary-foreground shadow-sm">
-                  <Sparkles className="size-4" />
-                </div>
+              <Link href="/dashboard" className="gap-3">
+                <Logo size={32} />
                 <div className="grid flex-1 text-left leading-tight">
-                  <span className="truncate text-sm font-semibold tracking-tight">
-                    INDRAJĀLA
+                  <span className="truncate text-sm font-semibold tracking-[0.14em] optical">
+                    INDRAJ<span className="font-normal">Ā</span>LA
                   </span>
-                  <span className="truncate text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+                  <span className="truncate text-[10px] uppercase tracking-[0.22em] text-muted-foreground font-mono">
                     Aether · v2.0
                   </span>
                 </div>
@@ -112,7 +117,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         ))}
       </SidebarContent>
       <SidebarFooter>
-        <SidebarNotification />
         <NavUser user={navData.user} />
       </SidebarFooter>
     </Sidebar>
