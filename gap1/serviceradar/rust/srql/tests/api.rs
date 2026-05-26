@@ -1,0 +1,450 @@
+mod support;
+
+use serial_test::serial;
+use support::harness::SrqlTestHarness;
+use support::{read_json, with_srql_harness};
+
+use srql::query::{QueryDirection, QueryRequest};
+
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn srql_api_queries() {
+    with_srql_harness(|harness| async move {
+        check_devices_inventory_query_matches_fixture(&harness).await;
+        check_invalid_field_returns_400(&harness).await;
+        check_missing_api_key_returns_401(&harness).await;
+        check_device_graph_query_returns_neighborhood(&harness).await;
+        check_device_graph_query_rejects_invalid_device_id(&harness).await;
+        check_timeseries_metrics_query_returns_rows(&harness).await;
+        check_snmp_metrics_alias_filters_metric_type(&harness).await;
+        check_rperf_metrics_queries_still_work(&harness).await;
+        check_virtualization_inventory_queries(&harness).await;
+    })
+    .await;
+}
+
+async fn check_devices_inventory_query_matches_fixture(harness: &SrqlTestHarness) {
+    let request = QueryRequest {
+        query: "in:devices discovery_sources:(armis) time:last_7d sort:last_seen:desc limit:2"
+            .to_string(),
+        limit: None,
+        cursor: None,
+        direction: QueryDirection::Next,
+        mode: None,
+    };
+
+    let response = harness.query(request).await;
+    let (status, body) = read_json(response).await;
+
+    assert_eq!(status, http::StatusCode::OK);
+    assert!(body.get("error").is_none(), "unexpected error body: {body}");
+    let rows = body["results"]
+        .as_array()
+        .expect("results should be an array");
+    assert_eq!(
+        rows.len(),
+        2,
+        "limit:2 should constrain to two rows, got body: {body}"
+    );
+
+    let first = rows
+        .first()
+        .expect("rows should contain at least one entry")
+        .as_object()
+        .expect("row should be JSON object");
+    assert_eq!(
+        first.get("uid"),
+        Some(&serde_json::Value::String("device-alpha".into()))
+    );
+    assert_eq!(
+        first.get("discovery_sources"),
+        Some(&serde_json::json!(["sweep", "armis"]))
+    );
+    assert_eq!(
+        first.get("is_available"),
+        Some(&serde_json::Value::Bool(true))
+    );
+
+    let second = rows[1].as_object().expect("row should be JSON object");
+    assert_eq!(
+        second.get("uid"),
+        Some(&serde_json::Value::String("device-beta".into()))
+    );
+}
+
+async fn check_invalid_field_returns_400(harness: &SrqlTestHarness) {
+    let request = QueryRequest {
+        query: "in:devices unsupported_field:foo".to_string(),
+        limit: None,
+        cursor: None,
+        direction: QueryDirection::Next,
+        mode: None,
+    };
+
+    let response = harness.query(request).await;
+    let (status, body) = read_json(response).await;
+
+    assert_eq!(status, http::StatusCode::BAD_REQUEST);
+    assert_eq!(
+        body["error"],
+        serde_json::json!("invalid request: unsupported filter field 'unsupported_field'")
+    );
+}
+
+async fn check_missing_api_key_returns_401(harness: &SrqlTestHarness) {
+    let request = QueryRequest {
+        query: "in:devices limit:1".to_string(),
+        limit: None,
+        cursor: None,
+        direction: QueryDirection::Next,
+        mode: None,
+    };
+
+    let response = harness.query_without_api_key(request).await;
+    let (status, body) = read_json(response).await;
+
+    assert_eq!(status, http::StatusCode::UNAUTHORIZED);
+    assert_eq!(body["error"], serde_json::json!("authentication failed"));
+}
+
+async fn check_device_graph_query_returns_neighborhood(harness: &SrqlTestHarness) {
+    if !harness.age_available() {
+        if allow_age_skip() {
+            eprintln!("[srql-test] AGE not available in fixture; skipping device_graph test");
+            return;
+        }
+        panic!("AGE not available in fixture and SRQL_ALLOW_AGE_SKIP not set");
+    }
+
+    let request = QueryRequest {
+        query: r#"in:device_graph device_id:"device-alpha""#.to_string(),
+        limit: None,
+        cursor: None,
+        direction: QueryDirection::Next,
+        mode: None,
+    };
+
+    let response = harness.query(request).await;
+    let (status, body) = read_json(response).await;
+
+    assert_eq!(status, http::StatusCode::OK, "unexpected status: {body}");
+    let results = body["results"]
+        .as_array()
+        .unwrap_or_else(|| panic!("results missing or not array: {body}"));
+    assert_eq!(results.len(), 1, "expected single neighborhood row");
+    let graph = results[0]
+        .as_object()
+        .unwrap_or_else(|| panic!("graph result is not an object: {body}"));
+
+    let device = graph
+        .get("device")
+        .and_then(|d| d.get("id"))
+        .and_then(|id| id.as_str())
+        .unwrap_or_else(|| panic!("device id missing in graph result: {body}"));
+    assert_eq!(device, "device-alpha");
+
+    let collectors = graph
+        .get("collectors")
+        .and_then(|c| c.as_array())
+        .unwrap_or_else(|| panic!("collectors missing or not array: {body}"));
+    assert!(
+        collectors
+            .iter()
+            .any(|c| c.get("id").and_then(|id| id.as_str()) == Some("serviceradar:agent:agent-1")),
+        "expected collector serviceradar:agent:agent-1 in graph: {body}"
+    );
+
+    let services = graph
+        .get("services")
+        .and_then(|s| s.as_array())
+        .unwrap_or_else(|| panic!("services missing or not array: {body}"));
+    assert!(
+        services.iter().any(|svc| {
+            let svc_obj = svc.as_object().unwrap();
+            svc_obj
+                .get("collector_owned")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false)
+                && svc_obj.get("collector_id").and_then(|v| v.as_str())
+                    == Some("serviceradar:agent:agent-1")
+                && svc_obj
+                    .get("service")
+                    .and_then(|p| p.get("id"))
+                    .and_then(|id| id.as_str())
+                    == Some("serviceradar:service:ssh@agent-1")
+        }),
+        "expected collector-owned service ssh@agent-1 in graph: {body}"
+    );
+
+    let interfaces = graph
+        .get("interfaces")
+        .and_then(|i| i.as_array())
+        .unwrap_or_else(|| panic!("interfaces missing or not array: {body}"));
+    assert!(
+        interfaces
+            .iter()
+            .any(|iface| iface.get("id").and_then(|id| id.as_str()) == Some("device-alpha/eth0")),
+        "expected interface device-alpha/eth0 in graph: {body}"
+    );
+
+    let device_caps = graph
+        .get("device_capabilities")
+        .and_then(|c| c.as_array())
+        .unwrap_or_else(|| panic!("device_capabilities missing or not array: {body}"));
+    assert!(
+        device_caps
+            .iter()
+            .any(|cap| cap.get("type").and_then(|t| t.as_str()) == Some("snmp")),
+        "expected snmp capability in graph: {body}"
+    );
+
+    let filtered_request = QueryRequest {
+        query: r#"in:device_graph device_id:"device-alpha" collector_owned:true include_topology:false"#
+            .to_string(),
+        limit: None,
+        cursor: None,
+        direction: QueryDirection::Next,
+        mode: None,
+    };
+
+    let filtered_response = harness.query(filtered_request).await;
+    let (filtered_status, filtered_body) = read_json(filtered_response).await;
+    assert_eq!(
+        filtered_status,
+        http::StatusCode::OK,
+        "unexpected status on filtered graph query: {filtered_body}"
+    );
+    let filtered_results = filtered_body["results"]
+        .as_array()
+        .unwrap_or_else(|| panic!("filtered results missing or not array: {filtered_body}"));
+    assert_eq!(filtered_results.len(), 1, "expected single filtered row");
+    let filtered_graph = filtered_results[0]
+        .as_object()
+        .unwrap_or_else(|| panic!("filtered graph result is not an object: {filtered_body}"));
+
+    let filtered_interfaces = filtered_graph
+        .get("interfaces")
+        .and_then(|i| i.as_array())
+        .unwrap_or_else(|| panic!("interfaces missing or not array: {filtered_body}"));
+    assert!(
+        filtered_interfaces.is_empty(),
+        "include_topology:false should omit interfaces: {filtered_body}"
+    );
+}
+
+async fn check_device_graph_query_rejects_invalid_device_id(harness: &SrqlTestHarness) {
+    let request = QueryRequest {
+        query: r#"in:device_graph device_id:"device$$alpha""#.to_string(),
+        limit: None,
+        cursor: None,
+        direction: QueryDirection::Next,
+        mode: None,
+    };
+
+    let response = harness.query(request).await;
+    let (status, body) = read_json(response).await;
+
+    assert_eq!(
+        status,
+        http::StatusCode::BAD_REQUEST,
+        "unexpected status: {body}"
+    );
+    assert_eq!(
+        body["error"],
+        serde_json::json!("invalid request: device_id contains invalid character '$'")
+    );
+}
+
+async fn check_timeseries_metrics_query_returns_rows(harness: &SrqlTestHarness) {
+    let request = QueryRequest {
+        query: r#"in:timeseries_metrics device_id:"device-alpha" time:last_1h sort:timestamp:desc"#
+            .to_string(),
+        limit: None,
+        cursor: None,
+        direction: QueryDirection::Next,
+        mode: None,
+    };
+
+    let response = harness.query(request).await;
+    let (status, body) = read_json(response).await;
+
+    assert_eq!(status, http::StatusCode::OK, "unexpected status: {body}");
+    let rows = body["results"]
+        .as_array()
+        .unwrap_or_else(|| panic!("results missing or not array: {body}"));
+    assert!(
+        !rows.is_empty(),
+        "timeseries_metrics should return seeded rows for device-alpha: {body}"
+    );
+    assert!(
+        rows.iter()
+            .all(|row| row.get("uid").and_then(|v| v.as_str()) == Some("device-alpha")),
+        "all rows should belong to device-alpha: {body}"
+    );
+}
+
+async fn check_snmp_metrics_alias_filters_metric_type(harness: &SrqlTestHarness) {
+    let request = QueryRequest {
+        query: r#"in:snmp_metrics device_id:"device-alpha" time:last_1h sort:timestamp:desc"#
+            .to_string(),
+        limit: None,
+        cursor: None,
+        direction: QueryDirection::Next,
+        mode: None,
+    };
+
+    let response = harness.query(request).await;
+    let (status, body) = read_json(response).await;
+
+    assert_eq!(status, http::StatusCode::OK, "unexpected status: {body}");
+    let rows = body["results"]
+        .as_array()
+        .unwrap_or_else(|| panic!("results missing or not array: {body}"));
+    assert!(
+        !rows.is_empty(),
+        "snmp_metrics should return seeded snmp rows: {body}"
+    );
+    assert!(
+        rows.iter()
+            .all(|row| row.get("metric_type").and_then(|v| v.as_str()) == Some("snmp")),
+        "snmp_metrics entity should enforce metric_type=snmp: {body}"
+    );
+}
+
+async fn check_virtualization_inventory_queries(harness: &SrqlTestHarness) {
+    let hosts = QueryRequest {
+        query: r#"in:virtualization_hosts provider:proxmox cluster:lab node:pve-a time:last_1h sort:freshness:desc"#.to_string(),
+        limit: None,
+        cursor: None,
+        direction: QueryDirection::Next,
+        mode: None,
+    };
+
+    let response = harness.query(hosts).await;
+    let (status, body) = read_json(response).await;
+    assert_eq!(
+        status,
+        http::StatusCode::OK,
+        "unexpected hosts body: {body}"
+    );
+    let rows = body["results"].as_array().expect("results array");
+    assert_eq!(rows.len(), 1, "expected one Proxmox host: {body}");
+    assert_eq!(rows[0]["provider"], serde_json::json!("proxmox"));
+    assert_eq!(rows[0]["node"], serde_json::json!("pve-a"));
+    assert_eq!(rows[0]["cluster_name"], serde_json::json!("lab"));
+
+    let guests = QueryRequest {
+        query: "in:virtualization_guests provider:proxmox guest_type:vm vmid:100".to_string(),
+        limit: None,
+        cursor: None,
+        direction: QueryDirection::Next,
+        mode: None,
+    };
+
+    let response = harness.query(guests).await;
+    let (status, body) = read_json(response).await;
+    assert_eq!(
+        status,
+        http::StatusCode::OK,
+        "unexpected guests body: {body}"
+    );
+    let rows = body["results"].as_array().expect("results array");
+    assert_eq!(rows.len(), 1, "expected one Proxmox guest: {body}");
+    assert_eq!(rows[0]["vmid"], serde_json::json!(100));
+    assert_eq!(rows[0]["host_name"], serde_json::json!("pve-a"));
+
+    let datastores = QueryRequest {
+        query: "in:virtualization_datastores provider:proxmox storage:local-zfs active:true"
+            .to_string(),
+        limit: None,
+        cursor: None,
+        direction: QueryDirection::Next,
+        mode: None,
+    };
+
+    let response = harness.query(datastores).await;
+    let (status, body) = read_json(response).await;
+    assert_eq!(
+        status,
+        http::StatusCode::OK,
+        "unexpected datastores body: {body}"
+    );
+    let rows = body["results"].as_array().expect("results array");
+    assert_eq!(rows.len(), 1, "expected one Proxmox datastore: {body}");
+    assert_eq!(rows[0]["storage"], serde_json::json!("local-zfs"));
+    assert_eq!(rows[0]["total_bytes"], serde_json::json!(107374182400i64));
+
+    let guest_nics = QueryRequest {
+        query: r#"in:virtualization_network_interfaces provider:proxmox guest_provider_ref:"proxmox:guest:pve-a:qemu:100" mac:"52:54:00:aa:bb:cc" ip:"10.10.10.20/24""#.to_string(),
+        limit: None,
+        cursor: None,
+        direction: QueryDirection::Next,
+        mode: None,
+    };
+
+    let response = harness.query(guest_nics).await;
+    let (status, body) = read_json(response).await;
+    assert_eq!(
+        status,
+        http::StatusCode::OK,
+        "unexpected guest NIC body: {body}"
+    );
+    let rows = body["results"].as_array().expect("results array");
+    assert_eq!(rows.len(), 1, "expected one Proxmox guest NIC: {body}");
+    assert_eq!(rows[0]["guest_name"], serde_json::json!("vm-100"));
+    assert_eq!(rows[0]["host_name"], serde_json::json!("pve-a"));
+    assert_eq!(
+        rows[0]["ip_addresses"],
+        serde_json::json!(["10.10.10.20/24", "fe80::5054:ff:feaa:bbcc/64"])
+    );
+
+    let ceph = QueryRequest {
+        query: "in:virtualization_storage_systems provider:proxmox storage_system_type:ceph ceph_health:HEALTH_WARN".to_string(),
+        limit: None,
+        cursor: None,
+        direction: QueryDirection::Next,
+        mode: None,
+    };
+
+    let response = harness.query(ceph).await;
+    let (status, body) = read_json(response).await;
+    assert_eq!(status, http::StatusCode::OK, "unexpected ceph body: {body}");
+    let rows = body["results"].as_array().expect("results array");
+    assert_eq!(rows.len(), 1, "expected one Ceph row: {body}");
+    assert_eq!(rows[0]["ceph_health"], serde_json::json!("HEALTH_WARN"));
+}
+
+async fn check_rperf_metrics_queries_still_work(harness: &SrqlTestHarness) {
+    let request = QueryRequest {
+        query: r#"in:rperf_metrics device_id:"device-beta" time:last_1h sort:timestamp:desc"#
+            .to_string(),
+        limit: None,
+        cursor: None,
+        direction: QueryDirection::Next,
+        mode: None,
+    };
+
+    let response = harness.query(request).await;
+    let (status, body) = read_json(response).await;
+
+    assert_eq!(status, http::StatusCode::OK, "unexpected status: {body}");
+    let rows = body["results"]
+        .as_array()
+        .unwrap_or_else(|| panic!("results missing or not array: {body}"));
+    assert!(
+        !rows.is_empty(),
+        "rperf_metrics should return seeded rows for device-beta: {body}"
+    );
+    assert!(
+        rows.iter()
+            .all(|row| row.get("metric_type").and_then(|v| v.as_str()) == Some("rperf")),
+        "rperf_metrics should continue to enforce metric_type=rperf: {body}"
+    );
+}
+
+fn allow_age_skip() -> bool {
+    match std::env::var("SRQL_ALLOW_AGE_SKIP") {
+        Ok(val) => !(val.trim().eq_ignore_ascii_case("false") || val.trim() == "0"),
+        Err(_) => true, // default to skipping when AGE is unavailable
+    }
+}

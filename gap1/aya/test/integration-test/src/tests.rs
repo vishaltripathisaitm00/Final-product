@@ -1,0 +1,51 @@
+#![expect(
+    clippy::self_named_module_files,
+    reason = "the test harness uses a flat tests module"
+)]
+#![expect(clippy::print_stderr, reason = "integration tests print skip reasons")]
+#![expect(
+    clippy::use_debug,
+    reason = "debug formatting aids diagnostics in tests"
+)]
+
+mod array;
+mod bloom_filter;
+mod bpf_probe_read;
+mod btf_map_of_maps;
+mod btf_maps;
+mod btf_relocations;
+mod elf;
+mod feature_probe;
+mod hash_map;
+mod info;
+mod iter;
+mod kprobe;
+mod linear_data_structures;
+mod load;
+mod log;
+mod lpm_trie;
+mod lsm;
+mod map_pin;
+mod maps_disjoint;
+mod per_cpu_array;
+mod perf_event_array;
+mod perf_event_bp;
+mod printk;
+mod prog_array;
+mod prog_test_run;
+mod raw_tracepoint;
+mod rbpf;
+mod relocations;
+mod ring_buf;
+mod sk_lookup;
+mod sk_reuseport;
+mod sk_storage;
+mod smoke;
+mod socket_filter;
+mod stack_trace;
+mod stack_trace_lsm;
+mod strncmp;
+mod tc_netlink;
+mod tcx;
+mod uprobe_cookie;
+mod xdp;

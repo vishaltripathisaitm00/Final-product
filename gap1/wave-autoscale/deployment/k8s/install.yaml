@@ -1,0 +1,242 @@
+---
+# Source: wave-autoscale/templates/service-account.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: wave-autoscale-sa
+  namespace: wave-autoscale
+---
+# Source: wave-autoscale/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: wave-config
+  namespace: wave-autoscale
+  labels:
+    app.kubernetes.io/name: wave-autoscale-config
+    app.kubernetes.io/version: 0.2.2
+    app.kubernetes.io/component: config
+    app.kubernetes.io/part-of: wave-autoscale-enterprise
+data:
+  wave-config.yaml: |-
+    # Wave Autoscale
+    debug: false
+    quiet: false
+  
+    # Data Layer
+    db_url: sqlite:///app/data/wave.db
+    watch_definition_duration: 5000
+    plan_logs_retention: 14d
+    reset_definitions_on_startup: false
+  
+    # Metrics
+    metric_buffer_size_kb: 500000
+    enable_metrics_log: false
+  
+    # API Server
+    host: localhost
+    port: 3024
+  
+    # Web Console
+    web_ui: true
+    web_ui_host: 0.0.0.0
+    web_ui_port: 3025
+  
+    vector:
+      macos_x86_64: https://github.com/vectordotdev/vector/releases/download/v0.30.0/vector-0.30.0-x86_64-apple-darwin.tar.gz
+      macos_aarch64: https://github.com/vectordotdev/vector/releases/download/v0.30.0/vector-0.30.0-x86_64-apple-darwin.tar.gz
+      linux_x86_64: https://github.com/vectordotdev/vector/releases/download/v0.30.0/vector-0.30.0-x86_64-unknown-linux-gnu.tar.gz
+      linux_aarch64: https://github.com/vectordotdev/vector/releases/download/v0.30.0/vector-0.30.0-aarch64-unknown-linux-gnu.tar.gz
+      windows_x86_64: https://github.com/vectordotdev/vector/releases/download/v0.30.0/vector-0.30.0-x86_64-pc-windows-msvc.zip
+    telegraf:
+      macos_x86_64: https://dl.influxdata.com/telegraf/releases/telegraf-1.27.1_darwin_amd64.tar.gz
+      macos_aarch64: https://dl.influxdata.com/telegraf/releases/telegraf-1.27.1_darwin_arm64.tar.gz
+      linux_x86_64: https://dl.influxdata.com/telegraf/releases/telegraf-1.27.1_linux_amd64.tar.gz
+      linux_aarch64: https://dl.influxdata.com/telegraf/releases/telegraf-1.27.1_linux_arm64.tar.gz
+      windows_x86_64: https://dl.influxdata.com/telegraf/releases/telegraf-1.27.1_windows_amd64.zip
+---
+# Source: wave-autoscale/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: wave-definition
+  namespace: wave-autoscale
+  labels:
+    app.kubernetes.io/name: wave-autoscale-definition
+    app.kubernetes.io/version: 0.2.2
+    app.kubernetes.io/component: definition
+    app.kubernetes.io/part-of: wave-autoscale-enterprise
+data:
+  wave-definition.yaml: |
+---
+# Source: wave-autoscale/templates/deployment.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: wa-pvc
+  namespace: wave-autoscale
+  labels:
+    app.kubernetes.io/name: wave-autoscale-pvc
+    app.kubernetes.io/version: 0.2.2
+    app.kubernetes.io/component: data
+    app.kubernetes.io/part-of: wave-autoscale
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+---
+# Source: wave-autoscale/templates/cluster-role-binding.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: node-reader
+rules:
+- apiGroups: [""]
+  resources: ["nodes"]
+  verbs: ["get", "list", "watch"]
+---
+# Source: wave-autoscale/templates/cluster-role-binding.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:  
+  name: istio-admin
+  labels:
+    rbac.authorization.k8s.io/aggregate-to-admin: "true"
+rules:
+- apiGroups: ["config.istio.io", "networking.istio.io", "rbac.istio.io", "authentication.istio.io", "security.istio.io"]
+  resources: ["*"]
+  verbs: ["*"]
+---
+# Source: wave-autoscale/templates/cluster-role-binding.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: wave-autoscale-crb-edit
+  namespace: wave-autoscale
+subjects:
+- kind: ServiceAccount
+  name: wave-autoscale-sa
+  namespace: wave-autoscale
+roleRef:
+  kind: ClusterRole
+  name: edit
+  apiGroup: rbac.authorization.k8s.io
+---
+# Source: wave-autoscale/templates/cluster-role-binding.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: wave-autoscale-crb-node-reader
+  namespace: wave-autoscale
+subjects:
+- kind: ServiceAccount
+  name: wave-autoscale-sa
+  namespace: wave-autoscale
+roleRef:
+  kind: ClusterRole
+  name: node-reader
+  apiGroup: rbac.authorization.k8s.io
+---
+# Source: wave-autoscale/templates/cluster-role-binding.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: wave-autoscale-crb-istio-admin
+  namespace: wave-autoscale
+subjects:
+- kind: ServiceAccount
+  name: wave-autoscale-sa
+  namespace: wave-autoscale
+roleRef:
+  kind: ClusterRole
+  name: istio-admin
+  apiGroup: rbac.authorization.k8s.io
+---
+# Source: wave-autoscale/templates/deployment.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: wave-autoscale-lb-service
+  namespace: wave-autoscale
+  labels:
+    app.kubernetes.io/name: wave-autoscale-lb-service
+    app.kubernetes.io/version: 0.2.2
+    app.kubernetes.io/component: service
+    app.kubernetes.io/part-of: wave-autoscale
+spec:
+  selector:
+    app.kubernetes.io/name: wave-autoscale
+  ports:
+    - name: api-port
+      protocol: TCP
+      port: 3024
+      targetPort: 3024
+    - name: web-ui-port
+      protocol: TCP
+      port: 3025
+      targetPort: 3025
+---
+# Source: wave-autoscale/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wave-autoscale
+  namespace: wave-autoscale
+  labels:
+    app.kubernetes.io/name: wave-autoscale
+    app.kubernetes.io/version: 0.2.2
+    app.kubernetes.io/component: core
+    app.kubernetes.io/part-of: wave-autoscale
+spec:
+  strategy:
+    type: Recreate
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: wave-autoscale
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: wave-autoscale
+        app.kubernetes.io/version: 0.2.2
+        app.kubernetes.io/component: core
+        app.kubernetes.io/part-of: wave-autoscale
+    spec:
+      serviceAccountName: wave-autoscale-sa
+      containers:
+        - name: wave-autoscale
+          image: waveautoscale/wave-autoscale:latest
+          imagePullPolicy: Always
+          command: ["/app/wave-autoscale"]
+          resources:
+            requests:
+              memory: 1Gi
+              cpu: 1000m
+          volumeMounts:
+            - name: wave-config-volume
+              mountPath: /app/config/wave-config.yaml
+              subPath: wave-config.yaml
+            - name: wave-definition-volume
+              mountPath: /app/config/wave-definition.yaml
+              subPath: wave-definition.yaml
+            - name: wa-pvc
+              mountPath: /app/data
+          ports:
+            - name: api-port
+              containerPort: 3024
+              hostPort: 3024
+            - name: web-ui-port
+              containerPort: 3025
+              hostPort: 3025
+      volumes:
+        - name: wave-config-volume
+          configMap:
+            name: wave-config
+        - name: wave-definition-volume
+          configMap:
+            name: wave-definition
+        - name: wa-pvc
+          persistentVolumeClaim:
+            claimName: wa-pvc

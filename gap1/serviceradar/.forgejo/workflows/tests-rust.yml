@@ -1,0 +1,248 @@
+name: Rust Tests
+on:
+  push:
+    paths:
+      - 'rust/rperf-client/**'
+      - 'rust/rperf-server/**'
+      - 'rust/trapd/**'
+      - 'rust/consumers/zen/**'
+      - 'rust/log-collector/**'
+      - 'rust/rdp-adapter/**'
+      - 'rust/rdp-connector-probe/**'
+      - 'rust/srql/**'
+      - '.forgejo/workflows/tests-rust.yml'
+      - 'scripts/ci/install-sfw.sh'
+
+permissions:
+  contents: write
+
+jobs:
+  test-rust:
+    runs-on: ubuntu24
+    env:
+      BUILDBUDDY_ORG_API_KEY: ${{ secrets.BUILDBUDDY_ORG_API_KEY }}
+      SRQL_TEST_DATABASE_URL: ${{ secrets.SRQL_TEST_DATABASE_URL }}
+      SRQL_TEST_ADMIN_URL: ${{ secrets.SRQL_TEST_ADMIN_URL }}
+      SRQL_TEST_DATABASE_CA_CERT: ${{ secrets.SRQL_TEST_DATABASE_CA_CERT }}
+      BAZELISK_HOME: ${{ github.workspace }}/.cache/bazelisk
+    strategy:
+      matrix:
+        include:
+          - project: rust/rperf-client
+            runner: cargo
+          - project: rust/rperf-server
+            runner: bazel
+            bazel_target: //rust/rperf-server:rperf
+          - project: rust/trapd
+            runner: cargo
+          - project: rust/consumers/zen
+            runner: cargo
+          - project: rust/log-collector
+            runner: cargo
+          - project: rust/rdp-adapter
+            runner: cargo
+          - project: rust/rdp-connector-probe
+            runner: cargo
+          - project: rust/srql
+            runner: cargo
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+
+      - name: Install Socket Firewall
+        run: bash scripts/ci/install-sfw.sh
+
+      - name: Cache Bazel artifacts
+        uses: actions/cache@668228422ae6a00e4ad889ee87cd7109ec5666a7
+        with:
+          path: |
+            ${{ env.BAZELISK_HOME }}
+            third_party/bazel-repo-cache
+            third_party/bazel-disk-cache
+            third_party/distdir
+          key: ${{ runner.os }}-bazel-${{ hashFiles('.bazelversion', '.bazelrc', 'MODULE.bazel', 'MODULE.bazel.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bazel-
+
+      - name: Install dependencies
+        run: ./scripts/ci/ensure-forgejo-tools.sh bazel-build
+
+      - name: Install Bazelisk
+        run: ./scripts/install-bazelisk.sh
+
+      - name: Verify Bazel version
+        run: |
+          set -euo pipefail
+          expected="$(tr -d '\r\n' < .bazelversion)"
+          actual="$(bazel --version | awk '{print $NF}')"
+          echo "Expected Bazel: ${expected}"
+          echo "Resolved Bazel: ${actual}"
+          test "${actual}" = "${expected}"
+
+      - name: Report unavailable SRQL fixture secrets
+        if: ${{ matrix.project == 'rust/srql' && (env.SRQL_TEST_DATABASE_URL == '' || env.SRQL_TEST_ADMIN_URL == '' || env.SRQL_TEST_DATABASE_CA_CERT == '') }}
+        run: |
+          {
+            echo "## SRQL Fixture"
+            echo
+            echo "SRQL fixture secrets are unavailable in this workflow context."
+            echo "Skipping rust/srql fixture configuration; tests will run without the external SRQL fixture."
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Configure SRQL fixture database for tests
+        if: ${{ matrix.project == 'rust/srql' && env.SRQL_TEST_DATABASE_URL != '' && env.SRQL_TEST_ADMIN_URL != '' && env.SRQL_TEST_DATABASE_CA_CERT != '' }}
+        env:
+          SRQL_TEST_DATABASE_URL: ${{ secrets.SRQL_TEST_DATABASE_URL }}
+          SRQL_TEST_ADMIN_URL: ${{ secrets.SRQL_TEST_ADMIN_URL }}
+          SRQL_TEST_DATABASE_CA_CERT: ${{ secrets.SRQL_TEST_DATABASE_CA_CERT }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${SRQL_TEST_DATABASE_URL:-}" ] || [ -z "${SRQL_TEST_ADMIN_URL:-}" ]; then
+            echo "SRQL fixture DSNs must be configured via SRQL_TEST_DATABASE_URL and SRQL_TEST_ADMIN_URL secrets." >&2
+            exit 1
+          fi
+
+          if [ -z "${SRQL_TEST_DATABASE_CA_CERT:-}" ]; then
+            echo "SRQL_TEST_DATABASE_CA_CERT secret must be configured to verify SRQL fixture TLS." >&2
+            exit 1
+          fi
+
+          ca_file="${RUNNER_TEMP}/srql-fixture-ca.crt"
+          printf "%s" "${SRQL_TEST_DATABASE_CA_CERT}" > "${ca_file}"
+
+          {
+            echo "PGSSLROOTCERT=${ca_file}"
+            echo "SRQL_TEST_DATABASE_CA_CERT_FILE=${ca_file}"
+          } >> "$GITHUB_ENV"
+
+      - name: Check SRQL fixture reachability
+        if: ${{ matrix.project == 'rust/srql' && env.SRQL_TEST_DATABASE_URL != '' && env.SRQL_TEST_ADMIN_URL != '' && env.SRQL_TEST_DATABASE_CA_CERT != '' }}
+        env:
+          SRQL_TEST_ADMIN_URL: ${{ secrets.SRQL_TEST_ADMIN_URL }}
+        run: |
+          set -euo pipefail
+
+          if python3 - <<'PY'
+          import os
+          import re
+          import socket
+          import sys
+          from urllib.parse import urlparse, unquote
+
+          raw = os.environ["SRQL_TEST_ADMIN_URL"].strip()
+          host = ""
+          port = 5432
+
+          if "://" in raw:
+              parsed = urlparse(raw)
+              host = parsed.hostname or ""
+              port = parsed.port or 5432
+          else:
+              fields = dict(
+                  (key, unquote(value.strip("'\"")))
+                  for key, value in re.findall(r"(\w+)=('[^']*'|\"[^\"]*\"|\S+)", raw)
+              )
+              host = fields.get("host", "")
+              port = int(fields.get("port", "5432"))
+
+          if not host:
+              print("unable to resolve SRQL fixture host from SRQL_TEST_ADMIN_URL", file=sys.stderr)
+              sys.exit(1)
+
+          try:
+              with socket.create_connection((host, port), timeout=10):
+                  print(f"SRQL fixture reachable at {host}:{port}")
+          except OSError as exc:
+              print(f"SRQL fixture unreachable at {host}:{port}: {exc}", file=sys.stderr)
+              sys.exit(1)
+          PY
+          then
+            exit 0
+          fi
+
+          {
+            echo "SRQL_TEST_DATABASE_URL="
+            echo "SRQL_TEST_ADMIN_URL="
+            echo "SRQL_TEST_DATABASE_CA_CERT="
+            echo "PGSSLROOTCERT="
+            echo "SRQL_TEST_DATABASE_CA_CERT_FILE="
+          } >> "$GITHUB_ENV"
+
+          {
+            echo "## SRQL Fixture"
+            echo
+            echo "SRQL fixture secrets are configured, but the fixture service is unreachable from this runner."
+            echo "Falling back to non-fixture SRQL tests for this workflow run."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Configure remote cache
+        if: ${{ env.BUILDBUDDY_ORG_API_KEY != '' }}
+        run: |
+          umask 077
+          printf 'common --remote_header=x-buildbuddy-api-key=%s\n' "${BUILDBUDDY_ORG_API_KEY}" > .bazelrc.remote
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8
+        with:
+          toolchain: stable
+          components: clippy
+
+      - name: Cache Cargo registry
+        if: ${{ matrix.runner == 'cargo' }}
+        uses: actions/cache@668228422ae6a00e4ad889ee87cd7109ec5666a7
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Cache Cargo build
+        if: ${{ matrix.runner == 'cargo' }}
+        uses: actions/cache@668228422ae6a00e4ad889ee87cd7109ec5666a7
+        with:
+          path: ${{ matrix.project }}/target
+          key: ${{ runner.os }}-cargo-build-${{ matrix.project }}-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Install Cargo Audit
+        if: ${{ matrix.project == 'rust/rdp-connector-probe' }}
+        run: sfw cargo install cargo-audit --locked --version 0.22.1
+
+      - name: Audit RDP connector probe dependencies
+        if: ${{ matrix.project == 'rust/rdp-connector-probe' }}
+        run: |
+          cd rust/rdp-connector-probe
+          sfw cargo audit --deny warnings \
+            --ignore RUSTSEC-2023-0071 \
+            --ignore RUSTSEC-2023-0089 \
+            --ignore RUSTSEC-2024-0436
+
+          {
+            echo "## RDP Connector Probe RustSec Audit"
+            echo
+            echo "Known accepted advisories for the review-only IronRDP connector probe:"
+            echo "- RUSTSEC-2023-0071: rsa Marvin timing issue via sspi/picky; no fixed upgrade available in IronRDP 0.8.0 tree."
+            echo "- RUSTSEC-2023-0089: atomic-polyfill unmaintained via optional smart-card stack."
+            echo "- RUSTSEC-2024-0436: paste unmaintained via cryptoki/smart-card stack."
+            echo
+            echo "Any additional RustSec vulnerability or warning fails this job."
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Run Clippy
+        if: ${{ matrix.runner == 'cargo' }}
+        run: |
+          cd ${{ matrix.project }}
+          sfw cargo clippy -- -D warnings
+
+      - name: Run Tests
+        if: ${{ matrix.runner == 'cargo' }}
+        env:
+          DOCKER_BUILDKIT: 1
+        run: |
+          cd ${{ matrix.project }}
+          sfw cargo test
+
+      - name: Build Bazel target
+        if: ${{ matrix.runner == 'bazel' }}
+        run: |
+          bazel build ${{ matrix.bazel_target }}

@@ -1,0 +1,23 @@
+load("@io_bazel_rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "internal",
+    srcs = [
+        "doc.go",
+        "internal_cgo.go",
+        "internal_cross.go",
+    ],
+    cgo = True,
+    cdeps = ["//simulator/ms-tpm-20-ref:ms_tpm_20_ref"],
+    copts = [
+        "-fno-sanitize=all",  # relax sanitizer checks for this test-only dependency
+    ],
+    importpath = "github.com/google/go-tpm-tools/simulator/internal",
+    visibility = ["//simulator:__subpackages__"],
+)
+
+alias(
+    name = "go_default_library",
+    actual = ":internal",
+    visibility = ["//simulator:__subpackages__"],
+)

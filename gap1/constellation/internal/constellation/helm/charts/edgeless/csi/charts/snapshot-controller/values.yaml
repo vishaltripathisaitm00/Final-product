@@ -1,0 +1,14 @@
+snapshotController:
+  replicas: 2
+  snapshotController:
+    image:
+      repository: registry.k8s.io/sig-storage/snapshot-controller
+      tag: v8.4.0@sha256:b845f4bbc34d70bd84e92f8021f47704df1de3dbabbd8289969651360b39d605
+    imagePullPolicy: IfNotPresent
+snapshotWebhook:
+  replicas: 1
+  webhook:
+    image:
+      repository: registry.k8s.io/sig-storage/snapshot-validation-webhook
+      tag: v8.1.1@sha256:979842f9a6c23ae1b2ddd26603c27412dfc4d3c027d9cda1cb87a67b91ae9ac8
+    imagePullPolicy: IfNotPresent

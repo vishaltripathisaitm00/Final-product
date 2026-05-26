@@ -1,0 +1,739 @@
+<!-- OPENSPEC:START -->
+# OpenSpec Instructions
+
+These instructions are for AI assistants working in this project.
+
+Always open `@/openspec/AGENTS.md` when the request:
+- Mentions planning or proposals (words like proposal, spec, change, plan)
+- Introduces new capabilities, breaking changes, architecture shifts, or big performance/security work
+- Sounds ambiguous and you need the authoritative spec before coding
+
+Use `@/openspec/AGENTS.md` to learn:
+- How to create and apply change proposals
+- Spec format and conventions
+- Project structure and guidelines
+
+Keep this managed block so 'openspec update' can refresh the instructions.
+
+<!-- OPENSPEC:END -->
+
+# Codex Agent Guide for ServiceRadar
+
+This repository hosts the ServiceRadar monitoring platform. Use this file as the canonical guide when operating as a Codex agent.
+
+## Project Overview
+
+ServiceRadar is a multi-component system made up of Go services (core, sync, registry, agent, faker), a Rust-based SRQL service, CNPG/Timescale storage, a Next.js web UI, and supporting tooling. The repo contains Bazel and Go module definitions alongside Docker/Bazel image targets.
+
+## Repository Layout
+
+- `go/cmd/` – Go binaries (agent, cli, data-services, faker, db-event-writer, tools).
+- `go/pkg/` – Shared Go packages: identity map, registry, sync integrations, database clients.
+- `rust/srql/` – SRQL translator/service backed by Diesel + CNPG.
+- `docs/docs/` – User and architecture documentation (notably `architecture.md`, `agents.md`).
+- `k8s/demo/` – Demo cluster manifests (faker, core, sync, CNPG, etc.).
+- `docker/`, `docker/images/` – Container builds and push targets.
+- `elixir/web-ng/` – Phoenix (next-gen) UI/API monolith.
+- `proto/` – Protobuf definitions and generated Go code.
+
+## Per-Directory Agent Guides
+
+This file applies repo-wide, but subdirectories may include their own `AGENTS.md` with more specific rules; always read and follow the closest one to the code you are editing.
+
+- `elixir/web-ng/AGENTS.md` – Phoenix/Elixir/LiveView/Ecto/HEEx guidelines (must follow for any `elixir/web-ng/**` changes).
+
+## Build & Test Commands
+
+- General Go lint/test: `make lint`, `make test`.
+- Focused Go packages: `go test ./go/pkg/...`.
+- SRQL (Rust) integration tests: `cd rust/srql && cargo test`.
+- Bazel tests/images: `bazel test --config=remote //...`, `bazel run //docker/images:<target>_push`.
+- First-party Wasm plugins: `make build_wasm_plugins`, `make push_wasm_plugins`, `make verify_wasm_plugins`. Bazel fetches the pinned TinyGo toolchain automatically; local `oras` is still required for publish/inspect workflows. `make push_all` is the container-image path; `make push_all_release` adds the Wasm publish/sign/verify path for release-style runs.
+- Bazel-managed Rust dep refresh: `scripts/update-rust-bazel-deps.sh [repin-mode] [verify-target]` or `make update-rust-deps REPIN=workspace`.
+- Elixir workspace quality contract: `./scripts/elixir_quality.sh --project elixir/<project>` and add `--phoenix` for Phoenix apps such as `elixir/web-ng`.
+
+Prefer Bazel targets when modifying code that already has BUILD files. Always run gofmt/cargo fmt where applicable (Go formatting handled by `gofmt`, Rust by `cargo fmt`).
+
+## Socket Firewall
+
+Prefer Socket Firewall for supported dependency-fetching commands. Prefix JavaScript/TypeScript package manager calls with `sfw`, especially `npm` commands such as `sfw npm ci`, `sfw npm install`, and `sfw npm run ...` when the command may fetch packages. Also use `sfw` for supported Python and Rust package managers (`pip`, `uv`, and `cargo`) when they may download dependencies. Web-NG uses Bun for asset builds; prefix Bun package-manager invocations with `sfw` in CI and Bazel release tooling as a best-effort firewall even though Socket Firewall Free only officially guarantees npm/yarn/pnpm for JavaScript. Socket Firewall Free does not currently support Go, Bazel, or Hex/Mix, so do not wrap those commands unless Socket adds support.
+
+## Coding Guidelines
+
+- **Go**: run `gofmt` on modified files; keep imports organized; favor existing helper utilities in `pkg/`. Avoid introducing new dependencies without updating `go.mod` and Bazel `MODULE.bazel`/`MODULE.bazel.lock` if required.
+- **Rust**: run `cargo fmt` + `cargo clippy` on touched crates (notably `rust/srql`); leverage existing Diesel helpers + CNPG pooling utilities before adding new abstractions.
+- **Docs**: place new operational runbooks under `docs/docs/`; keep Markdown ASCII only.
+
+## Iron Laws
+
+- **LiveView**: no database queries in disconnected mount. Use streams for lists larger than 100 items. Check `connected?/1` before PubSub subscribe.
+- **Ecto**: never use `:float` for money. Always pin values with `^` in queries. Use separate queries for `has_many`, `JOIN` for `belongs_to`.
+- **Oban**: jobs must be idempotent. Args use string keys. Never store structs in args.
+- **Security**: no `String.to_atom/1` with user input. Authorize in every LiveView `handle_event`. Never use `raw/1` with untrusted content.
+- **OTP**: no process without a runtime reason. Supervise all long-lived processes.
+- **Elixir**: declare `@external_resource` for compile-time files. Wrap third-party library APIs behind project-owned modules. Never use `assign_new` for values refreshed every mount.
+
+## Operational Runbooks
+
+Reference `docs/docs/agents.md` for: faker deployment details, CNPG truncate/reseed steps, materialized view recreation, and stream replay commands. Use those instructions whenever resetting the demo environment or investigating canonical device counts.
+
+## Common Commands & Tips
+
+- Check demo pods: `kubectl get pods -n demo`.
+- Scale sync: `kubectl scale deployment/serviceradar-sync -n demo --replicas=<n>`.
+- GH client is installed and authenticated
+- 'bb' (BuildBuddy) client is available for any build issues
+- bazel is our build system, we use it to build and push images
+- Sysmon-vm hostfreq sampler buffers ~5 minutes of 250 ms samples; keep gateways querying at least once per retention window so cached CPU data stays fresh.
+
+## Demo Namespace Helm Refresh
+
+- Build and push release artifacts: `make build` then `make push_all`.
+- Deploy to demo: `helm upgrade --install serviceradar ./helm/serviceradar -n demo -f helm/serviceradar/values-demo.yaml --set global.imageTag="sha-<git-sha>" --rollback-on-failure`.
+  - `values-demo.yaml` carries the `external-dns` annotation for `demo-gw.serviceradar.cloud`; using only `values.yaml` will drop the DNS record.
+- `values-demo.yaml` is an overlay on top of `values.yaml`, not a full copy of every chart value. Missing keys usually mean "inherit the default chart value."
+- Demo pins ServiceRadar workloads to immutable `sha-...` tags via `global.imageTag`; use `image.digests` only when you need per-service overrides.
+- Demo admission is Kyverno-enforced. Images admitted to `demo` must be signed with the release key that matches `docs/cosign.pub`; local `~/.cosign/cosign.key` signatures will not pass cluster policy.
+- Local convenience helper: `sr_demo_deploy <sha-...|git-sha>`
+  - Defined in `~/.zshrc`
+  - Example: `sr_demo_deploy ad617c5f8a067f1e3e93872704754b9f7d006697`
+  - If the function is not loaded in the current shell yet, run `source ~/.zshrc`
+- Sanity check: `kubectl get pods -n demo` and `helm status serviceradar -n demo`.
+
+### Fast Path: web-ng-only demo refresh
+
+Use this when the diff only touches `elixir/web-ng/**` and you want a faster `demo` rollout without rerunning the full container publish graph.
+
+1. Confirm the scope is narrow:
+   - `git diff --name-only <currently-deployed-sha>..HEAD`
+   - If only `elixir/web-ng/**` changed, rebuild just `serviceradar-web-ng` and copy the other images forward to the new immutable tag.
+2. Copy unchanged images from the current demo tag to the new tag:
+   - `/tmp/gobin/crane cp registry.carverauto.dev/serviceradar/<image>:sha-<old> registry.carverauto.dev/serviceradar/<image>:sha-<new>`
+   - Repeat for `serviceradar-agent`, `serviceradar-agent-gateway`, `serviceradar-core-elx`, `serviceradar-datasvc`, `serviceradar-db-event-writer`, `serviceradar-faker`, `serviceradar-flow-collector`, `serviceradar-log-collector`, `serviceradar-rperf-client`, `serviceradar-tools`, `serviceradar-trapd`, `serviceradar-zen`, and `arancini`.
+3. Rebuild the production `web-ng` release locally:
+   - `cd elixir/web-ng`
+   - `MIX_ENV=prod HEX_HTTP_CONCURRENCY=1 HEX_HTTP_TIMEOUT=120 mix deps.compile`
+   - `MIX_ENV=prod HEX_HTTP_CONCURRENCY=1 HEX_HTTP_TIMEOUT=120 mix compile`
+   - `MIX_ENV=prod HEX_HTTP_CONCURRENCY=1 HEX_HTTP_TIMEOUT=120 mix assets.deploy`
+   - `MIX_ENV=prod HEX_HTTP_CONCURRENCY=1 HEX_HTTP_TIMEOUT=120 mix release --path /tmp/serviceradar_web_ng_release_<shortsha>`
+4. Package and push the new `web-ng` image directly with `crane`:
+   - `tar --owner=10001 --group=10001 --transform='s,^,app/,' -cf /tmp/serviceradar_web_ng_layer_<shortsha>.tar -C /tmp/serviceradar_web_ng_release_<shortsha> .`
+   - `/tmp/gobin/crane append --platform linux/amd64 -b index.docker.io/hexpm/elixir:1.19.4-erlang-28.3-debian-bookworm-20251208-slim -f /tmp/serviceradar_web_ng_layer_<shortsha>.tar -t registry.carverauto.dev/serviceradar/serviceradar-web-ng:sha-<new>`
+   - `/tmp/gobin/crane mutate --platform linux/amd64 --tag registry.carverauto.dev/serviceradar/serviceradar-web-ng:sha-<new> --entrypoint /app/bin/serviceradar_web_ng --cmd start --env HOME=/app --env PATH=/app/bin:/usr/local/bin:/usr/bin:/bin --env PHX_SERVER=true --env MIX_ENV=prod --exposed-ports 4000/tcp --user 10001:10001 --workdir /app registry.carverauto.dev/serviceradar/serviceradar-web-ng:sha-<new>`
+5. Sign the new `web-ng` tag with the release signer, not a local key:
+   - Port-forward OpenBao if needed: `kubectl port-forward -n vault svc/openbao 18200:8200`
+   - Exchange the Forgejo runner service account token for a Vault token and set `VAULT_ADDR=http://127.0.0.1:18200`
+   - `export COSIGN_KEY_REF=hashivault://cosign-release`
+   - `export COSIGN_YES=true COSIGN_DOCKER_MEDIA_TYPES=1 COSIGN_REFERRERS_MODE=legacy COSIGN_TLOG_UPLOAD=true`
+   - `cosign sign --key "$COSIGN_KEY_REF" registry.carverauto.dev/serviceradar/serviceradar-web-ng:sha-<new>`
+6. Patch the Argo app override instead of editing chart values for one-off demo tests:
+   - `kubectl patch application -n argocd serviceradar-demo-prod --type merge -p '{"spec":{"source":{"helm":{"parameters":[{"name":"global.imageTag","value":"sha-<new>"}]}}}}'`
+7. Watch the rollout to completion:
+   - `kubectl get application -n argocd serviceradar-demo-prod -o jsonpath='{.status.sync.status}{"|"}{.status.health.status}{"|"}{.status.operationState.phase}{"\n"}'`
+   - `kubectl get deploy -n demo serviceradar-web-ng serviceradar-core serviceradar-agent serviceradar-tools -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{range .spec.template.spec.containers[*]}{.image}{" "}{end}{"\n"}{end}'`
+   - Expect temporary `OutOfSync|Healthy|Running` or `Synced|Progressing|Running` while hook jobs such as runtime cert generation or NATS credential generation complete.
+   - Finish only when Argo reports `Synced|Healthy|Succeeded` and the key `demo` pods are `Running` on `sha-<new>`.
+
+## Docker Compose Refresh
+
+- Build and publish release artifacts from the current commit: `make build` then `make push_all`.
+- Capture the tag for compose: `git rev-parse HEAD` and use `APP_TAG=sha-<sha>`.
+- Pull fresh images: `APP_TAG=sha-<sha> docker compose pull`.
+- Restart the stack: `APP_TAG=sha-<sha> docker compose up -d --force-recreate`.
+- Verify: `docker compose ps` (one-shot jobs like cert-generator/config-updater exit once finished).
+
+## Local Development with Docker CNPG
+
+Use this quick playbook when running `mix phx.server` locally and connecting to the CNPG instance in Docker on the same machine. This is the fastest iteration loop for testing changes.
+
+### 1. Ensure Docker Compose is Running
+
+Make sure CNPG is accessible on port 5455:
+
+```bash
+cd docker/compose
+APP_TAG=sha-<commit> docker compose up -d cnpg
+```
+
+### 2. Copy Client Certs to a Local Directory (one-time setup)
+
+```bash
+mkdir -p .local-dev-certs
+sudo cp /var/lib/docker/volumes/serviceradar_cert-data/_data/{root.pem,workstation.pem,workstation-key.pem} .local-dev-certs/
+sudo chown -R $USER:$USER .local-dev-certs
+```
+
+Note: `.local-dev-certs/` is already in `.gitignore`.
+
+### 3. Run Phoenix Locally
+
+```bash
+cd elixir/web-ng
+CNPG_HOST=localhost CNPG_PORT=5455 CNPG_SSL_MODE=verify-full \
+  CNPG_CERT_DIR=/home/<user>/serviceradar/.local-dev-certs \
+  CNPG_TLS_SERVER_NAME=cnpg \
+  mix phx.server
+```
+
+Or for local testing without network:
+
+```bash
+CNPG_HOST=localhost CNPG_PORT=5455 CNPG_SSL_MODE=verify-full \
+  CNPG_CERT_DIR=$PWD/../.local-dev-certs CNPG_TLS_SERVER_NAME=cnpg \
+  mix phx.server
+```
+
+### 4. Access the App
+
+- Web UI: http://localhost:4000
+- Dev Mailbox: http://localhost:4000/dev/mailbox (for testing auth emails)
+- Live Dashboard: http://localhost:4000/dev/dashboard
+
+### Troubleshooting
+
+- **Port 4000 already in use**: Kill any stale beam processes with `pkill -f beam.smp`
+- **binary_to_existing_atom error**: Ensure you've run `mix compile --force` after updates
+
+## Web-NG Dashboard Visual Testing Loop
+
+Use this when iterating on screenshot-driven dashboard or shell design work in `elixir/web-ng/`.
+
+1. Keep the reference image in a local ignored path such as `tmp/dashboard-reference.png`. Do not commit screenshot references unless explicitly requested.
+2. Build static assets after JS/CSS changes:
+
+```bash
+cd elixir/web-ng/assets
+sfw npm run build:js
+sfw npm run build:css
+```
+
+3. Start Phoenix locally with noisy background services disabled for visual testing when you need to exercise the real LiveView route:
+
+```bash
+cd elixir/web-ng
+DATASVC_ENABLED=false SERVICE_HEARTBEAT_ENABLED=false SERVICERADAR_WEB_NG_OBAN_ENABLED=false \
+  SERVICERADAR_GOD_VIEW_RUNTIME_GRAPH_AUTO_REFRESH=false \
+  CNPG_HOST=localhost CNPG_PORT=5455 CNPG_USERNAME=serviceradar CNPG_PASSWORD=serviceradar \
+  CNPG_DATABASE=serviceradar_web_ng_dev CNPG_SSL_MODE=disable \
+  PHX_HOST=localhost SERVICERADAR_DEV_ROUTES=true mix phx.server
+```
+
+When pointing this loop at the Kubernetes `demo` CNPG instance, keep the port-forward and password material outside the repo:
+
+```bash
+kubectl port-forward -n demo svc/cnpg-pooler-rw 5455:5432
+kubectl get secret serviceradar-db-credentials -n demo -o jsonpath='{.data.password}' | base64 -d > tmp/demo-cnpg-current-password
+chmod 600 tmp/demo-cnpg-current-password
+```
+
+Then set `CNPG_PASSWORD="$(cat ../../tmp/demo-cnpg-current-password)"` in the Phoenix command from `elixir/web-ng/` and use `CNPG_DATABASE=serviceradar`.
+
+If the local CNPG requires TLS, use the standard cert-backed command from the Local Development with Docker CNPG section instead. A repeated `Unknown CA` error means the cert bundle does not match the CNPG server; refresh the local certs before relying on the LiveView route. If Phoenix or CNPG is not needed for the current visual pass, create a temporary ignored harness under `tmp/` that loads `elixir/web-ng/priv/static/assets/css/app.css` and mirrors the rendered dashboard HTML.
+
+4. Capture browser screenshots with Playwright or Chromium against `http://localhost:4000/dashboard` after logging in. Use desktop and mobile viewports and compare against the reference:
+
+```bash
+npx playwright install chromium
+npx playwright screenshot --viewport-size=1680,945 http://localhost:4000/dashboard tmp/dashboard-desktop.png
+npx playwright screenshot --viewport-size=390,844 http://localhost:4000/dashboard tmp/dashboard-mobile.png
+```
+
+If using the ignored Playwright harness under `tmp/playwright-harness/`, run the repo-root spec with `NODE_PATH` so `@playwright/test` resolves from that harness:
+
+```bash
+NODE_PATH=$PWD/tmp/playwright-harness/node_modules \
+  DASHBOARD_PREVIEW_EMAIL=root@localhost \
+  DASHBOARD_PREVIEW_PASSWORD_FILE=tmp/demo-cnpg/dashboard-password \
+  tmp/playwright-harness/node_modules/.bin/playwright test tmp/live-dashboard.spec.js --reporter=line --timeout=120000
+```
+
+For a temporary local harness, capture the file URL instead:
+
+```bash
+npx playwright screenshot --viewport-size=1680,945 file://$PWD/tmp/dashboard-visual-harness.html tmp/dashboard-desktop.png
+```
+
+5. For canvas-heavy dashboard work, verify the screenshot is not blank and that the deck.gl canvas is present. A quick smoke check is to inspect `#ops-traffic-map` in the browser and confirm the canvas dimensions are non-zero.
+
+## Web-NG Remote Dev (CNPG)
+
+Use this playbook to run `elixir/web-ng/` on a workstation while connecting to the existing CNPG instance running on the docker host (example: `192.168.2.134`).
+
+### 1. Publish CNPG on the docker host
+
+- By default, CNPG is bound to loopback only. To allow LAN access, set these in the docker host `.env` (or export them before running compose):
+  - `CNPG_PUBLIC_BIND=0.0.0.0` (or a specific LAN interface IP)
+  - `CNPG_PUBLIC_PORT=5455`
+
+### 2. Ensure CNPG TLS cert supports IP-based clients (verify-full)
+
+- If clients will connect by IP with `CNPG_SSL_MODE=verify-full`, add the host IP to the CNPG server cert SAN:
+  - `CNPG_CERT_EXTRA_IPS=192.168.2.134`
+  - Regenerate certs: `CNPG_CERT_EXTRA_IPS=192.168.2.134 docker compose up cert-generator`
+  - Restart CNPG (and ensure bind env vars are applied): `CNPG_PUBLIC_BIND=0.0.0.0 CNPG_PUBLIC_PORT=5455 docker compose up -d --force-recreate cnpg`
+
+### 3. Copy workstation client certs (keep out of git)
+
+- Determine the cert volume name: `docker volume ls | rg 'cert-data'`
+- Copy out these files from the volume to a private directory on your workstation:
+  - `root.pem`
+  - `workstation.pem`
+  - `workstation-key.pem`
+
+### 4. Run Phoenix from your workstation
+
+```bash
+cd elixir/web-ng
+export CNPG_HOST=192.168.2.134
+export CNPG_PORT=5455
+export CNPG_DATABASE=serviceradar
+export CNPG_USERNAME=serviceradar
+export CNPG_PASSWORD=serviceradar
+export CNPG_SSL_MODE=verify-full
+export CNPG_CERT_DIR=/path/to/private/serviceradar-certs
+mix phx.server
+```
+
+## Local mTLS ERTS Cluster (web-ng + agent-gateway)
+
+Use this when validating TLS distribution locally without Docker. This keeps `web-ng` and `serviceradar_agent_gateway` joined over mTLS ERTS.
+
+### 1. Generate local mTLS certs for distribution
+
+```bash
+mkdir -p tmp/serviceradar-certs tmp/ssl_dist tmp/logs
+sudo CERT_DIR="$PWD/tmp/serviceradar-certs" bash docker/compose/generate-certs.sh
+sudo chown -R "$USER:$USER" tmp/serviceradar-certs
+```
+
+### 2. Create ssl_dist config files that point at local cert paths
+
+```bash
+cp docker/compose/ssl_dist.web.conf tmp/ssl_dist/web.conf
+cp docker/compose/ssl_dist.gateway.conf tmp/ssl_dist/gateway.conf
+sed -i "s#/etc/serviceradar/certs#$PWD/tmp/serviceradar-certs#g" tmp/ssl_dist/*.conf
+```
+
+### 3. Copy Docker CNPG TLS certs for web-ng (if using local docker CNPG)
+
+```bash
+mkdir -p tmp/serviceradar-docker-certs
+sudo cp /var/lib/docker/volumes/serviceradar_cert-data/_data/{root.pem,workstation.pem,workstation-key.pem} tmp/serviceradar-docker-certs/
+sudo chown -R "$USER:$USER" tmp/serviceradar-docker-certs
+```
+
+### 4. Start agent gateway with TLS distribution (use 127.0.0.1 names)
+
+```bash
+ERL_FLAGS="-name serviceradar_agent_gateway@127.0.0.1 -setcookie serviceradar_dev_cookie -proto_dist inet_tls -ssl_dist_optfile $PWD/tmp/ssl_dist/gateway.conf" \
+CLUSTER_ENABLED=true CLUSTER_STRATEGY=epmd \
+CLUSTER_HOSTS=serviceradar_web_ng@127.0.0.1 \
+ENABLE_TLS_DIST=true SSL_DIST_OPTFILE=$PWD/tmp/ssl_dist/gateway.conf \
+SPIFFE_CERT_DIR=$PWD/tmp/serviceradar-certs \
+GATEWAY_PARTITION_ID=local GATEWAY_ID=gateway-local-1 GATEWAY_DOMAIN=local GATEWAY_CAPABILITIES=icmp,tcp \
+nohup mix run --no-halt > $PWD/tmp/logs/gateway-local.log 2>&1 &
+```
+
+### 5. Start web-ng with TLS distribution + CNPG
+
+```bash
+ERL_FLAGS="-name serviceradar_web_ng@127.0.0.1 -setcookie serviceradar_dev_cookie -proto_dist inet_tls -ssl_dist_optfile $PWD/tmp/ssl_dist/web.conf" \
+CLUSTER_ENABLED=true CLUSTER_STRATEGY=epmd \
+CLUSTER_HOSTS=serviceradar_agent_gateway@127.0.0.1 \
+CLUSTER_TLS_ENABLED=true SSL_DIST_OPTFILE=$PWD/tmp/ssl_dist/web.conf \
+CNPG_HOST=localhost CNPG_PORT=5455 CNPG_USERNAME=serviceradar CNPG_PASSWORD=serviceradar \
+CNPG_DATABASE=serviceradar_web_ng_dev CNPG_SSL_MODE=verify-ca \
+CNPG_CA_FILE=$PWD/tmp/serviceradar-docker-certs/root.pem \
+CNPG_CERT_FILE=$PWD/tmp/serviceradar-docker-certs/workstation.pem \
+CNPG_KEY_FILE=$PWD/tmp/serviceradar-docker-certs/workstation-key.pem \
+PHX_HOST=localhost SERVICERADAR_DEV_ROUTES=true SERVICERADAR_LOCAL_MAILER=true \
+nohup mix phx.server > $PWD/tmp/logs/web-ng.log 2>&1 &
+```
+
+### 6. Verify cluster membership via observer node
+
+```bash
+cat > tmp/ssl_dist/observer.conf <<EOF
+[{server, [
+  {certfile, "$PWD/tmp/serviceradar-certs/workstation.pem"},
+  {keyfile, "$PWD/tmp/serviceradar-certs/workstation-key.pem"},
+  {cacertfile, "$PWD/tmp/serviceradar-certs/root.pem"},
+  {verify, verify_peer},
+  {fail_if_no_peer_cert, true},
+  {secure_renegotiate, true},
+  {depth, 2}
+]},
+{client, [
+  {certfile, "$PWD/tmp/serviceradar-certs/workstation.pem"},
+  {keyfile, "$PWD/tmp/serviceradar-certs/workstation-key.pem"},
+  {cacertfile, "$PWD/tmp/serviceradar-certs/root.pem"},
+  {verify, verify_peer},
+  {secure_renegotiate, true},
+  {depth, 2}
+]}].
+EOF
+
+ERL_FLAGS="-name observer@127.0.0.1 -setcookie serviceradar_dev_cookie -proto_dist inet_tls -ssl_dist_optfile $PWD/tmp/ssl_dist/observer.conf" \
+elixir -e 'IO.inspect(:rpc.call(:\"serviceradar_agent_gateway@127.0.0.1\", Node, :list, []))'
+```
+
+Note: using `@127.0.0.1` avoids the ERTS error `System running to use fully qualified hostnames` that you get with `@localhost`.
+
+## Docker Compose mTLS ERTS (IEx/remote)
+
+When using the Docker Compose stack, TLS distribution is enabled via `/etc/serviceradar/ssl_dist.conf` and certs live under `/etc/serviceradar/certs`.
+Use the release `remote` command from inside the containers so node names resolve on the Docker network:
+
+```bash
+docker exec -it serviceradar-web-ng-mtls /app/bin/serviceradar_web_ng remote
+docker exec -it serviceradar-core-elx-mtls /app/bin/serviceradar_core_elx remote
+docker exec -it serviceradar-agent-gateway-mtls /app/bin/serviceradar_agent_gateway remote
+```
+
+If you need a host-side IEx shell, run a one-off container on the same Docker network with the cert volume mounted so the TLS cert paths resolve:
+
+```bash
+CERT_VOLUME=$(docker volume ls --format '{{.Name}}' | rg 'cert-data' | head -n1)
+docker run --rm -it --network serviceradar-net \
+  -v "${CERT_VOLUME}:/etc/serviceradar/certs" \
+  registry.carverauto.dev/serviceradar/serviceradar-web-ng:sha-<sha> \
+  /app/bin/serviceradar_web_ng remote
+```
+
+If distribution fails with `bad_cert` or `hostname_check_failed` for `agent-gateway`, rerun `docker compose run --rm cert-generator` to refresh certs after updating `docker/compose/generate-certs.sh`.
+If you see `hostname_check_failed` for `core-elx`, ensure the core certificate SAN list includes `DNS:core-elx` (and `core`, `serviceradar-core`) in `docker/compose/generate-certs.sh`, then rerun the cert generator.
+
+## Edge Onboarding Testing with Docker mTLS Stack
+
+Use this playbook to test edge onboarding functionality (e.g., sysmon checker mTLS bootstrap) against the Docker Compose mTLS stack.
+
+### 1. Get Admin Credentials
+
+The config-updater container generates admin credentials at startup:
+
+```bash
+cd docker/compose
+docker compose logs config-updater 2>&1 | grep -E "(Username|Password)"
+```
+
+Look for output like:
+```
+Username: admin
+Password: HaM5aHNMqLFA9gtq
+```
+
+### 2. Obtain a JWT Token
+
+Authenticate against the Core API (port 8090) using the credentials:
+
+```bash
+curl -s -X POST http://localhost:8090/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"<PASSWORD>"}' | jq -r '.access_token' > /tmp/jwt_token.txt
+```
+
+### 3. Find Available Gateways and Agents
+
+```bash
+# List gateways
+curl -s "http://localhost:8090/api/gateways" \
+  -H "Authorization: Bearer $(cat /tmp/jwt_token.txt)" | jq '.[].gateway_id'
+
+# List agents
+curl -s "http://localhost:8090/api/admin/agents" \
+  -H "Authorization: Bearer $(cat /tmp/jwt_token.txt)" | jq '.[].agent_id'
+```
+
+Typical output: `docker-gateway` and `docker-agent`.
+
+### 4. Create an Edge Onboarding Package
+
+Create a checker package for the sysmon checker:
+
+```bash
+curl -s -X POST "http://localhost:8090/api/admin/edge-packages" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $(cat /tmp/jwt_token.txt)" \
+  -d '{
+    "label": "Sysmon Test",
+    "component_type": "checker",
+    "component_id": "sysmon-test-01",
+    "parent_id": "docker-agent",
+    "parent_type": "agent",
+    "gateway_id": "docker-gateway",
+    "checker_kind": "sysmon",
+    "security_mode": "mtls",
+    "checker_config_json": "{\"listen_addr\":\"0.0.0.0:50083\",\"poll_interval\":30,\"filesystems\":[{\"name\":\"/\",\"type\":\"ext4\",\"monitor\":true}]}"
+  }' | tee /tmp/package_response.json
+```
+
+Extract the package ID and download token:
+```bash
+jq -r '.package.package_id' /tmp/package_response.json
+jq -r '.download_token' /tmp/package_response.json
+```
+
+### 5. Generate an Onboarding Token
+
+Create the `edgepkg-v1:` token format (fields: `pkg`, `dl`, `api`):
+
+```bash
+PACKAGE_ID=$(jq -r '.package.package_id' /tmp/package_response.json)
+DOWNLOAD_TOKEN=$(jq -r '.download_token' /tmp/package_response.json)
+CORE_URL="http://localhost:8090"
+TOKEN_PAYLOAD="{\"pkg\":\"$PACKAGE_ID\",\"dl\":\"$DOWNLOAD_TOKEN\",\"api\":\"$CORE_URL\"}"
+echo -n "$TOKEN_PAYLOAD" | base64 -w0 | tr '+/' '-_' | tr -d '='
+```
+
+Prepend `edgepkg-v1:` to the base64 output for the final token.
+
+### 6. Test the Sysmon Checker with mTLS Bootstrap
+
+Ensure the certificate directory exists with proper permissions:
+```bash
+sudo mkdir -p /var/lib/serviceradar/checker/{certs,config}
+sudo chown -R $USER:$USER /var/lib/serviceradar
+```
+
+Run the checker with the token:
+```bash
+export ONBOARDING_TOKEN="edgepkg-v1:<base64-token>"
+./target/release/serviceradar-sysmon-checker \
+    --mtls \
+    --cert-dir /var/lib/serviceradar/checker/certs \
+    --host http://localhost:8090
+```
+
+Successful output shows:
+- "mTLS bootstrap successful"
+- "Generated config at: /var/lib/serviceradar/checker/config/checker.json"
+- "Certificates installed to: ..."
+- "Server will listen on 0.0.0.0:50083"
+
+### 7. Verify Generated Files
+
+```bash
+# Check certificates (key should be 0600)
+ls -la /var/lib/serviceradar/checker/certs/
+
+# View generated config
+cat /var/lib/serviceradar/checker/config/checker.json | jq '.'
+```
+
+### 8. Test Restart Resilience
+
+Restart the checker using the persisted config:
+```bash
+./target/release/serviceradar-sysmon-checker \
+    --config /var/lib/serviceradar/checker/config/checker.json
+```
+
+### Notes
+
+- Each package can only be downloaded once (status changes to "delivered").
+- Create a new package for each test run.
+- The Core API is on port 8090 (direct); browser access goes through the edge proxy on 80/443.
+- Edge packages expire based on `download_token_ttl_seconds` (default: 10 minutes).
+
+## Release Playbook
+
+1. Prep metadata:
+   - Update `VERSION` with the new semver (example: `1.0.54-pre1`).
+   - Add a matching entry at the top of `CHANGELOG` that summarizes the release highlights.
+   - Run `scripts/cut-release.sh --version <version> --dry-run` to confirm the changelog entry is detected before committing.
+2. Tag the release:
+   - Execute `scripts/cut-release.sh --version <version>` to stage `VERSION`/`CHANGELOG`, create the release commit, and author the annotated tag (append `--push` when you are ready to publish the refs).
+3. Build and push Bazel release artifacts:
+   - Authenticate to Harbor if needed: `./scripts/docker-login.sh`.
+   - Run `bazel build --config=remote $(bazel query 'kind(oci_image, //docker/images:*)')` to ensure every container bakes successfully before publishing.
+   - Run `make push_all_release`. This publishes container images plus first-party Wasm plugin OCI artifacts, signs both with cosign, and verifies the published metadata/signatures locally.
+   - If a single image needs republishing, run `bazel run --config=remote_push //docker/images:<target>_push` (for example `//docker/images:web_ng_image_amd64_push`).
+   - If only Wasm plugins need republishing, run `make push_wasm_plugins`.
+   - Capture the new image identifiers you care about (for example `git rev-parse HEAD` for the commit tag or the full digest printed during the push). You'll use these when refreshing Kubernetes.
+4. Roll the demo namespace:
+   - Run `helm upgrade --install serviceradar ./helm/serviceradar -n demo -f helm/serviceradar/values-demo.yaml --set global.imageTag="sha-<git-sha>" --rollback-on-failure` to roll demo to the newly published immutable tag.
+   - Local shortcut: `sr_demo_deploy <sha-...|git-sha>` if the helper is installed in `~/.zshrc`.
+   - Watch for readiness: `kubectl get pods -n demo` until all pods are `1/1` and `Running`.
+5. Close out: verify the demo web UI reports the new version, file follow-up docs, and proceed with Forgejo release packaging if required.
+
+## When Updating This File
+
+- Add new build/test commands when tooling changes.
+- Keep instructions synchronized with the latest bead notes and related documentation updates.
+
+## Ash First
+
+Always use Ash concepts, almost never Ecto concepts directly. Think hard about the "Ash way" to do things. If you don't know, look for information in the rules & docs of Ash & associated packages.
+
+When a change must remain atomic, implement `atomic/3` or refactor the action to stay atomic. Do not use `require_atomic? false` to silence atomicity warnings.
+
+## Multitenancy Guardrails
+
+ServiceRadar is single-deployment. Do not add multitenancy features, per-customer routing, or multitenancy bypass modes (`:bypass`, `:bypass_all`, `allow_global` overrides). Keep all access scoped to the deployment and schema defined by the database connection.
+
+## Database Schema Management
+
+**CRITICAL:** All database schema changes (tables, views, indexes, materialized views, extensions) MUST be managed exclusively through Elixir migrations in `elixir/serviceradar_core/priv/repo/migrations/`.
+
+**CRITICAL:** All tables, indexes, and constraints belong in the `platform` schema. Do not create or reference objects in the `public` schema. In migrations, set `prefix: "platform"` for new tables/indexes/constraints and avoid `prefix: "public"` in references.
+
+The `db-event-writer` Go service must NEVER create database schema or run DDL statements. It is a data ingestion service only - it writes to existing tables but does not create or modify schema.
+
+This rule exists because:
+- Elixir migrations provide a single source of truth for schema
+- Ecto migrations support up/down rollbacks and version tracking
+- Having schema scattered across Go and Elixir creates maintenance nightmares
+- The db-event-writer may be replaced or scaled differently than schema management
+
+If you need a new table, view, or materialized view that db-event-writer will write to, create the migration in Elixir first.
+
+## Code Generation
+
+Start with generators wherever possible. They provide a starting point for your code and can be modified if needed.
+
+## Logs & Tests
+
+When you're done executing code, try to compile the code, and check the logs or run any applicable tests to see what effect your changes have had.
+
+## Tools
+
+Tidewave MCP tools are optional and may not always be available. Use them when present for deeper inspection, but proceed without them when unavailable.
+
+## CNPG Database Access (Kubernetes demo-staging)
+
+Use this section when you need to directly access the CNPG PostgreSQL database in the demo-staging Kubernetes namespace for debugging or data inspection.
+
+### 1. Expose CNPG Service Externally
+
+Patch the CNPG service to use NodePort for external access:
+
+```bash
+kubectl patch svc cnpg-staging-rw -n demo-staging -p '{"spec":{"type":"NodePort","ports":[{"port":5432,"nodePort":30432}]}}'
+```
+
+Or create a dedicated NodePort service:
+
+```bash
+kubectl apply -f - <<EOF
+apiVersion: v1
+kind: Service
+metadata:
+  name: cnpg-staging-external
+  namespace: demo-staging
+spec:
+  type: NodePort
+  selector:
+    cnpg.io/cluster: cnpg-staging
+    cnpg.io/instanceRole: primary
+  ports:
+    - port: 5432
+      targetPort: 5432
+      nodePort: 30432
+EOF
+```
+
+### 2. Get Database Credentials
+
+```bash
+# Get the serviceradar user password
+kubectl get secret serviceradar-db-credentials -n demo-staging -o jsonpath='{.data.password}' | base64 -d
+
+# Or get the postgres superuser password
+kubectl get secret cnpg-staging-superuser -n demo-staging -o jsonpath='{.data.password}' | base64 -d
+```
+
+### 3. Connect via psql
+
+```bash
+# Using serviceradar user (has search_path=platform, ag_catalog)
+PGPASSWORD=$(kubectl get secret serviceradar-db-credentials -n demo-staging -o jsonpath='{.data.password}' | base64 -d) \
+  psql -h <node-ip> -p 30432 -U serviceradar -d serviceradar
+
+# Using postgres superuser
+PGPASSWORD=$(kubectl get secret cnpg-staging-superuser -n demo-staging -o jsonpath='{.data.password}' | base64 -d) \
+  psql -h <node-ip> -p 30432 -U postgres -d serviceradar
+```
+
+Replace `<node-ip>` with your Kubernetes node IP (e.g., `localhost` if running locally).
+
+### 4. Alternative: kubectl exec into CNPG Pod
+
+For quick one-off queries without exposing the service:
+
+```bash
+kubectl exec -it cnpg-staging-1 -n demo-staging -- psql -U serviceradar -d serviceradar
+```
+
+### 5. Common Queries
+
+```sql
+-- Check service_status table (uses platform schema via search_path)
+SELECT COUNT(*) FROM service_status;
+
+-- Query specific service history
+SELECT timestamp, service_name, available, message
+FROM service_status
+WHERE service_name = 'Hello Wasm'
+ORDER BY timestamp DESC
+LIMIT 20;
+
+-- Check schema search_path
+SHOW search_path;
+```
+
+### Notes
+
+- The `serviceradar` user has `search_path=platform, ag_catalog` set, so tables in the `platform` schema are accessed without prefix.
+- For production debugging, prefer `kubectl exec` over exposing the service externally.
+- Remember to clean up NodePort services when done: `kubectl delete svc cnpg-staging-external -n demo-staging`
+
+## SRQL Fixture Integration Tests
+
+Use this when `elixir/serviceradar_core` integration tests need the shared CNPG/AGE fixture in the `srql-fixtures` namespace.
+
+### 1. Start a local port-forward to the primary
+
+```bash
+kubectl port-forward -n srql-fixtures pod/srql-fixture-1 5455:5432
+```
+
+If the pod name changes, get the current primary with:
+
+```bash
+kubectl get cluster -n srql-fixtures
+kubectl get pods -n srql-fixtures -o wide
+```
+
+### 2. Export fixture credentials and CA material
+
+```bash
+kubectl get secret srql-fixture-ca -n srql-fixtures \
+  -o jsonpath='{.data.ca\.crt}' | base64 -d > /tmp/srql-fixture-ca.crt
+
+DB_USER="$(kubectl get secret srql-test-db-credentials -n srql-fixtures -o jsonpath='{.data.username}' | base64 -d)"
+DB_PASS="$(kubectl get secret srql-test-db-credentials -n srql-fixtures -o jsonpath='{.data.password}' | base64 -d)"
+ADMIN_USER="$(kubectl get secret srql-test-admin-credentials -n srql-fixtures -o jsonpath='{.data.username}' | base64 -d)"
+ADMIN_PASS="$(kubectl get secret srql-test-admin-credentials -n srql-fixtures -o jsonpath='{.data.password}' | base64 -d)"
+
+export SERVICERADAR_TEST_DATABASE_URL="postgres://${DB_USER}:${DB_PASS}@127.0.0.1:5455/serviceradar_web_ng_test?sslmode=require"
+export SERVICERADAR_TEST_ADMIN_URL="postgres://${ADMIN_USER}:${ADMIN_PASS}@127.0.0.1:5455/postgres?sslmode=require"
+export PGSSLROOTCERT=/tmp/srql-fixture-ca.crt
+export CNPG_CA_FILE=/tmp/srql-fixture-ca.crt
+export SERVICERADAR_TEST_DATABASE_CA_CERT_FILE=/tmp/srql-fixture-ca.crt
+export SRQL_TEST_DATABASE_CA_CERT_FILE=/tmp/srql-fixture-ca.crt
+```
+
+### 3. Reset, migrate, and run `serviceradar_core` integration tests
+
+```bash
+./scripts/reset-test-db.sh "$SERVICERADAR_TEST_ADMIN_URL" "$SERVICERADAR_TEST_DATABASE_URL"
+
+cd elixir/serviceradar_core
+MIX_ENV=test mix ash.migrate
+MIX_ENV=test mix test --include integration --no-start
+```
+
+Notes:
+- The shared fixture is already AGE-enabled; use it when graph-backed tests fail in CI.
+- Prefer the local port-forward over the public load balancer when working interactively; it is more predictable from a workstation.
+- `make test-integration` already wires the same reset + migrate flow if the env vars above are exported first.

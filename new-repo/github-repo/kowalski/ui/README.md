@@ -1,0 +1,82 @@
+# Kowalski UI (Vue 3 + Vite)
+
+**Version 1.2.0** · Operator-facing web shell for Kowalski, calling **`kowalski`** under `/api/*`.
+
+Features: health, MCP ping, **Chat** (`POST /api/chat`, SSE **`POST /api/chat/stream`** with optional **Tool-aware stream** / `tools_stream`), federation, graph extension status. See [`ROADMAP.md`](./ROADMAP.md).
+
+## Horde changes in 1.1.0 (since 1.0.0)
+
+- Federation panel now supports clearer horde run observability with task progress events.
+- Knowledge Compiler delegate/worker runs surface serialized step progress and final artifact delivery context in the UI flow.
+
+## Setup
+
+```bash
+cd ui
+bun install
+bun run dev
+```
+
+Open [http://localhost:5173](http://localhost:5173)
+
+Vite uses Rollup internally (transitive dependency). You do not need to add Rollup directly, but it still needs the matching native package for your runtime architecture.
+
+If you hit `Cannot find module @rollup/rollup-darwin-*` on macOS, your runtime arch is usually mismatched (for example Rosetta x64 vs arm64). Use Node 22 arm64 and reinstall:
+
+```bash
+cd ui
+rm -rf node_modules bun.lockb
+bun install
+```
+
+## Build
+
+```bash
+bun run build
+```
+
+Static output is written to `dist/` (suitable for any static host or reverse proxy).
+
+## Backend (HTTP API)
+
+In one terminal from the repo root:
+
+```bash
+cargo run -p kowalski -- -c config.toml
+```
+
+This binds **`127.0.0.1:3456`** and serves JSON under `/api` (`/api/health`, `/api/doctor`, `/api/mcp/servers`, `POST /api/mcp/ping`, **`POST /api/chat`**, **`POST /api/chat/stream`** (body may include **`tools_stream`: true**), **`POST /api/chat/reset`**). With **`kowalski --features postgres`** and a Postgres memory URL, graph routes may include **`POST /api/graph/cypher`** (Apache AGE on the server). Use `-c` / `--ollama-url` as needed (see `kowalski --help`).
+
+## API proxy
+
+`vite.config.ts` proxies `/api` to `http://127.0.0.1:3456` so the Vue app can call relative paths like `/api/health`. For a production build on another origin, set `VITE_API_BASE` to the full API origin (no trailing slash).
+
+## Operator smoke checklist (~2 minutes)
+
+Use this after any change to **`kowalski`**, **`kowalski-core`**, or **`ui/`** that could affect `/api/*`, horde catalog, federation, or chat. Full governance: [`AGENTS.md`](./AGENTS.md) (**UI-first**).
+
+**Prerequisites**
+
+1. Repo root: `cargo run -p kowalski -- -c config.toml` (default `http://127.0.0.1:3456`).
+2. Second terminal: `cd ui && bun install && bun run dev` → open [http://localhost:5173](http://localhost:5173).
+
+**Steps**
+
+| # | Sidebar tab | What to do | Pass criteria |
+|---|-------------|------------|-----------------|
+| 1 | **Home** | Open once | No blank crash; optional: app version from health appears when API is up. |
+| 2 | **Chat** | Send one short message | **Optional** if `[llm]` / Ollama is configured: you get a normal reply or a **clear** error in the thread (not a silent hang). Skip if you have no LLM. |
+| 3 | **Federation** | Scroll to **Knowledge Sucking Swarm** (Knowledge Compiler horde) → **Start All** | Workers move toward ready; no permanent red error. If workers never become ready, start matching `agent-app worker … --role …` processes from [`examples/knowledge-compiler/README.md`](../examples/knowledge-compiler/README.md). |
+| 4 | **Horde** | In **Horde Run**, confirm horde **Knowledge Sucking Swarm** (or same display name), paste a stable source (e.g. `https://github.com/rust-lang/rust`), default question is fine → **Run Horde** | Stream shows ingest → compile → ask → lint (or explicit failure text). After completion: delivery section lists artifacts; **Open output folder** works if the desktop API is allowed. |
+| 5 | **Federation** (optional extra) | Lower on the same panel: **Refresh registry** if you use raw delegate / `kc.run` smoke | Registry JSON loads; see [`examples/knowledge-compiler/README.md`](../examples/knowledge-compiler/README.md) for legacy worker commands. |
+
+**Failure triage**
+
+- **CORS / network**: confirm Vite dev proxy and that the browser URL is the Vite origin (5173), not the API port directly.
+- **Horde run stuck**: workers not started or wrong topic — return to step 3 and server logs.
+- **Chat only**: horde can still be healthy; file issues separately if Chat breaks but Horde passes.
+
+## See also
+
+- [`AGENTS.md`](./AGENTS.md) — UI-first acceptance and conventions.
+- [`../examples/knowledge-compiler/README.md`](../examples/knowledge-compiler/README.md) — CLI worker commands aligned with the UI.

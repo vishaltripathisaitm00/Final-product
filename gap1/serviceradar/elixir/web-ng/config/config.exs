@@ -1,0 +1,313 @@
+# This file is responsible for configuring your application
+# and its dependencies with the aid of the Config module.
+#
+# This configuration file is loaded before any dependency and
+# is restricted to this project.
+
+# General application configuration
+import Config
+
+alias ServiceRadar.Automation.Ansible
+alias ServiceRadar.Automation.Northbound
+
+config :adbc, :drivers, [:postgresql]
+
+# Ash configuration
+config :ash,
+  include_embedded_source_by_default?: false,
+  default_page_type: :keyset,
+  policies: [
+    no_filter_static_forbidden_reads?: false,
+    show_policy_breakdowns?: true
+  ]
+
+# AshOban configuration
+config :ash_oban,
+  oban_name: Oban
+
+# AshPostgres configuration
+config :ash_postgres,
+  manage_migrations?: true
+
+# Configure esbuild (the version is required)
+# Note: The JDM editor uses monaco-editor which requires font loaders
+config :esbuild,
+  version: "0.25.4",
+  serviceradar_web_ng: [
+    args:
+      ~w(js/app.js js/theme_init.js --bundle --target=es2022 --outdir=../priv/static/assets/js --public-path=/assets/js --external:/fonts/* --external:/images/* --alias:@=. --alias:stream=stream-browserify --loader:.ttf=file --loader:.woff=file --loader:.woff2=file --loader:.wasm=file),
+    cd: Path.expand("../assets", __DIR__),
+    env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
+  ]
+
+# Configure Elixir's Logger
+config :logger, :default_formatter,
+  format: "$time $metadata[$level] $message\n",
+  metadata: [
+    :request_id,
+    :event_type,
+    :severity,
+    # Auth-related metadata
+    :user_id,
+    :email,
+    :method,
+    :timestamp,
+    :token_type,
+    :jti,
+    :reason,
+    :type,
+    :path,
+    :session_started_at,
+    :absolute_timeout_seconds,
+    :remote_ip,
+    :ip,
+    :user_agent,
+    :relay_session_id,
+    :viewer_id
+  ]
+
+# Use Jason for JSON parsing in Phoenix
+config :phoenix, :json_library, Jason
+
+# Phoenix React NG - React rendering for components (GoRules JDM editor)
+# Bun runtime renders React components, LiveView handles the interactivity
+config :phoenix_react_ng, Phoenix.ReactServer,
+  runtime: Phoenix.ReactServer.Runtime.Bun,
+  component_base: Path.expand("../assets/component/src", __DIR__),
+  render_timeout: 5_000,
+  cache_ttl: 60
+
+# Pin Rustler temp dir to an explicitly writable path when provided by the build system
+config :rustler, :tmp_dir, System.get_env("RUSTLER_TMPDIR") || System.tmp_dir!()
+
+# Oban job processing configuration
+# web-ng only processes jobs, it does NOT schedule them
+# core-elx is the Oban coordinator and handles all scheduled/cron jobs
+config :serviceradar_core, Oban,
+  engine: Oban.Engines.Basic,
+  repo: ServiceRadar.Repo,
+  prefix: "platform",
+  queues: [
+    default: 10,
+    # AshOban queues
+    alerts: 5,
+    service_checks: 10,
+    notifications: 5,
+    onboarding: 3,
+    events: 10,
+    sweeps: 20,
+    edge: 10,
+    integrations: 5
+  ],
+  plugins: [
+    # Keep jobs for 7 days
+    {Oban.Plugins.Pruner, max_age: 60 * 60 * 24 * 7}
+    # No Cron plugin - core-elx handles all scheduled jobs
+  ],
+  peer: {Oban.Peers.Database, []}
+
+# Configure the shared repo from serviceradar_core
+# Ash manages all migrations in serviceradar_core/priv/repo/migrations/
+config :serviceradar_core, ServiceRadar.Repo, migration_source: "ash_schema_migrations"
+
+# Also register domains for serviceradar_core OTP app (domains are defined there)
+config :serviceradar_core,
+  ash_domains: [
+    ServiceRadar.AgentConfig,
+    ServiceRadar.Credentials,
+    ServiceRadar.Dashboards,
+    ServiceRadar.Camera,
+    ServiceRadar.Identity,
+    ServiceRadar.Inventory,
+    ServiceRadar.Infrastructure,
+    ServiceRadar.Monitoring,
+    ServiceRadar.Observability,
+    ServiceRadar.Edge,
+    ServiceRadar.Integrations,
+    ServiceRadar.Jobs,
+    ServiceRadar.SweepJobs,
+    ServiceRadar.SysmonProfiles,
+    ServiceRadar.SNMPProfiles,
+    ServiceRadar.NetworkDiscovery,
+    ServiceRadar.Plugins,
+    ServiceRadar.Spatial,
+    ServiceRadar.WifiMap,
+    Northbound,
+    Ansible,
+    ServiceRadar.Security
+  ]
+
+# Guardian JWT configuration
+# Secret key is loaded from runtime.exs (TOKEN_SIGNING_SECRET or SECRET_KEY_BASE)
+config :serviceradar_web_ng, ServiceRadarWebNG.Auth.Guardian,
+  issuer: "serviceradar",
+  # Secret loaded in runtime.exs
+  secret_key: nil,
+  # Token lifetimes
+  ttl: {1, :hour},
+  token_ttl: %{
+    "access" => {1, :hour},
+    "refresh" => {30, :days},
+    "api" => {1, :hour}
+  },
+  allowed_algos: ["HS256"],
+  verify_module: Guardian.JWT,
+  allowed_drift: 60_000
+
+# Configure the mailer
+#
+# By default it uses the "Local" adapter which stores the emails
+# locally. You can see the emails in your browser, at "/dev/mailbox".
+#
+# For production it's recommended to configure a different adapter
+# at the `config/runtime.exs`.
+config :serviceradar_web_ng, ServiceRadarWebNG.Mailer, adapter: Swoosh.Adapters.Local
+
+# Configure the endpoint
+config :serviceradar_web_ng, ServiceRadarWebNGWeb.Endpoint,
+  url: [host: "localhost"],
+  adapter: Bandit.PhoenixAdapter,
+  render_errors: [
+    formats: [html: ServiceRadarWebNGWeb.ErrorHTML, json: ServiceRadarWebNGWeb.ErrorJSON],
+    layout: false
+  ],
+  pubsub_server: ServiceRadarWebNG.PubSub,
+  live_view: [signing_salt: "3bWAu579"]
+
+# Security headers plug. The CSP body is set by the router's
+# `put_secure_browser_headers/2` call (already covers script-src,
+# style-src, mapbox tile hosts, etc.); this plug appends a
+# `report-uri` and optionally rewrites the header to
+# `content-security-policy-report-only` during the rollout window.
+# Flip `csp_mode` to `:enforce` once reports have been observed for
+# at least a week.
+config :serviceradar_web_ng, ServiceRadarWebNGWeb.Plugs.SecurityHeaders,
+  csp_mode: :report_only,
+  csp_report_uri: "/api/security/csp-report"
+
+config :serviceradar_web_ng, :allow_insecure_metadata_urls, false
+
+config :serviceradar_web_ng, :client_ip,
+  trust_x_forwarded_for: false,
+  trusted_proxy_cidrs: []
+
+config :serviceradar_web_ng, :first_party_plugin_import,
+  repo_url: "https://code.carverauto.dev/carverauto/serviceradar",
+  index_asset_name: "serviceradar-wasm-plugin-index.json",
+  auto_sync_enabled: false,
+  sync_release_limit: 10,
+  sync_interval_seconds: 3_600,
+  cosign_binary: "cosign",
+  cosign_public_key: nil,
+  cosign_public_key_file: nil
+
+config :serviceradar_web_ng, :god_view_enabled, false
+
+config :serviceradar_web_ng, :object_store_retention,
+  enabled?: false,
+  dry_run?: true,
+  plugin_orphan_grace_seconds: 604_800
+
+config :serviceradar_web_ng, :plugin_storage,
+  backend: :jetstream,
+  upload_ttl_seconds: 900,
+  download_ttl_seconds: 900,
+  max_upload_bytes: 52_428_800,
+  jetstream_bucket: "serviceradar_plugins",
+  jetstream_replicas: 1,
+  jetstream_storage: :file
+
+config :serviceradar_web_ng, :plugin_verification,
+  require_gpg_for_github: false,
+  allow_unsigned_uploads: true,
+  trusted_github_signers: [],
+  trusted_github_owners: [],
+  trusted_github_repositories: [],
+  trusted_upload_signing_keys: %{}
+
+config :serviceradar_web_ng, :saml_assertion_max_validity_seconds, 300
+
+config :serviceradar_web_ng, :scopes,
+  user: [
+    default: true,
+    module: ServiceRadarWebNG.Accounts.Scope,
+    assign_key: :current_scope,
+    access_path: [:user, :id],
+    schema_key: :user_id,
+    schema_type: :id,
+    schema_table: :ng_users,
+    test_data_fixture: ServiceRadarWebNG.AccountsFixtures,
+    test_setup_helper: :register_and_log_in_user
+  ]
+
+# Session configuration for browser-authenticated users
+config :serviceradar_web_ng, :session,
+  idle_timeout_seconds: 60 * 60,
+  absolute_timeout_seconds: 30 * 24 * 60 * 60
+
+# Session cookie configuration. These values are *defaults for
+# development* — they're shipped in source so the dev build works
+# out of the box. Production deployments MUST override them via
+# `config/prod.exs` (or a release config) sourced from environment
+# variables (SESSION_SIGNING_SALT, SESSION_ENCRYPTION_SALT,
+# SESSION_COOKIE_SECURE). The cookie's confidentiality also depends
+# on SECRET_KEY_BASE, which is already required from the environment
+# in `config/runtime.exs`.
+#
+# DO NOT TREAT THESE STRINGS AS SECRETS. They are public placeholders;
+# any deployment that wants real isolation must override them.
+config :serviceradar_web_ng, :session,
+  signing_salt: "dev-signing-salt-replace-in-prod",
+  encryption_salt: "dev-encryption-salt-replace-in-prod",
+  secure: false
+
+config :serviceradar_web_ng, :srql_module, ServiceRadarWebNG.SRQL
+
+# Ash Framework Configuration
+config :serviceradar_web_ng,
+  ash_domains: [
+    ServiceRadar.AgentConfig,
+    ServiceRadar.Credentials,
+    ServiceRadar.Dashboards,
+    ServiceRadar.Camera,
+    ServiceRadar.Identity,
+    ServiceRadar.Inventory,
+    ServiceRadar.Infrastructure,
+    ServiceRadar.Monitoring,
+    ServiceRadar.Observability,
+    ServiceRadar.Edge,
+    ServiceRadar.Integrations,
+    ServiceRadar.Jobs,
+    ServiceRadar.SweepJobs,
+    ServiceRadar.SysmonProfiles,
+    ServiceRadar.SNMPProfiles,
+    ServiceRadar.NetworkDiscovery,
+    ServiceRadar.Plugins,
+    ServiceRadar.Spatial,
+    ServiceRadar.WifiMap,
+    Northbound,
+    Ansible,
+    ServiceRadar.Security
+  ]
+
+config :serviceradar_web_ng,
+  namespace: ServiceRadarWebNG,
+  # Use ServiceRadar.Repo from serviceradar_core
+  ecto_repos: [ServiceRadar.Repo],
+  generators: [timestamp_type: :utc_datetime]
+
+# Import environment specific config. This must remain at the bottom
+
+# Configure tailwind (the version is required)
+# of this file so it overrides the configuration defined above.
+config :tailwind,
+  version: "4.1.12",
+  serviceradar_web_ng: [
+    args: ~w(
+      --input=assets/css/app.css
+      --output=priv/static/assets/css/app.css
+    ),
+    cd: Path.expand("..", __DIR__)
+  ]
+
+import_config "#{config_env()}.exs"

@@ -1,0 +1,105 @@
+version: 2.1
+
+orbs:
+  python: circleci/python@2.1.1
+
+jobs:
+  build-and-test:
+    parameters:
+      python-version:
+        type: string
+    docker:
+      - image: cimg/python:<< parameters.python-version >>
+    steps:
+      - checkout
+      - restore_cache:
+          keys:
+            - pip-v1-{{ checksum "pyproject.toml" }}-<< parameters.python-version >>
+            - pip-v1-
+      - run:
+          name: Install Dependencies
+          command: pip install .[dev,server,symbolic]
+      - save_cache:
+          key: pip-v1-{{ checksum "pyproject.toml" }}-<< parameters.python-version >>
+          paths:
+            - ~/.local/lib/python<< parameters.python-version >>/site-packages
+            - ~/.cache/pip
+      - run:
+          name: Run Tests
+          command: |
+            mkdir -p test-results
+            pytest --junitxml=test-results/results.xml
+      - store_test_results:
+          path: test-results
+      - store_artifacts:
+          path: htmlcov
+
+  security-scan:
+    docker:
+      - image: cimg/python:3.12
+    steps:
+      - checkout
+      - run:
+          name: Create isolated audit environment
+          command: |
+            python -m venv /tmp/audit-env
+            /tmp/audit-env/bin/pip install --upgrade pip
+            /tmp/audit-env/bin/pip install .[dev,server,symbolic]
+      - run:
+          name: Run pip-audit (project deps only)
+          command: |
+            set -o pipefail
+            # Snapshot only project dependencies before adding audit tooling
+            /tmp/audit-env/bin/pip freeze --exclude qwed > /tmp/audit-requirements.txt
+            /tmp/audit-env/bin/pip install pip-audit
+            # Ignored CVEs rationale:
+            # - CVE-2025-8869: pip tar extraction vuln — build-only tool, not in runtime image
+            # - CVE-2026-1703: pip wheel path traversal (CVSS 2.0 Low) — build-only, pinned hashes used
+            # - CVE-2026-4539: pygments ReDoS in AdlLexer — local-only, no fix version available yet
+            #                  [Expiry Guard - Owner: Security Team, Review Date: 2026-06-01]
+            # - PYSEC-2025-183: pyjwt weak-encryption advisory — mitigated by pyproject.toml pin
+            #                   (pyjwt>=2.8.0,!=2.12.1) and requirements.in exclusion.
+            #                   Suppressed as belt-and-suspenders only; root fix is the version pin.
+            #                   [Expiry Guard - Owner: Security Team, Review Date: 2026-08-01]
+            /tmp/audit-env/bin/pip-audit --strict --desc \
+              -r /tmp/audit-requirements.txt \
+              --ignore-vuln CVE-2025-8869 \
+              --ignore-vuln CVE-2026-1703 \
+              --ignore-vuln CVE-2026-4539 \
+              --ignore-vuln PYSEC-2025-183 \
+              2>&1 | tee audit-results.txt
+      - store_artifacts:
+          path: audit-results.txt
+
+  docker-build:
+    docker:
+      - image: cimg/base:current
+    steps:
+      - checkout
+      - setup_remote_docker:
+          docker_layer_caching: true
+      - run:
+          name: Build Docker Image
+          command: |
+            docker build -t qwedai/qwed-verification:ci-${CIRCLE_SHA1:0:7} .
+      - run:
+          name: Verify Image
+          command: |
+            docker run --rm --entrypoint python qwedai/qwed-verification:ci-${CIRCLE_SHA1:0:7} -c "import qwed_sdk; print('QWED SDK loaded successfully')"
+
+workflows:
+  ci:
+    jobs:
+      - build-and-test:
+          matrix:
+            parameters:
+              python-version: ["3.10", "3.11", "3.12"]
+      - security-scan:
+          requires:
+            - build-and-test
+      - docker-build:
+          requires:
+            - build-and-test
+          filters:
+            branches:
+              only: main

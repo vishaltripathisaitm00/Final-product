@@ -1,0 +1,57 @@
+#
+#
+#
+# Unless required by applicable law or agreed to in writing, software
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+
+name: lint
+on: [push, pull_request]
+permissions:
+  contents: read
+  pull-requests: read
+  checks: write
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu24
+    # Removed the invalid job-level env block here
+    steps:
+      # Added a step to inject GOCACHE into the job's environment
+      - name: Set GOCACHE
+        run: echo "GOCACHE=${{ runner.temp }}/go-build" >> "$GITHUB_ENV"
+
+      - name: checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        
+      - name: setup go
+        uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
+        with:
+          go-version-file: go.mod
+          cache: true
+          
+      - name: go toolchain info
+        run: |
+          go version
+          go env GOMOD GOCACHE GOMODCACHE GOPROXY GOTOOLCHAIN
+
+      - name: Prefetch Go modules
+        run: |
+          for attempt in 1 2 3; do
+            if go mod download; then
+              exit 0
+            fi
+            echo "go mod download failed on attempt $attempt; retrying..." >&2
+            sleep $((attempt * 5))
+          done
+          exit 1
+          
+      - name: Install golangci-lint
+        run: |
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.11.4
+
+      - name: golangci-lint
+        run: make lint-go
+          
+      - name: go mod tidy check
+        uses: katexochen/go-tidy-check@427c8c07d3d83ab8d7290cad04ce71c12eab3674

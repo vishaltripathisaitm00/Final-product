@@ -1,0 +1,506 @@
+defmodule ServiceRadarWebNGWeb.Admin.PluginPackageLiveTest do
+  use ServiceRadarWebNGWeb.ConnCase, async: false
+
+  import Phoenix.LiveViewTest
+
+  import ServiceRadarWebNG.AshTestHelpers,
+    only: [
+      actor_for_user: 1,
+      admin_user_fixture: 0,
+      gateway_fixture: 1,
+      agent_fixture: 2,
+      system_actor: 0
+    ]
+
+  alias ServiceRadarWebNG.Plugins.Packages
+  alias ServiceRadarWebNG.Plugins.Storage
+  alias ServiceRadarWebNG.Plugins.UploadSignature
+
+  @repo_url "https://code.carverauto.dev/carverauto/serviceradar"
+  @manifest_yaml """
+  id: live-first-party-plugin
+  name: Live First-party Plugin
+  version: 2.0.0
+  entrypoint: run_check
+  runtime: wasi-preview1
+  outputs: serviceradar.plugin_result.v1
+  capabilities:
+    - get_config
+  resources:
+    requested_cpu_ms: 1000
+    requested_memory_mb: 64
+  """
+  @manifest %{
+    "id" => "live-first-party-plugin",
+    "name" => "Live First-party Plugin",
+    "version" => "2.0.0",
+    "entrypoint" => "run_check",
+    "runtime" => "wasi-preview1",
+    "outputs" => "serviceradar.plugin_result.v1",
+    "capabilities" => ["get_config"],
+    "resources" => %{"requested_cpu_ms" => 1000, "requested_memory_mb" => 64}
+  }
+  @wasm "live first-party wasm payload"
+
+  defmodule ForgejoClient do
+    @moduledoc false
+
+    alias ServiceRadarWebNGWeb.Admin.PluginPackageLiveTest
+
+    def get(url, _opts) do
+      cond do
+        String.contains?(url, "/api/v1/repos/carverauto/serviceradar/releases?per_page=") ->
+          {:ok,
+           %Req.Response{
+             status: 200,
+             body: [PluginPackageLiveTest.release(), PluginPackageLiveTest.old_release()]
+           }}
+
+        String.contains?(url, "/api/v1/repos/carverauto/serviceradar/releases/tags/v2.0.0") ->
+          {:ok, %Req.Response{status: 200, body: PluginPackageLiveTest.release()}}
+
+        String.contains?(url, "/api/v1/repos/carverauto/serviceradar/releases/tags/v1.0.0") ->
+          {:ok, %Req.Response{status: 200, body: PluginPackageLiveTest.old_release()}}
+
+        String.ends_with?(url, "/serviceradar-wasm-plugin-index.json") ->
+          body =
+            if String.contains?(url, "/v1.0.0/") do
+              PluginPackageLiveTest.old_index()
+            else
+              Application.get_env(
+                :serviceradar_web_ng,
+                :plugin_live_test_index,
+                PluginPackageLiveTest.index()
+              )
+            end
+
+          {:ok, %Req.Response{status: 200, body: Jason.encode!(body)}}
+
+        String.ends_with?(url, "/live-first-party-plugin.zip") ->
+          {:ok, %Req.Response{status: 200, body: PluginPackageLiveTest.bundle()}}
+
+        String.ends_with?(url, "/live-first-party-plugin.upload-signature.json") ->
+          {:ok,
+           %Req.Response{
+             status: 200,
+             body: Jason.encode!(PluginPackageLiveTest.upload_signature())
+           }}
+
+        true ->
+          {:ok, %Req.Response{status: 404, body: ""}}
+      end
+    end
+  end
+
+  setup %{conn: conn} do
+    original_policy = Application.get_env(:serviceradar_web_ng, :plugin_verification)
+
+    original_client =
+      Application.get_env(:serviceradar_web_ng, :first_party_plugin_import_http_client)
+
+    original_import_config = Application.get_env(:serviceradar_web_ng, :first_party_plugin_import)
+    original_storage = Application.get_env(:serviceradar_web_ng, :plugin_storage)
+    original_bundle = Application.get_env(:serviceradar_web_ng, :plugin_live_test_bundle)
+    original_signature = Application.get_env(:serviceradar_web_ng, :plugin_live_test_signature)
+    original_index = Application.get_env(:serviceradar_web_ng, :plugin_live_test_index)
+
+    store_name = :"sr_plugin_live_test_#{System.unique_integer([:positive])}"
+    {:ok, _store} = ServiceRadarWebNG.PluginStorageTestClient.start_link(store_name)
+
+    {public_key, private_key} = :crypto.generate_key(:eddsa, :ed25519)
+
+    Application.put_env(:serviceradar_web_ng, :plugin_verification,
+      require_gpg_for_github: false,
+      allow_unsigned_uploads: false,
+      trusted_upload_signing_keys: %{"live-test" => Base.encode64(public_key)}
+    )
+
+    Application.put_env(
+      :serviceradar_web_ng,
+      :first_party_plugin_import_http_client,
+      ForgejoClient
+    )
+
+    Application.put_env(:serviceradar_web_ng, :first_party_plugin_import,
+      repo_url: @repo_url,
+      index_asset_name: "serviceradar-wasm-plugin-index.json",
+      auto_sync_enabled: false,
+      sync_release_limit: 10
+    )
+
+    Application.put_env(:serviceradar_web_ng, :plugin_storage,
+      backend: :jetstream,
+      jetstream_client: ServiceRadarWebNG.PluginStorageTestClient,
+      test_store: store_name,
+      signing_secret: "test-secret"
+    )
+
+    Process.put(:live_first_party_private_key, private_key)
+    Process.put(:live_first_party_bundle, nil)
+    Process.put(:live_first_party_signature, nil)
+    Application.put_env(:serviceradar_web_ng, :plugin_live_test_bundle, bundle())
+    Application.put_env(:serviceradar_web_ng, :plugin_live_test_signature, upload_signature())
+
+    user = admin_user_fixture()
+
+    on_exit(fn ->
+      restore_env(:plugin_verification, original_policy)
+      restore_env(:first_party_plugin_import_http_client, original_client)
+      restore_env(:first_party_plugin_import, original_import_config)
+      restore_env(:plugin_storage, original_storage)
+      restore_env(:plugin_live_test_bundle, original_bundle)
+      restore_env(:plugin_live_test_signature, original_signature)
+      restore_env(:plugin_live_test_index, original_index)
+    end)
+
+    %{conn: log_in_user(conn, user), actor: actor_for_user(user)}
+  end
+
+  test "syncs the first-party plugin catalog", %{conn: conn} do
+    {:ok, lv, html} = live(conn, ~p"/admin/plugins")
+
+    assert html =~ "First-party Repository Plugins"
+    refute html =~ "Live First-party Plugin"
+
+    html =
+      lv
+      |> element("button[phx-click='sync_first_party_catalog']")
+      |> render_click()
+
+    assert html =~ "Live First-party Plugin"
+    assert html =~ "live-first-party-plugin"
+    assert html =~ "import-ready"
+  end
+
+  test "first-party catalog defaults to latest release and can select older releases", %{
+    conn: conn
+  } do
+    {:ok, lv, _html} = live(conn, ~p"/admin/plugins")
+
+    html =
+      lv
+      |> element("button[phx-click='sync_first_party_catalog']")
+      |> render_click()
+
+    assert html =~ "Showing 1 first-party plugin entry(s) from release v2.0.0"
+    assert html =~ "Live First-party Plugin"
+    assert html =~ "v2.0.0"
+    refute html =~ "Old First-party Plugin"
+
+    html =
+      lv
+      |> form("form[phx-change='select_first_party_release']", %{release_tag: "v1.0.0"})
+      |> render_change()
+
+    assert html =~ "Old First-party Plugin"
+    assert html =~ "v1.0.0"
+    refute html =~ "Live First-party Plugin"
+  end
+
+  test "first-party repository plugins are paginated ten at a time", %{conn: conn} do
+    Application.put_env(:serviceradar_web_ng, :plugin_live_test_index, index_with_plugins(12))
+
+    {:ok, lv, _html} = live(conn, ~p"/admin/plugins")
+
+    html =
+      lv
+      |> element("button[phx-click='sync_first_party_catalog']")
+      |> render_click()
+
+    assert html =~ "Showing 1-10 of 12"
+    assert html =~ "Catalog Plugin 01"
+    assert html =~ "Catalog Plugin 10"
+    refute html =~ "Catalog Plugin 11"
+    refute html =~ "Catalog Plugin 12"
+
+    html =
+      lv
+      |> element("#first-party-catalog-next-page")
+      |> render_click()
+
+    assert html =~ "Showing 11-12 of 12"
+    assert html =~ "Catalog Plugin 11"
+    assert html =~ "Catalog Plugin 12"
+    refute html =~ "Catalog Plugin 01"
+  end
+
+  test "installed plugin packages are paginated ten at a time", %{conn: conn, actor: actor} do
+    for index <- 1..12 do
+      create_upload_package!(actor, index)
+    end
+
+    {:ok, lv, html} = live(conn, ~p"/admin/plugins")
+
+    assert html =~ "Showing 1-10 of 12"
+    assert html =~ "Installed Plugin 12"
+    assert html =~ "Installed Plugin 03"
+    refute html =~ "Installed Plugin 02"
+    refute html =~ "Installed Plugin 01"
+
+    html =
+      lv
+      |> element("#plugin-packages-next-page")
+      |> render_click()
+
+    assert html =~ "Showing 11-12 of 12"
+    assert html =~ "Installed Plugin 02"
+    assert html =~ "Installed Plugin 01"
+    refute html =~ "Installed Plugin 12"
+  end
+
+  test "imports a first-party plugin from the catalog", %{conn: conn, actor: actor} do
+    {:ok, lv, _html} = live(conn, ~p"/admin/plugins")
+
+    lv
+    |> element("button[phx-click='sync_first_party_catalog']")
+    |> render_click()
+
+    lv
+    |> element("button[phx-click='import_first_party_plugin'][phx-value-plugin-id='live-first-party-plugin']")
+    |> render_click()
+
+    assert [package] = Packages.list(%{"plugin_id" => "live-first-party-plugin"}, actor: actor)
+    assert package.source_type == :first_party
+    assert package.source_release_tag == "v2.0.0"
+    assert package.source_bundle_digest == Storage.sha256(bundle())
+    assert Storage.blob_exists?(package.wasm_object_key)
+  end
+
+  test "plugin assignment agent selector excludes stale agents", %{conn: conn, actor: actor} do
+    gateway = gateway_fixture(%{id: "plugin-agent-gw", component_id: "plugin-agent-component"})
+    agent_fixture(gateway, %{uid: "agent-active-plugin", name: "Agent Active Plugin"})
+
+    stale_agent = agent_fixture(gateway, %{uid: "agent-stale-plugin", name: "Agent Stale Plugin"})
+
+    stale_agent
+    |> Ash.Changeset.for_update(:update, %{}, actor: system_actor())
+    |> Ash.Changeset.force_change_attribute(:status, :unavailable)
+    |> Ash.Changeset.force_change_attribute(
+      :last_seen_time,
+      DateTime.add(DateTime.utc_now(), -3_600, :second)
+    )
+    |> Ash.update!()
+
+    assert {:ok, %{failed: []}} =
+             Packages.sync_first_party_plugins(
+               actor: actor,
+               repo_url: @repo_url,
+               release_tag: "v2.0.0",
+               limit: 10
+             )
+
+    assert [package] = Packages.list(%{"plugin_id" => "live-first-party-plugin"}, actor: actor)
+
+    {:ok, _lv, html} = live(conn, ~p"/admin/plugins/#{package.id}")
+
+    assert html =~ "Agent Active Plugin"
+    assert html =~ "agent-active-plugin"
+    refute html =~ "Agent Stale Plugin"
+    refute html =~ "agent-stale-plugin"
+  end
+
+  test "shows first-party package provenance", %{conn: conn, actor: actor} do
+    assert {:ok, %{failed: []}} =
+             Packages.sync_first_party_plugins(
+               actor: actor,
+               repo_url: @repo_url,
+               release_tag: "v2.0.0",
+               limit: 10
+             )
+
+    assert [package] = Packages.list(%{"plugin_id" => "live-first-party-plugin"}, actor: actor)
+
+    {:ok, _lv, html} = live(conn, ~p"/admin/plugins/#{package.id}")
+
+    assert html =~ "First-party Provenance"
+    assert html =~ "v2.0.0"
+
+    assert html =~
+             "registry.carverauto.dev/serviceradar/wasm-plugin-live-first-party-plugin:v2.0.0"
+  end
+
+  def release do
+    %{
+      "tag_name" => "v2.0.0",
+      "name" => "ServiceRadar v2.0.0",
+      "html_url" => "https://code.carverauto.dev/carverauto/serviceradar/releases/tag/v2.0.0",
+      "assets" => [
+        %{
+          "name" => "serviceradar-wasm-plugin-index.json",
+          "browser_download_url" =>
+            "https://code.carverauto.dev/carverauto/serviceradar/releases/download/v2.0.0/serviceradar-wasm-plugin-index.json"
+        }
+      ]
+    }
+  end
+
+  def old_release do
+    %{
+      "tag_name" => "v1.0.0",
+      "name" => "ServiceRadar v1.0.0",
+      "html_url" => "https://code.carverauto.dev/carverauto/serviceradar/releases/tag/v1.0.0",
+      "assets" => [
+        %{
+          "name" => "serviceradar-wasm-plugin-index.json",
+          "browser_download_url" =>
+            "https://code.carverauto.dev/carverauto/serviceradar/releases/download/v1.0.0/serviceradar-wasm-plugin-index.json"
+        }
+      ]
+    }
+  end
+
+  def index do
+    %{
+      "schema_version" => 1,
+      "plugins" => [
+        %{
+          "plugin_id" => "live-first-party-plugin",
+          "name" => "Live First-party Plugin",
+          "version" => "2.0.0",
+          "bundle_url" =>
+            "https://code.carverauto.dev/carverauto/serviceradar/releases/download/v2.0.0/live-first-party-plugin.zip",
+          "upload_signature_url" =>
+            "https://code.carverauto.dev/carverauto/serviceradar/releases/download/v2.0.0/live-first-party-plugin.upload-signature.json",
+          "bundle_digest" => Storage.sha256(bundle()),
+          "oci_ref" => "registry.carverauto.dev/serviceradar/wasm-plugin-live-first-party-plugin:v2.0.0"
+        }
+      ]
+    }
+  end
+
+  def old_index do
+    %{
+      "schema_version" => 1,
+      "plugins" => [
+        %{
+          "plugin_id" => "old-first-party-plugin",
+          "name" => "Old First-party Plugin",
+          "version" => "1.0.0",
+          "bundle_url" =>
+            "https://code.carverauto.dev/carverauto/serviceradar/releases/download/v1.0.0/old-first-party-plugin.zip",
+          "upload_signature_url" =>
+            "https://code.carverauto.dev/carverauto/serviceradar/releases/download/v1.0.0/old-first-party-plugin.upload-signature.json",
+          "bundle_digest" => Storage.sha256(bundle()),
+          "oci_ref" => "registry.carverauto.dev/serviceradar/wasm-plugin-old-first-party-plugin:v1.0.0"
+        }
+      ]
+    }
+  end
+
+  def index_with_plugins(count) do
+    %{
+      "schema_version" => 1,
+      "plugins" =>
+        Enum.map(1..count, fn index ->
+          suffix = index |> Integer.to_string() |> String.pad_leading(2, "0")
+
+          %{
+            "plugin_id" => "catalog-plugin-#{suffix}",
+            "name" => "Catalog Plugin #{suffix}",
+            "version" => "2.0.#{index}",
+            "bundle_url" =>
+              "https://code.carverauto.dev/carverauto/serviceradar/releases/download/v2.0.0/catalog-plugin-#{suffix}.zip",
+            "upload_signature_url" =>
+              "https://code.carverauto.dev/carverauto/serviceradar/releases/download/v2.0.0/catalog-plugin-#{suffix}.upload-signature.json",
+            "bundle_digest" => Storage.sha256("catalog plugin #{suffix}"),
+            "oci_ref" => "registry.carverauto.dev/serviceradar/wasm-plugin-catalog-#{suffix}:v2.0.#{index}"
+          }
+        end)
+    }
+  end
+
+  def bundle do
+    case Application.get_env(:serviceradar_web_ng, :plugin_live_test_bundle) ||
+           Process.get(:live_first_party_bundle) do
+      nil ->
+        path =
+          Path.join(
+            System.tmp_dir!(),
+            "live-first-party-plugin-#{System.unique_integer([:positive])}.zip"
+          )
+
+        try do
+          {:ok, _zip} =
+            :zip.create(String.to_charlist(path), [
+              {~c"plugin.yaml", @manifest_yaml},
+              {~c"plugin.wasm", @wasm}
+            ])
+
+          payload = File.read!(path)
+          Process.put(:live_first_party_bundle, payload)
+          payload
+        after
+          File.rm(path)
+        end
+
+      payload ->
+        payload
+    end
+  end
+
+  def upload_signature do
+    case Application.get_env(:serviceradar_web_ng, :plugin_live_test_signature) ||
+           Process.get(:live_first_party_signature) do
+      nil ->
+        signature =
+          @manifest
+          |> UploadSignature.verification_payload(Storage.sha256(@wasm))
+          |> then(
+            &:crypto.sign(:eddsa, :none, &1, [
+              Process.get(:live_first_party_private_key),
+              :ed25519
+            ])
+          )
+          |> Base.encode64()
+
+        payload = %{
+          "algorithm" => "ed25519",
+          "key_id" => "live-test",
+          "signature" => signature
+        }
+
+        Process.put(:live_first_party_signature, payload)
+        payload
+
+      payload ->
+        payload
+    end
+  end
+
+  defp restore_env(key, nil), do: Application.delete_env(:serviceradar_web_ng, key)
+  defp restore_env(key, value), do: Application.put_env(:serviceradar_web_ng, key, value)
+
+  defp create_upload_package!(actor, index) do
+    suffix = index |> Integer.to_string() |> String.pad_leading(2, "0")
+    plugin_id = "installed-plugin-#{suffix}-#{System.unique_integer([:positive])}"
+
+    manifest = %{
+      "id" => plugin_id,
+      "name" => "Installed Plugin #{suffix}",
+      "version" => "1.0.#{index}",
+      "entrypoint" => "run_check",
+      "runtime" => "wasi-preview1",
+      "outputs" => "serviceradar.plugin_result.v1",
+      "capabilities" => ["submit_result"],
+      "resources" => %{
+        "requested_memory_mb" => 32,
+        "requested_cpu_ms" => 100,
+        "max_open_connections" => 1
+      }
+    }
+
+    assert {:ok, package} =
+             Packages.create(
+               %{
+                 manifest: manifest,
+                 config_schema: %{},
+                 signature: %{},
+                 source_type: :upload,
+                 content_hash: "sha256:#{plugin_id}"
+               },
+               actor: actor
+             )
+
+    package
+  end
+end

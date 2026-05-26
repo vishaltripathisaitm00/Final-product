@@ -1,0 +1,8 @@
+fileGroups:
+  sources:
+    - "src/**/*"
+    - "Cargo.toml"
+  tests:
+    - "tests/**/*"
+  db:
+    - "**/*/wave.db"

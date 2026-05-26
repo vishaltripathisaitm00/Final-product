@@ -1,0 +1,54 @@
+[package]
+name = "atomr-infer-remote-core"
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+homepage.workspace     = true
+authors.workspace      = true
+keywords.workspace     = true
+categories.workspace   = true
+readme                 = "README.md"
+documentation          = "https://docs.rs/atomr-infer-remote-core"
+description            = "Remote-provider infrastructure for atomr-infer — distributed rate limiter (CRDT), circuit breaker, retry/backoff, SSE parser, session lifecycle."
+
+[lib]
+name = "atomr_infer_remote_core"
+[dependencies]
+atomr-infer-core = { workspace = true }
+
+
+# crate is intentionally not pulled in here — this crate uses the
+# sub-crates directly so it can publish to crates.io without waiting
+# on the umbrella's release cadence.
+atomr-core             = { workspace = true }
+atomr-distributed-data = { workspace = true }
+
+# HTTP / streaming
+reqwest            = { workspace = true }
+hyper              = { workspace = true }
+eventsource-stream = { workspace = true }
+tower              = { workspace = true }
+
+# Async / concurrency
+tokio        = { workspace = true }
+async-trait  = { workspace = true }
+futures      = { workspace = true }
+futures-util = { workspace = true }
+parking_lot  = { workspace = true }
+arc-swap     = { workspace = true }
+
+# Logging / errors / serde
+tracing    = { workspace = true }
+serde      = { workspace = true }
+serde_json = { workspace = true }
+thiserror  = { workspace = true }
+secrecy    = { workspace = true }
+url        = { workspace = true }
+bytes      = { workspace = true }
+chrono     = { version = "0.4", default-features = false, features = ["clock"] }
+
+[dev-dependencies]
+wiremock = { workspace = true }
+tokio    = { workspace = true }

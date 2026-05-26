@@ -1,0 +1,189 @@
+[package]
+name = "integration-ebpf"
+publish = false
+version = "0.1.0"
+
+authors.workspace = true
+edition.workspace = true
+homepage.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aya-ebpf = { path = "../../ebpf/aya-ebpf" }
+aya-log-ebpf = { path = "../../ebpf/aya-log-ebpf" }
+ebpf-panic = { path = "../../ebpf-panic" }
+integration-common = { path = "../integration-common" }
+network-types = { workspace = true }
+
+[build-dependencies]
+which = { workspace = true, features = ["real-sys"] }
+xtask = { path = "../../xtask" }
+
+[[bin]]
+name = "array"
+path = "src/array.rs"
+
+[[bin]]
+name = "bloom_filter"
+path = "src/bloom_filter.rs"
+
+[[bin]]
+name = "bpf_probe_read"
+path = "src/bpf_probe_read.rs"
+
+[[bin]]
+name = "btf_maps_plain"
+path = "src/btf_maps_plain.rs"
+
+[[bin]]
+name = "cpu_map"
+path = "src/cpu_map.rs"
+
+[[bin]]
+name = "dev_map"
+path = "src/dev_map.rs"
+
+[[bin]]
+name = "hash_map"
+path = "src/hash_map.rs"
+
+[[bin]]
+name = "kprobe"
+path = "src/kprobe.rs"
+
+[[bin]]
+name = "linear_data_structures"
+path = "src/linear_data_structures.rs"
+
+[[bin]]
+name = "log"
+path = "src/log.rs"
+
+[[bin]]
+name = "lpm_trie"
+path = "src/lpm_trie.rs"
+
+[[bin]]
+name = "map_test"
+path = "src/map_test.rs"
+
+[[bin]]
+name = "memmove_test"
+path = "src/memmove_test.rs"
+
+[[bin]]
+name = "name_test"
+path = "src/name_test.rs"
+
+[[bin]]
+name = "pass"
+path = "src/pass.rs"
+
+[[bin]]
+name = "per_cpu_array"
+path = "src/per_cpu_array.rs"
+
+[[bin]]
+name = "perf_event_array"
+path = "src/perf_event_array.rs"
+
+[[bin]]
+name = "perf_event_byte_array"
+path = "src/perf_event_byte_array.rs"
+
+[[bin]]
+name = "raw_tracepoint"
+path = "src/raw_tracepoint.rs"
+
+[[bin]]
+name = "relocations"
+path = "src/relocations.rs"
+
+[[bin]]
+name = "ring_buf"
+path = "src/ring_buf.rs"
+
+[[bin]]
+name = "sk_storage"
+path = "src/sk_storage.rs"
+
+[[bin]]
+name = "sock_hash"
+path = "src/sock_hash.rs"
+
+[[bin]]
+name = "sock_map"
+path = "src/sock_map.rs"
+
+[[bin]]
+name = "simple_prog"
+path = "src/simple_prog.rs"
+
+[[bin]]
+name = "sk_reuseport"
+path = "src/sk_reuseport.rs"
+
+[[bin]]
+name = "socket_filter"
+path = "src/socket_filter.rs"
+
+[[bin]]
+name = "strncmp"
+path = "src/strncmp.rs"
+
+[[bin]]
+name = "tcx"
+path = "src/tcx.rs"
+
+[[bin]]
+name = "test"
+path = "src/test.rs"
+
+[[bin]]
+name = "test_run"
+path = "src/test_run.rs"
+
+[[bin]]
+name = "two_progs"
+path = "src/two_progs.rs"
+
+[[bin]]
+name = "xdp_sec"
+path = "src/xdp_sec.rs"
+
+[[bin]]
+name = "uprobe_cookie"
+path = "src/uprobe_cookie.rs"
+
+[[bin]]
+name = "perf_event_bp"
+path = "src/perf_event_bp.rs"
+
+[[bin]]
+name = "printk_test"
+path = "src/printk_test.rs"
+
+[[bin]]
+name = "prog_array"
+path = "src/prog_array.rs"
+
+[[bin]]
+name = "stack_trace"
+path = "src/stack_trace.rs"
+
+[[bin]]
+name = "stack_trace_lsm"
+path = "src/stack_trace_lsm.rs"
+
+[[bin]]
+name = "btf_map_of_maps"
+path = "src/btf_map_of_maps.rs"
+
+[[bin]]
+name = "xsk_map"
+path = "src/xsk_map.rs"

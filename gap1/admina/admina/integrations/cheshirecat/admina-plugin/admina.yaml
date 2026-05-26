@@ -1,0 +1,66 @@
+
+#
+#
+#
+# Unless required by applicable law or agreed to in writing, software
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+
+# Admina governance config — Cheshire Cat sidecar defaults
+#
+# This config is optimized for governing a Cheshire Cat instance.
+# All governance features are enabled; data stays local.
+
+schema_version: 1
+
+# ── Data sovereignty ────────────────────────────────────────
+data_sovereignty:
+  default_zone: local
+  zones:
+    local:
+      label: "Local machine"
+      residency: local
+      allowed_destinations: ["local"]
+
+# ── Agent security ──────────────────────────────────────────
+agent_security:
+  firewall:
+    enabled: true
+    sensitivity: high
+
+  loop_breaker:
+    enabled: true
+    window_size: 8
+    similarity_threshold: 0.85
+    max_repetitions: 3
+
+  pii_redaction:
+    enabled: true
+    engine: spacy-regex
+    entities:
+      - EMAIL
+      - PHONE
+      - SSN
+      - CREDIT_CARD
+      - IBAN
+      - IP_ADDRESS
+
+# ── Compliance ──────────────────────────────────────────────
+compliance:
+  eu_ai_act:
+    enabled: true
+    risk_category: limited
+    auto_classify: true
+
+# ── Forensic logging ───────────────────────────────────────
+forensic:
+  enabled: true
+  store: filesystem
+  path: /app/data/forensic
+
+# ── Dashboard ──────────────────────────────────────────────
+dashboard:
+  enabled: true
+  port: 3000
+
+# ── Inference mode ─────────────────────────────────────────
+inference_mode: local

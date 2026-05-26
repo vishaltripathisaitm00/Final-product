@@ -1,0 +1,642 @@
++++
+title = "LLM Providers"
+weight = 5
+template = "docs.html"
+description = "Setup guide for all supported LLM providers."
++++
+
+AI Agents supports 12 LLM providers out of the box - from cloud APIs like OpenAI and Anthropic to local servers like Ollama and any OpenAI-compatible endpoint. This page covers setup for each one with copy-paste-ready YAML snippets.
+
+---
+
+## Overview
+
+| Provider | YAML `provider:` value | Environment Variable | Example Models |
+| --- | --- | --- | --- |
+| OpenAI | `openai` | `OPENAI_API_KEY` | `gpt-5.4-nano`, `gpt-5.4-mini`, `gpt-5.4` |
+| Anthropic | `anthropic` | `ANTHROPIC_API_KEY` | `claude-sonnet-4.6`, `claude-haiku-4.5` |
+| Google Gemini | `google` | `GOOGLE_API_KEY` | `gemini-2.5-flash`, `gemini-2.5-pro` |
+| Ollama | `ollama` | *(none)* | `llama3.1`, `qwen3:8b`, `mistral` |
+| DeepSeek | `deepseek` | `DEEPSEEK_API_KEY` | `deepseek-chat`, `deepseek-reasoner` |
+| Groq | `groq` | `GROQ_API_KEY` | `llama-3.3-70b-versatile` |
+| Mistral | `mistral` | `MISTRAL_API_KEY` | `mistral-large-2512`, `mistral-small-2503` |
+| Cohere | `cohere` | `COHERE_API_KEY` | `command-r-plus-08-2024`, `command-r-08-2024` |
+| xAI (Grok) | `xai` | `XAI_API_KEY` | `grok-4.20`, `grok-3-mini` |
+| Phind | `phind` | `PHIND_API_KEY` | *(legacy - verify endpoint availability)* |
+| OpenRouter | `openrouter` | `OPENROUTER_API_KEY` | `openai/gpt-5.4-mini`, `anthropic/claude-sonnet-4.6` |
+| OpenAI-compatible | `openai-compatible` | *(set via `api_key_env`)* | *(depends on server)* |
+
+---
+
+## OpenAI
+
+Set the API key and pick a model:
+
+```sh
+export OPENAI_API_KEY=sk-...
+```
+
+```yaml
+llm:
+  provider: openai
+  model: gpt-4.1-nano
+```
+
+Other model options:
+
+```yaml
+# Good balance of speed and quality
+llm:
+  provider: openai
+  model: gpt-5.4-mini
+
+# Most capable
+llm:
+  provider: openai
+  model: gpt-5.4
+
+# Reasoning-capable model with effort control
+llms:
+  default:
+    provider: openai
+    model: gpt-5.4-mini
+    reasoning_effort: low    # low | medium | high
+llm:
+  default: default
+```
+
+The `reasoning_effort` parameter controls how much reasoning the model applies before answering. See [Reasoning Parameters](#reasoning-parameters) below.
+
+---
+
+## Anthropic
+
+```sh
+export ANTHROPIC_API_KEY=sk-ant-...
+```
+
+```yaml
+llm:
+  provider: anthropic
+  model: claude-sonnet-4.6
+```
+
+Other models:
+
+```yaml
+# Fast and affordable
+llm:
+  provider: anthropic
+  model: claude-haiku-4.5
+```
+
+---
+
+## Google Gemini
+
+```sh
+export GOOGLE_API_KEY=AI...
+```
+
+```yaml
+llm:
+  provider: google
+  model: gemini-3-flash
+```
+
+Other models:
+
+```yaml
+llm:
+  provider: google
+  model: gemini-3-pro
+```
+
+---
+
+## Ollama
+
+Ollama runs locally - no API key needed. Start the [Ollama](https://ollama.com) server and pull a model before running your agent.
+
+```sh
+ollama serve
+ollama pull llama3.1
+```
+
+```yaml
+llm:
+  provider: ollama
+  model: llama3.1
+```
+
+If Ollama runs on a different host or port, set `base_url`. Native Ollama uses the server root URL, without a `/v1` suffix:
+
+```yaml
+llm:
+  provider: ollama
+  model: llama3.1
+  base_url: "http://192.168.1.100:11434"
+```
+
+For agent workloads, set the context window explicitly. Ollama defaults can vary by server, model, and version.
+
+```yaml
+llm:
+  provider: ollama
+  model: llama3.1
+  num_ctx: 8192       # context window passed under Ollama options
+  keep_alive: 5m      # keep the model loaded after the request
+  num_gpu: -1         # optional GPU layers; -1 means all supported layers
+```
+
+These named fields are merged into the Ollama request body: `num_ctx` and `num_gpu` go under `options`, while `keep_alive` stays at the top level. If you also use `extra_body`, the framework merges the values and the named fields win on conflict.
+
+To access Ollama through its OpenAI-compatible endpoint instead, use `provider: openai-compatible` and include `/v1` in the URL:
+
+```yaml
+llm:
+  provider: openai-compatible
+  model: llama3.1
+  base_url: "http://localhost:11434/v1"
+```
+
+---
+
+## DeepSeek
+
+```sh
+export DEEPSEEK_API_KEY=sk-...
+```
+
+```yaml
+llm:
+  provider: deepseek
+  model: deepseek-chat
+```
+
+---
+
+## Groq
+
+```sh
+export GROQ_API_KEY=gsk_...
+```
+
+```yaml
+llm:
+  provider: groq
+  model: llama-3.3-70b-versatile
+```
+
+---
+
+## Mistral
+
+```sh
+export MISTRAL_API_KEY=...
+```
+
+```yaml
+llm:
+  provider: mistral
+  model: mistral-large-2512
+```
+
+---
+
+## Cohere
+
+```sh
+export COHERE_API_KEY=...
+```
+
+```yaml
+llm:
+  provider: cohere
+  model: command-r-plus-08-2024
+```
+
+---
+
+## xAI (Grok)
+
+```sh
+export XAI_API_KEY=xai-...
+```
+
+```yaml
+llm:
+  provider: xai
+  model: grok-3-mini
+```
+
+Other models:
+
+```yaml
+# Most capable
+llm:
+  provider: xai
+  model: grok-4.20
+```
+
+---
+
+## Phind
+
+> **Note:** The Phind hosted API endpoint may have limited availability. Verify the endpoint is accessible before relying on this provider in production.
+
+```sh
+export PHIND_API_KEY=...
+```
+
+```yaml
+llm:
+  provider: phind
+  model: Phind-CodeLlama-34B-v2
+```
+
+---
+
+## OpenRouter
+
+OpenRouter acts as a gateway to many providers through a single API key. Use the full `provider/model` string as the model name:
+
+```sh
+export OPENROUTER_API_KEY=sk-or-...
+```
+
+```yaml
+llm:
+  provider: openrouter
+  model: anthropic/claude-sonnet-4.6
+```
+
+```yaml
+llm:
+  provider: openrouter
+  model: openai/gpt-5.4-mini
+```
+
+---
+
+## OpenAI-Compatible Servers
+
+The `openai-compatible` provider works with any server that exposes an OpenAI-style chat completions API. You **must** provide a `base_url`. The API key is optional and read from whatever env var you specify in `api_key_env`.
+
+```yaml
+llm:
+  provider: openai-compatible
+  model: my-local-model
+  base_url: "http://localhost:1234/v1"
+```
+
+Some OpenAI-compatible servers support tool calls, vision, or JSON mode, but the framework cannot know that from the URL. Declare capabilities in YAML when you want framework checks to treat the server as capable:
+
+```yaml
+llm:
+  provider: openai-compatible
+  model: qwen3:8b
+  base_url: "http://localhost:11434/v1"
+  function_calling: true
+  json_mode: true
+```
+
+These flags affect `supports()` checks only. They are not sent in the provider request body.
+
+If your server needs an API key:
+
+```yaml
+llm:
+  provider: openai-compatible
+  model: my-model
+  base_url: "https://my-server.example.com/v1"
+  api_key_env: MY_SERVER_API_KEY
+```
+
+```sh
+export MY_SERVER_API_KEY=secret-...
+```
+
+### LM Studio
+
+[LM Studio](https://lmstudio.ai) exposes an OpenAI-compatible server on port 1234 by default:
+
+```yaml
+llm:
+  provider: openai-compatible
+  model: lmstudio-community/Meta-Llama-3.1-8B-Instruct-GGUF
+  base_url: "http://localhost:1234/v1"
+```
+
+### vLLM
+
+[vLLM](https://github.com/vllm-project/vllm) serves models with high throughput:
+
+```sh
+python -m vllm.entrypoints.openai.api_server --model meta-llama/Llama-3.1-8b-chat-hf --port 8000
+```
+
+```yaml
+llm:
+  provider: openai-compatible
+  model: meta-llama/Llama-3.1-8b-chat-hf
+  base_url: "http://localhost:8000/v1"
+```
+
+### Text Generation Inference (TGI)
+
+[TGI](https://github.com/huggingface/text-generation-inference) from Hugging Face:
+
+```sh
+docker run --gpus all -p 8080:80 \
+  ghcr.io/huggingface/text-generation-inference:latest \
+  --model-id meta-llama/Llama-3.1-8b-chat-hf
+```
+
+```yaml
+llm:
+  provider: openai-compatible
+  model: meta-llama/Llama-3.1-8b-chat-hf
+  base_url: "http://localhost:8080/v1"
+```
+
+### Capability Overrides
+
+Capability overrides are available for any provider, not only OpenAI-compatible servers:
+
+```yaml
+llm:
+  provider: ollama
+  model: llama3.1
+  function_calling: true
+  vision: false
+  json_mode: true
+```
+
+Use them when you know a model/server supports more or less than the provider default. They are declarations for framework routing and validation; they do not enable native tool calling or structured output by themselves.
+
+---
+
+## Multi-LLM Setup
+
+You can define multiple LLM providers and assign roles to each one. This is useful when you want a fast, cheap model for internal operations (routing, detection, evaluation) but a powerful model for conversation.
+
+### Define named providers with `llms:`
+
+```yaml
+llms:
+  primary:
+    provider: anthropic
+    model: claude-sonnet-4.6
+    temperature: 0.7
+    max_tokens: 4096
+
+  fast:
+    provider: groq
+    model: llama-3.3-70b-versatile
+    temperature: 0.3
+    max_tokens: 1024
+
+  local:
+    provider: ollama
+    model: llama3.1
+    temperature: 0.5
+    max_tokens: 2048
+```
+
+### Map roles with `llm:`
+
+The `llm:` block assigns named providers to framework roles:
+
+```yaml
+llm:
+  default: primary    # Main conversation model
+  router: fast        # Fast model for internal operations
+```
+
+The framework has two roles:
+
+| Role | Purpose |
+| --- | --- |
+| `default` | Main conversation model - generates user-facing responses |
+| `router` | Lightweight model for internal operations - tool selection, intent classification, state transition evaluation, language detection, disambiguation, reflection, summarization |
+
+If `router` is not specified, all operations use `default`. The `router` role is where you save the most cost and latency - internal decisions don't need a frontier model.
+
+### Full example
+
+```yaml
+name: MultiLLMAgent
+system_prompt: "You are a research assistant."
+
+llms:
+  smart:
+    provider: anthropic
+    model: claude-sonnet-4.6
+    temperature: 0.7
+    max_tokens: 4096
+
+  quick:
+    provider: groq
+    model: llama-3.3-70b-versatile
+    temperature: 0.2
+    max_tokens: 1024
+
+llm:
+  default: smart
+  router: quick
+
+tools:
+  - calculator
+  - http
+```
+
+This setup uses Claude for generating responses and Groq for fast internal routing - saving cost and latency on tool selection, guard evaluation, and disambiguation.
+
+---
+
+## Fallback Configuration
+
+Use the `error_recovery` block to handle provider failures gracefully. If the primary LLM fails, the framework can fall back to another provider, wait and retry on rate limits, or compress context when it overflows.
+
+```yaml
+llms:
+  primary:
+    provider: openai
+    model: gpt-5.4-mini
+
+  fallback:
+    provider: ollama
+    model: llama3.1
+
+llm:
+  default: primary
+
+error_recovery:
+  default:
+    max_retries: 3
+    backoff:
+      type: exponential
+      initial_ms: 500
+      max_ms: 5000
+  llm:
+    on_failure:
+      action: fallback_llm
+      fallback_llm: fallback
+    on_rate_limit:
+      action: wait_and_retry
+      max_wait_ms: 10000
+    on_context_overflow:
+      action: summarize
+      summarizer_llm: fallback
+      keep_recent: 5
+```
+
+### Recovery actions
+
+| Scenario | Actions |
+| --- | --- |
+| `on_failure` | `error` (default), `fallback_llm` (switch to another named LLM), `fallback_response` (return a static message) |
+| `on_rate_limit` | `error` (default), `wait_and_retry` (pause then retry), `switch_model` (switch to another named LLM) |
+| `on_context_overflow` | `error` (default), `truncate` (drop oldest messages), `summarize` (compress history with an LLM) |
+
+This means your agent stays up even when a provider has an outage - it just switches to the fallback automatically.
+
+---
+
+## Tuning Parameters
+
+Every provider accepts these optional parameters in the `llm:` or `llms:` block:
+
+```yaml
+llm:
+  provider: openai
+  model: gpt-5.4-mini
+  temperature: 0.7        # Creativity (0.0 = deterministic, 1.0+ = creative)
+  max_tokens: 4096         # Max tokens in the response
+  top_p: 0.9               # Nucleus sampling threshold
+  timeout_seconds: 120     # Request timeout in seconds
+```
+
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `temperature` | `f32` | `0.7` | Sampling temperature |
+| `max_tokens` | `u32` | `2000` | Maximum response tokens |
+| `top_p` | `f32` | - | Nucleus sampling threshold |
+| `timeout_seconds` | `u64` | - | Request timeout in seconds |
+
+---
+
+## Reasoning Parameters
+
+For models that support extended thinking (e.g. OpenAI `o3`, `gpt-5.4-mini`), you can control reasoning behavior with first-class YAML fields:
+
+```yaml
+llm:
+  provider: openai
+  model: o3
+  reasoning: true
+  reasoning_effort: high
+  reasoning_budget_tokens: 16384
+  timeout_seconds: 120
+```
+
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `reasoning` | `bool` | - | Enable extended thinking / reasoning mode |
+| `reasoning_effort` | `string` | - | Reasoning effort: `low`, `medium`, or `high` |
+| `reasoning_budget_tokens` | `u32` | - | Maximum token budget for reasoning |
+
+These work across any provider that supports reasoning. Use `timeout_seconds` alongside reasoning-heavy models since they can take longer to respond.
+
+---
+
+## Extra Parameters
+
+Any YAML field not recognized as a named parameter is captured as a provider-specific extra and forwarded to the underlying LLM client. This lets you use provider-specific features without framework changes.
+
+### Transport-Level Resilience
+
+The `llm` crate supports HTTP-level retry with exponential backoff, complementary to the framework's agent-level `error_recovery`. Both can be active simultaneously.
+
+```yaml
+llm:
+  provider: openai
+  model: gpt-4
+  resilient: true
+  resilient_attempts: 3
+  resilient_base_delay_ms: 1000
+  resilient_max_delay_ms: 30000
+  resilient_jitter: true
+```
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `resilient` | `bool` | Enable transport-level retry |
+| `resilient_attempts` | `u64` | Max retry attempts |
+| `resilient_base_delay_ms` | `u64` | Base delay for exponential backoff |
+| `resilient_max_delay_ms` | `u64` | Maximum backoff delay |
+| `resilient_jitter` | `bool` | Add randomness to backoff timing |
+
+> **Note:** If you also have an `error_recovery:` section in your agent spec, the agent retries at the conversation level while `resilient` retries at the HTTP level. A failed request could trigger up to `resilient_attempts x max_retries` total API calls.
+
+### Azure OpenAI
+
+To use Azure OpenAI endpoints, pass `api_version` and `deployment_id` as extra parameters:
+
+```yaml
+llm:
+  provider: openai
+  model: gpt-4
+  base_url: "https://my-resource.openai.azure.com"
+  api_version: "2024-06-01"
+  deployment_id: my-gpt4-deployment
+```
+
+> **Note:** Full Azure support (dedicated `azure-openai` provider type) is planned for a future release. The extra-based approach above works today.
+
+### OpenAI Web Search
+
+For OpenAI models that support web search:
+
+```yaml
+llm:
+  provider: openai
+  model: gpt-4
+  openai_enable_web_search: true
+  openai_web_search_context_size: medium
+```
+
+### xAI Search
+
+For xAI (Grok) models with search capabilities:
+
+```yaml
+llm:
+  provider: xai
+  model: grok-3
+  xai_search_mode: auto
+  xai_max_search_results: 10
+```
+
+### `extra_body` (Escape Hatch)
+
+For any parameter not modeled by the framework, inject raw JSON into the request body:
+
+```yaml
+llm:
+  provider: openai
+  model: gpt-4
+  extra_body:
+    logprobs: true
+    top_logprobs: 5
+```
+
+---
+
+## Next Steps
+
+- **[Getting Started](@/docs/getting-started.md)** - install and run your first agent
+- **[CLI Guide](@/docs/cli.md)** - all commands, flags, and REPL features
+- **[Rust API](@/docs/rust-api.md)** - embed agents in your Rust application
+- **[YAML Reference](@/docs/yaml-reference.md)** - the complete agent specification

@@ -1,0 +1,256 @@
+use std::fs;
+use std::io::IsTerminal;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use ai_agents::{
+    AgentBuilder, LoggingHooks, RuntimeAgent,
+    spec::{AgentSpec, CliPromptStyle},
+};
+use anyhow::{Context, Result};
+
+use crate::approval::CliApprovalHandler;
+use crate::cli::{Cli, Command as CliCommand, RunArgs};
+use crate::metadata::{CliOverrides, ResolvedCliMetadata};
+use crate::repl::{CliRepl, CliReplConfig, PromptStyle, ReplMode};
+
+#[derive(Debug, Clone)]
+pub struct RunOptions {
+    pub agent_path: PathBuf,
+    pub welcome: Option<String>,
+    pub extra_hints: Vec<String>,
+    pub stream: Option<bool>,
+    pub show_tools: Option<bool>,
+    pub show_state: Option<bool>,
+    pub show_timing: Option<bool>,
+    pub no_builtins: bool,
+    pub contexts: Vec<String>,
+    pub context_file: Option<PathBuf>,
+    pub actor: Option<String>,
+    pub plain: bool,
+    pub theme: Option<String>,
+}
+
+impl RunOptions {
+    pub fn from_run_args(args: &RunArgs) -> Self {
+        Self {
+            agent_path: args.agent.clone(),
+            welcome: args.welcome.clone(),
+            extra_hints: args.hints.clone(),
+            stream: args.stream.then_some(true),
+            show_tools: args.show_tools.then_some(true),
+            show_state: args.show_state.then_some(true),
+            show_timing: args.show_timing.then_some(true),
+            no_builtins: args.no_builtins,
+            contexts: args.contexts.clone(),
+            context_file: args.context_file.clone(),
+            actor: args.actor.clone(),
+            plain: args.plain,
+            theme: args.theme.clone(),
+        }
+    }
+
+    fn to_overrides(&self) -> CliOverrides {
+        CliOverrides {
+            welcome: self.welcome.clone(),
+            hints: if self.extra_hints.is_empty() {
+                None
+            } else {
+                Some(self.extra_hints.clone())
+            },
+            show_tools: self.show_tools,
+            show_state: self.show_state,
+            show_timing: self.show_timing,
+            streaming: self.stream,
+            prompt_style: None,
+            disable_builtin_commands: self.no_builtins.then_some(true),
+            hitl: None,
+            theme: self.theme.clone(),
+        }
+    }
+}
+
+pub async fn run(cli: Cli) -> Result<()> {
+    match cli.command {
+        CliCommand::Run(args) => run_agent(RunOptions::from_run_args(&args)).await,
+        CliCommand::Eval(args) => crate::eval::run_eval(args).await,
+        CliCommand::Validate(args) => {
+            crate::init_tracing();
+            validate_agent(&args.agent).await
+        }
+    }
+}
+
+pub async fn run_agent(options: RunOptions) -> Result<()> {
+    let spec = load_spec(&options.agent_path)?;
+    let metadata = ResolvedCliMetadata::from_metadata_value(spec.metadata.as_ref())
+        .merge_overrides(options.to_overrides());
+
+    let is_tui = !options.plain && std::io::stdout().is_terminal();
+    if !is_tui {
+        // Plain mode: standard fmt subscriber to stdout.
+        crate::init_tracing();
+    }
+    // TUI mode: no subscriber installed yet.
+    // Tracing calls during build_agent() are silently dropped.
+    // The TUI installs a channel-based subscriber inside run_tui().
+
+    let agent = build_agent(&options.agent_path).await?;
+
+    // Initialize storage eagerly so fact_store is ready before the first turn.
+    // Without this, storage is only created lazily on the first /save or /load,
+    // and fact extraction would silently skip on every turn.
+    let _ = agent.init_storage().await;
+
+    // Inject context from --context and --context-file
+    inject_context(&agent, &options)?;
+
+    let config = resolve_cli_config(&spec, &metadata);
+
+    // Dispatch: plain REPL for piped/--plain, TUI for interactive TTY.
+    if !is_tui {
+        CliRepl::new(agent)
+            .with_config(config)
+            .run()
+            .await
+            .context("failed to run interactive session")
+    } else {
+        let theme_name = metadata.theme.clone();
+        crate::tui::run_tui(agent, config, theme_name)
+            .await
+            .context("failed to run TUI session")
+    }
+}
+
+/// Parse "key=value" where key supports dotted paths and value is auto-typed.
+fn parse_context_pair(pair: &str) -> Result<(String, serde_json::Value)> {
+    let (key, raw_value) = pair
+        .split_once('=')
+        .ok_or_else(|| anyhow::anyhow!("expected key=value, got: {}", pair))?;
+    let value = serde_json::from_str(raw_value)
+        .unwrap_or_else(|_| serde_json::Value::String(raw_value.to_string()));
+    Ok((key.to_string(), value))
+}
+
+/// Inject context values from --context flags and --context-file into the agent.
+fn inject_context(agent: &RuntimeAgent, options: &RunOptions) -> Result<()> {
+    // Load context file first (--context overrides file values).
+    if let Some(ref path) = options.context_file {
+        let content = std::fs::read_to_string(path)
+            .with_context(|| format!("failed to read context file: {}", path.display()))?;
+        let obj: serde_json::Value = serde_json::from_str(&content)
+            .with_context(|| format!("failed to parse context file as JSON: {}", path.display()))?;
+        if let serde_json::Value::Object(map) = obj {
+            for (key, value) in map {
+                agent
+                    .set_context(&key, value)
+                    .with_context(|| format!("failed to set context key: {}", key))?;
+            }
+        } else {
+            anyhow::bail!("context file must contain a JSON object at the top level");
+        }
+    }
+
+    // Then apply --context pairs (overrides file values on conflict).
+    for pair in &options.contexts {
+        let (key, value) = parse_context_pair(pair)?;
+        agent
+            .set_context(&key, value)
+            .with_context(|| format!("failed to set context: {}", pair))?;
+    }
+
+    // Set actor_id from --actor flag.
+    if let Some(ref actor_id) = options.actor {
+        agent
+            .set_actor_id(actor_id)
+            .with_context(|| format!("failed to set actor_id: {}", actor_id))?;
+    }
+
+    Ok(())
+}
+
+pub async fn validate_agent(path: &Path) -> Result<()> {
+    let spec = load_spec(path)?;
+    println!(
+        "Valid agent spec: {} v{} ({})",
+        spec.name,
+        spec.version,
+        path.display()
+    );
+    Ok(())
+}
+
+pub fn load_spec(path: &Path) -> Result<AgentSpec> {
+    let content = fs::read_to_string(path)
+        .with_context(|| format!("failed to read agent file: {}", path.display()))?;
+
+    let spec: AgentSpec = serde_yaml::from_str(&content)
+        .with_context(|| format!("failed to parse YAML agent file: {}", path.display()))?;
+
+    spec.validate()
+        .with_context(|| format!("agent spec validation failed: {}", path.display()))?;
+
+    Ok(spec)
+}
+
+pub async fn build_agent(path: &Path) -> Result<RuntimeAgent> {
+    let spec = load_spec(path)?;
+
+    let mut builder = AgentBuilder::from_yaml_file(path)
+        .with_context(|| format!("failed to load YAML from {}", path.display()))?
+        .auto_configure_llms()
+        .context("failed to auto-configure LLMs from environment")?
+        .auto_configure_features()
+        .context("failed to auto-configure agent features")?
+        .auto_configure_mcp()
+        .await
+        .context("failed to auto-configure MCP tools")?
+        .auto_configure_spawner()
+        .await
+        .context("failed to auto-configure spawner")?;
+
+    // Attach LoggingHooks when the agent uses memory features that produce
+    // hook events (compacting memory, token budgeting). Without this, budget
+    // warnings and compression events are silently discarded by NoopHooks.
+    if spec.memory.is_compacting() || spec.memory.token_budget.is_some() {
+        builder = builder.hooks(Arc::new(LoggingHooks::with_prefix("[Memory]")));
+    }
+
+    // Attach CLI approval handler when the spec declares HITL config.
+    if spec.hitl.is_some() {
+        let hitl_meta = spec
+            .metadata
+            .as_ref()
+            .and_then(|m| m.get("cli"))
+            .and_then(|c| serde_json::from_value::<ai_agents::spec::CliMetadata>(c.clone()).ok())
+            .and_then(|m| m.hitl);
+        builder = builder.approval_handler(CliApprovalHandler::from_metadata(hitl_meta.as_ref()));
+    }
+
+    builder.build().context("failed to build runtime agent")
+}
+
+pub fn resolve_cli_config(spec: &AgentSpec, metadata: &ResolvedCliMetadata) -> CliReplConfig {
+    let show_state = metadata.show_state.unwrap_or(spec.states.is_some());
+    let prompt = match metadata.prompt_style.clone() {
+        Some(CliPromptStyle::Simple) => PromptStyle::Simple,
+        Some(CliPromptStyle::WithState) => PromptStyle::WithState,
+        None if show_state => PromptStyle::WithState,
+        None => PromptStyle::Simple,
+    };
+
+    CliReplConfig {
+        welcome: metadata.welcome.clone(),
+        prompt,
+        mode: if metadata.streaming.unwrap_or(false) {
+            ReplMode::Streaming
+        } else {
+            ReplMode::Chat
+        },
+        show_tool_calls: metadata.show_tools.unwrap_or(false),
+        show_state_transitions: show_state,
+        show_timing: metadata.show_timing.unwrap_or(false),
+        builtin_commands: !metadata.disable_builtin_commands.unwrap_or(false),
+        hints: metadata.hints.clone(),
+    }
+}

@@ -1,0 +1,59 @@
+kind: Metric
+id: wa_sample_metric_k8s_json_patch_istio_delay
+collector: wa-generator
+enabled: true
+metadata:
+  pattern: [30, 70]
+  gap_seconds: 10
+---
+kind: ScalingComponent
+id: wa_sample_component_k8s_json_patch_istio_delay
+enabled: true
+component_kind: kubernetes-json-patch
+---
+kind: ScalingPlan
+id: wa_sample_plan_k8s_json_patch_istio_delay
+metadata:
+  title: "Sample Scaling Plan - k8s istio virtual service dely"
+  cool_down: 0 # seconds
+  interval: 10000 # milliseconds
+enabled: true
+variables:
+  metric: |
+    get({
+        metric_id: 'wa_sample_metric_k8s_json_patch_istio_delay'
+    })
+plans:
+  - id: add-istio-fault-injection
+    # JavaScript expression that returns a boolean value.
+    expression: $metric >= 70
+    # Higher priority values will be checked first.
+    priority: 2
+    scaling_components:
+      - component_id: wa_sample_component_k8s_json_patch_istio_delay
+        namespace: istio-system
+        name: wa-sample-json-patch-istio-vs
+        api_version: networking.istio.io/v1beta1
+        kind: VirtualService
+        json_patch:
+          - op: add
+            path: /spec/http/0/fault
+            value: { "delay": { "fixedDelay": 10s } }
+          - op: add
+            path: /spec/http/0/fault/delay/percentage
+            value: { "value": 100 }
+  - id: remove-istio-fault-injection
+    # JavaScript expression that returns a boolean value.
+    expression: $metric < 70
+    # Higher priority values will be checked first.
+    priority: 1
+    scaling_components:
+      - component_id: wa_sample_component_k8s_json_patch_istio_delay
+        namespace: istio-system
+        name: wa-sample-json-patch-istio-vs
+        api_version: networking.istio.io/v1beta1
+        kind: VirtualService
+        json_patch:
+          - op: replace
+            path: /spec/http/0/fault
+            value: null

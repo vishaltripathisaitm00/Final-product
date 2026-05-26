@@ -1,0 +1,61 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: srql-fixture
+  namespace: srql-fixtures
+spec:
+  description: Shared CNPG instance for SRQL API tests (Timescale + Apache AGE + PostGIS + pgvector)
+  instances: 2
+  imageName: registry.carverauto.dev/serviceradar/serviceradar-cnpg:18.3.0-sr5@sha256:c349a1d34aef056f818630e0766501b5c98fa7598bdeee38d59d677a94cb18c9
+  imagePullSecrets:
+    - name: registry-carverauto-dev-cred
+
+  storage:
+    size: 20Gi
+    storageClass: local-path
+
+  bootstrap:
+    initdb:
+      database: srql_fixture
+      owner: srql
+      secret:
+        name: srql-test-db-credentials
+      postInitApplicationSQL:
+        - CREATE EXTENSION IF NOT EXISTS timescaledb;
+        - CREATE EXTENSION IF NOT EXISTS age;
+        - CREATE EXTENSION IF NOT EXISTS postgis;
+        - CREATE EXTENSION IF NOT EXISTS vector;
+        - CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
+
+  postgresql:
+    shared_preload_libraries:
+      - timescaledb
+      - age
+      - pg_stat_statements
+    pg_hba:
+      - "hostnossl all all all reject"
+      - "hostssl all all all scram-sha-256"
+    parameters:
+      max_connections: "200"
+      shared_buffers: 512MB
+
+  certificates:
+    serverAltDNSNames:
+      - srql-fixture.serviceradar.cloud
+
+  managed:
+    roles:
+      - name: srql
+        ensure: present
+        login: true
+        passwordSecret:
+          name: srql-test-db-credentials
+      - name: srql_hydra
+        ensure: present
+        login: true
+        superuser: true
+        passwordSecret:
+          name: srql-test-admin-credentials
+
+  monitoring:
+    enablePodMonitor: true

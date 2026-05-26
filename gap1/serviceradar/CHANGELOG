@@ -1,0 +1,1593 @@
+# ServiceRadar v1.2.76
+
+Armis northbound bulk update authentication recovery.
+
+## Whats New
+
+**1.2.76**
+- Fixed Armis northbound bulk updates to send the fetched Armis access token as the raw `Authorization` header value, matching the Armis API and the existing southbound sync client behavior.
+
+# ServiceRadar v1.2.75
+
+Manual device reconciliation and Armis northbound scheduler recovery.
+
+## Whats New
+
+**1.2.75**
+- Reconciled manual device creation for hostname-only records so re-adding a hostname can merge with the existing device, resolve the IP address, and navigate directly to the device details page.
+- Fixed Armis northbound scheduling so stale executing Oban jobs no longer leave integrations stuck in `Running`, and ensured northbound workers load decrypted Armis credentials before requesting access tokens.
+
+# ServiceRadar v1.2.74
+
+Fresh install, demo ingestion, Armis, and observability dashboard recovery.
+
+## Whats New
+
+**1.2.74**
+- Fixed CNPG image tag resolution so Docker Compose and Kubernetes installs no longer reference a missing release artifact.
+- Refactored fresh database bootstrap to avoid long raw migration paths on new installs with no existing schema.
+- Restored Armis availability updates and streamed agent configuration handling.
+- Routed demo syslog ingestion through the shared gateway and aligned Kubernetes network policies for external telemetry intake.
+- Documented Kubernetes external ingestion patterns without publishing environment-specific addresses.
+- Fixed observability log severity drilldowns so card links match title-case severity values such as `Critical` and `Debug`.
+- Kept observability stats cards on continuous aggregate rollups for fast page loads instead of raw log, metric, or trace table scans.
+
+# ServiceRadar v1.2.73
+
+Release build recovery for agent-gateway strict dependency checks.
+
+## Whats New
+
+**1.2.73**
+- Fixed the agent-gateway Bazel target by declaring the direct gRPC `codes` and `status` dependencies required by streamed agent config error handling.
+
+# ServiceRadar v1.2.72
+
+Native IPv6 sweep scanner support, streamed agent configs, and Armis northbound recovery.
+
+## Whats New
+
+**1.2.72**
+- Added native IPv6 sweep support with ICMPv6 probing, IPv6 raw SYN packet construction, TCP/ICMPv6 response classification, capability diagnostics, and TCP-connect fallback when raw SYNv6 is unavailable.
+- Enabled raw SYN IPv6 scanning on agents that have a raw IPv6 send socket and a usable local IPv6 source address, while preserving bounded streaming/batch execution for large target sets.
+- Added scanner metrics and metadata labels for protocol, address family, scanner path, and IPv6 raw SYN fallback so sweep results explain how each target was scanned.
+- Streamed large agent config responses so large sweep profiles and target sets no longer need to be materialized into one oversized config payload.
+- Restored Armis northbound availability updates by preserving integration identifiers, exercising the bulk update HTTP path, and validating fake Armis northbound update handling.
+- Restored gateway and demo namespace network access needed by agents and Elixir clustering after recent hardening changes.
+- Added writable web-ng temp storage so release artifact import and other temp-file workflows work with read-only root filesystems.
+
+# ServiceRadar v1.2.71
+
+Restricted filesystem compatibility for datasvc and db-event-writer startup.
+
+## Whats New
+
+**1.2.71**
+- Added writable `/tmp` volumes to datasvc and db-event-writer pods so their startup config rendering works with `readOnlyRootFilesystem: true`.
+
+# ServiceRadar v1.2.70
+
+Production upgrade recovery for Helm migration hooks and Elixir release workloads.
+
+## Whats New
+
+**1.2.70**
+- Fixed Helm core migration hooks so they no longer depend on the GeoIP MMDB PVC during pre-upgrade execution.
+- Added migration-hook controls for hook-specific image pull policy and pod annotations so operators can force fresh pulls or opt out of pod mutation webhooks when needed.
+- Aligned core-elx, datasvc, agent-gateway, and core migration pods with the Elixir release image UID so `/app` remains executable under restricted pod security contexts.
+
+# ServiceRadar v1.2.69
+
+Experimental RDP remote desktop access, hardened desktop media controls, and large sweep stability fixes.
+
+## Whats New
+
+**1.2.69**
+- Added experimental, feature-gated RDP remote desktop access with optional agent/helper runtime packaging, browser media transport, RDP target management, session launch plumbing, recording lifecycle visibility, and readiness/capability checks.
+- Hardened the experimental RDP path with bounded helper IPC frames, policy-bound desktop media sessions, route/principal enforcement, clipboard and recording controls, credential grant cleanup, TLS/CA policy propagation, session timeout handling, and expanded audit metadata.
+- Improved RDP setup UX so operators can enable RDP from device context, select devices/agents/gateways/credential rules from existing inventory data, keep credentials optional for prompt-at-connect flows, and manage credential rules from the existing network credentials area.
+- Added verified RDP TLS policy fields for server name and CA bundle material, while keeping CA bundle identifiers generated from target identity instead of requiring users to type internal IDs.
+- Packaged the optional `serviceradar-rdp-adapter` runtime bundle and enabled ready helper capability reporting for demo builds when the experimental feature flag and agent-local gate are enabled.
+- Added and tightened live/boundary tests for RDP TLS trust, CredSSP handoff, connector readiness, media frame parsing, browser rendering, and helper cleanup behavior.
+- Fixed large sweep target handling by streaming target batches instead of expanding everything in memory, preserving SRQL device targets, avoiding IPv6 CIDR over-expansion during sizing, and correcting misleading rate-limit deferral metrics.
+- Added an opt-in agent pprof endpoint and bounded sysmon process telemetry encoding, with a configurable process sample limit to avoid unbounded agent status payload growth.
+
+# ServiceRadar v1.2.68
+
+Armis northbound recovery, inventory metadata cleanup, plugin status durability, and CI audit fixes.
+
+## Whats New
+
+**1.2.68**
+- Fixed remaining timestamp precision mismatches in Armis/config-dispatch and sweep availability paths so persisted integration and device availability timestamps match their Ecto field precision.
+- Restored Armis northbound bulk execution visibility with runner logs for candidate loading, update/skip counts, run completion, and failure paths.
+- Fixed Armis northbound scheduling so overlapping stale `Running` rows are timed out consistently and only one active run is allowed for a source.
+- Fixed Armis-imported device type rendering in `/devices` by falling back to integration metadata when the canonical type column is empty.
+- Cleaned up Armis device details by removing redundant Discovery Details and Operating System cards, linking Sync Service to integration details, linking Armis Device ID to the Armis inventory URL, and dropping misleading per-batch total device metadata.
+- Fixed Armis integration source device counts so paged syncs report the total distinct imported devices for the source instead of the last batch size.
+- Preserved the last reported plugin status during assignment reconciliation so `/services` does not overwrite real plugin results with `plugin assignment pending result`.
+- Added an audit event detail page so CSP and security events can be opened and inspected from the audit event list.
+- Moved web-ng maintenance workers to a dedicated `web_maintenance` Oban queue so core-elx no longer attempts to run unknown `ServiceRadarWebNG.*` worker modules.
+- Gated GeoLite and IPinfo MMDB download workers behind explicit Helm/runtime enable flags and defaulted GeoIP enrichment off when MMDB storage is not configured.
+- Updated the datasvc `cowlib` lock to 2.16.1 and added a narrow audit ignore for the remaining low-severity cookie encoder advisory that has no patched release.
+
+# ServiceRadar v1.2.67
+
+Armis integration recovery, plugin status visibility, and release pipeline fixes.
+
+## Whats New
+
+**1.2.67**
+- Fixed Armis discovery sync failures when the Armis API returns a scalar device `names` value instead of the documented list format.
+- Normalized Armis sync timestamps to second precision before inventory ingestion so sub-second `first_seen`, `last_seen`, and agent observation times do not violate `:utc_datetime` resource fields.
+- Fixed integration sync status and agent config dispatch timestamp writes so recent sync and config delivery details can be recorded without microsecond precision errors.
+- Fixed Armis northbound candidate loading on PostgreSQL by casting the JSONB `availability_source_agent_id` value to text, resolving `ERROR 42P18 could not determine data type of parameter $1`.
+- Changed Armis northbound run handling so recorded runner failures finalize the run and return cleanly to Oban, preventing one-minute retry storms and stale `Running` rows after timeouts.
+- Added Armis northbound worker and runner logs around run start, completion, failure, and stale-run timeout handling to make missing agent/core execution paths visible.
+- Restored durable Wasm plugin visibility on `/services` by reconciling plugin assignments into service state and rendering plugin service cards from durable plugin rows instead of a short active-status window.
+- Added OCSF event emission for Oban job failures, including retryable/discarded status, worker, queue, job ID, attempt counts, redacted args, and stacktrace excerpts so background job failures appear in the Events stream.
+- Hardened GeoLite MMDB refresh failures so unwritable download directories and failed downloads record events and use the normal cooldown path instead of repeatedly crashing and being re-enqueued every scheduler tick.
+- Updated stale Debian package pins for `openssl`, `libssl3`, and `libpq-dev` so Bazel release CI no longer downloads removed Debian package URLs.
+
+# ServiceRadar v1.2.66
+
+Long-running northbound actions, device details UX, and inventory enrichment fixes.
+
+## Whats New
+
+**1.2.66**
+- Added deferred northbound action execution with polling, result-fetching, expiration, cancellation handling, external correlation IDs, redacted persisted results, and resumable continuation state.
+- Added token-gated and HMAC-signed northbound action webhook callbacks so external systems can report job progress or completion back to ServiceRadar without requiring only poll-based integrations.
+- Updated the sample northbound Wasm plugin to exercise immediate, polling, and webhook-style action flows for device and interface integrations.
+- Fixed the device details Logs tab so log loading runs asynchronously instead of timing out the LiveView event.
+- Improved device details metadata rendering with grouped integration sections, cleaner task history output, Armis risk score display, and better handling for integration-provided device type data.
+- Fixed stale self-scheduled Oban maintenance job reaping so stuck IP and GeoIP enrichment workers can be expired and restarted instead of silently starving NetFlow map enrichment.
+- Added agent and gateway control-stream diagnostics for command ACK failures, config ACK failures, mapper config application, config payload summaries, and stream shutdowns to make failed agent command delivery visible during managed rollouts.
+- Hardened Bazel module resolution for release CI by preferring the Bazel mirror for the transitive `rules_kotlin` archive when GitHub release downloads return transient 502s.
+- Added validation coverage for northbound action platform-schema migrations, lifecycle state transitions, redaction, poll scheduling, and expiration.
+
+# ServiceRadar v1.2.65
+
+Northbound launch authorization and device integration metadata display fixes.
+
+## Whats New
+
+**1.2.65**
+- Fixed northbound task launches so users with `northbound.actions.launch` can create the per-target invocation rows required for device and interface actions.
+- Reworked device details metadata so collected integration data from Armis, NetBox, UniFi, and other sources is shown as readable label/value sections instead of raw metadata key badges.
+- Added a fallback Integration Details section for non-debug integration metadata so newly collected fields remain visible without leaking internal `_alias_*`, `debug_*`, or raw implementation keys.
+
+# ServiceRadar v1.2.64
+
+Agent plugin config fallback, release rollout recovery, and northbound sample hardening.
+
+## Whats New
+
+**1.2.64**
+- Added a backward-compatible agent plugin config fallback so plugin assignments are also embedded in `config_json`, allowing agents to recover assignments even when typed plugin config is absent from the config response.
+- Fixed the agent plugin manager config path to load assignments and engine limits from the new JSON fallback and added coverage for download credentials, runtime params, and engine limit parsing.
+- Fixed release rollout reconciliation so agents that restart or reconnect after a dispatched release command can still advance from dispatched/in-flight states instead of remaining stuck.
+- Added cleanup handling for expired release commands so stalled attempts surface terminal state instead of lingering indefinitely.
+- Hardened the sample northbound Wasm plugin so scheduled checks report a valid ServiceRadar status and interface actions tolerate numeric interface status fields.
+- Fixed RBAC launch authorization and profile deletion edge cases discovered while validating northbound device and interface actions in demo.
+
+# ServiceRadar v1.2.63
+
+Northbound action integrations, sample Wasm action provider, RBAC fixes, and CI hardening.
+
+## Whats New
+
+**1.2.63**
+- Added the northbound action integration foundation for device, interface, and event-driven remediation workflows, including action providers, descriptors, invocation tracking, redaction policy, event handlers, and history views.
+- Added device and interface launch UI flows that discover available plugin-backed actions and collect action inputs through the northbound action contract.
+- Added a sample northbound Wasm plugin and SDK fixture coverage so device and interface action providers can be tested against a simulated external API workflow.
+- Adapted Ansible task launches to the northbound action model and fixed launch gating so unavailable integrations do not present runnable actions.
+- Fixed northbound provider, descriptor, invocation, invocation-target, and interface-target Ash reads so relationship loads and status transitions remain atomic under the Elixir quality contract.
+- Fixed RBAC launch authorization for persisted LiveView scopes by refreshing real-user permissions before northbound action checks.
+- Fixed RBAC role-profile deletion by clearing assigned users before custom profiles are destroyed and setting the database foreign key to `ON DELETE SET NULL`.
+- Fixed Elixir quality checks for projects that depend on `serviceradar_srql` by force-compiling the SRQL NIF before Boundary/xref introspection.
+- Fixed plugin runtime lint failures by replacing dynamic Go errors with static wrapped errors.
+- Restored the audit settings app shell theme and repaired sweep TCP availability and agent registry views.
+
+# ServiceRadar v1.2.62
+
+Device ingest, inventory UI, Elixir quality, and NATS platform update.
+
+## Whats New
+
+**1.2.62**
+- Fixed sync ingestion failures caused by microsecond-bearing timestamps so Armis enrichment batches can persist normalized device metadata again.
+- Fixed `/devices` matching-count and vendor/type selector regressions, including stale "Counting total results" states and unusable long facet lists.
+- Restored agent identity indicators in the device list after recent inventory metadata normalization changes.
+- Fixed integration discovery status accounting so paged Armis runs report the total discovered device count instead of the final page size.
+- Added event emission for failed integration sync runs so operators get explicit failure visibility instead of only status text.
+- Fixed Elixir quality workflows by avoiding dependency-format scanning churn and serializing project checks that were fighting over shared runner resources.
+- Updated NATS runtime images to `2.14.0-alpine`, Bazel-managed `nats-server` to `v2.14.0`, Go NATS modules to current releases, and Rust `async-nats` clients to `0.48`.
+
+# ServiceRadar v1.2.61
+
+Release pipeline and CI hotfix.
+
+## Whats New
+
+**1.2.61**
+- Fixed managed agent release-key stamping so Bazel receives the release public key from CI and resolves fallback key files from the repository root.
+- Fixed the agent Bazel target to include remote file-transfer sources and tests, restoring release builds for the agent file-transfer path.
+- Fixed first-party Wasm plugin builds after the Go 1.26 upgrade by pinning TinyGo genrules to a Bazel-managed Go 1.25 SDK while leaving the main ServiceRadar Go SDK on Go 1.26.
+- Fixed web-ng precommit formatter drift that blocked release validation after recent CI recovery changes.
+
+# ServiceRadar v1.2.60
+
+Remote access, inventory availability, object-store retention, and CI recovery release.
+
+## Whats New
+
+**1.2.60**
+- Added remote access file-transfer support with SFTP-backed agent adapters, streamed upload/download frames, transfer lifecycle records, policy checks, RBAC permissions, REST APIs, and web console integration.
+- Added per-agent device availability so inventory can distinguish global device state from the specific agent/profile evidence that observed it, including SRQL, device details, and sweep ingestion updates.
+- Added persistent Helm storage options for agent runtime and checker cache data so recent agent state is written to PVC-backed storage instead of node ephemeral storage.
+- Added NATS Object Store retention workers and documentation for pruning stale release artifacts, plugin blobs, and dashboard/package artifacts.
+- Hardened Armis and generic sync ingestion by accepting deprecated agent config fields, preserving availability state when integrations omit it, normalizing imported vendor/model/type/interface metadata, and improving large paged imports.
+- Fixed manual hostname-only device creation by resolving hostnames during create and rejecting unresolved hostnames that do not provide a primary IP address.
+- Fixed device search result counts and facet dropdown behavior so `/devices` shows total matching SRQL results and scrollable full vendor/type lists.
+- Fixed OTLP log export metadata sanitization, MTR hop hostname snapshots, stale agent control session pruning, TinyGo/Bazelisk CI fetches, Forgejo release asset uploads, and Forgejo workflow routing back to `staging`.
+
+# ServiceRadar v1.2.54
+
+Release artifact publishing hotfix.
+
+## Whats New
+
+**1.2.54**
+- Updated the pinned Mozilla CA bundle checksum used by Bazel after curl.se published a refreshed `cacert.pem`, restoring release artifact publishing.
+
+# ServiceRadar v1.2.53
+
+Remote access feature gating and sweep result consistency hotfix.
+
+## Whats New
+
+**1.2.53**
+- Added an explicit SSH remote-access feature flag so SSH console routes, APIs, settings tabs, and device action buttons stay hidden or return 404 unless SSH remote access is enabled.
+- Hid SSH actions for Windows-family devices, including Windows CE, while keeping non-Windows network/server platforms eligible when the feature is enabled.
+- Changed the SSH console React mount path so disabled or unstarted Phoenix ReactServer no longer crashes the device details page.
+- Fixed network sweep result publication so in-progress ICMP/TCP scanner snapshots are not streamed as completed sweep results before the full sweep run finishes.
+- Added a compact Checks column to device sweep history so ICMP and TCP outcomes are visible alongside response time and open ports.
+
+# ServiceRadar v1.2.52
+
+Device availability, sweep result routing, and inventory metadata visibility hotfix.
+
+## Whats New
+
+**1.2.52**
+- Fixed Armis and other sync updates that omit `is_available` so they preserve existing sweep-owned availability state instead of writing false by default.
+- Fixed sweep result handling so payload execution IDs are preserved, TCP-only scans do not manufacture ICMP failure fields, and ICMP/TCP evidence is parsed consistently across sweep ingestion paths.
+- Reduced device inventory refresh artifacts by debouncing PubSub-driven refreshes while preserving loaded stats and enrichment data.
+- Added a clean metadata summary to device details for integration, Armis, inventory, and sweep metadata such as `query_label`, without dumping raw JSON into the UI.
+- Linked the Armis and NetBox integration docs in the docs sidebar.
+
+# ServiceRadar v1.2.51
+
+Identity ingestion, Armis validation, and sweep availability hardening.
+
+## Whats New
+
+**1.2.51**
+- Fixed identity-cache invalidation for device identifiers and aliases so ingestion, sweep-created devices, and mapper promotion resolve fresh inventory state instead of stale cache entries.
+- Hardened sync ingestion and ResultsRouter coverage with large Armis-style stream validation, including 50k-device faker runs, query-label counts, and Armis token-refresh pagination behavior.
+- Fixed sweep availability reconciliation so ICMP or TCP success evidence marks devices available even when an aggregate host result is false.
+- Documented Armis `metadata.query_label` SRQL filters for segmenting imported devices by configured Armis search query labels such as `managed` and `unmanaged`.
+
+# ServiceRadar v1.2.50
+
+Sweep mapper promotion and Armis token refresh hotfix.
+
+## Whats New
+
+**1.2.50**
+- Fixed sweep mapper promotion to bypass stale identity-cache entries when resolving devices for promotion metadata, preventing `device not loaded` warning spam after sweep-created inventory changes.
+- Downgraded missing-device promotion metadata persistence to debug logging because it represents a stale identity reference, not a sweep ingestion failure.
+- Added an Armis sync retry path that refreshes the access token and retries the same search page once after a `401 Unauthorized`, allowing large paged syncs to recover from token invalidation between pages.
+- Added regression coverage for stale identity-cache sweep promotion and Armis paginated token-refresh behavior.
+
+# ServiceRadar v1.2.49
+
+Sweep provisional device duplicate handling hotfix.
+
+## Whats New
+
+**1.2.49**
+- Fixed sweep result ingestion so provisional device creation rechecks available unknown IPs against the database without the identity cache before inserting, preventing stale cache misses from attempting duplicate active-device rows.
+- Treated active-IP and UID uniqueness conflicts during provisional sweep device creation as expected duplicate/race outcomes instead of logging noisy `ocsf_devices_unique_active_ip_idx` warnings.
+- Kept sweep host result attachment on a no-cache post-create lookup so large sweep runs can still associate results with existing or newly created devices.
+
+# ServiceRadar v1.2.48
+
+Armis blacklist normalization and sweep target cleanup.
+
+## Whats New
+
+**1.2.48**
+- Fixed Armis sync network blacklist handling for comma-separated `ipAddress` values by parsing candidate IPs, dropping fully blacklisted devices, and storing only a single allowed IP for mixed-address rows.
+- Made SRQL device IP ordering and IP range/CIDR filters tolerate malformed inventory IP strings with `platform.try_inet`, preventing `in:devices` sweep target compilation from failing on stale bad rows.
+- Hardened the sweep compiler so malformed inventory IP values are skipped instead of emitted as sweep targets.
+- Added `cleanup-psql.sh`, an operator script for previewing and soft-deleting stale Armis-only inventory rows whose valid IPs are all inside configured blacklist CIDRs.
+
+# ServiceRadar v1.2.46
+
+Armis sync compatibility fix for production discovery queries.
+
+## Whats New
+
+**1.2.46**
+- Restored Armis search request compatibility with the legacy sync client by omitting `from` on first-page searches and only sending positive `from` values on later pages.
+- Fixed generated agent sync config so configured Armis UI queries are normalized with string keys, preserved when multiple queries are configured, and blank form rows are dropped before delivery.
+- Changed agent-side Armis sync to fail fast when no valid queries are configured instead of sending a blank search to large Armis installations.
+- Added Armis search response bodies to sync errors so API rejections include actionable diagnostics in agent logs.
+- Tightened the faker Armis search contract and added regression coverage for required AQL, pagination semantics, and current agent request behavior.
+
+# ServiceRadar v1.2.45
+
+AWX controller credentials, Armis sync recovery, unified credential management, and docs publishing.
+
+## Whats New
+
+**1.2.45**
+- Fixed AWX controller setup so admins can paste a raw AWX API token; ServiceRadar now stores it as an encrypted AWX credential secret instead of requiring an internal broker secret UUID.
+- Fixed Armis sync authentication by restoring raw access-token Authorization headers for Armis v1 search requests, matching the working legacy integration behavior.
+- Changed Armis scheduling so generated agent config uses the discovery interval only, removes poll/sweep/gateway ID coupling from the integration payload/UI, and throttles immediate startup syncs during restart loops.
+- Made agent config loading tolerant of unknown future chart fields to avoid startup failures during chart/image skew.
+- Added GitHub Pages docs publishing and a unified credential-management OpenSpec proposal to consolidate SNMP, discovery, mapper, controller, and integration credentials.
+
+# ServiceRadar v1.2.44
+
+Agent config dependency catalog and Armis sync delivery hardening.
+
+## Whats New
+
+**1.2.44**
+- Fixed Armis integration credential persistence and display evidence so saved API keys/secrets are stored in encrypted IntegrationSource credentials and included in generated agent sync config without exposing secret values.
+- Added a declarative agent config dependency catalog for UI/Ash resources that affect agent-delivered config, including config type, generator/compiler, affected-agent resolver, dispatch strategy, action filtering, and secret diagnostics metadata.
+- Routed IntegrationSource updates through catalog-driven scoped config pushes so Armis credential updates notify only the assigned agent while restarted agents still receive current config from the gateway.
+- Added reusable dependency notifier coverage for service checks, plugin assignments/packages, agent admin config, sweep, mapper, SNMP, and sysmon config resources, with runtime-only actions filtered out to avoid noisy invalidations.
+- Added redacted dispatch diagnostics and web-ng integration detail visibility for recent agent config refreshes, plus regression coverage for notifier wiring, scoped pushes, action filters, and secret redaction.
+
+# ServiceRadar v1.2.43
+
+Armis credential encryption hotfix and web-ng release formatting cleanup.
+
+## Whats New
+
+**1.2.43**
+- Fixed Armis integration credential writes so create/update actions use AshCloak encryption directly instead of attempting to write the generated plaintext attribute, resolving the production `Ash.Error.Changes.NoSuchAttribute` failure for `credentials_encrypted`.
+- Re-applied web-ng formatter output required by the Elixir precommit/Credo checks after the v1.2.42 release.
+
+# ServiceRadar v1.2.42
+
+Armis integration credential delivery fix, audit history visibility, Palisade trust-boundary extraction, and demo release automation updates.
+
+## Whats New
+
+**1.2.42**
+- Fixed Armis integration source create/update handling in web-ng so API key and API secret fields submitted by the settings UI are persisted into encrypted IntegrationSource credentials and included in agent config generation.
+- Added regression coverage for Armis credential persistence through the rendered integrations LiveView create and edit forms.
+- Added Settings -> Audit -> History with cross-resource AshPaperTrail timeline support, including backend audit history querying and settings navigation wiring.
+- Extracted Palisade into a standalone Elixir package for shared outbound URL/network trust-boundary policy enforcement and added a Forgejo publish workflow.
+- Migrated dashboard package publishing and CLI device-auth flows off the legacy Auth.RateLimiter shim and onto explicit plugs/security pipelines.
+- Updated demo release automation to use semver-aware ArgoCD Image Updater behavior and documented the formal release/demo-roll workflow.
+
+# ServiceRadar v1.2.41
+
+Release packaging fixes for Elixir Ash domain, web-ng asset lockfile, and web-ng session configuration.
+
+## Whats New
+
+**1.2.41**
+- Fixed Elixir application-level Ash domain configuration so web-ng, core-elx, agent-gateway, and tests register the Credentials, Ansible automation, and Security domains consistently during release builds.
+- Fixed web-ng production session salt defaults so release packaging no longer depends on CI-only session salt environment variables; operators can still override salts at release build time when intentionally rotating active sessions.
+- Refreshed the web-ng Bun asset lockfile so release packaging can use the deterministic frozen install path instead of falling back to non-frozen dependency resolution.
+- Re-cut the release after v1.2.40 package publishing failed during the web-ng release target.
+
+# ServiceRadar v1.2.40
+
+Platform security hardening, SecurityEvent retention, and Ansible documentation follow-up.
+
+## Whats New
+
+**1.2.40**
+- Added platform security hardening across core and web-ng, including cluster-aware rate limiting, upload guards, security headers, CSP report handling, webhook signature verification, authentication lockouts, audit-facing settings, and hardened session cookie configuration.
+- Added SecurityEvent recording and retention support so security-relevant events can be captured without blocking request paths and pruned by a supervised Oban worker.
+- Wired password-grant and web authentication flows through lockout checks, with fixes for lockout trigger behavior and SecurityEvent test coverage after webhook scope cleanup.
+- Landed the Ansible integration documentation and README entry on `staging`, covering operator setup and expected AWX/Ansible workflows alongside the already-merged integration stack.
+- Archived the completed platform security OpenSpec work after the implementation landed.
+
+# ServiceRadar v1.2.39
+
+MTR ASN enrichment relocation, Proxmox credential/plugin packaging fixes, Ansible settings shell restoration, and AWX plugin OCI publishing follow-up.
+
+## Whats New
+
+**1.2.39**
+- Moved MTR ASN enrichment out of the agent and into the core ingestion path so MTR rows and graph projections are annotated centrally via ServiceRadar.Observability.GeoIP, removing the MaxMind Go dependency and `asn_db_path`/`ASNDBPath` agent configuration.
+- Fixed plugin assignment upgrades so version bumps replace existing manual assignments cleanly and improved ASN fallback handling for MTR enrichment when the primary lookup is unavailable.
+- Restored the app shell on the Ansible settings LiveView so the page renders with the standard navigation chrome instead of a bare layout.
+- Fixed Proxmox credential targeting, network credential rule preview scoping, plugin assignment materialization, console session credential handling, and hypervisor enrichment ingestion edges; added AWX WASM plugin build wiring so first-party AWX images are produced as part of the standard plugin packaging pass.
+- Published the missing AWX WASM plugin OCI references (`wasm-plugin-awx` and `wasm-plugin-awx-inventory-sync`) for the v1.2.38 release and refreshed the plugin index to include both AWX plugins.
+
+# ServiceRadar v1.2.38
+
+Proxmox enrichment, remote console, Ansible automation, and agent package release fixes.
+
+## Whats New
+
+**1.2.38**
+- Added the AWX-backed Ansible integration foundation, including controller, repository, playbook, schedule, run, task, catalog sync, event ingest, health, watchdog, retention, and web-ng management surfaces.
+- Added the AWX first-party WASM plugin and inventory sync entrypoint so Ansible/AWX data can enrich ServiceRadar inventory through the agent plugin pipeline.
+- Fixed Proxmox mapper candidate probing so scoped discovery can identify PVE candidates without requiring credentials to be sprayed outside the configured agent/query scope.
+- Fixed Proxmox inventory and console credential materialization so a single scoped network credential rule can drive inventory enrichment and native Proxmox API console access.
+- Added Proxmox guest, storage, disk, datastore, and network enrichment improvements so hypervisor and guest device details can be hydrated from structured inventory data.
+- Improved device details, agent details, plugin assignment visibility, topology island placement, and light-mode styling for the Proxmox/virtualization demo workflows.
+- Fixed duplicate manual plugin assignments shadowed by policy assignments and added validation/migration coverage to prevent duplicate enabled assignments for the same agent/package.
+- Fixed device list refresh behavior so stale async enrichment results are ignored without repeatedly canceling in-flight tasks and churning Postgrex connections.
+- Fixed agent package builds so Debian and RPM agent binaries stamp the actual `go/cmd/agent.Version` used during enrollment, avoiding same-version binary drift during remote agent rollouts.
+- Added first-party WASM plugin publishing/signing workflow support and refreshed release/plugin metadata for Proxmox and AWX plugins.
+
+# ServiceRadar v1.2.37
+
+Agent control stream hotfix for managed release rollouts.
+
+## Whats New
+
+**1.2.37**
+- Fixed agent control streams closing immediately after connection by keeping the bidirectional gRPC stream on the agent loop context instead of canceling the stream context after creation.
+- Clarified the rollout history UI so the actor identifier is labeled as the rollout starter instead of appearing as an unlabeled SHA-like value under the version.
+
+# ServiceRadar v1.2.36
+
+Agent rollout reconciliation hotfix for agents that restart onto the desired version before sending another status batch.
+
+## Whats New
+
+**1.2.36**
+- Fixed managed agent rollouts getting stuck at `Restarting` after an agent reconnects on the desired version by reconciling active release targets whenever the gateway syncs a version-bearing agent record.
+- Added integration coverage for the gateway-sync path so a release target at `restarting` is marked healthy when the authoritative agent version matches the rollout version.
+
+# ServiceRadar v1.2.35
+
+Agent control-plane stabilization and demo cleanup release for managed agent rollouts and Proxmox validation.
+
+## Whats New
+
+**1.2.35**
+- Fixed agent enrollment through the agent-gateway by auto-registering the gateway record before linking incoming agent hellos, avoiding `gateway_id` foreign-key failures that surfaced as `core unavailable`.
+- Tightened active-agent selection so settings, credential-rule scope selectors, plugin assignment views, and connected-agent reads only show recently healthy connected agents instead of stale historical rows.
+- Added automatic stale-agent pruning coverage so old connected, degraded, disconnected, connecting, and unavailable agents are retired from active operations while preserving historical audit and rollout references.
+- Hardened agent reassignment during gateway sync so mapper jobs and sweep groups are moved with normal Ash updates instead of brittle bulk updates.
+- Verified the demo namespace on the new agent cleanup path and reduced active connected agents from stale test inventory back to the three live agents.
+
+# ServiceRadar v1.2.34
+
+Proxmox virtualization, network-wide credential rules, console access, MTR diagnostics, and stability fixes for datasource-backed event ingestion and edge configuration sync.
+
+## Whats New
+
+**1.2.34**
+- Added the Proxmox WASM plugin, policy input plumbing, live smoke-test paths, mapper fingerprinting for PVE candidates, and SRQL virtualization queries so discovered Proxmox hosts can enrich inventory without per-plugin target configuration.
+- Added virtualization inventory schema and ingestion for clusters, hosts, guests, datastores, storage systems, host disks, network interfaces, and Proxmox enrichment payloads, with device-detail and dashboard surfaces for virtualization state and efficiency.
+- Added network-wide credential rule resources, encrypted credential secrets, SSH private-key credential support, target-scope preview, credential redaction, Proxmox presets, broker grants, assignment materialization, and settings UI coverage.
+- Added Proxmox console access across web-ng, core, agent-gateway, and agent, including xterm React integration, session tickets, ERTS-routed stream brokering, agent-local credential handling, SSH PTY bridging, stream timeouts, RBAC gates, and unsupported guest-mode handling.
+- Added MTR diagnostics improvements, including time-window comparisons, yesterday/full-day drilldowns, persisted profile settings, and clearer comparison baseline behavior.
+- Added metric baseline alert evaluation and device-scoped log views so operators can promote sustained metric anomalies and inspect logs from device details.
+- Fixed Falco alert ingestion and the supervised datasvc client so core holds a long-lived Gun-backed gRPC channel instead of repeatedly dropping and reconnecting to datasvc.
+- Fixed agent config sync and Armis authentication handling, plus release artifact mirroring and release page behavior needed for managed agent releases.
+- Polished dashboard navigation, theme behavior, and virtualization dashboard panels.
+
+# ServiceRadar v1.2.33
+
+Dependency security refresh for Rust, Go, and dashboard JavaScript packages, including the rperf migration needed to clear stale crate alerts.
+
+## Whats New
+
+**1.2.33**
+- Updated vulnerable Rust dependencies across the workspace, including OpenSSL, Diesel, rustls-webpki, rand, async-nats, and SPIFFE-related integrations.
+- Patched the reqsign Google and Azure Storage crates locally to move Zen transitive authentication dependencies onto the fixed jsonwebtoken stack until upstream publishes compatible releases.
+- Reworked rperf packaging so ServiceRadar builds and ships a patched local rperf binary instead of depending on the stale crates.io rperf package and its vulnerable dependency graph.
+- Updated Go dependencies and moved the Go/Bazel toolchain target to Go 1.26.2, including the pgx security update.
+- Updated dashboard and documentation npm lockfiles and overrides for Dependabot-reported packages such as postcss, fast-xml-parser, and uuid.
+- Fixed core coordinator advisory-lock error handling so failed lock attempts stop their dedicated Postgrex pool instead of leaking idle connections until Postgres refuses new clients.
+- Fixed the web-ng FieldSurvey ADBC database URI builder so pooler-backed `verify-full` deployments keep routing through the configured CNPG pooler while still verifying the cluster CA.
+- Fixed Bazel crate metadata for patched reqsign crates and the updated OpenSSL source crate so release image publishing can analyze the full `//:push` graph in CI.
+- Fixed Bazel provider dependencies for the patched reqsign Azure and Google crates so release image builds can compile Zen's reqsign-enabled dependency graph.
+- Updated the pinned TinyGo toolchain to 0.41.1 so first-party Wasm plugin publishing remains compatible with the Go 1.26 release toolchain.
+
+# ServiceRadar v1.2.32
+
+Release pipeline hotfix for v1.2.31 that keeps the Helm HA release payload intact while fixing CI-only publication and fixture reachability failures.
+
+## Whats New
+
+**1.2.32**
+- Fixed the release workflow ORAS installation path and Wasm plugin import-index generator so published Wasm plugin artifacts can be indexed and attached to Forgejo releases.
+- Hardened Rust CI so SRQL fixture-backed tests fall back to non-fixture coverage when configured fixture secrets point at a service that is unreachable from the runner.
+
+# ServiceRadar v1.2.31
+
+Production Helm HA hotfix that keeps the release chart aligned with the demo high-availability shape while avoiding shared ReadWriteOnce volume rollouts and release workflow races.
+
+## Whats New
+
+**1.2.31**
+- Updated the Helm HA overlay to use JetStream-backed web-ng plugin storage, disable shared local data PVCs for horizontally scaled services, and leave GeoIP MMDB storage disabled unless an environment supplies RWX-capable storage.
+- Added Helm access mode knobs for shared service PVC templates so deployments can opt into ReadWriteMany storage explicitly where supported.
+- Fixed db-event-writer Helm rendering so `enableMigrations: false` is preserved instead of being replaced by the default true value.
+- Fixed Go lint and Rust CI failures in db-event-writer log severity handling, plugin runtime tests, zen rule configuration tests, and trapd test config initialization.
+- Hardened release security workflows so source and image security jobs wait for the Forgejo release and published image tags before uploading bundles or scanning images.
+
+# ServiceRadar v1.2.30
+
+Helm upgrade hotfix for production installs that need the demo high-availability control-plane profile without hand-editing chart templates.
+
+## Whats New
+
+**1.2.30**
+- Fixed single-replica NATS chart rendering so it no longer enables clustered JetStream with an empty route set, avoiding startup failures like `JetStream cluster requires configured routes`.
+- Added `helm/serviceradar/values-ha.yaml`, a production-oriented HA overlay that enables three NATS replicas, CNPG PgBouncer Pooler, three-pod control-plane replicas, and the TCP syslog collector while keeping stateful flow collector ingress single-replica.
+
+# ServiceRadar v1.2.29
+
+Dashboard light-mode fixes and Helm image-registry configurability for deployments that need to switch first-party ServiceRadar images between Harbor and GHCR.
+
+## Whats New
+
+**1.2.29**
+- Fixed the operations dashboard shell so light mode consistently updates dashboard panels, cards, map surfaces, activity feeds, chart elements, FieldSurvey previews, camera widgets, alert rows, and dashboard topbar title spacing.
+- Added Helm first-party image registry helpers and an `image.registry` value so deployments can switch ServiceRadar workload images, CNPG, and arancini from `registry.carverauto.dev/serviceradar` to `ghcr.io/carverauto` without editing templates.
+
+# ServiceRadar v1.2.27
+
+Coraza WAF log persistence fix needed to keep normalized Zen output readable after it is inserted into observability storage.
+
+## Whats New
+
+**1.2.27**
+- Fixed the Go db-event-writer log parser so processed Coraza WAF findings preserve Zen-normalized summary bodies, WAF source, critical/emergency severity labels, and avoid carrying the raw syslog `full_message` into visible metadata.
+
+# ServiceRadar v1.2.26
+
+FieldSurvey Sidekick, AlienVault OTX threat intelligence, WAF signal ingestion, and observability UI updates that make field surveys, NetFlow review, and security log enrichment usable in demo and staging environments.
+
+## Whats New
+
+**1.2.26**
+- Added the FieldSurvey Sidekick pipeline across iOS, web-ng, and core ingest, including WebSocket auth, Arrow IPC ingestion, RoomPlan/floorplan/point-cloud artifact storage, spatial review views, persisted coverage rasters, AP placement confidence, adaptive RF scanning, playlist diagnostics, and dashboard floorplan heatmap rendering.
+- Added AlienVault OTX threat intelligence support with encrypted settings UI, edge WASM collector integration, provider sync health, imported indicator inventory, source object metadata, manual sync, cursor persistence, OTX export ingestion hardening, NetFlow IOC matching, and retrohunt worker coverage.
+- Consolidated NetFlow observability paths so the newer observability tab carries legacy flow-view capabilities forward while reducing duplicate code, keeping device drilldowns aligned, and surfacing threat-intel context in flow review paths.
+- Added Coraza/Envoy WAF signal ingestion and normalization through external Zen rules, including WAF finding parsing, OCSF-style security signal promotion, Phoenix longpoll tuning, and safer Envoy access-log handling to reduce token exposure.
+- Hardened Zen rule synchronization by discovering rules from NATS KV indexes, avoiding bundled-rule overrides when KV discovery is enabled, retrying reconnect paths, and preserving transformed log context instead of replacing messages with rule names.
+- Fixed processed syslog rendering so transformed syslog logs keep useful bodies, service names, host resource attributes, and log detail pages no longer crash when optional resource metadata is empty.
+- Improved dashboard and spatial performance by bounding FieldSurvey dashboard work, keeping heavy survey queries off initial dashboard load, and tightening dashboard map/camera interactions.
+
+# ServiceRadar v1.2.25
+
+Agent reenrollment cleanup, automated MTR/IP enrichment hardening, and flow observability fixes needed to keep stale agents from blocking rollouts while making diagnostics and device-level flow drilldowns behave predictably.
+
+## Whats New
+
+**1.2.25**
+- Hardened package-managed agent release activation to accept valid runtime-local absolute symlink targets, fixing rollout failures on hosts that had been manually repaired or installed with absolute `current` release links.
+- Marked superseded reenrolled agents unavailable and canceled their non-terminal rollout targets so renamed or replaced agents stop lingering as pending/offline rollout noise in the UI and control plane.
+- Fixed automated MTR target selection to prefer device IPs over hostnames when an IP is known, preventing baseline and manual bulk runs from failing solely because an agent host cannot resolve inventory hostnames locally.
+- Fixed the IP enrichment stale-job reap path in `core` so the scheduler no longer logs a warning every minute due to an invalid `Repo.update_all/3` call shape.
+- Improved flow observability UX by fixing device flow protocol drilldowns, reducing Sankey noise, and tightening flow-detail query handoff so device pages and observability views stay aligned.
+- Updated the demo flow collector service defaults to keep external NetFlow/IPFIX traffic pinned to a single collector replica with client IP affinity until shared template state or proper collector sharding is implemented.
+- Added AGE graph retry coverage and related graph/query resiliency fixes to reduce transient graph-backed failures in observability paths.
+
+# ServiceRadar v1.2.24
+
+Managed agent release verification and rollout recovery fixes needed to restore package-managed upgrades for agents that missed the embedded release verification key.
+
+## Whats New
+
+**1.2.24**
+- Added an agent-side fallback to read `SERVICERADAR_AGENT_RELEASE_PUBLIC_KEY` when an older or locally installed binary has no embedded release verification key, allowing package-managed agents with the environment override to verify signed managed releases.
+- Hardened release and OCI image workflows so the managed agent release public key is derived from the signing secret, stamped into Bazel workspace status, verified in the release-style agent binary, and fails CI instead of silently publishing unstamped artifacts.
+- Improved managed rollout recovery when an agent has no active control stream by keeping the target pending with an actionable waiting status and reconciling pending releases when agents reconnect or report status.
+
+# ServiceRadar v1.2.23
+
+Camera relay stability fixes for Envoy/Gateway API deployments and agent control stream reconnect hardening needed to keep browser streams available after gateway rollouts and edge connection churn.
+
+## Whats New
+
+**1.2.23**
+- Kept the active camera relay viewer mounted across device-detail refreshes so periodic camera metadata updates no longer reset WebCodecs playback every minute.
+- Added Gateway API streaming timeout policy for camera/WebSocket routes so Envoy does not apply buffered request semantics to long-lived relay streams.
+- Hardened agent control streams with gRPC keepalives and supervised reconnects so online agents remain command-capable for camera relay and diagnostics work after transient disconnects.
+
+# ServiceRadar v1.2.22
+
+Docker Compose diagnostics and telemetry hardening, database workload isolation, and MTR automation fixes needed to keep fresh stacks responsive while running the full default control plane.
+
+## Whats New
+
+**1.2.22**
+- Fixed Docker Compose agent enrollment, MTR command dispatch/progress handling, and ICMP capability wiring so fresh compose installs can run diagnostics without empty agent selectors or stuck acknowledged jobs.
+- Isolated control-plane database workloads and added runtime pool controls for `core-elx`, `web-ng`, and agent gateway paths so long-running analytics, topology, NetFlow, trace summary, and maintenance work do not starve user-facing requests.
+- Reduced avoidable database pressure by skipping unchanged NetFlow reference refreshes, lowering heavy maintenance concurrency, adding query timeouts, and making NetFlow enrichment workloads feature-gated for compose environments.
+- Made SNMP trap, flow, and BMP collectors opt-in compose profiles instead of default services, while preserving the Kubernetes/demo defaults and documenting how Docker users enable those collectors when needed.
+- Hardened OTLP log/trace export and structured log handling so exporter failures and non-binary log messages do not flood compose logs or crash telemetry paths.
+- Fixed MTR baseline cadence for bulk jobs by storing JSONB payload/context objects correctly and reading legacy double-encoded rows, preventing profiles configured for 300 seconds from dispatching every scheduler tick.
+- Improved device details and analytics runtime behavior by deferring expensive fan-out work and clarifying migration/DB readiness messaging when pools are degraded for reasons other than schema migrations.
+
+# ServiceRadar v1.2.21
+
+Demo high-availability hardening, Armis northbound operator controls, device-details performance work, and the bulk MTR status fix needed to keep diagnostics jobs moving cleanly in production.
+
+## Whats New
+
+**1.2.21**
+- Completed the validated demo control-plane HA profile across `core`, `web-ng`, `agent-gateway`, `datasvc`, `zen`, and ingest workers, including JetStream sizing cleanup, durable-consumer turnover fixes, onboarding/runtime certificate fixes, and updated Helm/docs coverage for the published chart overlays.
+- Added Armis northbound settings and run-status visibility in the integrations UI so operators can configure the target custom property/tag, cadence, enablement, and review recent northbound update runs directly from product settings.
+- Optimized the device-details critical path by deferring nonessential work off initial load, reducing serial fan-out, and tightening page startup so heavy device detail views render faster.
+- Fixed bulk MTR command status persistence in `core` so progress/result updates from agents reporting string UUID command IDs no longer crash the status handler or leave jobs stuck in `ACKNOWLEDGED`.
+
+# ServiceRadar v1.2.20
+
+Device detail MTR diagnostics now load correctly for direct visits and in-page tab navigation, fixing cases where matching traces existed in storage but the device page rendered an empty MTR tab.
+
+## Whats New
+
+**1.2.20**
+- Fixed the device details LiveView so `/devices/:uid?tab=mtr` loads MTR traces during the initial render instead of waiting for a manual tab-switch event.
+- Fixed same-device tab URL patches to reload MTR diagnostics when navigating into the MTR tab, keeping bookmarked links and in-page navigation consistent.
+- Added regression coverage for device-page MTR tab loading so direct visits and `push_patch` transitions keep rendering the expected trace data.
+
+# ServiceRadar v1.2.19
+
+Managed agent rollout activation now uses the packaged runtime layout consistently, fixing package-managed self-update on hosts that already have the correct `/var/lib/serviceradar/agent` structure.
+
+## Whats New
+
+**1.2.19**
+- Fixed package-managed agent release activation to use `/var/lib/serviceradar/agent` as the runtime root instead of the stale `/var/lib/serviceradar/agent/releases` path that caused rollout activation to fail after staging.
+- Added regression coverage locking the managed agent runtime root to the packaged launcher layout so future release-path changes cannot drift away from the installed filesystem contract.
+- Updated the agent release-management runbook to document the correct package-managed runtime directory required for staged release activation.
+
+# ServiceRadar v1.2.18
+
+Bulk MTR dispatch completion fixes, managed baseline scope clarity, and diagnostics/profile polish needed to make queued automation jobs actually execute and explain their target set correctly.
+
+## Whats New
+
+**1.2.18**
+- Fixed `mtr.bulk_run` persistence in `core-elx` so queued bulk jobs store UUID-backed target rows correctly and can be dispatched instead of sitting queued forever behind scheduler crashes.
+- Expired stale queued bulk jobs when evaluating active work, preventing old never-ran jobs from blocking new baseline dispatches and cleaning up diagnostics visibility for operators.
+- Kept baseline automation hard-scoped to managed devices with IPs, while updating the MTR profile UI to explain that managed-device eligibility is enforced after the SRQL query and that selector limits cap each run.
+- Improved MTR diagnostics and automation UX by linking queued automation jobs back to their source profile and hiding expired active rows from the live diagnostics queue view.
+- Added regression coverage around managed-target pagination/counting and the diagnostics/profile data shaping used by the new MTR automation flow.
+
+# ServiceRadar v1.2.17
+
+Bulk-queued MTR diagnostics and automation, managed agent rollout completion fixes, and web-ng stability fixes for the new MTR diagnostics and profile flows.
+
+## Whats New
+
+**1.2.17**
+- Added bulk-queued MTR execution end to end across agent, proto, core scheduler/dispatcher, database storage, and web UI, including diagnostics dashboards, throughput metrics, and editable automation profiles for device-scoped baselines.
+- Fixed stale pending MTR diagnostics jobs and improved tracer/performance handling so queued diagnostics and automation runs progress more reliably and scale more predictably.
+- Fixed managed agent rollout completion and the releases LiveView refresh path so rollout state advances cleanly after agent status updates and operators see current release progress without stale UI state.
+- Fixed web-ng MTR pages after the new diagnostics/profile UI work by removing HEEx key crashes in `/diagnostics/mtr` and `/settings/networks/mtr/:id/edit`.
+- Added related test, dialyzer, and release-workflow cleanup needed to support the new MTR and release-management paths.
+
+# ServiceRadar v1.2.16
+
+Package-managed agent release trust hardening, embedded verification-key delivery, and rollout safety fixes that remove local environment override chains from managed self-update.
+
+## Whats New
+
+**1.2.16**
+- Hardened package-managed agent releases so manifest verification now trusts only the build-time embedded release public key instead of `SERVICERADAR_AGENT_RELEASE_PUBLIC_KEY` from local environment overrides.
+- Removed package-managed override support for updater path, runtime root, and seed binary path, and now validate the package-owned updater binary before activation to block unsafe local replacements.
+- Stopped package-managed edge onboarding from distributing the managed release verification key through `agent-env-overrides.env`, and ignore those protected keys if older bundles still carry them.
+- Embedded the release verification key into packaged agent builds and release runtimes so future managed rollouts do not depend on stale host-local trust-anchor state.
+- Updated the managed agent release runbook and OpenSpec requirements to document the hardened package-owned trust boundary and the one-time migration expectation for older hosts.
+
+# ServiceRadar v1.2.15
+
+Docker Compose bootstrap hardening for clean-room bringups, hermetic NATS credentials, and datasvc startup fixes that remove the last known fresh-install race and JetStream limit mismatches.
+
+## Whats New
+
+**1.2.15**
+- Switched Docker Compose runtime NATS credentials to the managed `nats-creds` volume by default so `docker compose down -v` resets bootstrap state instead of leaving stale host-side creds behind.
+- Hardened `nats-creds-init` to detect and recover partial credential bootstrap output instead of incorrectly skipping when only a subset of files exists.
+- Fixed generated NATS JetStream account defaults so fresh compose bootstrap stays within the server storage budget while still allowing the datasvc KV bucket sizing used by the local stack.
+- Updated the mTLS datasvc compose config to set explicit bucket history, TTL, and max-bytes values required by the bounded JetStream account policy.
+- Updated the Docker setup guide to require pinning a published `APP_TAG` instead of relying on the moving `latest` tag for reproducible compose installs.
+
+# ServiceRadar v1.2.14
+
+Forgejo-only managed agent release imports and fresh Docker Compose NATS bootstrap fixes for operators waiting on both release rollout and local bringup reliability.
+
+## Whats New
+
+**1.2.14**
+- Removed GitHub from managed agent release import and settings flows, making Forgejo on `code.carverauto.dev` the only supported repository source for agent releases.
+- Updated the agent deployment and release-management UI copy and links so operators are directed to Forgejo releases instead of the retired GitHub release path.
+- Fixed fresh Docker Compose NATS bootstrap so `nats-creds-init` can generate system account credentials with the required `$SYS.REQ.ACCOUNT.*.CLAIMS.UPDATE` permission instead of failing on a clean startup.
+- Fixed local platform account generation in `nats-bootstrap` so fresh compose environments rely on the signer's default scoped subject mappings instead of invalid custom mappings that aborted bootstrap.
+
+# ServiceRadar v1.2.13
+
+Demo CNPG credential-drift recovery, release-signing fixes, and chart rollout hardening for secret-driven restarts.
+
+## Whats New
+
+**1.2.13**
+- Hardened `serviceradar_core` startup migrations so admin-database connection setup can recover more safely when CNPG superuser credentials drift from the expected secret values.
+- Updated the Helm chart checksum wiring so `core` rollouts are triggered when either the app credentials or CNPG superuser secret changes.
+- Fixed `push_all_release` to force local OCI and first-party Wasm cosign signing, aligning release behavior with the signed-image requirements enforced in `demo`.
+- Corrected the release publishing documentation so the signing expectations and release path match the actual Make targets used in production.
+
+# ServiceRadar v1.2.12
+
+First-party Wasm release signing, Harbor-published upload-signature sidecars, and the final release-path hardening needed for immutable OCI and plugin publication.
+
+## Whats New
+
+**1.2.12**
+- Added first-party Wasm OCI publication sidecars that carry the same Ed25519 upload-signature payload enforced by `web-ng` for trusted uploaded packages.
+- Updated Forgejo and BuildBuddy release flows to publish, cosign-sign, verify, and now upload-sign first-party Wasm plugin OCI artifacts during release publication.
+- Wired demo `web-ng` to trust the dedicated first-party Wasm upload-signing key so Harbor-published plugin bundles can be imported under the same verification policy used for manual uploads.
+- Fixed first-party Wasm OCI publish targets so Bazel-run release jobs resolve the CI-installed `oras` binary from standard runner install paths instead of failing inside the wrapper script.
+- Fixed upload-signature generation in Bazel-run release jobs so metadata source paths resolve correctly for both workspace files like `plugin.yaml` and built artifacts under `bazel-out/`.
+
+# ServiceRadar v1.2.11
+
+Forgejo and Harbor release hardening, safer Docker Compose bootstrap, and post-release control-plane reliability fixes across the demo stack.
+
+## Whats New
+
+**1.2.11**
+- Hardened Docker Compose startup by pinning CNPG to a known-good immutable image, repairing bootstrap permissions for runtime secrets and certificates, and adding CNPG app database bootstrap so fresh and upgraded local stacks can come up cleanly.
+- Updated the BMP collector Compose wiring to use the current JSON config interface and tuned its local JetStream allocation for the bundled NATS limits.
+- Improved Forgejo and Harbor release publishing with stronger cosign preflight checks, immutable image/tag handling, legacy signature compatibility, and cleaner publish verification behavior.
+- Fixed flow ingestion and release publishing regressions, including managed release artifact correctness, demo CNPG/storage updates, and log collector handling for Harbor-originated syslog traffic.
+- Expanded operator and developer surface area with versioned OpenAPI publishing, in-app OpenAPI docs UIs, and related Forgejo CI hardening for runner labels, secret scanning, and fixture-only workflows.
+
+# ServiceRadar v1.2.10
+
+Container-managed agent rollout exclusions, Kubernetes-safe agent startup, and verification updates for freshly published agent images.
+
+## Whats New
+
+**1.2.10**
+- Excluded Docker-managed and Kubernetes-managed agents from both connected and custom managed-release rollout cohorts so container workloads no longer block or accidentally participate in self-update rollouts.
+- Updated chart-managed and image-default container agent startup to run the seed binary directly instead of the self-updating wrapper, avoiding `/var/lib/serviceradar/agent` permission failures in Kubernetes.
+- Persisted `deployment_type` metadata from agent hello messages so the control plane can distinguish bare-metal agents from externally managed container deployments.
+- Updated the GHCR publish verifier to accept the new container agent command, so `make push_all` can validate freshly published agent images again.
+
+# ServiceRadar v1.2.9
+
+Managed-agent rollout artifact correctness fixes, safer datasvc-backed gateway delivery, and more deterministic agent config application.
+
+## Whats New
+
+**1.2.9**
+- Fixed managed agent release artifacts so rolled agents report the real release version instead of `dev`, allowing rollout reconciliation to complete after restart.
+- Updated the managed agent runtime to include platform fields in `Hello`, so rollout compatibility checks keep working after agents self-update.
+- Hardened datasvc-backed release delivery in `agent-gateway` by isolating streamed artifact downloads from the shared datasvc client connection.
+- Reduced repeated sweep-triggered mapper churn by making sweep promotion one-shot per execution and normalizing agent config hashing/input ordering for stable recompiles.
+- Added RBAC gating for password changes and fixed the profile email/password validator path that was crashing for demo users.
+
+# ServiceRadar v1.2.8
+
+Managed-agent release import reliability fixes, first-class chart support for the release verification key, and safer operator key recovery tooling.
+
+## Whats New
+
+**1.2.8**
+- Fixed repository release import in `web-ng` so datasvc-backed artifact mirroring no longer crashes when the supervised datasvc client is absent and can fall back to a direct gRPC channel safely.
+- Added first-class Helm support for `webNg.agentReleasePublicKey`, and wired `web-ng` runtime config to expose that verification key consistently for release validation and onboarding bundle generation.
+- Added a manual GitHub Actions workflow to derive `SERVICERADAR_AGENT_RELEASE_PUBLIC_KEY` from the release-environment private key without exposing the private signing secret.
+
+# ServiceRadar v1.2.7
+
+UniFi Protect camera support, Ash and NATS security refreshes, and cluster-safe control-plane hardening across Kubernetes and Docker Compose.
+
+## Whats New
+
+**1.2.7**
+- Added end-to-end IP camera support with UniFi Protect live feeds, camera inventory ingestion, relay/session plumbing, and related topology/device UI updates.
+- Updated the Elixir Ash stack across the platform, including newer `ash`, `spark`, `splode`, `reactor`, and related packages to pick up framework fixes and security hardening.
+- Hardened NATS and JetStream handling with tighter account-scope guardrails, safer account/user management paths, and improved release-artifact/object-storage security boundaries.
+- Moved `web-ng` token revocation into CNPG so revoked sessions are durable and cluster-safe instead of relying on pod-local filesystem state.
+- Removed the abandoned `core-elx` internal camera-media gRPC ingress and aligned the platform-internal camera relay path to the ERTS-only transport model, alongside broader Docker Compose/bootstrap hardening.
+
+# ServiceRadar v1.2.6
+
+Agent fleet self-update management, gateway-served rollout delivery, and import-ready release assets for operator-driven upgrades.
+
+## Whats New
+
+**1.2.6**
+- Added agent fleet release management with signed self-update, staged rollout controls, automatic rollback, and gateway-served artifact delivery through `agent-gateway`.
+- Added the releases operator workflow with recent GitHub/Forgejo release browsing, one-click repository import, manual developer publish flow, compatibility preview, and rollout diagnostics.
+- Updated the GitHub release pipeline to publish the managed agent runtime archive plus `serviceradar-agent-release-manifest.json` and `serviceradar-agent-release-manifest.sig` so repository imports are ready without manual asset backfill.
+
+# ServiceRadar v1.2.5
+
+Juniper SNMP classification fixes and stale enrichment metadata cleanup for mapper-ingested devices.
+
+## Whats New
+
+**1.2.5**
+- Added built-in Juniper/vJunos enrichment rules so Juniper routers classify correctly from SNMP identity data instead of falling into unrelated router signatures.
+- Fixed sync ingestor metadata merging so stale `classification_*` provenance is cleared and replaced when a device is reclassified on later updates.
+- Added regression coverage for Juniper rule matching and MikroTik-to-Juniper reclassification on the same device/IP.
+
+# ServiceRadar v1.2.4
+
+Docker Compose startup hardening, SaaS integration groundwork, and expanded NetFlow/BGP observability updates.
+
+## Whats New
+
+**1.2.4**
+- Fixed Docker Compose startup and targeted restart behavior by untangling bootstrap dependencies, hardening CNPG/NATS initialization, and resolving web-ng migration/bootstrap issues that blocked `docker compose up -d`.
+- Added SaaS integration groundwork across the platform and tightened Elixir quality enforcement with Boundary and additional analyzers.
+- Expanded NetFlow and routing telemetry support with NetFlow v10/BGP work, parser upgrades, and related observability/dashboard improvements.
+- Improved PostgreSQL stats cards and polished release tooling with better `cut-release` dry-run handling.
+
+# ServiceRadar v1.2.3
+
+ARC runner refresh, migration safety fixes, and more reliable integration test orchestration.
+
+## Whats New
+
+**1.2.3**
+- Updated the custom ARC runner image to `actions/runner` `v2.332.0` so GitHub-hosted jobs continue to receive work after the deprecation of runner `v2.330.0`.
+- Fixed the UI slow-query index migration by avoiding concurrent index creation on the `platform.discovered_interfaces` Timescale hypertable.
+- Moved integration test orchestration into a dedicated script and disabled startup migrations during explicit test database setup in CI.
+- Hardened shared-fixture integration tests by fixing SNMP profile isolation, widening generated device IP space, and making deleted-device restore tests resolve through explicit identifiers.
+
+# ServiceRadar v1.2.2
+
+CNPG migration fixes, enrollment stability improvements, and hardened Zen rule processing.
+
+## Whats New
+
+**1.2.2**
+- Fixed the Docker Compose CNPG upgrade path by schema-qualifying the DIRE deduplication cleanup migration so existing PG16 instances can complete the PG18 handoff cleanly.
+- Improved enrollment and topology continuity by making mapper stale-edge retention configurable at runtime and extending the demo default for reenrollment scenarios.
+- Fixed Zen SNMP severity rule evaluation so SNMP messages are processed correctly end-to-end.
+- Added `zen-put-rule` to the tools image and Kubernetes tooling manifests to support rule management workflows.
+- Bundled dependency and build-action refreshes included since `v1.2.1`.
+
+# ServiceRadar v1.2.1
+
+Default Kubernetes install now uses secret-backed runtime mTLS, edge onboarding/package generation is aligned with the dedicated gateway endpoint, and Trivy/Falco integrations are hardened for production use.
+
+## Whats New
+
+**1.2.1**
+- Removed SPIRE as the default Kubernetes installation path and switched Helm/demo manifests to secret-backed runtime certificates with CNPG enabled by default.
+- Fixed datasvc and NATS certificate identity matching so non-SPIFFE service certificates authorize correctly.
+- Hardened demo and Helm upgrade behavior by preserving existing runtime cert secrets instead of rotating them on every upgrade.
+- Fixed edge package and collector bundle generation to emit the correct gateway address and shared runtime cert usage for Falcosidekick and external agents.
+- Compacted Trivy sidecar report envelopes to stay under the existing NATS payload limit and fixed cross-namespace pod lookup RBAC for report correlation.
+- Removed `faker` from default Helm rendering; demo now opts into it explicitly.
+
+# ServiceRadar v1.2.0
+
+CNPG 18 upgrade, MikroTik router support, unified flow/log collectors, Falco runtime security, and major UI/performance improvements.
+
+## Whats New
+
+**1.2.0**
+- Upgraded CloudNativePG from version 16 to 18, including pgvector extension support for RF fingerprinting.
+- Added MikroTik RouterOS device support via API-based discovery and monitoring.
+- Added Falco runtime security integration with automated deployment for container threat detection.
+- Added Trivy vulnerability scanner sidecar with event processing and streaming integration.
+- Added MTR (My Traceroute) support for network path analysis.
+- Merged Flowgger and OTEL into a unified log-collector service; replaced separate netflow/sflow services with a unified flow-collector.
+- Added sFlow collection support alongside existing NetFlow ingestion.
+- Added BGP/BMP collector for routing telemetry with Arancini-backed ingest.
+- Added netflow statistics dashboard, detail enhancements, analytics views, and per-device Flows tab.
+- Added bidirectional packet flow visualization and topology node details in the topology view; moved topology link building to backend.
+- Added device enrichment rules for Aruba network equipment and moved telemetry enrichment processing to the backend.
+- Added reactive device inventory UI with MAC address searching in SRQL.
+- Improved UI performance with slow query fixes, large number abbreviation, and theme/color scheme updates.
+- Optimized RBAC permission lookups for reduced latency.
+- Upgraded to Bazel 9 with updated Alpine packages and container build fixes.
+- Fixed SRQL crashes, builder bugs, SNMP description overflow, OTEL trace migration issues, and Docker build failures.
+
+# ServiceRadar v1.1.3
+
+Release hardening for web-ng MixRelease builds, plus GodView JS architecture/test cleanup.
+
+## Whats New
+
+**1.1.3**
+- Hardened Bazel `mix release` packaging for web-ng, including dependency patching and improved Bun asset install behavior in remote release builds.
+- Fixed Ash domain configuration drift by registering `ServiceRadar.Spatial` in core/web-ng configured domain lists used during release compilation.
+- Added a local release preflight target (`make web-ng-release-check`) to validate `//elixir/web-ng:release_tar` before CI.
+- Refactored GodView JS context APIs toward clearer namespacing/composition and expanded contract/drift tests for graph/layout/rendering behavior.
+- Tightened JS quality workflow with Bun + Vitest + ESLint alignment across lint/test/precommit paths.
+
+# ServiceRadar v1.1.2
+
+Arancini-backed BMP ingest, BMP observability workflows, and EventWriter JetStream durability improvements.
+
+## Whats New
+
+**1.1.2**
+- Switched BMP ingest to Arancini and aligned deployment/runtime defaults for `ghcr.io/carverauto/arancini:v0.7.2`.
+- Added `bmp_events` SRQL support and a dedicated Observability BMP page for routing-focused investigation.
+- Added/validated BMP routing investigative indexes and retention behavior for `platform.bmp_routing_events`.
+- Hardened EventWriter JetStream durable consumer behavior for causal streams and reduced unhandled/default processor noise.
+- Updated release/deployment defaults to use the corrected Arancini image label flow instead of transient branch tags.
+
+# ServiceRadar v1.1.1
+
+Mapper/DIRE robustness hardening, SNMP enrichment rule improvements, topology projection fixes, and device enrollment profile updates.
+
+## Whats New
+
+**1.1.1**
+- Added SNMP fingerprint normalization and rule-driven enrichment improvements for vendor/type/model inference, including Ubiquiti-specific router/switch/AP detection refinements.
+- Improved DIRE ingest behavior for duplicate-IP/device identity handling and strengthened test coverage for bulk upsert conflict recovery paths.
+- Fixed Apache AGE topology projection compatibility issues and improved mapper interface/link graph ingestion reliability.
+- Added robust tests for mapper topology confidence handling, stale-link pruning, and idempotent link updates.
+- Improved device enrollment profile behavior and related platform integration paths for more consistent onboarding outcomes.
+
+# ServiceRadar v1.1.0
+
+DIRE device deduplication fixes, OpenTelemetry tracing, and gateway hardening.
+
+## Whats New
+
+**1.1.0**
+- Fixed DIRE agent deduplication: `agent_id` is now registered in `device_identifiers` during both agent enrollment (`AgentGatewaySync`) and sync ingestion (`SyncIngestor`), preventing duplicate devices when agents restart with new IPs.
+- Data cleanup migration consolidates duplicate agent devices (e.g. 37+ k8s-agent records) into a single canonical device and backfills missing `agent_id` identifiers.
+- Fixed mapper interface ingestion: `lookup_device_uids_by_ip` now prefers `sr:` device UIDs when multiple devices share an IP, preventing interfaces from being assigned to the wrong device.
+- Fixed binary UUID conversion in DIRE identity reconciler to prevent crashes during device resolution.
+- Added OpenTelemetry tracing support for Elixir applications with trace summary refresh.
+- Hardened gateway proxy authentication and authorization checks.
+- Fixed sweep processor availability checks and missing sweep group ID handling.
+- Fixed GRPC channel restart logic (`restart_channel/3`) for agent gateway connections.
+- Fixed OTEL trace summary materialized view refresh failures.
+
+# ServiceRadar v1.0.92
+
+Performance and reliability improvements for the observability dashboard and RBAC system.
+
+## Whats New
+
+**1.0.92**
+- RBAC permission lookups now use a tiered cache: in-memory ETS first, then database failover — eliminating redundant DB round-trips on every request.
+- Observability page queries are dramatically faster: replaced coalesce(observed_timestamp, timestamp) with direct timestamp filtering, enabling TimescaleDB chunk exclusion and index usage instead of full sequential scans.
+- Added NATS ingest notifier for live dashboard refresh: a lightweight GenServer subscribes to processed log/flow subjects and bridges notifications to PubSub with debounce, so the observability page updates automatically when new data arrives.
+- Fixed device creation via the UI by removing the pre-read race and handling unique UID conflicts cleanly.
+- Fixed device delete and restore actions (proper deleted_by/reason handling plus stale-record recovery).
+- Added error logging for device create/delete/restore failures so issues show up in server logs.
+- Updated the netflow collector to parser 0.9.0 with cached flows, capped pending flows, and refreshed test fixtures.
+
+# ServiceRadar v1.0.91
+
+Docker compose stability fixes for agent enrollment and core-elx builds.
+
+## Whats New
+
+**1.0.91**
+- Docker compose agent now resolves the gateway consistently via `agent-gateway.serviceradar`, preventing enrollment failures.
+- Core-elx Docker build includes the Rust workspace and updated toolchain so SRQL NIFs compile reliably.
+- Startup migrations now set the database search_path before running and avoid changing ownership on AGE sequences owned by tables.
+
+# ServiceRadar v1.0.90
+
+Netflow visibility and log-to-event promotion are now live.
+
+## Whats New
+
+**1.0.90**
+- Netflow ingestion and flow observability pipeline are enabled.
+- Log promotion rules now generate OCSF events for analytics and alerting.
+
+# ServiceRadar v1.0.89
+
+Edge onboarding gateway defaults and mTLS SNI fixes.
+
+## Whats New
+
+**1.0.89**
+- Edge onboarding bundles now derive gateway addresses from the base site URL (e.g., demo.serviceradar.cloud -> demo-gw.serviceradar.cloud:50052).
+- Gateway TLS server_name defaults to serviceradar-agent-gateway to match the gateway certificate and avoid mTLS SNI failures.
+
+# ServiceRadar v1.0.88
+
+WASM plugin runtime fix for TinyGo-compiled plugins.
+
+## Whats New
+
+**1.0.88**
+- Fixed WASI clock_time_get nil pointer crash when TinyGo plugins call time.Now(). The issue was caused by TinyGo's _start function calling proc_exit(0), which closed the module and cleared the Sys context before the plugin entrypoint could run.
+- Module config now uses WithStartFunctions() to disable automatic _start execution, keeping WASI clock functions operational.
+
+# ServiceRadar v1.0.87
+
+Database connectivity and AGE graph permission fixes.
+
+## Whats New
+
+**1.0.87**
+- Fixed PostgreSQL search_path configuration that caused "relation does not exist" errors for device tables. The search_path was incorrectly stored as a single quoted identifier instead of separate schema names.
+- Added auto-detection and correction of misconfigured search_path on startup migrations.
+- Fixed Apache AGE graph schema privileges so the app role can execute Cypher queries for interface topology.
+
+# ServiceRadar v1.0.86
+
+Docker startup reliability and TLS infrastructure improvements.
+
+## Whats New
+
+**1.0.86**
+- Fixed Postgrex type compilation for Bazel builds (removed defmodule wrapper around Postgrex.Types.define/3).
+- Startup migrations now sync Ecto schema_migrations to Ash ash_schema_migrations, fixing 503 errors after DB migrations complete.
+- Wildcard TLS certificate infrastructure added for serviceradar.cloud subdomains, avoiding Let's Encrypt rate limits on namespace recreation.
+- Helm ingress template now supports default SSL cert fallback when secretName is empty.
+- Startup migrations refactored to satisfy Credo complexity rules.
+
+# ServiceRadar v1.0.85
+
+Edge onboarding reliability and packaging fixes.
+
+## Whats New
+
+**1.0.85**
+- Edge onboarding now uses gateway-issued certs with URI SAN enforcement; missing SANs are rejected.
+- Agent enrollment CLI now backs up existing config/certs, fixes ownership, and restarts the agent automatically.
+- Edge package UI copy actions, live package status updates, and enroll command guidance improved.
+- Agent systemd unit now logs to journald and starts only after enrollment assets exist.
+
+# ServiceRadar v1.0.84
+
+Credential hardening and Helm quality-of-life updates.
+
+## Whats New
+
+**1.0.84**
+- CNPG credentials are now generated and persisted (no static defaults); existing installs must seed/rotate secrets on upgrade.
+- Docker Compose now stores CNPG credentials in a dedicated volume and keeps CNPG port binding loopback by default.
+- Helm defaults now target latest ServiceRadar images to reduce manual tag churn.
+
+# ServiceRadar v1.0.83
+
+Compose stack reliability and schema hygiene improvements.
+
+## Whats New
+
+**1.0.83**
+- Docker Compose core-elx healthcheck now tolerates long migrations to avoid cascading startup failures.
+- flowgger and trapd are enabled in the default compose stack; faker moved to the dev profile only.
+- discovered_interfaces timestamps are migrated to `timestamptz` to eliminate Timescale warnings.
+- Oban schema validation and startup migration checks refactored for clearer diagnostics.
+- CNPG credentials are now generated and persisted (no more static defaults); existing installs must seed/rotate secrets on upgrade.
+
+# ServiceRadar v1.0.82
+
+Release workflow fixes and packaging reliability improvements.
+
+## Whats New
+
+**1.0.82**
+- Release workflow now prefers explicit GHCR credentials when provided, avoiding stale docker auth overrides.
+- Bun tooling updated for lockfile compatibility and deterministic SSR bundling.
+- Mix release bundling uses a clean React component base to avoid importing node_modules during SSR builds.
+- CNPG rootfs export now uses the OCI layout helper to avoid crane layout parsing failures.
+- ARC runner build image refreshed with missing build dependencies.
+- Ash domain config warnings cleaned up in core-elx/test configs.
+
+# ServiceRadar v1.0.80
+
+Dusk blockchain monitoring is now embedded directly in the agent.
+
+## Whats New
+
+**1.0.79**
+- Dusk monitoring merged into serviceradar-agent: the standalone `dusk-checker` binary is removed; monitoring is now an embedded service following the same pattern as sysmon and SNMP.
+- Added `DuskProfile` Ash resource with SRQL-based device targeting for centralized dusk configuration management.
+- Added `DuskCompiler` for config generation and delivery via the agent config distribution system.
+- Agents with no dusk profile receive a disabled config by default (opt-in monitoring).
+- Config hot-reload support: agents pick up profile changes without restart.
+- New documentation: `docs/docs/dusk-profiles.md` covers profile management and migration.
+- Fixed missing `otel_trace_summaries` materialized view that was breaking Analytics and Observability pages.
+- Added database schema management rule: all schema changes must be in Elixir migrations only (db-event-writer is data ingestion only).
+- Improved ArgoCD application configs with CNPG cluster protection to prevent accidental data loss.
+
+# ServiceRadar v1.0.78
+
+SNMP and network discovery configuration is now much easier to manage via the UI.
+
+## Whats New
+
+**1.0.78**
+- Settings → Configuration Management now includes dedicated forms for `mapper` and `snmp-checker`, with JSON view still available for advanced fields.
+- Poller check configuration now offers a “Check Kind” dropdown (e.g. Sysmon) and better mapper discovery UX (no more pasting raw JSON).
+- Helm: kong-config images now honor configured tags/pull policy (no hardcoded `latest`), improving reproducibility for release pinning.
+
+# ServiceRadar v1.0.77
+
+Device Details metrics now stay fresh, and demo-staging canary iteration is faster.
+
+## Whats New
+
+**1.0.77**
+- Device Details now auto-refreshes metrics/availability and keeps the “last 24h” window sliding, preventing stale ICMP/Sysmon timestamps when the page stays open.
+- Device Details metrics queries now fetch newest-first (fixes “Latest ICMP RTT” showing an old “xh ago” while values change, and restores recent points in the timeline).
+- Added `make demo-staging-canary`, `make demo-staging-web`, and `make demo-staging-core` helpers to speed up staging canary deploy/test loops.
+- Helm secret generator now keeps `admin-password` and `admin-bcrypt-hash` consistent to prevent demo login failures.
+
+# ServiceRadar v1.0.76
+
+CNPG auth rotation resilience, telemetry reliability improvements, and Helm publish fixes.
+
+## Whats New
+
+**1.0.76**
+- DB event writer now prefers `CNPG_PASSWORD_FILE` and can reload the CNPG pool when the mounted secret changes, preventing OTEL ingestion outages after password rotations.
+- Watcher snapshots no longer depend on per-key KV TTL; stale status is derived from snapshot timestamps, improving watcher telemetry reporting.
+- Release workflow now installs Helm before publishing the OCI chart to GHCR (fixes `helm: command not found`).
+- Helm chart now honors `global.imageTag` for db-event-writer and KV bootstrap jobs.
+
+# ServiceRadar v1.0.75
+
+Release staging automation and Helm OCI distribution.
+
+## Whats New
+
+**1.0.75**
+- Release workflow now publishes the official Helm chart to GHCR as an OCI artifact (`oci://ghcr.io/carverauto/charts/serviceradar`).
+- OCI images are tagged with the semantic version (`v1.0.75`) alongside `sha-<commit>` and `latest`.
+- Added a demo-staging environment and post-release e2e smoke tests to validate deployments before promotion.
+- Updated Helm deployment documentation to reference the published OCI chart.
+- Reduced CI flakiness in KV watcher tests.
+
+# ServiceRadar v1.0.70
+
+Sysmon bare-metal mTLS defaults, edge onboarding fixes, and query/runtime hardening.
+
+## Whats New
+
+**1.0.70**
+- Sysmon checker packages for RPM/deb installs now ship with mTLS defaults (instead of SPIFFE) and look for certs/config in standard bare‑metal paths.
+- Edge onboarding for sysmon checkers fixed: defaults to mTLS when security mode is omitted, includes correct endpoint SANs, and installs certs with proper ownership/permissions.
+- Core now ingests sysmon metrics from any gRPC service named `sysmon-*`, preventing UI‑configured checks from going stale.
+- Sysmon checker implements `GetResults` (matching poller expectations) and builds from shared `monitoring.proto`.
+- SRQL adds `process_metrics` entity so UI Process Details queries no longer 400.
+- Bazel npm `__links` repos synced for React/Next CVE bumps; added `scripts/sync-npm-links.py` to automate future updates.
+- Short Go test timeout raised to avoid race/coverage flakiness.
+
+# ServiceRadar v1.0.69
+
+Edge onboarding lint cleanup and test consolidation.
+
+## Whats New
+
+**1.0.69**
+- Consolidated edge onboarding checker template fetch tests into table-driven coverage to remove duplication while keeping security-mode preference and fallback paths validated.
+- Introduced a static sentinel error for component template listing tests to satisfy lint requirements without changing runtime behavior.
+- `make lint` now passes cleanly across Go and Rust targets for this release.
+
+# ServiceRadar v1.0.68
+
+Docker Compose KV seeding restored and JetStream consumers hardened.
+
+## Whats New
+
+**1.0.68**
+- Restored KV-backed configuration seeding in Docker Compose (including poller stack) so core/agent/poller/zen/db-event-writer bootstrap datasvc and surface in the UI; docs updated accordingly.
+- Bundled a Compose-ready NATS context inside `serviceradar-tools` for local JetStream/KV inspection without pulling extra images.
+- Hardened the db-event-writer JetStream consumer with retrying connection/setup logic to survive NATS restarts during Compose bring-up.
+- Zen now ignores the initial KV watch event when CONFIG_SOURCE=kv to avoid spurious restarts on first sync.
+
+# ServiceRadar v1.0.66
+
+Rust edge onboarding improvements and build/deployment updates.
+
+## Whats New
+
+**1.0.66**
+- Enhanced Rust edge onboarding library with improved mTLS bootstrap and configuration handling.
+- Added Bazel build targets and RBE platform configuration for RHEL 9 (RH9).
+- Fixed potential deadlock issues in core services.
+- Updated Docker Compose configurations and container registry settings.
+- Various Bazel build fixes for improved CI/CD reliability.
+
+# ServiceRadar v1.0.65
+
+Security patch release addressing multiple Dependabot alerts.
+
+## Whats New
+
+**1.0.65**
+- Upgraded Tailwind CSS from v3 to v4.1.17 to remediate glob vulnerability; migrated to CSS-first configuration.
+- Fixed brace-expansion vulnerability via pnpm override to force v1.1.12.
+- Fixed js-yaml vulnerability via pnpm override to force v4.1.1.
+- Removed xlsx dependency and ExportButton component to eliminate SheetJS vulnerability (no patched version on npm).
+- Switched lodash.set to lodash/set from patched lodash 4.17.21 to fix prototype pollution vulnerability.
+- Upgraded pprof from 0.14 to 0.15 in ebpf profiler to use patched protobuf 3.7.2.
+- Cleaned up orphaned Cargo.lock files and fixed MODULE.bazel profiler lockfile path.
+- Updated GitHub workflow to use pnpm instead of npm for web linting.
+
+# ServiceRadar v1.0.64
+
+Edge onboarding support for Rust sysmon checker.
+
+## Whats New
+
+**1.0.64**
+- Added edge onboarding library (`rust/edge-onboarding`) for Rust-based checkers, mirroring the Go `pkg/edgeonboarding` package.
+- Integrated mTLS bootstrap into the sysmon checker with `--mtls`, `--token`, `--host`, and `--cert-dir` CLI flags.
+- Supports `ONBOARDING_TOKEN` environment variable for zero-touch token-based installation.
+- Generates and persists checker configuration from onboarding packages with proper certificate permissions.
+- Updated AGENTS.md with edge onboarding testing playbook for Docker mTLS Compose stack.
+
+# ServiceRadar v1.0.63
+
+Next.js/React security patch and AGE graph permissions fix.
+
+## Whats New
+
+**1.0.63**
+- Updated the web UI to Next.js 16.0.7 with react-dom 19.2.1 to remediate December 2025 advisories; rebuilt/pushed images (`sha-a85eb7e52726a5471913d0ba61d20ceb2d4d35da`) and refreshed the demo release.
+- Hardened AGE graph bootstrap migrations with explicit extension/sequence grants and idempotent search_path defaults so CNPG upgrades no longer fail on permissions.
+- Bumped SPIRE controller-manager resources and kept helm/chart defaults aligned with the new image tag.
+
+# ServiceRadar v1.0.62
+
+sysmon-vm renamed to sysmon-osx and security updates.
+
+## Whats New
+
+**1.0.62**
+- Renamed sysmon-vm to sysmon-osx to better reflect macOS-specific system monitoring functionality.
+- Updated React and Next.js dependencies with latest security patches.
+
+# ServiceRadar v1.0.61
+
+Device registry backed by Apache AGE plus refreshed UI.
+
+## Whats New
+
+**1.0.61**
+- Wired the device registry to Apache AGE, enabling graph-backed queries for neighborhood and capability traversal.
+- Shipped UI updates to surface the new graph data and align the device views with the registry changes.
+
+# ServiceRadar v1.0.60
+
+mTLS compose sysmon canonicalization and release rebuild.
+
+## Whats New
+
+**1.0.60**
+- Fixed sysmon ingestion to resolve canonical device IDs so UI/device sysmon CPU panels now show data for mTLS sysmon-osx checkers (e.g., `sr:88239dc2-7208-4c24-a396-3f868c2c9419`).
+- Rebuilt/pushed all compose-mtls images with tag `sha-0bc21e5ee79be0eb143cddd6fc7601f739c39f21` and refreshed the stack.
+
+# ServiceRadar v1.0.59
+
+Identity reconciliation sweep merge and demo rollout.
+
+## Whats New
+
+**1.0.59**
+- Merged sweep sightings directly into canonical devices when IPs map to strong-ID inventory, draining the ~50k backlog and surfacing sweep availability/port data on unified devices.
+- Rebuilt and deployed demo images (app tag `sha-6a68e409931e4b148541b6a8eb221f4bfeb60a14`) with helm values updated and pods rolled in `demo`.
+- Locked faker IP shuffle to fixed cardinality and adjusted short CI to skip long churn simulation to keep pipelines stable.
+
+# ServiceRadar v1.0.57
+
+Demo messaging/poller stability.
+
+## Whats New
+
+**1.0.57**
+- Increased NATS defaults to 1Gi/4Gi and rebuilt the JetStream pod to avoid OOM loops during KV/events recovery in the demo release.
+- Raised poller defaults to 512Mi/1Gi so sweep workloads streaming ~50k devices no longer OOMKill; chart values now persist the fix.
+
+# ServiceRadar v1.0.56
+
+Helm demo hardening: flowgger OpenSSL fix, agent/poller stability.
+
+## Whats New
+
+**1.0.56**
+- Rebuilt flowgger on a Debian testing base so OpenSSL 3.2 symbols are present, removed the init-container hack, and switched probes to TCP on 50044. Published as `ghcr.io/carverauto/serviceradar-flowgger:1.0.56`.
+- Bumped agent defaults to 200m/512Mi requests and 500m/1Gi limits to avoid OOMs during sweep workloads; poller probes now use TCP instead of netcat to drop libbsd dependency.
+- Added CNPG app bootstrap job to create/own the `serviceradar` DB/user with charted credentials and grant privileges automatically on install/upgrade.
+- Ensured poller ServiceAccount is rendered so the deployment can schedule cleanly.
+
+# ServiceRadar v1.0.55
+
+ARC runner and release hardening.
+
+## Whats New
+
+**1.0.55**
+- Published a custom ARC runner image with cmake, flex/bison, perl, protoc, and OpenSSL headers so Bazel genrules no longer depend on GitHub runner OS packages.
+- Wired TimescaleDB/AGE builds to use bundled toolchain binaries and resolved Bazel protoc selection in the rperf checker build script for reliable remote execution.
+- Defaulted release builds to skip Turbopack and vendored OpenSSL to reduce host coupling on ephemeral runners.
+- Re-cut release after stabilizing ARC runner autoscaling and exporting OpenSSL paths for RBE.
+
+# ServiceRadar v1.0.54
+
+TimescaleDB extension rebuild for CNPG image.
+
+## Whats New
+
+**1.0.54**
+- Bundled a hermetic CMake into the TimescaleDB extension layer build so Bazel releases succeed even when executors lack cmake, re-cutting the v1.0.54 tag.
+- Added Debian/Ubuntu GCC 11 built-in include directories to the BuildBuddy toolchain so protobuf/utf8_range builds stop failing with absolute include path checks during artifact publishing.
+
+# ServiceRadar v1.0.54-pre6
+
+Core admin UI polish and onboarding fixes.
+
+## Whats New
+
+**1.0.54-pre6**
+- Added a sticky navigation rail plus mobile jump links for the Core Admin configuration form, and defaulted the heaviest panels (RBAC, Webhooks, Write Buffer) to collapsed view for faster scanning.
+- Reworked edge onboarding to surface decoded key length/hex, support editing raw hex with automatic re-encoding, and generally structure default metadata inputs so operators can edit settings without dropping to JSON.
+- Removed the SRQL editor in favor of the managed srql service; the integrations panel now only exposes MCP credentials with masked/copyable input.
+
+# ServiceRadar v1.0.54-pre5
+
+Release automation fixes (BuildBuddy remote execution).
+
+## Whats New
+
+**1.0.54-pre5**
+- Release workflow now writes the full BuildBuddy remote cache/executor configuration so Bazel invocations run on the RBE cluster during artifact publishing.
+- Applied the same remote defaults when seeding `.bazelrc.remote` to keep Docker image and package pushes off the GitHub runner.
+- macOS sysmon VM package is now excluded automatically when the build host lacks the macOS toolchain, fixing Linux release runs.
+
+# ServiceRadar v1.0.54-pre4
+
+Release automation updates.
+
+## Whats New
+
+**1.0.54-pre4**
+- Updated the GitHub release workflow to provide full BuildBuddy remote execution settings so release builds publish from the RBE cluster instead of the runner.
+- Ensured supporting scripts respect remote BuildBuddy configuration during artifact packaging.
+
+# ServiceRadar v1.0.54-pre2
+
+UI and bug fixes.
+
+## Whats New
+
+**1.0.54-pre2*
+- Refactored KV service -> DataService, added support for NATS JetStream object store
+- UI bug fixes
+
+# ServiceRadar v1.0.54-pre1
+
+Dependency refresh and frontend framework upgrade ahead of the next stable cut.
+
+## Whats New
+
+**1.0.54-pre1**
+- Upgraded the web UI stack to the latest Next.js/React release, unlocking faster builds and improved developer ergonomics.
+- Refreshed Go and JavaScript dependencies across the services to pull in the latest security and bug-fix patches.
+
+# ServiceRadar v1.0.53
+
+Stability and packaging cleanup for the Compose stack.
+
+## Whats New
+
+**1.0.53**
+- Republished every GHCR image and updated the release workflow to push containers before packages, eliminating `manifest unknown` pull failures.
+- Refreshed Docker quick start guidance (explicit `docker compose pull`, removed `:local` override) to keep fresh installs aligned with published tags.
+
+# ServiceRadar v1.0.53-pre20
+
+GHCR manifest refresh and release automation updates.
+
+## Whats New
+
+**1.0.53-pre20**
+- Republished every ServiceRadar container image so `latest` tags resolve correctly in Docker Compose.
+- GitHub release workflow now authenticates to GHCR and pushes Bazel-built images before uploading packages.
+- Docker quick start docs now require `docker-compose pull` to ensure deployments use the refreshed images.
+- Removed the default compose override that forced `:local` tags, eliminating manifest errors for fresh installs.
+
+# ServiceRadar v1.0.53-pre19
+
+Bazel container fixes for runtime parity.
+
+## Whats New
+
+**1.0.53-pre19**
+- Enforced pure Go mode in Bazel so every shipped binary is static and CGO-free.
+- Layered Alpine ping, nmap, and netcat APKs into all OCI images that expect those tools at runtime.
+- Rebuilt the Bazel OCI targets to match the previously working docker-compose images.
+
+# ServiceRadar v1.0.53-pre18
+
+Kong packaging automation and vendor refresh.
+
+## Whats New
+
+**1.0.53-pre18**
+- Added `scripts/build-kong-vendor.sh` to clone the pinned Kong commit and build OSS RPM/DEB artifacts automatically.
+- Release workflow now runs the helper so Kong binaries ship with every GitHub release.
+- Documented the new flow in `packaging/kong/README.md` and clarified the expected versioned filenames.
+
+# ServiceRadar v1.0.53-pre17
+
+Release cut for the final GitHub upload fix.
+
+## Whats New
+
+**1.0.53-pre17**
+- Prepare follow-up tag so the GitHub Actions release reruns with the Content-Length fix.
+- Carry forward packaging/version metadata for automated publishing.
+
+# ServiceRadar v1.0.53-pre16
+
+Release publisher refinements for GitHub automation.
+
+## Whats New
+
+**1.0.53-pre16**
+- Fix GitHub asset uploads by letting the client set `Content-Length` for large RPMs.
+- Clean up release notes for prior prerelease entries.
+- Bump VERSION to keep packaging outputs aligned with the tag.
+
+# ServiceRadar v1.0.53-pre15
+
+Release tooling alignment for GitHub publishing.
+
+## Whats New
+
+**1.0.53-pre15**
+- Ensure GitHub release uploads rewrite Debian/RPM filenames with the tagged version.
+- Harden Bazel runfile resolution so publishing works across Bazel 8+ layouts.
+
+# ServiceRadar v1.0.53-pre14
+
+Release automation improvements and packaging workflow updates.
+
+## Whats New
+
+**1.0.53-pre14**
+- Automated GitHub release workflow builds and uploads Debian/RPM assets via Bazel.
+- New `scripts/cut-release.sh` helper streamlines tagging and pushing releases.
+- Release pipeline now validates assets through the GitHub API to ensure packages are published.
+- GitHub release uploads now stamp Debian/RPM filenames with the release version.
+
+# ServiceRadar v1.0.53-pre10
+
+Release of ServiceRadar network management, observability, and stream processing platform.
+
+## Whats New
+
+**1.0.53**
+- API Gateway (kong)
+- New SRQL service
+- Admin/Settings UI (WIP)
+- Improved RBAC
+- Kubernetes manifests (helm WIP)
+- High performance TCP syn scanner (AF_PACKET/TPACKET_V3,FANOUT,+more)
+- ICMP Scanner improvements
+- Docker compose stack (arm64/amd64)
+- Configurable sweep_modes per source for Armis integration
+- Configurable batch sizes for Armis updater
+- ServiceRadar Syslog messages now will end up in /var/log/serviceradar 
+
+**1.0.52**
+- Observability dashboard fixes
+
+**1.0.51**
+- Added Streaming OTEL logs/traces in the UI and new streaming APIs
+
+**1.0.50**
+- Auth bug fixed
+- Debug logging cleanup
+
+**1.0.49**
+- Analytics dashboard hard refreshes fixed
+- Sync service bug fixes
+- Sync service now uses a HTTP Circuit Breaker for API requests
+
+**1.0.48**
+- Dashboard improvements
+- Sync/Armis integration authentication token caching/retry logic added
+- Agent preserves config for sweep from FS, merges networks from KV
+- SRQL Queries support new time parameters (show logs from yesterday)
+- Filter networks from discovery with serviceradar-sync
+- Fixed several SRQL queries (show interfaces, show sweep_results)
+- Improved rendering SRQL query results in UI
+- Model-Context-Protocol (MCP) server
+- Improved companion prompt for MCP server
+
+**1.0.47**
+- Sysmon process metrics now available in UI
+- (OTEL) Logs viewer now available in UI
+- Schema cleanup - deprecated sweep_results
+- Core cleanup - deprecated sweep_results
+- Improved error handling/tracking in Device Discovery engine
+- Device Discovery engine handles panics gracefully
+- Armis/Netbox integration improvements
+- Agent availability bug fixed
+- Rust build improvements
+- CICD build pipeline improvements
+- Pagination bug fix for Web UI
+
+**1.0.46**
+- New logger package w/ OTEL support
+- OTEL Logs and Traces Collector w/ TLS support (rust)
+- Sync package / poller improvements
+- SweepResults now written to DB in batches
+- Streaming GRPC calls for large paylods from microservices
+- Updated Zen consumer to support OTEL logs 
+
+**1.0.45**
+
+- Bug Fixes
+- SNMP Dashboard updates
+- Armis Integration improvements
+- GRPC pipeline updates
+
+**1.0.44**
+
+- New UI
+- Query Engine Updates
+- SNMP Dashboard Updates
+- Support for Partitions (manage overlapping IP space)
+- NetBox and Armis Integration improvements
+- New combined "show devices" in SRQL
+- SNMP Trap Receiver (rust)
+- Syslog receiver (rust)
+- Zen Engine (GoRules Zen Engine - rust-based rule processor for events)
+
+## Components
+- serviceradar-snmp-checker: SNMP Poller, polls OIDs and graphs results for most counters
+- serviceradar-sysmon-checker: SysMon collects host-based metrics (CPU, memory, filesystem)
+- serviceradar-rperf-checker: RPerf (iperf3-based) bandwidth measurement tool (client)
+- serviceradar-rperf: RPerf server (reflector)
+- serviceradar-agent: Agent performs checks, collects information from external checkers
+- serviceradar-poller: Network poller for collecting monitoring data from Agent
+- serviceradar-core: Core service (API)
+- serviceradar-web: Core service (UI)
+- serviceradar-trapd: SNMP receiver trap service
+- serviceradar-flowgger: SYSLOG receiver service
+- serviceradar-zen: Zen Consumer
+- serviceradar-otel: OTEL Collector
+- servicceradar-event-writer: DB Writer
+- serviceradar-mapper: Network Discovery Engine (Beta)
+- serviceradar-cli: ServiceRadar CLI utility (local-auth password management)
+- serviceradar-nats: NATS JetStream (message broker)
+- serviceradar-datasvc: NATS JetStream KV API
+- serviceradar-sync: KV integrations (NetBox, ARMIS, etc) -- Optional
+
+## Installation
+See the [README.md](README.md) for detailed installation instructions.
+
+### Quick Start
+
+ServiceRadar provides a simple installation script for deploying all components:
+
+```bash
+# All-in-One Installation (interactive mode)
+curl -sSL https://github.com/carverauto/serviceradar/releases/download/1.0.53-pre5/install-serviceradar.sh | bash
+
+# All-in-One Installation (non-interactive mode)
+curl -sSL https://github.com/carverauto/serviceradar/releases/download/1.0.53-pre5/install-serviceradar.sh | bash -s -- --all --non-interactive
+
+# Adding the `sysmon` metrics checker (CPU, memory, filesystem usage)
+curl -sSL https://github.com/carverauto/serviceradar/releases/download/1.0.53-pre5/install-serviceradar.sh | bash -s -- --poller --skip-checker-prompts --checkers=sysmon
+systemctl restart serviceradar-poller
+```

@@ -1,0 +1,34 @@
+//! Build and launch a custom LLM agent with the full interactive TUI.
+//!
+//! This is the minimal example of importing `swink-agent`, `swink-agent-adapters`,
+//! and `swink-agent-tui` as external crates — the same code you'd write in your
+//! own project after `cargo add`ing the three crates.
+//!
+//! Run: `cargo run -p swink-agent-tui --example custom_agent`
+//! Requires: remote provider keys in `.env` or environment.
+
+use swink_agent::prelude::*;
+use swink_agent_adapters::build_remote_connection_for_model;
+use swink_agent_tui::{TuiConfig, launch, restore_terminal, setup_terminal};
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    dotenvy::dotenv().ok();
+
+    // 1. Look up models by model_id — no handwritten constants needed.
+    let connections = ModelConnections::builder()
+        .primary(build_remote_connection_for_model("claude-sonnet-4-6")?)
+        .fallback(build_remote_connection_for_model("gpt-4.1")?)
+        .build();
+
+    // 2. Build options and register built-in tools in one call.
+    let options = AgentOptions::from_connections("You are a helpful assistant.", connections)
+        .with_default_tools();
+
+    // 3. Set up terminal and launch the TUI.
+    let mut terminal = setup_terminal()?;
+    let result = launch(TuiConfig::default(), &mut terminal, options).await;
+
+    restore_terminal()?;
+    result
+}

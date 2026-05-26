@@ -1,0 +1,30 @@
+[package]
+name = "atomr-infer-testkit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace   = true
+homepage.workspace     = true
+authors.workspace      = true
+keywords.workspace     = true
+categories.workspace   = true
+readme                 = "README.md"
+description            = "Test kit for atomr-infer: MockRunner plus wiremock-based provider fixtures (MockOpenAi, MockAnthropic, MockGemini, mount_chat_happy_path, inject_429_once, inject_5xx_once)."
+
+[dependencies]
+atomr-infer-core        = { workspace = true }
+atomr-infer-runtime     = { workspace = true }
+atomr-infer-remote-core = { workspace = true }
+
+async-trait       = { workspace = true }
+atomr-config      = { workspace = true }
+atomr-core        = { workspace = true }
+bytes             = { workspace = true }
+futures           = { workspace = true }
+serde             = { workspace = true }
+serde_json        = { workspace = true }
+tokio             = { workspace = true }
+tokio-tungstenite = { workspace = true }
+tracing           = { workspace = true }
+wiremock          = { workspace = true }

@@ -1,0 +1,72 @@
+language: 'typescript'
+type: 'library'
+owners:
+  defaultOwner: '@wave-autoscale-team'
+
+env:
+  NEXT_PUBLIC_API_BASE_URL: 'http://127.0.0.1:3024'
+
+tasks:
+  install:
+    command: 'npm ci'
+    inputs:
+      - './package.json'
+      - './package-lock.json'
+      - './node_modules/**/*'
+  lint:
+    command: 'next lint'
+    inputs:
+      - '@globs(sources)'
+    deps:
+      - 'install'
+  audit:
+    command: 'npm audit'
+    inputs:
+      - '@globs(sources)'
+  test:
+    command: 'next build'
+    deps:
+      - 'install'
+      - 'lint'
+  run:
+    command: 'next dev'
+    inputs:
+      - '@globs(sources)'
+      - 'tsconfig.json'
+      - 'next.config.js'
+      - '.env.local'
+      - 'package.json'
+    deps:
+      - 'test'
+    env:
+      PORT: '3025'
+  build-standalone:
+    command: 'next build'
+    inputs:
+      - '@globs(sources)'
+      - 'tsconfig.json'
+      - 'next.config.js'
+    outputs:
+      - '.next/standalone/**/*'
+  build-copy-static:
+    command: 'cp -R .next/static .next/standalone/.next/static'
+    inputs:
+      - '@globs(sources)'
+      - '.next/static'
+    outputs:
+      - '.next/standalone/.next/static/**/*'
+  build-copy-public:
+    command: 'cp -R public .next/standalone/public'
+    inputs:
+      - '.next/standalone/**/*'
+      - 'public'
+    outputs:
+      - '.next/standalone/public/**/*'
+  build:
+    command: 'echo "Wave Autoscale UI"'
+    deps:
+      - 'build-standalone'
+      - 'build-copy-static'
+      - 'build-copy-public'
+    options:
+      runDepsInParallel: false

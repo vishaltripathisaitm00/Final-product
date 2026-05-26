@@ -1,0 +1,46 @@
+kind: Metric
+id: wa_sample_metric_aws_ec2_autoscaling_cpu
+collector: wa-generator
+enabled: true
+metadata:
+  pattern: [30, 70, 80, 90, 30]
+  gap_seconds: 60
+---
+kind: ScalingComponent
+id: wa_sample_component_aws_ec2_autoscaling
+component_kind: aws-ec2-autoscaling
+enabled: true
+metadata:
+  asg_name: wa-sample-asg
+  region: "{{ region }}"
+---
+kind: ScalingPlan
+id: wa_sample_plan_aws_ec2_autoscaling
+metadata:
+  title: Sample Scaling Plan - AWS EC2 Autoscaling Group capacity
+  cool_down: 0 # seconds
+  interval: 60000 # milliseconds
+enabled: true
+variables:
+  max: 3
+  metric: |
+    get({
+        metric_id: 'wa_sample_metric_aws_ec2_autoscaling_cpu'
+    })
+plans:
+  - id: asg-scale-out
+    expression: >
+      $metric >= 70
+    priority: 2
+    scaling_components:
+      - component_id: wa_sample_component_aws_ec2_autoscaling
+        desired: Math.min($desired + 1, $max)
+        min: 2
+  - id: asg-scale-in
+    expression: >
+      $metric < 70
+    priority: 1
+    scaling_components:
+      - component_id: wa_sample_component_aws_ec2_autoscaling
+        desired: 1
+        min: 1

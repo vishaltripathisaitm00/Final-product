@@ -1,0 +1,473 @@
+openapi: 3.0.3
+info:
+  title: Indrajala API
+  version: 0.2.0
+  description: API contract for Indrajala autonomous neural operations platform.
+servers:
+  - url: https://api.indrajala.local
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses:
+        '200': { description: OK }
+
+  /signals/ingest:
+    post:
+      summary: Ingest alert, event, log, metric, trace, command, Git, or CI/CD signal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignalIngestRequest' }
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AcceptedResponse' }
+
+  /boards:
+    get:
+      summary: List boards
+      responses:
+        '200':
+          description: Boards
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Board' }
+    post:
+      summary: Create board
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateBoardRequest' }
+      responses:
+        '201': { description: Created }
+
+  /cards:
+    get:
+      summary: List Kanban cards
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string }
+        - in: query
+          name: severity
+          schema: { type: string }
+      responses:
+        '200':
+          description: Cards
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Card' }
+    post:
+      summary: Create card manually or from AI story generator
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCardRequest' }
+      responses:
+        '201': { description: Created }
+
+  /cards/{card_id}:
+    get:
+      summary: Get card details
+      parameters:
+        - $ref: '#/components/parameters/CardId'
+      responses:
+        '200':
+          description: Card
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Card' }
+    patch:
+      summary: Update card
+      parameters:
+        - $ref: '#/components/parameters/CardId'
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateCardRequest' }
+      responses:
+        '200': { description: Updated }
+
+  /cards/{card_id}/timeline:
+    get:
+      summary: Get card timeline, agent events, tool calls, approvals, remediation and rollback events
+      parameters:
+        - $ref: '#/components/parameters/CardId'
+      responses:
+        '200': { description: Timeline }
+
+  /cards/{card_id}/start-investigation:
+    post:
+      summary: Start autonomous investigation workflow
+      parameters:
+        - $ref: '#/components/parameters/CardId'
+      responses:
+        '202': { description: Workflow started }
+
+  /cards/{card_id}/generate-fix:
+    post:
+      summary: Generate fix plan for a card
+      parameters:
+        - $ref: '#/components/parameters/CardId'
+      responses:
+        '202': { description: Fix generation started }
+
+  /cards/{card_id}/test-fix:
+    post:
+      summary: Test fix in sandbox
+      parameters:
+        - $ref: '#/components/parameters/CardId'
+      responses:
+        '202': { description: Sandbox testing started }
+
+  /cards/{card_id}/request-approval:
+    post:
+      summary: Create approval package
+      parameters:
+        - $ref: '#/components/parameters/CardId'
+      responses:
+        '201': { description: Approval created }
+
+  /approvals/{approval_id}/approve:
+    post:
+      summary: Approve action
+      parameters:
+        - $ref: '#/components/parameters/ApprovalId'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                comment: { type: string }
+      responses:
+        '200': { description: Approved }
+
+  /approvals/{approval_id}/reject:
+    post:
+      summary: Reject action
+      parameters:
+        - $ref: '#/components/parameters/ApprovalId'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string }
+      responses:
+        '200': { description: Rejected }
+
+  /cards/{card_id}/apply:
+    post:
+      summary: Apply approved remediation
+      parameters:
+        - $ref: '#/components/parameters/CardId'
+      responses:
+        '202': { description: Apply started }
+
+  /cards/{card_id}/rollback:
+    post:
+      summary: Trigger rollback
+      parameters:
+        - $ref: '#/components/parameters/CardId'
+      responses:
+        '202': { description: Rollback started }
+
+  /tasks:
+    post:
+      summary: Create background agent task
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTaskRequest' }
+      responses:
+        '202': { description: Task accepted }
+
+  /tasks/{task_id}:
+    get:
+      summary: Get task status
+      parameters:
+        - in: path
+          name: task_id
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Task status }
+
+  /sandbox/jobs:
+    post:
+      summary: Create sandbox job
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SandboxJobRequest' }
+      responses:
+        '202': { description: Sandbox job queued }
+
+  /sandbox/jobs/{job_id}:
+    get:
+      summary: Get sandbox job status
+      parameters:
+        - in: path
+          name: job_id
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Sandbox job }
+
+  /sandbox/jobs/{job_id}/logs:
+    get:
+      summary: Get sandbox job logs
+      parameters:
+        - in: path
+          name: job_id
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Logs }
+
+  /models/discover:
+    get:
+      summary: Auto-detect local model servers such as Ollama, vLLM, LM Studio, llama.cpp
+      responses:
+        '200': { description: Discovered endpoints }
+
+  /models/connect:
+    post:
+      summary: Connect a model endpoint manually
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ModelEndpointRequest' }
+      responses:
+        '201': { description: Connected }
+
+  /models:
+    get:
+      summary: List models and capabilities
+      responses:
+        '200': { description: Models }
+
+  /models/{model_id}/benchmark:
+    post:
+      summary: Benchmark model capability
+      parameters:
+        - in: path
+          name: model_id
+          required: true
+          schema: { type: string }
+      responses:
+        '202': { description: Benchmark started }
+
+  /knowledge/sources:
+    get:
+      summary: List knowledge sources
+      responses:
+        '200': { description: Sources }
+    post:
+      summary: Add URL, authenticated docs, KCS, repo, or uploaded source
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/KnowledgeSourceRequest' }
+      responses:
+        '201': { description: Source created }
+
+  /knowledge/upload:
+    post:
+      summary: Upload documents/runbooks/logs/manifests
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                source_type:
+                  type: string
+      responses:
+        '202': { description: Upload accepted }
+
+  /knowledge/sources/{source_id}/sync:
+    post:
+      summary: Fetch and process knowledge source
+      parameters:
+        - in: path
+          name: source_id
+          required: true
+          schema: { type: string }
+      responses:
+        '202': { description: Sync started }
+
+  /knowledge/packs:
+    get:
+      summary: List knowledge packs
+      responses:
+        '200': { description: Packs }
+    post:
+      summary: Create knowledge pack
+      responses:
+        '201': { description: Created }
+
+  /learning/patterns:
+    get:
+      summary: List success/failure patterns
+      responses:
+        '200': { description: Patterns }
+
+  /commands/observe:
+    post:
+      summary: Capture human command input/output after redaction
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ObservedCommandRequest' }
+      responses:
+        '202': { description: Observed }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    CardId:
+      in: path
+      name: card_id
+      required: true
+      schema: { type: string }
+    ApprovalId:
+      in: path
+      name: approval_id
+      required: true
+      schema: { type: string }
+  schemas:
+    AcceptedResponse:
+      type: object
+      properties:
+        id: { type: string }
+        status: { type: string }
+    SignalIngestRequest:
+      type: object
+      required: [source, signal_type, title]
+      properties:
+        source: { type: string }
+        source_event_id: { type: string }
+        signal_type: { type: string }
+        severity: { type: string }
+        cluster_name: { type: string }
+        namespace: { type: string }
+        service_name: { type: string }
+        title: { type: string }
+        body: { type: string }
+        labels: { type: object }
+        payload: { type: object }
+    Board:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        board_type: { type: string }
+    CreateBoardRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        board_type: { type: string }
+    Card:
+      type: object
+      properties:
+        id: { type: string }
+        card_type: { type: string }
+        title: { type: string }
+        severity: { type: string }
+        status: { type: string }
+        risk_score: { type: integer }
+        affected_cluster: { type: string }
+        affected_namespace: { type: string }
+        affected_service: { type: string }
+        root_cause_hypothesis: { type: string }
+        suggested_fix: { type: string }
+        rollback_plan: { type: string }
+    CreateCardRequest:
+      type: object
+      required: [card_type, title]
+      properties:
+        card_type: { type: string }
+        title: { type: string }
+        description: { type: string }
+        severity: { type: string }
+        evidence: { type: object }
+    UpdateCardRequest:
+      type: object
+      properties:
+        status: { type: string }
+        column_id: { type: string }
+        evidence: { type: object }
+        suggested_fix: { type: string }
+        rollback_plan: { type: string }
+    CreateTaskRequest:
+      type: object
+      required: [title, mode]
+      properties:
+        title: { type: string }
+        mode: { type: string }
+        card_id: { type: string }
+        objective: { type: string }
+        complexity: { type: string }
+    SandboxJobRequest:
+      type: object
+      required: [sandbox_type, timeout_seconds]
+      properties:
+        card_id: { type: string }
+        agent_run_id: { type: string }
+        sandbox_type: { type: string }
+        command: { type: string }
+        code: { type: string }
+        image: { type: string }
+        timeout_seconds: { type: integer }
+        network_mode: { type: string }
+    ModelEndpointRequest:
+      type: object
+      required: [name, provider_type, endpoint_url]
+      properties:
+        name: { type: string }
+        provider_type: { type: string }
+        endpoint_url: { type: string }
+        api_key_ref: { type: string }
+        privacy_level: { type: string }
+    KnowledgeSourceRequest:
+      type: object
+      required: [source_type, name]
+      properties:
+        source_type: { type: string }
+        name: { type: string }
+        uri: { type: string }
+        auth_ref: { type: string }
+        trust_level: { type: string }
+        platform: { type: string }
+        product_version: { type: string }
+    ObservedCommandRequest:
+      type: object
+      required: [command_text]
+      properties:
+        command_text: { type: string }
+        stdout: { type: string }
+        stderr: { type: string }
+        platform_connection_id: { type: string }
+        before_state: { type: object }
+        after_state: { type: object }

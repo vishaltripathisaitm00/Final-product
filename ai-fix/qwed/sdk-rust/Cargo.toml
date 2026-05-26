@@ -1,0 +1,21 @@
+[package]
+name = "qwed"
+version = "5.1.1"
+edition = "2021"
+authors = ["QWED-AI"]
+description = "Rust SDK for QWED Verification Protocol"
+license = "Apache-2.0"
+repository = "https://github.com/QWED-AI/qwed-verification"
+keywords = ["qwed", "verification", "ai", "llm", "trust"]
+categories = ["api-bindings", "development-tools"]
+
+[dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "1.0"
+tokio = { version = "1.0", features = ["rt-multi-thread", "macros"] }
+
+[dev-dependencies]
+tokio-test = "0.4"
+

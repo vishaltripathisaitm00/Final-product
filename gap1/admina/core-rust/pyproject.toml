@@ -1,0 +1,53 @@
+
+#
+#
+#
+# Unless required by applicable law or agreed to in writing, software
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+
+[build-system]
+requires = ["maturin>=1.0,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "admina-core"
+version = "0.9.1"
+description = "Admina governance engines — Rust core with Python bindings (firewall, PII, loop breaker, hash chain)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+authors = [
+    {name = "Stefano Noferi", email = "info@admina.org"},
+]
+maintainers = [
+    {name = "Stefano Noferi", email = "info@admina.org"},
+]
+keywords = [
+    "ai", "governance", "compliance", "eu-ai-act", "pii", "llm",
+    "agent-security", "injection-firewall", "rust", "pyo3",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Rust",
+    "Topic :: Security",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+
+[project.urls]
+Homepage = "https://admina.org"
+Repository = "https://github.com/admina-org/admina"
+Documentation = "https://github.com/admina-org/admina#readme"
+Issues = "https://github.com/admina-org/admina/issues"
+Changelog = "https://github.com/admina-org/admina/blob/main/CHANGELOG.md"
+Security = "https://github.com/admina-org/admina/blob/main/SECURITY.md"
+
+[tool.maturin]
+features = ["pyo3/extension-module"]

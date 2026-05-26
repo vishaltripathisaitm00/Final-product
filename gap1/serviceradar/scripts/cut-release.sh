@@ -1,0 +1,254 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+    cat <<'USAGE'
+Usage: scripts/cut-release.sh --version <version> [options]
+
+Options:
+  --version <version>   Release version to publish (required).
+                        Use X.Y.Z for releases, X.Y.Z-preN for pre-releases.
+  --tag-prefix <prefix> Prefix to prepend to the Git tag (default: v).
+  --push                Push the branch and tag to origin when finished.
+  --no-push             Do not push any refs (default).
+  --dry-run             Print the actions without modifying the repository.
+  --prerelease          Mark as pre-release (auto-detected if version contains
+                        -pre, -rc, -alpha, or -beta).
+  --skip-changelog-check
+                        Skip validation that CHANGELOG contains an entry for the version.
+  --skip-staging        Skip staging validation (for hotfixes). Sets [skip-staging]
+                        in commit message to bypass e2e tests.
+  --hotfix              Alias for --skip-staging.
+  -h, --help            Show this message.
+
+Examples:
+  # Standard release (requires CHANGELOG entry)
+  scripts/cut-release.sh --version 1.0.71 --push
+
+  # Pre-release for testing (no CHANGELOG required, marked as prerelease)
+  scripts/cut-release.sh --version 1.0.71-pre1 --push
+
+  # Hotfix release (skips staging e2e tests)
+  scripts/cut-release.sh --version 1.0.71 --hotfix --push
+
+The script expects the working tree to be clean aside from VERSION, CHANGELOG,
+scripts/cut-release.sh, helm/serviceradar/Chart.yaml, and the demo ArgoCD source
+override changes. Dry runs skip the clean-tree check.
+USAGE
+}
+
+version=""
+tag_prefix="v"
+push=false
+dry_run=false
+skip_changelog_check=false
+skip_staging=false
+prerelease=false
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --version)
+            [[ $# -ge 2 ]] || { echo "--version requires a value" >&2; exit 1; }
+            version="$2"
+            shift 2
+            ;;
+        --version=*)
+            version="${1#*=}"
+            shift
+            ;;
+        --tag-prefix)
+            [[ $# -ge 2 ]] || { echo "--tag-prefix requires a value" >&2; exit 1; }
+            tag_prefix="$2"
+            shift 2
+            ;;
+        --tag-prefix=*)
+            tag_prefix="${1#*=}"
+            shift
+            ;;
+        --push)
+            push=true
+            shift
+            ;;
+        --no-push)
+            push=false
+            shift
+            ;;
+        --dry-run)
+            dry_run=true
+            shift
+            ;;
+        --prerelease)
+            prerelease=true
+            shift
+            ;;
+        --skip-changelog-check)
+            skip_changelog_check=true
+            shift
+            ;;
+        --skip-staging|--hotfix)
+            skip_staging=true
+            shift
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "Unknown argument: $1" >&2
+            usage
+            exit 1
+            ;;
+    esac
+done
+
+if [[ -z "$version" ]]; then
+    echo "--version is required" >&2
+    usage
+    exit 1
+fi
+
+# Auto-detect pre-release from version string
+if [[ "$version" =~ -pre[0-9]*$ ]] || \
+   [[ "$version" =~ -rc[0-9]*$ ]] || \
+   [[ "$version" =~ -alpha[0-9]*$ ]] || \
+   [[ "$version" =~ -beta[0-9]*$ ]]; then
+    prerelease=true
+    echo "Detected pre-release version: $version"
+fi
+
+# Pre-releases automatically skip changelog check
+if [[ "$prerelease" == "true" ]]; then
+    skip_changelog_check=true
+    echo "Pre-release mode: changelog check skipped"
+fi
+
+repo_root=$(git rev-parse --show-toplevel 2>/dev/null || true)
+if [[ -z "$repo_root" ]]; then
+    echo "This script must be run inside the ServiceRadar repository" >&2
+    exit 1
+fi
+
+cd "$repo_root"
+
+tag="${tag_prefix}${version}"
+demo_argocd_source_file="helm/serviceradar/.argocd-source-serviceradar-demo-prod.yaml"
+
+# Ensure the working tree is clean apart from allowed files.
+if [[ "$dry_run" == "false" ]]; then
+    mapfile -t dirty < <(git status --porcelain)
+    for entry in "${dirty[@]}"; do
+        file=${entry:3}
+        case "$file" in
+            ""|"VERSION"|"CHANGELOG"|"scripts/cut-release.sh"|"helm/serviceradar/Chart.yaml"|"$demo_argocd_source_file")
+                ;;
+            *)
+                echo "Unexpected pending change: $file" >&2
+                echo "Please commit or stash it before running this script." >&2
+                exit 1
+                ;;
+        esac
+    done
+fi
+
+if [[ "$skip_changelog_check" == "false" ]]; then
+    if ! scripts/extract-changelog.py "$version" >/dev/null; then
+        echo "CHANGELOG does not contain an entry for version $version" >&2
+        exit 1
+    fi
+fi
+
+if [[ "$dry_run" == "true" ]]; then
+    echo "[dry-run] Would update VERSION file to $version"
+else
+    printf '%s\n' "$version" > VERSION
+fi
+
+# Update Helm chart version and appVersion
+chart_file="helm/serviceradar/Chart.yaml"
+if [[ "$dry_run" == "true" ]]; then
+    echo "[dry-run] Would update $chart_file version and appVersion to $version"
+else
+    sed -i "s/^version: .*/version: $version/" "$chart_file"
+    sed -i "s/^appVersion: .*/appVersion: \"$version\"/" "$chart_file"
+fi
+
+if [[ -f "$demo_argocd_source_file" ]]; then
+    if [[ "$dry_run" == "true" ]]; then
+        echo "[dry-run] Would update $demo_argocd_source_file global.imageTag to $tag"
+    else
+        sed -i "/name: global.imageTag/{n;s/value: .*/value: $tag/;}" "$demo_argocd_source_file"
+    fi
+fi
+
+if [[ "$dry_run" == "true" ]]; then
+    echo "[dry-run] Would stage VERSION and $chart_file"
+    if [[ -f "$demo_argocd_source_file" ]]; then
+        echo "[dry-run] Would stage $demo_argocd_source_file"
+    fi
+else
+    git add VERSION "$chart_file"
+    if [[ -f "$demo_argocd_source_file" ]]; then
+        git add "$demo_argocd_source_file"
+    fi
+fi
+
+if git status --porcelain -- CHANGELOG >/dev/null 2>&1 && git status --porcelain -- CHANGELOG | grep -q '.'; then
+    if [[ "$dry_run" == "true" ]]; then
+        echo "[dry-run] Would stage CHANGELOG"
+    else
+        git add CHANGELOG
+    fi
+fi
+
+commit_msg="chore: release $tag"
+if [[ "$prerelease" == "true" ]]; then
+    commit_msg="chore: pre-release $tag"
+fi
+if [[ "$skip_staging" == "true" ]]; then
+    commit_msg="$commit_msg [skip-staging]"
+    echo "Note: Staging validation will be skipped for this release (hotfix mode)"
+fi
+
+if [[ "$dry_run" == "true" ]]; then
+    echo "[dry-run] Would create commit: $commit_msg"
+else
+    git commit -m "$commit_msg"
+fi
+
+notes=""
+if [[ "$prerelease" == "true" ]]; then
+    notes="Pre-release $tag for testing"
+elif scripts/extract-changelog.py "$version" >/dev/null 2>&1; then
+    notes=$(scripts/extract-changelog.py "$version")
+else
+    notes="Release $tag"
+fi
+
+if [[ "$dry_run" == "true" ]]; then
+    echo "[dry-run] Would create annotated tag $tag"
+else
+    git tag -a "$tag" -m "$notes"
+fi
+
+if [[ "$push" == "true" ]]; then
+    if [[ "$dry_run" == "true" ]]; then
+        echo "[dry-run] Would push branch to origin"
+        echo "[dry-run] Would push tag $tag to origin"
+    else
+        git push origin HEAD
+        git push origin "$tag"
+    fi
+else
+    echo "Branch and tag are ready. Push manually with:"
+    echo "  git push origin HEAD"
+    echo "  git push origin $tag"
+fi
+
+if [[ "$prerelease" == "true" ]]; then
+    printf 'Pre-release preparation complete for %s\n' "$tag"
+    echo ""
+    echo "The release workflow will automatically mark this as a pre-release on GitHub."
+    echo "Pre-releases are for testing and will not be shown as the latest release."
+else
+    printf 'Release preparation complete for %s\n' "$tag"
+fi

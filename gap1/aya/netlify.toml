@@ -1,0 +1,3 @@
+[build]
+command = "rustup toolchain install nightly -c rust-src && cargo xtask docs"
+publish = "site"

@@ -1,0 +1,46 @@
+name: MemoryDemo
+version: "1.0.0"
+description: "Memory agent with compacting memory and auto-summarization"
+
+system_prompt: "You are a helpful assistant."
+
+llms:
+  default:
+    provider: openai
+    model: gpt-4.1-mini
+  router:
+    provider: openai
+    model: gpt-4.1-nano
+
+llm:
+  default: default
+  router: router
+
+memory:
+  type: compacting
+  max_messages: 100                    # hard cap on stored messages
+  max_recent_messages: 10              # always keep this many unsummarized
+  compress_threshold: 8               # trigger compression after this many messages
+  summarize_batch_size: 4             # how many old messages to summarize at once
+  summarizer_llm: router              # use the fast/cheap LLM for summaries
+  token_budget:
+    total: 4096                        # max tokens memory can contribute to the prompt
+    allocation:
+      summary: 1024                    # tokens reserved for the rolling summary
+      recent_messages: 2048            # tokens reserved for recent unsummarized messages
+      facts: 512                       # tokens reserved for extracted key facts
+    overflow_strategy: truncate_oldest # truncate_oldest | summarize_more | error
+    warn_at_percent: 70                # emit warning when usage exceeds this %
+
+max_iterations: 10
+
+tools: []
+skills: []
+
+metadata:
+  cli:
+    welcome: "=== Memory Agent Demo ==="
+    hints:
+      - "Try a longer conversation and ask the agent to recall earlier details."
+      - "Ask: What did we talk about before?"
+      - "Ask several unrelated questions to exercise memory compaction."

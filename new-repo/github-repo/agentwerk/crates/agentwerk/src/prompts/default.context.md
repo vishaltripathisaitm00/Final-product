@@ -1,0 +1,4 @@
+- Working directory: {dir}
+- Platform: {platform}
+- OS version: {os_version}
+- Date: {date}

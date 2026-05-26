@@ -1,0 +1,49 @@
+# References - Telegraf Cloudwatch Input Plugin
+# https://github.com/influxdata/telegraf/blob/master/plugins/inputs/cloudwatch/README.md
+---
+kind: Metric
+id: cloudwatch_dynamodb_metrics
+collector: telegraf
+metadata:
+  inputs:
+    cloudwatch:
+      - region: ap-northeast-3
+        profile: "default"
+        period: "2m"
+        delay: "2m"
+        interval: "1m"
+        namespaces: ["AWS/DynamoDB"]
+        metrics:
+          - names: ["ConsumedWriteCapacityUnits"]
+            statistic_include: ["sample_count"]
+            dimensions:
+              - name: TableName
+                value: "test-dynamodb-table"
+            tags:
+              metric_id: prometheus_metrics # add tags
+  outputs:
+    wave-autoscale:
+      tagpass:
+        metric_id: prometheus_metrics # input tags append
+  agent:
+    interval: "1s"
+    round_interval: true
+    metric_batch_size: 1000
+    metric_buffer_limit: 10000
+    collection_jitter: "0s"
+    flush_interval: "1s"
+    flush_jitter: "0s"
+    precision: "0s"
+    debug: false
+# Output in the database will be like this:
+# [
+#   {
+#     "name": "cloudwatch_dynamodb_metrics_consumed_write_capacity_units_sample_count",
+#     "tags": {
+#       "host": "Hwansoos-Laptop.local",
+#       "region": "ap-northeast-3",
+#       "table_name": "test-dynamodb-table"
+#     },
+#     "value": 2
+#   }
+# ]

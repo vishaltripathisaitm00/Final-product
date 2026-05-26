@@ -1,0 +1,270 @@
+# Indrajala TODO Gap Plan
+
+Generated from first-party Markdown docs and live-code checks.
+
+Last corrected: 2026-05-26.
+
+## Status Key
+
+- `[x]` means verified in the current codebase.
+- `[ ]` means pending, or only partially present and not yet production-complete. The note on the item explains what already exists.
+- This correction pass did not implement pending feature work; it only fixed stale/optimistic checklist state.
+
+## Audit Scope
+
+Included primary product docs:
+
+- `indrajala_master_implementation_prompt.md`
+- `main-gap.md`
+- `IMMEDIATE_IMPLEMENTATION_TASKS.md`
+- `PHASE_IMPLEMENTATION_CHECKLIST.md`
+- `IMPLEMENTATION_STATUS.md`
+- `IMPLEMENTATION_STRATEGY.md`
+- `INDEX.md`
+- `indrajala/README.md`
+- `indrajala/ROADMAP.md`
+- `indrajala/ARCHITECTURE.md`
+- `indrajala/DEPLOYMENT.md`
+- `test-suit/COMPONENT_INVENTORY.md`
+- `test-suit/INDRAJALA_TEST_REPORT.md`
+
+Excluded external/vendor documentation from `github-repo/`, `doc-repo/`, `gap1/`, `third-party/`, generated tooling folders, and package caches because those docs describe reference projects rather than the Indrajala product backlog.
+
+## Source-Of-Truth Notes
+
+- Several completion reports claim 100 percent completion, while `main-gap.md`, `IMMEDIATE_IMPLEMENTATION_TASKS.md`, and the master prompt still list concrete missing or thin areas.
+- Live checks show the two Python critical fixes from `main-gap.md` already pass:
+  - `braincore/tests/test_deep_branches.py::test_agentic_branches_external_runtime_and_endpoint`
+  - `braincore/tests/test_runtime_agentic_paths.py::test_agentic_loop_hitl_sse_and_session_endpoints`
+- Phase 1 test coverage work is present for the Aether BFF and core frontend panels.
+- Production-grade gaps remain where connector coverage is partial, tenant isolation is not yet uniform across every record family, or deployment/security checks are not enforced in CI.
+- Current prompt/API behavior now uses the existing registered ReAct tool runtime for operational prompts, persists prompt registry/audit records, enforces tenant-scoped prompt memory retrieval, adds self-healing planner evidence, and injects external citations for current/vendor-style questions.
+
+## Strict Source Reuse Rule
+
+- Before implementing any gap, inspect local source pools for reusable code and adapt those implementations instead of writing the feature from scratch.
+- Requested `ll/` source folder status: no first-party `ll/` directory was found under `/home/vistripa/Documents/product-development/final-product`; only generated build/cache directories named `LL` or Cargo index shards named `ll` were present.
+- Nearby `ll*` source candidates were inspected and should be used when their domain matches a future gap:
+  - `neural-repo/llm-mcts/` for MCTS/model-planning work.
+  - `ai-fix/llm-council/` for multi-model council or voting behavior.
+  - `gbrain-repo/llms.txt` and `gbrain-repo/llms-full.txt` for GBrain source-map references.
+- Available local source pools to check for gap closure:
+  - `neural-repo/`
+  - `github-repo/`
+  - `v2_repo/`
+  - `new-repo/github-repo/`
+  - `gui-repo/`
+  - `gbrain-repo/`
+  - `doc-repo/`
+  - `indrajala/third-party/`
+- If a matching Rust or TypeScript implementation exists locally, copy/adapt it into the product boundary and document the source path in this file. If no local implementation exists, record that fact before writing new code.
+
+## Phase 1 - Immediate Verification And Test Gaps
+
+- [x] Verify BrainCore LangGraph critical test.
+- [x] Verify BrainCore final report critical test.
+- [x] Add Aether BFF route smoke tests without requiring a live backend.
+- [x] Add Aether frontend component tests for core panels.
+- [x] Add CI commands for BFF and frontend test execution.
+
+Evidence:
+
+- BFF tests: `indrajala/ui/aether-server/src/app.test.ts`.
+- BFF app factory: `indrajala/ui/aether-server/src/app.ts`.
+- Frontend tests: `indrajala/ui/aether/src/components/__tests__/core_panels.test.tsx`.
+- UI test script: `indrajala/ui/package.json`.
+- CI runs `npm test` for UI: `indrajala/.github/workflows/ci.yml`.
+
+## Phase 2 - Orchestrator And Prompt Flow
+
+- [x] Compile orchestrator with current `AgentKind` variants.
+- [x] Prompt API stores conversations, messages, agent runs, incidents, service memory, and learning candidates.
+- [x] Add programmatic `SystemPromptBuilder` for layered agent prompts.
+- [x] Replace simulated workflow tool results with registered tool runtime calls.
+  Current state: `POST /api/v1/ai/respond` now plans operational prompts into `indrajala_agents::react::default_phase1_tools()` through `run_registered_prompt_runtime`, attaches real registered runtime output as evidence, and creates approval packages before live mutating/destructive registered tool execution.
+- [x] Add deterministic prompt builder records with real prompt versioning.
+  Current state: prompt template/provider/model records are persisted under `prompt_registry_records` with a deterministic SHA-256 template hash and version ID.
+- [x] Add full structured audit trace for model selected, tools called, input redaction, output summary, risk decision, and approval status.
+  Current state: `prompt_audit_traces` records include model provider/name, prompt version, tool statuses, redaction marker, output summary, risk decision, and approval status.
+
+Acceptance still pending:
+
+- `POST /api/v1/ai/respond` executes registered runtime tools for recognized operational prompts rather than returning only success-shaped simulated outputs.
+- Tool failures and approval-required states are surfaced as evidence.
+- Risky registered prompt actions stop at approval and create approval records.
+
+## Phase 3 - Tools And Connectors
+
+- [x] Register and wire the full Kubernetes/OpenShift read-only tool set from the master prompt.
+  Current state: `indrajala_agents::react::default_phase1_tools()` now registers the master prompt's first read-only Kubernetes/OpenShift set: pods, pod describe, current/previous logs, events, deployments, ReplicaSets, StatefulSets, DaemonSets, Services, Ingress, Routes, PVC/PV, Nodes, node conditions, ResourceQuota, LimitRange, HPA, operator status, and ClusterVersion. The prompt path consumes this registry through the existing ReAct runtime.
+- [ ] Add production-ready observability read tools for Prometheus, Alertmanager, Loki, Elasticsearch, Grafana, Jaeger, SLO, and error budget.
+  Current state: the prompt path can route to registered observability tools, but they still rely on local CLI command names and are not fully configured live connectors with typed auth/config/error handling.
+- [ ] Add production-ready CI/CD read tools for deployments, diffs, pipeline status, ArgoCD, and Helm.
+  Current state: the prompt path can route to registered CI/CD tools, but full connector configuration and schema hardening remain pending.
+- [ ] Add approval-gated write tools with dry-run and rollback metadata across all tool runtimes.
+  Current state: safety gates, dry-run fields, approval cards, and several write routes exist, but rollback metadata and uniform enforcement across all tool paths are not complete.
+
+Acceptance still pending:
+
+- Every tool needs explicit schema, risk level, allowed roles, allowed environments, timeout, audit record, and redaction.
+- Production write tools must require approval in every route, including legacy and prompt-driven paths.
+
+## Phase 4 - Safety, Approval, And Audit Hardening
+
+- [x] Safety and approval APIs exist in the Rust web surface.
+- [x] Approval cards support impact/blast radius, dry-run output, rollback/impact data, expiry, and required approver role fields.
+- [x] Prompt tool execution path evaluates policy and creates approval requests before live mutation.
+  Current state: prompt-planned mutating/destructive registered tools create approval records and expose approval-required evidence before live execution.
+- [ ] Ensure every legacy tool route also passes through the same safety and audit path.
+  Current state: many routes are gated, but uniform coverage is not yet proven.
+- [ ] Add forbidden-command regression tests across web and terminal execution surfaces.
+  Current state: security, terminal, and agent tests exist; complete web-route regression coverage is still pending.
+
+Acceptance still pending:
+
+- No live mutating route can bypass safety.
+- L5 destructive commands are blocked or forced through the documented policy path everywhere.
+
+## Phase 5 - Memory, RAG, And Learning
+
+- [x] User, service, incident, decision, feedback, runbook, document, and learning candidate stores exist.
+- [x] Approved learning candidates materialize into future service/runbook/incident memory.
+- [x] Document memory has tenant fields, citations, age tracking, and a lightweight hybrid dense/sparse search baseline.
+- [x] Enforce tenant-aware prompt memory search for document, service, and incident evidence.
+  Current state: `prompt_api.rs` now uses tenant-scoped document search plus tenant-filtered service and incident memory lookup.
+- [ ] Add durable schema or migration coverage for all prompt/memory tables.
+  Current state: JSON-backed state restoration exists for many memory records, but full SQL migration coverage for the prompt memory model is not complete.
+- [ ] Add production hybrid search and reranking beyond mock embeddings.
+  Current state: hybrid scoring exists, but dense embeddings are generated by `generate_mock_embedding`.
+- [x] Add staleness and citation fields to AI response evidence consistently.
+  Current state: prompt/API evidence from registered tools, documents, runbooks, past incidents, service memory, self-healing plans, and external search now carries citation/timestamp metadata; stale operational memory receives source-specific warnings.
+
+Acceptance still pending:
+
+- Approved learnings must influence future answers under tenant boundaries.
+- RAG results must include source title, version/date, confidence, and staleness warning consistently.
+
+## Phase 6 - Self-Healing MVP
+
+- [x] Implement CrashLoopBackOff investigation/remediation planner.
+- [x] Implement OOMKilled investigation/remediation planner.
+- [x] Implement ImagePullBackOff investigation/remediation planner.
+- [x] Implement Node NotReady investigation/remediation planner.
+- [x] Implement OpenShift operator degraded investigation/remediation planner.
+- [x] Wire self-healing planners into the prompt/API incident path with evidence, remediation candidate, approval requirement, and learning candidate.
+  Current state: `ai/respond` now detects common Kubernetes/OpenShift anomaly phrases, invokes `SelfHealingEngine::plan_k8s_remediation`, attaches planner evidence, adds suggested remediation commands with approval requirements, and creates pending learning candidates for incident-scoped plans.
+- [ ] Add recovery verification using fresh read-only checks.
+  Current state: verification queries/manual checklist exist; actual fresh read-only verification execution remains pending.
+
+Acceptance still pending:
+
+- Each workflow must produce evidence, probable cause, safe checks, remediation candidate, rollback, approval requirement, RCA draft, and learning candidate end-to-end.
+
+## Phase 7 - Internet-Aware Accuracy
+
+- [x] Add trusted internet/search gateway abstraction.
+- [x] Redact internal context before external search.
+- [x] Cache search results with TTL.
+- [ ] Prioritize official docs, advisories, and vendor status pages across all external search surfaces.
+  Current state: Rust `InternetSearchGateway` prioritizes NVD and Red Hat advisories for matching queries; BFF live web search is not yet consistently re-ranked toward official/vendor sources.
+- [x] Inject external evidence with citations and timestamps into prompt API responses.
+  Current state: `prompt_api.rs` calls the Rust `InternetSearchGateway` for current/vendor/security-style queries and attaches citation/timestamp evidence items.
+
+Acceptance still pending:
+
+- Current external facts must be cited in the prompt response path.
+- Internal incident data must never leak to external search in any web-search path.
+
+## Phase 8 - Enterprise Hardening
+
+- [ ] Tighten tenant isolation across prompt, memory, approval, and tool records.
+  Current state: many records contain tenant/workspace IDs, but prompt memory and retrieval paths are not consistently tenant-scoped.
+- [ ] Add rate-limit tests.
+  Current state: BFF rate limiting and web config fields exist; regression tests are not complete.
+- [ ] Add model cost controls and prompt registry as an enforced production policy.
+  Current state: `PromptRegistry` and model `cost_rank` exist, but prompt/API budget enforcement and cost governance remain pending.
+- [ ] Wire dashboards for AI requests, tool failures, approvals, feedback, and runbook usage.
+  Current state: dashboard-generation and cost endpoints exist, but the complete AI/tool/approval/feedback/runbook observability dashboard set is not fully wired.
+- [ ] Add Helm/OpenShift deployment verification.
+  Current state: Helm assets exist, but CI render/verification for Helm/OpenShift deployment is not yet enforced.
+
+Acceptance still pending:
+
+- Tenant boundaries need test coverage.
+- CI must enforce tests, audit/security checks, and deployment render checks.
+
+## Completed Implementation Notes
+
+### First Completed Task
+
+Implemented Phase 1 item: add Aether BFF route smoke tests that run without external services.
+
+Source reuse:
+
+- Reused the existing Express app setup from `indrajala/ui/aether-server/src/index.ts` by extracting it into `indrajala/ui/aether-server/src/app.ts`.
+- Reused existing route contracts from `indrajala/ui/aether-server/src/routes/index.ts`.
+- Added only the missing test harness around the existing BFF behavior.
+
+Verification previously run:
+
+- `cd indrajala/ui/aether-server && npm run typecheck`
+- `cd indrajala/ui/aether-server && npm test`
+
+### Second Completed Task
+
+Implemented Phase 2 item: add programmatic `SystemPromptBuilder` that builds custom system prompts for specialized cognitive agent roles by layering instructions, operational context, tools, and user preferences.
+
+Source reuse:
+
+- Reused core models (`AgentKind`, `UserPreference`) from the `indrajala-core` crate.
+- Standardized layered formatting, key-value context binding, and preferences mapping.
+
+### Third Completed Task
+
+Implemented a prompt-response cognitive trace display in the AI Chat Panel response envelope.
+
+Current limitation:
+
+- This is a display/trace improvement, not proof that actual registered runtime tools replaced the simulated `WorkflowEngine` path.
+
+### Fourth Completed Task
+
+Implemented prompt/API behavior tightening across registered runtime tools, tenant memory, audit, self-healing, and external evidence.
+
+Source reuse:
+
+- Reused `indrajala_agents::react::default_phase1_tools()` and `ReactAgent` instead of writing a new tool runtime.
+- Reused `InternetSearchGateway` from `indrajala_agents::research`.
+- Reused `SelfHealingEngine::plan_k8s_remediation` from `indrajala_agents::self_healing`.
+- Reused existing approval, memory, response, and persistence models from the Rust web surface.
+
+Verification:
+
+- `cargo check -p indrajala-web`
+- `cargo test -p indrajala-web prompt -- --nocapture`
+- `cargo test -p indrajala-memory`
+
+### Sixth Completed Task
+
+Expanded the registered Kubernetes/OpenShift read-only tool catalog using the master prompt list and local production reference patterns instead of writing a separate tool system.
+
+Source reuse:
+
+- Reused the existing `indrajala_agents::react::ToolRegistry`, `kubectl_tool`, `SafetyGate`, and sandbox command builder path.
+- Used `indrajala_master_implementation_prompt.md` as the required source list for the first Kubernetes/OpenShift read-only tool set.
+- Used local Apache-2.0 `v2_repo/kube/examples/kubectl.rs`, `event_watcher.rs`, and `request_raw.rs` as production-ready reference patterns for safe get/list/event/raw-metrics command shape.
+
+Verification:
+
+- `cargo test -p indrajala-agents phase3 -- --nocapture`
+- `cargo test -p indrajala-agents default_phase1_tools_registers_master_k8s_read_only_set -- --nocapture`
+- `cargo test -p indrajala-web prompt -- --nocapture`
+
+### Fifth Completed Task
+
+Normalized prompt/API evidence metadata across tool, document, runbook, incident, service, self-healing, and external evidence sources.
+
+Verification:
+
+- `cargo test -p indrajala-web prompt -- --nocapture`
+- `cargo test -p indrajala-memory`

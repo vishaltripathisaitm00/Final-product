@@ -1,0 +1,1205 @@
+/*
+ *
+ *
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ */
+
+package agent
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/url"
+	"os"
+	"os/exec"
+	"runtime"
+	"runtime/debug"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/carverauto/serviceradar/go/pkg/agent/remoteaccess"
+	"github.com/carverauto/serviceradar/go/pkg/mtr"
+	"github.com/carverauto/serviceradar/proto"
+	"google.golang.org/grpc"
+)
+
+const (
+	controlStreamReconnectDelay    = 5 * time.Second
+	controlStreamHeartbeatInterval = 60 * time.Second
+)
+
+const (
+	commandTypeMapperRun       = "mapper.run_job"
+	commandTypeSweepRun        = "sweep.run_group"
+	commandTypeMtrRun          = "mtr.run"
+	commandTypeMtrBulkRun      = "mtr.bulk_run"
+	commandTypeCameraRelayOpen = "camera.open_relay"
+	commandTypeCameraRelayStop = "camera.close_relay"
+	commandTypeAgentUpdate     = "agent.update_release"
+	commandTypeProxmoxTest     = "proxmox.credential_test"
+	commandTypePluginSnapshot  = "plugin.debug_snapshot"
+	commandTypePluginRunAction = "plugin.run_action"
+)
+
+const defaultOnDemandMtrDeadline = 45 * time.Second
+const defaultMaxConcurrentOnDemandMtr = 2
+
+var errControlStreamClosed = errors.New("control stream closed")
+
+var (
+	errMissingProxmoxCredentialBrokerGrant = errors.New("missing proxmox credential broker grant")
+	errProxmoxCredentialBrokerUnavailable  = errors.New("credential broker unavailable")
+	errDirectProxmoxAPITokenPayload        = errors.New("direct proxmox api token payloads are not allowed")
+	errMissingProxmoxBaseURL               = errors.New("missing proxmox base_url")
+	errInvalidProxmoxBaseURL               = errors.New("invalid proxmox base_url")
+	errInvalidProxmoxBaseURLScheme         = errors.New("invalid proxmox base_url scheme")
+)
+
+type mapperRunPayload struct {
+	JobID   string   `json:"job_id"`
+	JobName string   `json:"job_name"`
+	Seeds   []string `json:"seeds,omitempty"`
+}
+
+type sweepRunPayload struct {
+	SweepGroupID string `json:"sweep_group_id"`
+}
+
+type mtrRunPayload struct {
+	Target   string `json:"target"`
+	Protocol string `json:"protocol,omitempty"`
+	MaxHops  int    `json:"max_hops,omitempty"`
+}
+
+type proxmoxCredentialTestPayload struct {
+	Schema           string                       `json:"schema,omitempty"`
+	CredentialRuleID string                       `json:"credential_rule_id,omitempty"`
+	APIToken         string                       `json:"api_token"`
+	CredentialBroker proxmoxCredentialBrokerGrant `json:"credential_broker,omitempty"`
+	Target           proxmoxTestTarget            `json:"target"`
+	TLS              proxmoxTestTLS               `json:"tls,omitempty"`
+	TimeoutMS        int                          `json:"timeout_ms,omitempty"`
+	Preview          map[string]any               `json:"preview,omitempty"`
+	Metadata         map[string]string            `json:"metadata,omitempty"`
+}
+
+type proxmoxTestTarget struct {
+	DeviceUID string `json:"device_uid,omitempty"`
+	BaseURL   string `json:"base_url"`
+	Hostname  string `json:"hostname,omitempty"`
+	IP        string `json:"ip,omitempty"`
+}
+
+type proxmoxTestTLS struct {
+	InsecureSkipVerify bool `json:"insecure_skip_verify,omitempty"`
+}
+
+type proxmoxCredentialBrokerGrant struct {
+	Schema              string                     `json:"schema,omitempty"`
+	GrantType           string                     `json:"grant_type,omitempty"`
+	CredentialRuleID    string                     `json:"credential_rule_id,omitempty"`
+	CredentialSecretRef string                     `json:"credential_secret_ref,omitempty"`
+	Target              proxmoxTestTarget          `json:"target,omitempty"`
+	Inject              map[string]string          `json:"inject,omitempty"`
+	Allow               proxmoxCredentialBrokerACL `json:"allow,omitempty"`
+	TTLSeconds          int                        `json:"ttl_seconds,omitempty"`
+}
+
+type pluginRunActionPayload struct {
+	InvocationID       string          `json:"invocation_id"`
+	ActionID           string          `json:"action_id"`
+	PluginAssignmentID string          `json:"plugin_assignment_id"`
+	PluginPackageID    string          `json:"plugin_package_id,omitempty"`
+	Payload            json.RawMessage `json:"-"`
+}
+
+type proxmoxCredentialBrokerACL struct {
+	Methods []string `json:"methods,omitempty"`
+	Paths   []string `json:"paths,omitempty"`
+}
+
+type controlStreamSender struct {
+	mu     sync.Mutex
+	stream grpc.BidiStreamingClient[proto.ControlStreamRequest, proto.ControlStreamResponse]
+	closed bool
+}
+
+func newControlStreamSender(stream grpc.BidiStreamingClient[proto.ControlStreamRequest, proto.ControlStreamResponse]) *controlStreamSender {
+	return &controlStreamSender{stream: stream}
+}
+
+func (s *controlStreamSender) Send(req *proto.ControlStreamRequest) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return errControlStreamClosed
+	}
+	return s.stream.Send(req)
+}
+
+func (s *controlStreamSender) Close() {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return
+	}
+	s.closed = true
+	_ = s.stream.CloseSend()
+	s.mu.Unlock()
+}
+
+func (p *PushLoop) controlStreamLoop(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-p.stopCh:
+			return
+		default:
+		}
+
+		if !p.isEnrolled() {
+			time.Sleep(time.Second)
+			continue
+		}
+
+		if !p.gateway.IsConnected() {
+			p.logger.Warn().Msg("Control stream unavailable; reconnecting to gateway")
+
+			if err := p.gateway.ReconnectWithBackoff(ctx); err != nil {
+				p.logger.Warn().Err(err).Msg("Control stream gateway reconnect failed")
+				continue
+			}
+		}
+
+		stream, err := p.gateway.ControlStream(ctx)
+		if err != nil {
+			p.logger.Warn().Err(err).Msg("Control stream connection failed")
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(controlStreamReconnectDelay):
+				continue
+			}
+		}
+
+		sender := newControlStreamSender(stream)
+		if err := p.sendControlHello(sender); err != nil {
+			p.logger.Warn().Err(err).Msg("Failed to send control stream hello")
+			sender.Close()
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(controlStreamReconnectDelay):
+				continue
+			}
+		}
+
+		if err := p.handleControlStream(ctx, stream, sender); err != nil {
+			if !errors.Is(err, io.EOF) {
+				p.logger.Warn().Err(err).Msg("Control stream ended with error")
+			}
+
+			if err := p.gateway.Disconnect(); err != nil {
+				p.logger.Warn().Err(err).Msg("Failed to reset gateway connection after control stream ended")
+			}
+		}
+
+		sender.Close()
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(controlStreamReconnectDelay):
+			continue
+		}
+	}
+}
+
+func (p *PushLoop) superviseControlStreamLoop(ctx context.Context) {
+	for {
+		panicked := false
+
+		func() {
+			defer func() {
+				if recovered := recover(); recovered != nil {
+					panicked = true
+					p.logger.Error().
+						Interface("panic", recovered).
+						Bytes("stack", debug.Stack()).
+						Msg("Control stream loop panicked; restarting")
+				}
+			}()
+
+			p.controlStreamLoop(ctx)
+		}()
+
+		if !panicked || ctx.Err() != nil {
+			return
+		}
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-p.stopCh:
+			return
+		case <-time.After(controlStreamReconnectDelay):
+		}
+	}
+}
+
+func (p *PushLoop) sendControlHello(sender *controlStreamSender) error {
+	req := p.buildControlHelloRequest()
+
+	if err := sender.Send(req); err != nil {
+		return err
+	}
+
+	if err := p.sendPendingReleaseActivationReport(sender); err != nil {
+		p.logger.Warn().Err(err).Msg("Failed to send pending release activation report")
+	}
+
+	return nil
+}
+
+func (p *PushLoop) buildControlHelloRequest() *proto.ControlStreamRequest {
+	p.server.mu.RLock()
+	var cfg ServerConfig
+	if p.server.config != nil {
+		cfg = *p.server.config
+	}
+	agentID := cfg.AgentID
+	partition := cfg.Partition
+	configSource := normalizeConfigSourceLabel(p.server.config)
+	p.server.mu.RUnlock()
+	hostname, err := os.Hostname()
+	if err != nil {
+		hostname = ""
+	}
+
+	return &proto.ControlStreamRequest{
+		Payload: &proto.ControlStreamRequest_Hello{
+			Hello: &proto.ControlStreamHello{
+				AgentId:       agentID,
+				Partition:     partition,
+				Capabilities:  getAgentCapabilities(&cfg),
+				ConfigVersion: p.getConfigVersion(),
+				Version:       Version,
+				Hostname:      hostname,
+				Os:            runtime.GOOS,
+				Arch:          runtime.GOARCH,
+				Labels:        deploymentHelloLabels(),
+				ConfigSource:  configSource,
+			},
+		},
+	}
+}
+
+func normalizeConfigSourceLabel(cfg *ServerConfig) string {
+	switch {
+	case cfg == nil:
+		return ""
+	case cfg.GatewayAddr == "":
+		return "local"
+	default:
+		return "remote"
+	}
+}
+
+func (p *PushLoop) handleControlStream(
+	ctx context.Context,
+	stream grpc.BidiStreamingClient[proto.ControlStreamRequest, proto.ControlStreamResponse],
+	sender *controlStreamSender,
+) error {
+	heartbeatCtx, stopHeartbeat := context.WithCancel(ctx)
+	defer stopHeartbeat()
+	go p.controlStreamHeartbeatLoop(heartbeatCtx, sender)
+
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-p.stopCh:
+			return context.Canceled
+		default:
+		}
+
+		resp, err := stream.Recv()
+		if err != nil {
+			return err
+		}
+
+		if cmd := resp.GetCommand(); cmd != nil {
+			p.handleCommand(ctx, cmd, sender)
+			continue
+		}
+
+		if cfg := resp.GetConfig(); cfg != nil {
+			p.applyConfigResponse(cfg, "control")
+			if err := sender.Send(&proto.ControlStreamRequest{
+				Payload: &proto.ControlStreamRequest_ConfigAck{
+					ConfigAck: &proto.ConfigAck{
+						ConfigVersion: cfg.ConfigVersion,
+						Timestamp:     time.Now().Unix(),
+					},
+				},
+			}); err != nil {
+				p.logger.Warn().
+					Err(err).
+					Str("config_version", cfg.ConfigVersion).
+					Msg("Failed to send control stream config ack")
+			}
+		}
+
+		if frame := resp.GetConsoleFrame(); frame != nil {
+			p.handleConsoleFrame(ctx, frame, sender)
+		}
+	}
+}
+
+func (p *PushLoop) controlStreamHeartbeatLoop(ctx context.Context, sender *controlStreamSender) {
+	ticker := time.NewTicker(controlStreamHeartbeatInterval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-p.stopCh:
+			return
+		case <-ticker.C:
+			if err := sender.Send(p.buildControlHelloRequest()); err != nil {
+				p.logger.Warn().Err(err).Msg("Control stream heartbeat failed")
+				sender.Close()
+				return
+			}
+		}
+	}
+}
+
+func (p *PushLoop) handleConsoleFrame(ctx context.Context, frame *proto.ConsoleFrame, sender *controlStreamSender) {
+	if frame.GetSessionId() == "" {
+		return
+	}
+
+	switch frame.GetFrameType() {
+	case remoteaccess.FrameTypeFileTransferRequest, remoteaccess.FrameTypeFileTransferData:
+		p.handleFileTransferFrame(ctx, frame, sender)
+		return
+	}
+	if isApplicationAccessFrameType(frame.GetFrameType()) || isTCPAccessFrameType(frame.GetFrameType()) {
+		p.handleAppTCPFrame(ctx, frame, sender)
+		return
+	}
+
+	if p.remoteConsoleManager == nil {
+		p.remoteConsoleManager = newRemoteConsoleManagerWithRoute(
+			p.agentID(),
+			gatewayIDFromClient(p.gateway),
+			p.logger,
+		)
+		p.remoteConsoleManager.sshOptions.KnownHostsPath = remoteAccessKnownHostsFile(p.server)
+	}
+
+	p.remoteConsoleManager.HandleFrame(ctx, frame, sender)
+}
+
+func (p *PushLoop) agentID() string {
+	if p == nil {
+		return ""
+	}
+
+	return serverAgentID(p.server)
+}
+
+func (p *PushLoop) handleCommand(ctx context.Context, cmd *proto.CommandRequest, sender *controlStreamSender) {
+	if cmd == nil {
+		return
+	}
+
+	p.logger.Info().
+		Str("command_id", cmd.CommandId).
+		Str("command_type", cmd.CommandType).
+		Int("payload_bytes", len(cmd.PayloadJson)).
+		Int64("ttl_seconds", cmd.TtlSeconds).
+		Int64("created_at", cmd.CreatedAt).
+		Msg("Received control command")
+
+	if err := sender.Send(&proto.ControlStreamRequest{
+		Payload: &proto.ControlStreamRequest_CommandAck{
+			CommandAck: &proto.CommandAck{
+				CommandId:   cmd.CommandId,
+				CommandType: cmd.CommandType,
+				Timestamp:   time.Now().Unix(),
+				Message:     "command received",
+			},
+		},
+	}); err != nil {
+		p.logger.Warn().
+			Err(err).
+			Str("command_id", cmd.CommandId).
+			Str("command_type", cmd.CommandType).
+			Msg("Failed to send command ack")
+	}
+
+	if commandExpired(cmd) {
+		p.logger.Warn().
+			Str("command_id", cmd.CommandId).
+			Str("command_type", cmd.CommandType).
+			Msg("Dropping expired command")
+		_ = sender.Send(commandResult(cmd, false, "command expired", nil))
+		return
+	}
+
+	go func() {
+		switch cmd.CommandType {
+		case commandTypeMapperRun:
+			p.handleMapperRun(ctx, cmd, sender)
+		case commandTypeSweepRun:
+			p.handleSweepRun(ctx, cmd, sender)
+		case commandTypeMtrRun:
+			p.handleMtrRun(ctx, cmd, sender)
+		case commandTypeMtrBulkRun:
+			p.handleMtrBulkRun(ctx, cmd, sender)
+		case commandTypeCameraRelayOpen:
+			p.handleCameraRelayOpen(ctx, cmd, sender)
+		case commandTypeCameraRelayStop:
+			p.handleCameraRelayStop(ctx, cmd, sender)
+		case commandTypeAgentUpdate:
+			p.handleAgentUpdateRelease(ctx, cmd, sender)
+		case commandTypeProxmoxTest:
+			p.handleProxmoxCredentialTest(ctx, cmd, sender)
+		case commandTypePluginSnapshot:
+			p.handlePluginDebugSnapshot(cmd, sender)
+		case commandTypePluginRunAction:
+			p.handlePluginRunAction(ctx, cmd, sender)
+		default:
+			_ = sender.Send(commandResult(cmd, false, "unsupported command", nil))
+		}
+	}()
+}
+
+func (p *PushLoop) handlePluginDebugSnapshot(cmd *proto.CommandRequest, sender *controlStreamSender) {
+	p.server.mu.RLock()
+	pluginManager := p.server.pluginManager
+	p.server.mu.RUnlock()
+
+	if pluginManager == nil {
+		_ = sender.Send(commandResult(cmd, false, "plugin manager unavailable", nil))
+		return
+	}
+
+	_ = sender.Send(commandResult(cmd, true, "plugin snapshot captured", pluginManager.DebugSnapshot()))
+}
+
+func (p *PushLoop) handlePluginRunAction(ctx context.Context, cmd *proto.CommandRequest, sender *controlStreamSender) {
+	payload := pluginRunActionPayload{Payload: cmd.PayloadJson}
+	if len(cmd.PayloadJson) > 0 {
+		if err := json.Unmarshal(cmd.PayloadJson, &payload); err != nil {
+			_ = sender.Send(commandResult(cmd, false, "invalid plugin action payload", map[string]interface{}{
+				"schema": "serviceradar.northbound_action_result.v1",
+				"status": "failed",
+				"error":  "invalid_payload",
+			}))
+			return
+		}
+		payload.Payload = cmd.PayloadJson
+	}
+
+	if strings.TrimSpace(payload.PluginAssignmentID) == "" {
+		_ = sender.Send(commandResult(cmd, false, "missing plugin_assignment_id", map[string]interface{}{
+			"schema": "serviceradar.northbound_action_result.v1",
+			"status": "failed",
+			"error":  "missing_plugin_assignment_id",
+		}))
+		return
+	}
+
+	p.server.mu.RLock()
+	pluginManager := p.server.pluginManager
+	p.server.mu.RUnlock()
+
+	if pluginManager == nil {
+		_ = sender.Send(commandResult(cmd, false, "plugin manager unavailable", map[string]interface{}{
+			"schema": "serviceradar.northbound_action_result.v1",
+			"status": "failed",
+			"error":  "plugin_manager_unavailable",
+		}))
+		return
+	}
+
+	timeout := commandRemainingTimeout(cmd, pluginDefaultTimeout)
+	if timeout <= 0 {
+		_ = sender.Send(commandResult(cmd, false, "command expired", map[string]interface{}{
+			"schema": "serviceradar.northbound_action_result.v1",
+			"status": "failed",
+			"error":  "command_expired",
+		}))
+		return
+	}
+
+	_ = sender.Send(commandProgress(cmd, 10, "starting plugin action"))
+
+	resultBytes, err := pluginManager.RunAction(ctx, payload.PluginAssignmentID, payload.Payload, timeout)
+	if err != nil {
+		_ = sender.Send(commandResult(cmd, false, err.Error(), map[string]interface{}{
+			"schema":        "serviceradar.northbound_action_result.v1",
+			"status":        "failed",
+			"error":         err.Error(),
+			"invocation_id": payload.InvocationID,
+			"action_id":     payload.ActionID,
+		}))
+		return
+	}
+
+	resultPayload := map[string]interface{}{}
+	if len(resultBytes) > 0 {
+		if err := json.Unmarshal(resultBytes, &resultPayload); err != nil {
+			resultPayload = map[string]interface{}{
+				"schema":            "serviceradar.northbound_action_result.v1",
+				"status":            "succeeded",
+				"raw_result_base64": base64.StdEncoding.EncodeToString(resultBytes),
+			}
+		}
+	}
+	resultPayload["schema"] = firstNonEmptyString(resultPayload["schema"], "serviceradar.northbound_action_result.v1")
+	resultPayload["status"] = firstNonEmptyString(resultPayload["status"], "succeeded")
+	resultPayload["invocation_id"] = firstNonEmptyString(resultPayload["invocation_id"], payload.InvocationID)
+	resultPayload["action_id"] = firstNonEmptyString(resultPayload["action_id"], payload.ActionID)
+
+	_ = sender.Send(commandResult(cmd, true, "plugin action completed", resultPayload))
+}
+
+func (p *PushLoop) handleMapperRun(ctx context.Context, cmd *proto.CommandRequest, sender *controlStreamSender) {
+	payload := mapperRunPayload{}
+	if len(cmd.PayloadJson) > 0 {
+		if err := json.Unmarshal(cmd.PayloadJson, &payload); err != nil {
+			_ = sender.Send(commandResult(cmd, false, "invalid mapper payload", nil))
+			return
+		}
+	}
+
+	if payload.JobName == "" {
+		_ = sender.Send(commandResult(cmd, false, "missing job_name", nil))
+		return
+	}
+
+	p.server.mu.RLock()
+	mapperSvc := p.server.mapperService
+	p.server.mu.RUnlock()
+
+	if mapperSvc == nil {
+		_ = sender.Send(commandResult(cmd, false, "mapper service unavailable", nil))
+		return
+	}
+
+	var discoveryID string
+
+	var err error
+	if len(payload.Seeds) > 0 {
+		discoveryID, err = mapperSvc.RunScheduledJobWithSeeds(ctx, payload.JobName, payload.Seeds)
+	} else {
+		discoveryID, err = mapperSvc.RunScheduledJob(ctx, payload.JobName)
+	}
+	if err != nil {
+		_ = sender.Send(commandResult(cmd, false, err.Error(), nil))
+		return
+	}
+
+	resultPayload := map[string]interface{}{
+		"discovery_id": discoveryID,
+		"job_id":       payload.JobID,
+		"job_name":     payload.JobName,
+	}
+	if len(payload.Seeds) > 0 {
+		resultPayload["seeds"] = payload.Seeds
+	}
+
+	_ = sender.Send(commandResult(cmd, true, "mapper run started", resultPayload))
+}
+
+func (p *PushLoop) handleSweepRun(ctx context.Context, cmd *proto.CommandRequest, sender *controlStreamSender) {
+	payload := sweepRunPayload{}
+	if len(cmd.PayloadJson) > 0 {
+		if err := json.Unmarshal(cmd.PayloadJson, &payload); err != nil {
+			p.logger.Warn().
+				Err(err).
+				Str("command_id", cmd.CommandId).
+				Str("command_type", cmd.CommandType).
+				Msg("Invalid sweep command payload")
+			_ = sender.Send(commandResult(cmd, false, "invalid sweep payload", nil))
+			return
+		}
+	}
+
+	if payload.SweepGroupID == "" {
+		p.logger.Warn().
+			Str("command_id", cmd.CommandId).
+			Str("command_type", cmd.CommandType).
+			Msg("Sweep command missing sweep_group_id")
+		_ = sender.Send(commandResult(cmd, false, "missing sweep_group_id", nil))
+		return
+	}
+
+	if err := p.runSweepGroup(ctx, payload.SweepGroupID); err != nil {
+		p.logger.Warn().
+			Err(err).
+			Str("command_id", cmd.CommandId).
+			Str("command_type", cmd.CommandType).
+			Str("sweep_group_id", payload.SweepGroupID).
+			Msg("Failed to run sweep group")
+		_ = sender.Send(commandResult(cmd, false, err.Error(), nil))
+		return
+	}
+
+	p.logger.Info().
+		Str("command_id", cmd.CommandId).
+		Str("command_type", cmd.CommandType).
+		Str("sweep_group_id", payload.SweepGroupID).
+		Msg("Sweep run started")
+
+	resultPayload := map[string]interface{}{
+		"sweep_group_id": payload.SweepGroupID,
+	}
+
+	_ = sender.Send(commandResult(cmd, true, "sweep run started", resultPayload))
+}
+
+func (p *PushLoop) runSweepGroup(ctx context.Context, groupID string) error {
+	p.server.mu.RLock()
+	services := append([]Service(nil), p.server.services...)
+	p.server.mu.RUnlock()
+
+	for _, svc := range services {
+		if runner, ok := svc.(interface {
+			RunSweepGroup(context.Context, string) error
+		}); ok {
+			p.logger.Info().
+				Str("sweep_group_id", groupID).
+				Str("service", svc.Name()).
+				Msg("Dispatching on-demand sweep run to service")
+			return runner.RunSweepGroup(ctx, groupID)
+		}
+	}
+
+	serviceNames := make([]string, 0, len(services))
+	for _, svc := range services {
+		serviceNames = append(serviceNames, svc.Name())
+	}
+	p.logger.Warn().
+		Str("sweep_group_id", groupID).
+		Strs("services", serviceNames).
+		Msg("No sweep runner available for on-demand sweep")
+
+	return errSweepRunnerUnavailable
+}
+
+func (p *PushLoop) handleMtrRun(ctx context.Context, cmd *proto.CommandRequest, sender *controlStreamSender) {
+	if !p.tryAcquireOnDemandMtrSlot() {
+		_ = sender.Send(commandResult(cmd, false, "agent busy: too many concurrent mtr traces", nil))
+		return
+	}
+	defer p.releaseOnDemandMtrSlot()
+
+	payload := mtrRunPayload{}
+	if len(cmd.PayloadJson) > 0 {
+		if err := json.Unmarshal(cmd.PayloadJson, &payload); err != nil {
+			_ = sender.Send(commandResult(cmd, false, "invalid mtr payload", nil))
+			return
+		}
+	}
+
+	if payload.Target == "" {
+		_ = sender.Send(commandResult(cmd, false, "missing target", nil))
+		return
+	}
+
+	runTimeout := commandTimeoutCap(cmd)
+	if runTimeout <= 0 {
+		_ = sender.Send(commandResult(cmd, false, "command deadline exceeded", nil))
+		return
+	}
+
+	runCtx, cancel := context.WithTimeout(ctx, runTimeout)
+	defer cancel()
+
+	opts := onDemandMtrOptions(payload)
+	trace, err := runOnDemandMtr(runCtx, opts, p.logger)
+	if err != nil {
+		_ = sender.Send(commandResult(cmd, false, err.Error(), nil))
+		return
+	}
+
+	traceJSON, err := json.Marshal(trace)
+	if err != nil {
+		_ = sender.Send(commandResult(cmd, false, "failed to marshal trace", nil))
+		return
+	}
+
+	resultPayload := map[string]any{
+		"target": payload.Target,
+		"trace":  json.RawMessage(traceJSON),
+	}
+
+	p.logger.Info().
+		Str("command_id", cmd.CommandId).
+		Str("target", payload.Target).
+		Bool("target_reached", trace.TargetReached).
+		Int("total_hops", trace.TotalHops).
+		Msg("On-demand MTR trace completed")
+
+	_ = sender.Send(commandResult(cmd, true, "mtr trace completed", resultPayload))
+}
+
+func (p *PushLoop) handleProxmoxCredentialTest(
+	ctx context.Context,
+	cmd *proto.CommandRequest,
+	sender *controlStreamSender,
+) {
+	payload := proxmoxCredentialTestPayload{}
+	if len(cmd.PayloadJson) > 0 {
+		if err := json.Unmarshal(cmd.PayloadJson, &payload); err != nil {
+			_ = sender.Send(commandResult(cmd, false, "invalid proxmox credential test payload", nil))
+			return
+		}
+	}
+
+	runTimeout := commandTimeoutCap(cmd)
+	if runTimeout <= 0 {
+		_ = sender.Send(commandResult(cmd, false, "command deadline exceeded", nil))
+		return
+	}
+
+	runCtx, cancel := context.WithTimeout(ctx, runTimeout)
+	defer cancel()
+
+	result, err := runProxmoxCredentialTest(runCtx, payload)
+	if err != nil {
+		_ = sender.Send(commandResult(cmd, false, err.Error(), result))
+		return
+	}
+
+	_ = sender.Send(commandResult(cmd, true, "proxmox credential test completed", result))
+}
+
+func (p *PushLoop) handleCameraRelayOpen(ctx context.Context, cmd *proto.CommandRequest, sender *controlStreamSender) {
+	if p.cameraRelayManager == nil {
+		_ = sender.Send(commandResult(cmd, false, "camera relay manager unavailable", nil))
+		return
+	}
+
+	payload := cameraRelayStartPayload{}
+	if len(cmd.PayloadJson) > 0 {
+		if err := json.Unmarshal(cmd.PayloadJson, &payload); err != nil {
+			_ = sender.Send(commandResult(cmd, false, "invalid camera relay payload", nil))
+			return
+		}
+	}
+
+	p.server.mu.RLock()
+	agentID := p.server.config.AgentID
+	p.server.mu.RUnlock()
+
+	state, err := p.cameraRelayManager.Start(ctx, cameraRelaySessionSpec{
+		RelaySessionID:     payload.RelaySessionID,
+		AgentID:            agentID,
+		GatewayID:          p.gateway.GetGatewayID(),
+		CameraSourceID:     payload.CameraSourceID,
+		StreamProfileID:    payload.StreamProfileID,
+		LeaseToken:         payload.LeaseToken,
+		PluginAssignmentID: payload.PluginAssignmentID,
+		SourceURL:          payload.SourceURL,
+		RTSPTransport:      payload.RTSPTransport,
+		CodecHint:          payload.CodecHint,
+		ContainerHint:      payload.ContainerHint,
+		InsecureSkipVerify: payload.InsecureSkipVerify,
+	})
+	if err != nil {
+		_ = sender.Send(commandResult(cmd, false, err.Error(), nil))
+		return
+	}
+
+	_ = sender.Send(commandResult(cmd, true, "camera relay started", map[string]interface{}{
+		"relay_session_id":      state.RelaySessionID,
+		"media_ingest_id":       state.MediaIngestID,
+		"lease_expires_at_unix": state.LeaseExpiresAtUnix,
+	}))
+}
+
+func (p *PushLoop) handleCameraRelayStop(ctx context.Context, cmd *proto.CommandRequest, sender *controlStreamSender) {
+	if p.cameraRelayManager == nil {
+		_ = sender.Send(commandResult(cmd, false, "camera relay manager unavailable", nil))
+		return
+	}
+
+	payload := cameraRelayStopPayload{}
+	if len(cmd.PayloadJson) > 0 {
+		if err := json.Unmarshal(cmd.PayloadJson, &payload); err != nil {
+			_ = sender.Send(commandResult(cmd, false, "invalid camera relay stop payload", nil))
+			return
+		}
+	}
+
+	stopCtx, cancel := context.WithTimeout(ctx, defaultCameraRelayCloseTimeout)
+	defer cancel()
+
+	if err := p.cameraRelayManager.Stop(stopCtx, payload); err != nil {
+		_ = sender.Send(commandResult(cmd, false, err.Error(), nil))
+		return
+	}
+
+	_ = sender.Send(commandResult(cmd, true, "camera relay stopped", map[string]interface{}{
+		"relay_session_id": payload.RelaySessionID,
+	}))
+}
+
+func (p *PushLoop) handleAgentUpdateRelease(ctx context.Context, cmd *proto.CommandRequest, sender *controlStreamSender) {
+	payload := releaseUpdatePayload{}
+	if len(cmd.PayloadJson) > 0 {
+		if err := json.Unmarshal(cmd.PayloadJson, &payload); err != nil {
+			_ = sender.Send(commandResult(cmd, false, "invalid release update payload", map[string]interface{}{
+				"status": "failed",
+				"reason": "invalid_payload",
+			}))
+			return
+		}
+	}
+
+	_ = sender.Send(commandProgress(cmd, 10, "downloading"))
+
+	p.server.mu.RLock()
+	stageCfg := releaseStageConfig{
+		RuntimeRoot:     "",
+		GatewayAddr:     p.server.config.GatewayAddr,
+		GatewaySecurity: p.server.config.GatewaySecurity,
+		CommandID:       cmd.CommandId,
+	}
+	p.server.mu.RUnlock()
+
+	result, err := stageAgentRelease(ctx, payload, stageCfg)
+	if err != nil {
+		_ = sender.Send(commandResult(cmd, false, err.Error(), map[string]interface{}{
+			"status": "failed",
+			"reason": err.Error(),
+		}))
+		return
+	}
+
+	_ = sender.Send(commandProgress(cmd, 60, "verifying"))
+	_ = sender.Send(commandProgress(cmd, 80, "staged"))
+
+	updaterPath, err := ValidatedAgentUpdaterPath()
+	if err != nil {
+		_ = sender.Send(commandResult(cmd, false, "failed to prepare updater activation", map[string]interface{}{
+			"status": "failed",
+			"reason": err.Error(),
+		}))
+		return
+	}
+
+	execArgs, err := validateReleaseActivationExecArgs(result.Version, cmd.CommandId, cmd.CommandType)
+	if err != nil {
+		_ = sender.Send(commandResult(cmd, false, "failed to validate updater activation arguments", map[string]interface{}{
+			"status": "failed",
+			"reason": err.Error(),
+		}))
+		return
+	}
+
+	updaterCmd := exec.CommandContext(
+		ctx,
+		updaterPath,
+		"--runtime-root", result.RuntimeRoot,
+		"--version", execArgs.Version,
+		"--command-id", execArgs.CommandID,
+		"--command-type", execArgs.CommandType,
+		"--rollback-deadline", "3m0s",
+	)
+	updaterCmd.Stdout = os.Stdout
+	updaterCmd.Stderr = os.Stderr
+	if err := updaterCmd.Run(); err != nil {
+		_ = sender.Send(commandResult(cmd, false, "failed to prepare updater activation", map[string]interface{}{
+			"status": "failed",
+			"reason": err.Error(),
+		}))
+		return
+	}
+
+	p.logger.Info().
+		Str("command_id", cmd.CommandId).
+		Str("version", result.Version).
+		Msg("Prepared agent updater activation")
+
+	_ = sender.Send(commandProgress(cmd, 90, "switching"))
+	_ = sender.Send(commandProgress(cmd, 95, "restarting"))
+
+	go func() {
+		time.Sleep(250 * time.Millisecond)
+		_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
+	}()
+}
+
+func (p *PushLoop) sendPendingReleaseActivationReport(sender *controlStreamSender) error {
+	report, err := LoadReleaseActivationReport("")
+	if err != nil || report == nil {
+		return err
+	}
+
+	req := &proto.ControlStreamRequest{
+		Payload: &proto.ControlStreamRequest_CommandResult{
+			CommandResult: &proto.CommandResult{
+				CommandId:   report.CommandID,
+				CommandType: report.CommandType,
+				Success:     report.Success,
+				Message:     report.Message,
+				Timestamp:   time.Now().Unix(),
+			},
+		},
+	}
+	if len(report.Payload) > 0 {
+		req.GetCommandResult().PayloadJson, _ = json.Marshal(report.Payload)
+	}
+
+	if err := sender.Send(req); err != nil {
+		return err
+	}
+	return ClearReleaseActivationReport("")
+}
+
+func (p *PushLoop) tryAcquireOnDemandMtrSlot() bool {
+	if p == nil || p.mtrOnDemandSem == nil {
+		return true
+	}
+
+	select {
+	case p.mtrOnDemandSem <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
+func (p *PushLoop) releaseOnDemandMtrSlot() {
+	if p == nil || p.mtrOnDemandSem == nil {
+		return
+	}
+
+	select {
+	case <-p.mtrOnDemandSem:
+	default:
+	}
+}
+
+func (p *PushLoop) tryAcquireBulkMtrJobSlot() bool {
+	if p == nil || p.mtrBulkJobSem == nil {
+		return true
+	}
+
+	select {
+	case p.mtrBulkJobSem <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
+func (p *PushLoop) releaseBulkMtrJobSlot() {
+	if p == nil || p.mtrBulkJobSem == nil {
+		return
+	}
+
+	select {
+	case <-p.mtrBulkJobSem:
+	default:
+	}
+}
+
+func onDemandMtrOptions(payload mtrRunPayload) mtr.Options {
+	target := strings.TrimSpace(payload.Target)
+	opts := mtr.DefaultOptions(target)
+
+	if protocol := strings.TrimSpace(payload.Protocol); protocol != "" {
+		opts.Protocol = mtr.ParseProtocol(strings.ToLower(protocol))
+	}
+
+	if payload.MaxHops > 0 {
+		opts.MaxHops = clampInt(payload.MaxHops, mtrMaxHopsUpperBound)
+	}
+
+	return opts
+}
+
+func runProxmoxCredentialTest(
+	ctx context.Context,
+	payload proxmoxCredentialTestPayload,
+) (map[string]any, error) {
+	_ = ctx
+
+	baseURL, err := proxmoxCredentialTestBaseURL(payload.Target.BaseURL)
+	if err != nil {
+		return nil, err
+	}
+
+	if strings.TrimSpace(payload.APIToken) == "" {
+		if strings.TrimSpace(payload.CredentialBroker.CredentialSecretRef) == "" {
+			return nil, errMissingProxmoxCredentialBrokerGrant
+		}
+
+		return proxmoxCredentialTestResult(payload, baseURL, 0, 0), errProxmoxCredentialBrokerUnavailable
+	}
+
+	return nil, errDirectProxmoxAPITokenPayload
+}
+
+func proxmoxCredentialTestBaseURL(raw string) (string, error) {
+	value := strings.TrimRight(strings.TrimSpace(raw), "/")
+	if value == "" {
+		return "", errMissingProxmoxBaseURL
+	}
+
+	parsed, err := url.Parse(value)
+	if err != nil || parsed.Host == "" {
+		return "", errInvalidProxmoxBaseURL
+	}
+	if parsed.Scheme != "https" && parsed.Scheme != "http" {
+		return "", errInvalidProxmoxBaseURLScheme
+	}
+
+	return value, nil
+}
+
+func proxmoxCredentialTestResult(
+	payload proxmoxCredentialTestPayload,
+	baseURL string,
+	statusCode int,
+	nodeCount int,
+) map[string]any {
+	result := map[string]any{
+		"schema":             "serviceradar.proxmox_credential_test_result.v1",
+		"credential_rule_id": payload.CredentialRuleID,
+		"base_url":           baseURL,
+		"status_code":        statusCode,
+		"node_count":         nodeCount,
+	}
+	if payload.Target.DeviceUID != "" {
+		result["device_uid"] = payload.Target.DeviceUID
+	}
+	if payload.Target.Hostname != "" {
+		result["hostname"] = payload.Target.Hostname
+	}
+	if payload.Target.IP != "" {
+		result["ip"] = payload.Target.IP
+	}
+	return result
+}
+
+func commandTimeoutCap(cmd *proto.CommandRequest) time.Duration {
+	if defaultOnDemandMtrDeadline <= 0 {
+		return 0
+	}
+
+	if cmd == nil || cmd.TtlSeconds <= 0 || cmd.CreatedAt <= 0 {
+		return defaultOnDemandMtrDeadline
+	}
+
+	expiry := time.Unix(cmd.CreatedAt, 0).Add(time.Duration(cmd.TtlSeconds) * time.Second)
+	remaining := time.Until(expiry)
+	if remaining <= 0 {
+		return 0
+	}
+
+	if remaining < defaultOnDemandMtrDeadline {
+		return remaining
+	}
+
+	return defaultOnDemandMtrDeadline
+}
+
+func commandRemainingTimeout(cmd *proto.CommandRequest, fallback time.Duration) time.Duration {
+	if cmd == nil || cmd.TtlSeconds <= 0 || cmd.CreatedAt <= 0 {
+		return fallback
+	}
+
+	expiry := time.Unix(cmd.CreatedAt, 0).Add(time.Duration(cmd.TtlSeconds) * time.Second)
+	remaining := time.Until(expiry)
+	if remaining <= 0 {
+		return 0
+	}
+
+	return remaining
+}
+
+func firstNonEmptyString(value any, fallback string) string {
+	if text, ok := value.(string); ok {
+		text = strings.TrimSpace(text)
+		if text != "" {
+			return text
+		}
+	}
+	return fallback
+}
+
+func commandExpired(cmd *proto.CommandRequest) bool {
+	if cmd == nil || cmd.TtlSeconds <= 0 || cmd.CreatedAt <= 0 {
+		return false
+	}
+
+	expiry := time.Unix(cmd.CreatedAt, 0).Add(time.Duration(cmd.TtlSeconds) * time.Second)
+	return time.Now().After(expiry)
+}
+
+func commandProgress(cmd *proto.CommandRequest, progressPercent int32, message string) *proto.ControlStreamRequest {
+	return commandProgressWithPayload(cmd, progressPercent, message, nil)
+}
+
+func commandProgressWithPayload(
+	cmd *proto.CommandRequest,
+	progressPercent int32,
+	message string,
+	payload any,
+) *proto.ControlStreamRequest {
+	var payloadJSON []byte
+	if payload != nil {
+		payloadJSON, _ = json.Marshal(payload)
+	}
+
+	return &proto.ControlStreamRequest{
+		Payload: &proto.ControlStreamRequest_CommandProgress{
+			CommandProgress: &proto.CommandProgress{
+				CommandId:       cmd.CommandId,
+				CommandType:     cmd.CommandType,
+				ProgressPercent: progressPercent,
+				Message:         message,
+				Timestamp:       time.Now().Unix(),
+				PayloadJson:     payloadJSON,
+			},
+		},
+	}
+}
+
+func commandResult(cmd *proto.CommandRequest, success bool, message string, payload any) *proto.ControlStreamRequest {
+	var payloadJSON []byte
+	if payload != nil {
+		payloadJSON, _ = json.Marshal(payload)
+	}
+
+	return &proto.ControlStreamRequest{
+		Payload: &proto.ControlStreamRequest_CommandResult{
+			CommandResult: &proto.CommandResult{
+				CommandId:   cmd.CommandId,
+				CommandType: cmd.CommandType,
+				Success:     success,
+				Message:     message,
+				PayloadJson: payloadJSON,
+				Timestamp:   time.Now().Unix(),
+			},
+		},
+	}
+}

@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rūsternetes - Kubernetes Reimplemented in Rust</title>
+  <meta name="description" content="A full Kubernetes reimplementation in Rust, focusing on memory safety, performance, and conformance. 216,000+ lines of Rust, 31 controllers, 3,100+ tests, 91% conformance pass rate.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a href="#" class="nav-logo">
+        <img src="favicon-colored.svg" width="22" height="22" alt="" style="vertical-align: middle;"> rūsternetes
+      </a>
+      <div class="nav-links">
+        <a href="#console">Console</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#deploy">Deploy</a>
+        <a href="#features">Features</a>
+        <a href="#crates">Crates</a>
+        <a href="#quickstart">Quick Start</a>
+        <a href="guide/index.html">Docs</a>
+        <a href="https://github.com/calfonso/rusternetes" class="nav-gh">GitHub</a>
+      </div>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <div class="hero-inner">
+      <div class="hero-badge">Open Source &middot; Apache-2.0</div>
+      <h1>Kubernetes,<br>reimplemented in <span class="rust-accent">Rust</span>.</h1>
+      <p class="hero-sub">
+        A ground-up reimplementation of Kubernetes in Rust with a built-in web console.
+        Memory-safe. Fast. Conformance-tested against the official K8s test suite.
+        Runs as a full cluster &mdash; or as a single binary with SQLite and an embedded dashboard.
+      </p>
+      <div class="hero-stats">
+        <div class="stat">
+          <span class="stat-num">10</span>
+          <span class="stat-label">Crates</span>
+        </div>
+        <div class="stat">
+          <span class="stat-num">31</span>
+          <span class="stat-label">Controllers</span>
+        </div>
+        <div class="stat">
+          <span class="stat-num">3,100+</span>
+          <span class="stat-label">Tests</span>
+        </div>
+        <div class="stat">
+          <span class="stat-num">94.1%</span>
+          <span class="stat-label">Pass Rate</span>
+        </div>
+      </div>
+      <div class="highscore-box">
+        <div class="highscore-header">CONFORMANCE HIGH SCORE</div>
+        <div class="highscore-display">
+          <div class="highscore-pct">94.1<span class="highscore-pct-sign">%</span></div>
+          <div class="highscore-details">
+            <span class="highscore-line">RND 160 &middot; 415/441 PASS</span>
+            <span class="highscore-line dim">26 FAILURES &middot; 18 FIXES THIS SESSION</span>
+            <span class="highscore-line blink">NEXT TARGET: 95%</span>
+          </div>
+        </div>
+        <div class="highscore-bar-track">
+          <div class="highscore-bar-fill" style="width: 94.1%"><!-- Round 160 --></div>
+        </div>
+      </div>
+
+      <div class="hero-actions">
+        <a href="#quickstart" class="btn btn-primary">Get Started</a>
+        <a href="https://github.com/calfonso/rusternetes" class="btn btn-secondary">View on GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <section id="console" class="section">
+    <div class="section-inner">
+      <h2>Built-in Web Console</h2>
+      <p class="section-sub">Real-time cluster management with animated topology, live metrics, and pod log streaming. Embedded in the API server &mdash; deploys automatically. No separate installation.</p>
+
+      <!-- Hero screenshot -->
+      <a href="screenshots/console-topology-logs.png" target="_blank" style="display: block; margin: 2em auto; max-width: 900px; border-radius: 12px; overflow: hidden; border: 2px solid var(--border); transition: border-color 0.3s;" onmouseover="this.style.borderColor='var(--rust)'" onmouseout="this.style.borderColor='var(--border)'">
+        <img src="screenshots/console-topology-logs.png" alt="Cluster Topology with Live Logs" style="width: 100%; display: block;">
+      </a>
+
+      <!-- Feature highlights -->
+      <div class="features-grid" style="margin: 2em 0;">
+        <div class="feature-card">
+          <div class="feature-icon">&#127912;</div>
+          <h3>Cluster Topology</h3>
+          <p>Animated SVG map showing nodes, pods, services, and network connections. Pods glow by CPU usage. Traffic particles flow along service routes. Click any pod for live logs.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">&#128200;</div>
+          <h3>Live Metrics</h3>
+          <p>Real CPU and memory usage from Docker container stats. Health rings, sparkline charts, and capacity gauges update every 15 seconds. Time-travel slider to replay cluster history.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">&#9881;</div>
+          <h3>Full Management</h3>
+          <p>Create, scale, restart, and delete resources. Quick Deploy form, YAML editor, StorageClass provisioning. RBAC visualization, network config, event timeline with filtering.</p>
+        </div>
+      </div>
+
+      <!-- Screenshot gallery -->
+      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 1.5em 0;">
+        <a href="screenshots/console-overview.png" target="_blank" style="text-decoration: none;">
+          <div style="border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--bg-card); transition: border-color 0.2s;" onmouseover="this.style.borderColor='var(--rust)'" onmouseout="this.style.borderColor='var(--border)'">
+            <img src="screenshots/thumbs/console-overview.png" alt="Overview" style="width: 100%; display: block;">
+            <div style="padding: 4px 8px; font-size: 12px; color: var(--text-dim); font-family: 'VT323', monospace;">Overview</div>
+          </div>
+        </a>
+        <a href="screenshots/console-topology.png" target="_blank" style="text-decoration: none;">
+          <div style="border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--bg-card); transition: border-color 0.2s;" onmouseover="this.style.borderColor='var(--rust)'" onmouseout="this.style.borderColor='var(--border)'">
+            <img src="screenshots/thumbs/console-topology.png" alt="Topology" style="width: 100%; display: block;">
+            <div style="padding: 4px 8px; font-size: 12px; color: var(--text-dim); font-family: 'VT323', monospace;">Topology</div>
+          </div>
+        </a>
+        <a href="screenshots/console-workloads.png" target="_blank" style="text-decoration: none;">
+          <div style="border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--bg-card); transition: border-color 0.2s;" onmouseover="this.style.borderColor='var(--rust)'" onmouseout="this.style.borderColor='var(--border)'">
+            <img src="screenshots/thumbs/console-workloads.png" alt="Workloads" style="width: 100%; display: block;">
+            <div style="padding: 4px 8px; font-size: 12px; color: var(--text-dim); font-family: 'VT323', monospace;">Workloads</div>
+          </div>
+        </a>
+        <a href="screenshots/console-networking.png" target="_blank" style="text-decoration: none;">
+          <div style="border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--bg-card); transition: border-color 0.2s;" onmouseover="this.style.borderColor='var(--rust)'" onmouseout="this.style.borderColor='var(--border)'">
+            <img src="screenshots/thumbs/console-networking.png" alt="Networking" style="width: 100%; display: block;">
+            <div style="padding: 4px 8px; font-size: 12px; color: var(--text-dim); font-family: 'VT323', monospace;">Networking</div>
+          </div>
+        </a>
+        <a href="screenshots/console-storage.png" target="_blank" style="text-decoration: none;">
+          <div style="border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--bg-card); transition: border-color 0.2s;" onmouseover="this.style.borderColor='var(--rust)'" onmouseout="this.style.borderColor='var(--border)'">
+            <img src="screenshots/thumbs/console-storage.png" alt="Storage" style="width: 100%; display: block;">
+            <div style="padding: 4px 8px; font-size: 12px; color: var(--text-dim); font-family: 'VT323', monospace;">Storage</div>
+          </div>
+        </a>
+        <a href="screenshots/console-nodes.png" target="_blank" style="text-decoration: none;">
+          <div style="border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--bg-card); transition: border-color 0.2s;" onmouseover="this.style.borderColor='var(--rust)'" onmouseout="this.style.borderColor='var(--border)'">
+            <img src="screenshots/thumbs/console-nodes.png" alt="Nodes" style="width: 100%; display: block;">
+            <div style="padding: 4px 8px; font-size: 12px; color: var(--text-dim); font-family: 'VT323', monospace;">Nodes</div>
+          </div>
+        </a>
+        <a href="screenshots/console-config.png" target="_blank" style="text-decoration: none;">
+          <div style="border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--bg-card); transition: border-color 0.2s;" onmouseover="this.style.borderColor='var(--rust)'" onmouseout="this.style.borderColor='var(--border)'">
+            <img src="screenshots/thumbs/console-config.png" alt="Config" style="width: 100%; display: block;">
+            <div style="padding: 4px 8px; font-size: 12px; color: var(--text-dim); font-family: 'VT323', monospace;">Config</div>
+          </div>
+        </a>
+        <a href="screenshots/console-events.png" target="_blank" style="text-decoration: none;">
+          <div style="border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--bg-card); transition: border-color 0.2s;" onmouseover="this.style.borderColor='var(--rust)'" onmouseout="this.style.borderColor='var(--border)'">
+            <img src="screenshots/thumbs/console-events.png" alt="Events" style="width: 100%; display: block;">
+            <div style="padding: 4px 8px; font-size: 12px; color: var(--text-dim); font-family: 'VT323', monospace;">Events</div>
+          </div>
+        </a>
+      </div>
+
+      <div style="text-align: center; margin-top: 1.5em; display: flex; gap: 0.5em; justify-content: center; flex-wrap: wrap;">
+        <a href="guide/console.html" class="btn btn-primary">Console Guide</a>
+        <a href="guide/quickstart.html" class="btn btn-secondary">Get Started</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="architecture" class="section">
+    <div class="section-inner">
+      <h2>Architecture</h2>
+      <p class="section-sub">Follows the standard Kubernetes architecture &mdash; control plane, node agents, and shared storage &mdash; all written in safe Rust.</p>
+      <div class="arch-diagram">
+<pre class="arch-pre">
+┌───────────────────────────────────────────────────────────────┐
+│                       Control Plane                           │
+│                                                               │
+│  ┌──────────────────┐  ┌──────────────┐  ┌────────────────┐   │
+│  │  API Server      │  │  Scheduler   │  │  Controller    │   │
+│  │  (Axum + TLS)    │  │              │  │  Manager       │   │
+│  │                  │  │  Affinity    │  │                │   │
+│  │  REST API        │  │  Taints      │  │  31 control    │   │
+│  │  Watch/SSE       │  │  Priority    │  │  loops         │   │
+│  │  RBAC + Webhooks │  │  Preemption  │  │                │   │
+│  └────────┬─────────┘  └──────────────┘  └────────────────┘   │
+│           │                                                   │
+│  ┌────────▼─────────┐                                         │
+│  │  Storage          │                                         │
+│  │  etcd | SQLite    │                                         │
+│  └──────────────────┘                                         │
+├───────────────────────────────────────────────────────────────┤
+│                       Node Components                         │
+│                                                               │
+│  ┌──────────────────┐  ┌──────────────────────────────────┐   │
+│  │  Kubelet         │  │  Kube-Proxy                      │   │
+│  │  Docker/Podman   │  │  iptables rules                  │   │
+│  │  via bollard     │  │  ClusterIP / NodePort /          │   │
+│  │  Probes+Volumes  │  │  LoadBalancer routing            │   │
+│  └──────────────────┘  └──────────────────────────────────┘   │
+└───────────────────────────────────────────────────────────────┘
+</pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="deploy" class="section section-alt">
+    <div class="section-inner">
+      <h2>Deploy Your Way</h2>
+      <p class="section-sub">Full Kubernetes in a multi-node cluster. Or in a single binary. Your call.</p>
+      <div class="features-grid">
+        <div class="feature-card">
+          <div class="feature-icon">&#9881;</div>
+          <h3>Multi-Node with etcd</h3>
+          <p>The standard production deployment. Separate containers for each component, backed by an etcd cluster with Raft consensus. High availability with leader election, multi-master, and horizontal scaling.</p>
+          <pre style="font-size: 0.85em; margin-top: 0.5em; color: #b8a088;"><code>podman compose -f compose.yml up -d</code></pre>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">&#128256;</div>
+          <h3>Swap the Database</h3>
+          <p>Don't want to run etcd? Drop in <a href="https://github.com/calfonso/rhino" style="color: #e8a058;">Rhino</a> &mdash; an etcd-compatible gRPC server backed by SQLite, PostgreSQL, or MySQL. Same Kubernetes API, same binaries, zero etcd infrastructure. Just change the compose file.</p>
+          <pre style="font-size: 0.85em; margin-top: 0.5em; color: #b8a088;"><code>podman compose -f compose.sqlite.yml up -d</code></pre>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">&#128640;</div>
+          <h3>Single Binary, Single Process</h3>
+          <p>All five Kubernetes components running as concurrent tokio tasks in one process with an embedded SQLite database. No containers. No external dependencies. Full Kubernetes API in a single binary.</p>
+          <pre style="font-size: 0.85em; margin-top: 0.5em; color: #b8a088;"><code>./rusternetes --data-dir ./cluster.db</code></pre>
+        </div>
+      </div>
+      <div style="margin-top: 2em;">
+        <p class="section-sub" style="font-size: 1em; max-width: 52em;">
+          The all-in-one binary is purpose-built for environments where a full Kubernetes cluster is overkill:
+          edge devices, CI/CD pipelines, local development, IoT gateways, embedded systems, and
+          air-gapped environments. Your entire cluster state lives in a single SQLite file &mdash;
+          back it up with <code style="color: #e8a058;">cp</code>, inspect it with <code style="color: #e8a058;">sqlite3</code>, move it to another machine.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section id="features" class="section">
+    <div class="section-inner">
+      <h2>Features</h2>
+      <p class="section-sub">Everything you need to run real workloads, built from scratch.</p>
+      <div class="features-grid">
+        <div class="feature-card">
+          <div class="feature-icon">&#128274;</div>
+          <h3>Security</h3>
+          <ul>
+            <li>TLS/mTLS with custom certs</li>
+            <li>RBAC authorization</li>
+            <li>Admission webhooks</li>
+            <li>Pod Security Standards</li>
+            <li>ServiceAccount JWT tokens</li>
+            <li>Secrets encryption (AES/KMS)</li>
+            <li>Audit logging</li>
+          </ul>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">&#9881;</div>
+          <h3>Workloads</h3>
+          <ul>
+            <li>Deployments &amp; ReplicaSets</li>
+            <li>StatefulSets</li>
+            <li>DaemonSets</li>
+            <li>Jobs &amp; CronJobs</li>
+            <li>HPA &amp; VPA autoscaling</li>
+            <li>Pod Disruption Budgets</li>
+            <li>Init containers</li>
+          </ul>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">&#128229;</div>
+          <h3>Storage</h3>
+          <ul>
+            <li>PersistentVolumes &amp; PVCs</li>
+            <li>Dynamic provisioning</li>
+            <li>StorageClasses</li>
+            <li>Volume snapshots</li>
+            <li>Volume expansion</li>
+            <li>CSI integration</li>
+            <li>emptyDir, hostPath, projected</li>
+          </ul>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">&#127760;</div>
+          <h3>Networking</h3>
+          <ul>
+            <li>ClusterIP, NodePort, LoadBalancer</li>
+            <li>CoreDNS service discovery</li>
+            <li>kube-proxy with iptables</li>
+            <li>CNI plugin framework</li>
+            <li>Network policies</li>
+            <li>Endpoints &amp; EndpointSlices</li>
+            <li>MetalLB integration</li>
+          </ul>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">&#128200;</div>
+          <h3>API &amp; Extensibility</h3>
+          <ul>
+            <li>Full REST API (core, apps, batch)</li>
+            <li>Watch API with SSE</li>
+            <li>Custom Resource Definitions</li>
+            <li>Server-Side Apply</li>
+            <li>PATCH (JSON, Merge, Strategic)</li>
+            <li>Field selectors &amp; label selectors</li>
+            <li>Admission webhooks</li>
+          </ul>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">&#128737;</div>
+          <h3>Operations</h3>
+          <ul>
+            <li>High availability (multi-master)</li>
+            <li>Pluggable storage (etcd / SQLite / Postgres / MySQL)</li>
+            <li>Single-binary all-in-one mode</li>
+            <li>Leader election</li>
+            <li>Prometheus metrics</li>
+            <li>OpenTelemetry tracing</li>
+            <li>Garbage collection</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="crates" class="section">
+    <div class="section-inner">
+      <h2>Cargo Manifest</h2>
+      <p class="section-sub">10 crates in the container yard. Modular Rust workspace, each crate ships independently.</p>
+      <div class="crates-grid">
+        <div class="crate-card">
+          <code>api-server</code>
+          <p>Axum-based HTTPS REST API. Routes, handlers, auth, watch, webhooks.</p>
+        </div>
+        <div class="crate-card">
+          <code>controller-manager</code>
+          <p>31 reconciliation controllers: deployments, jobs, endpoints, GC, TTL, HPA, and more.</p>
+        </div>
+        <div class="crate-card">
+          <code>scheduler</code>
+          <p>Pod scheduling with filter/score plugins, affinity, taints, priority, preemption.</p>
+        </div>
+        <div class="crate-card">
+          <code>kubelet</code>
+          <p>Node agent. Container lifecycle via bollard (Docker API), volumes, probes, networking.</p>
+        </div>
+        <div class="crate-card">
+          <code>kube-proxy</code>
+          <p>Service routing via iptables. ClusterIP, NodePort, LoadBalancer. Host network mode.</p>
+        </div>
+        <div class="crate-card">
+          <code>storage</code>
+          <p>Pluggable storage: etcd, SQLite (via rhino), and in-memory backends. Resource versioning via mod_revision.</p>
+        </div>
+        <div class="crate-card">
+          <code>common</code>
+          <p>Shared resource types (Pod, Service, Deployment, etc.), error handling, utilities.</p>
+        </div>
+        <div class="crate-card">
+          <code>kubectl</code>
+          <p>CLI tool for cluster interaction. get, create, apply, delete, logs, exec, and more.</p>
+        </div>
+        <div class="crate-card">
+          <code>cloud-providers</code>
+          <p>AWS, GCP, and Azure integrations for LoadBalancer and cloud-native features.</p>
+        </div>
+        <div class="crate-card">
+          <code>rusternetes</code>
+          <p>All-in-one binary. All components as tokio tasks in a single process with embedded SQLite.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="quickstart" class="section section-alt">
+    <div class="section-inner">
+      <h2>Quick Start</h2>
+      <p class="section-sub">Get a local cluster running in minutes with Podman or Docker Compose.</p>
+      <div class="code-block">
+        <div class="code-header">
+          <span class="code-dot red"></span>
+          <span class="code-dot yellow"></span>
+          <span class="code-dot green"></span>
+          <span class="code-title">terminal</span>
+        </div>
+        <pre><code><span class="comment"># Clone and build</span>
+git clone https://github.com/calfonso/rusternetes.git
+cd rusternetes
+cargo build --release
+
+<span class="comment"># Start the cluster</span>
+export KUBELET_VOLUMES_PATH=$(pwd)/.rusternetes/volumes
+podman compose -f compose.yml build   <span class="comment"># or: docker compose -f docker-compose.yml build</span>
+podman compose -f compose.yml up -d   <span class="comment"># or: docker compose -f docker-compose.yml up -d</span>
+
+<span class="comment"># Bootstrap CoreDNS, services, and SA tokens</span>
+bash scripts/bootstrap-cluster.sh
+
+<span class="comment"># Use the cluster</span>
+export KUBECONFIG=~/.kube/rusternetes-config
+kubectl get nodes
+kubectl get pods -A</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-inner">
+      <h2>Why Rust?</h2>
+      <div class="why-grid">
+        <div class="why-card">
+          <h3>Memory Safety</h3>
+          <p>No garbage collector, no null pointer dereferences, no data races. Rust's ownership model eliminates entire classes of bugs that plague C/C++ and even Go control planes.</p>
+        </div>
+        <div class="why-card">
+          <h3>Performance</h3>
+          <p>Zero-cost abstractions and no runtime overhead. Async I/O via Tokio delivers high throughput with minimal resource consumption compared to goroutine-based implementations.</p>
+        </div>
+        <div class="why-card">
+          <h3>Correctness</h3>
+          <p>The type system catches mismatches at compile time. Serde ensures wire-compatible JSON serialization. 149 rounds of conformance testing validate behavior against real Kubernetes.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-left">
+        <span class="nav-logo"><img src="favicon-colored.svg" width="22" height="22" alt="" style="vertical-align: middle;"> rūsternetes</span>
+        <p>A Kubernetes reimplementation in Rust.</p>
+        <p class="footer-license">Apache-2.0 License</p>
+      </div>
+      <div class="footer-right">
+        <div class="footer-col">
+          <h4>Docs</h4>
+          <a href="guide/index.html">Documentation</a>
+          <a href="guide/console.html">Web Console</a>
+          <a href="guide/quickstart.html">Quick Start</a>
+          <a href="guide/deployment.html">Deployment</a>
+        </div>
+        <div class="footer-col">
+          <h4>Project</h4>
+          <a href="https://github.com/calfonso/rusternetes">GitHub</a>
+          <a href="https://github.com/calfonso/rusternetes/blob/main/docs/CONTRIBUTING.md">Contributing</a>
+          <a href="https://github.com/calfonso/rusternetes/blob/main/docs/CONFORMANCE.md">Conformance</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="game-over">
+      <div class="game-over-text">GAME OVER</div>
+      <div class="game-over-sub">INSERT COIN TO CONTINUE</div>
+      <div class="game-over-blink"><a href="guide/quickstart.html" style="color: inherit; text-decoration: none;">PRESS START</a></div>
+    </div>
+  </footer>
+</body>
+</html>

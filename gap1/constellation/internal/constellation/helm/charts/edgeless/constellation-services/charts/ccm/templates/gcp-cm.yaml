@@ -1,0 +1,15 @@
+{{- if eq .Values.csp "GCP" -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gceconf
+  namespace: {{ .Release.Namespace }}
+data:
+  gce.conf: |
+    [global]
+    project-id = {{.Values.GCP.projectID }}
+    use-metadata-server = true
+    node-tags = constellation-{{ .Values.GCP.uid }}
+    regional = true
+    token-url = nil # This forces use of GOOGLE_APPLICATION_CREDENTIALS.
+{{- end -}}

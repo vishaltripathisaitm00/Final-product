@@ -1,0 +1,11 @@
+[package]
+name = "hydra-test"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+hydra = { path = "../hydra", default-features = false, features = ["tracing", "console"] }
+tracing = "0.1"
+
+serde.workspace = true

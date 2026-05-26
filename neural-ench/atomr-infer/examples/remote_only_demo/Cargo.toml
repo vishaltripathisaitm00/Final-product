@@ -1,0 +1,25 @@
+[package]
+name = "remote_only_demo"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "End-to-end demo: rate limiter + circuit breaker + retry against a wiremock OpenAI."
+
+[dependencies]
+atomr-infer-core           = { workspace = true }
+atomr-infer-runtime        = { workspace = true }
+atomr-infer-remote-core    = { workspace = true }
+atomr-infer-runtime-openai = { workspace = true }
+atomr-infer-testkit        = { workspace = true }
+
+tokio              = { workspace = true }
+async-trait        = { workspace = true }
+futures            = { workspace = true }
+arc-swap           = { workspace = true }
+secrecy            = { workspace = true }
+tracing            = { workspace = true }
+tracing-subscriber = { workspace = true }
+url                = { workspace = true }
+anyhow             = { workspace = true }

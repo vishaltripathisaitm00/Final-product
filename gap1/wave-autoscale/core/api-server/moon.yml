@@ -1,0 +1,16 @@
+language: "rust"
+type: "library"
+owners:
+  defaultOwner: "@wave-autoscale-team"
+
+dependsOn:
+  - "data-layer"
+
+tasks:
+  test:
+    command: "cargo nextest run -p api-server"
+    deps:
+      - "utils:test"
+      - "data-layer:test"
+    env:
+      RUST_LOG: wave_api_server=debug

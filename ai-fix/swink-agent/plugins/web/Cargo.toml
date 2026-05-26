@@ -1,0 +1,41 @@
+[package]
+name = "swink-agent-plugin-web"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Web browsing plugin for swink-agent: fetch, search, screenshot, extract"
+license.workspace = true
+repository.workspace = true
+keywords = ["llm", "agent", "web", "browse", "search"]
+categories = ["development-tools", "web-programming"]
+
+[features]
+default = ["duckduckgo"]
+duckduckgo = []
+brave = []
+tavily = []
+all = ["duckduckgo", "brave", "tavily"]
+integration = []
+
+[dependencies]
+swink-agent = { path = "../..", version = "0.9.0", default-features = false, features = ["plugins"] }
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "process", "rt", "sync", "time"] }
+tokio-util.workspace = true
+tracing.workspace = true
+thiserror.workspace = true
+regex.workspace = true
+url = "2"
+base64 = "0.22"
+scraper = "0.27"
+
+[dev-dependencies]
+wiremock.workspace = true
+tokio = { workspace = true, features = ["full", "test-util"] }
+pretty_assertions.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

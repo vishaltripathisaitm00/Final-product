@@ -1,0 +1,14 @@
+defmodule ServiceRadar do
+  @moduledoc """
+  Root Boundary for the ServiceRadar core application.
+
+  The first Boundary pass keeps the core namespace broad and exported so the
+  compiler can model the application boundary without forcing a domain-by-domain
+  rewrite. Future tightening can carve explicit sub-boundaries out of this root.
+  """
+
+  use Boundary,
+    check: [apps: [:serviceradar_srql]],
+    deps: [Flowpb, Monitoring, ServiceRadarSRQL],
+    exports: :all
+end

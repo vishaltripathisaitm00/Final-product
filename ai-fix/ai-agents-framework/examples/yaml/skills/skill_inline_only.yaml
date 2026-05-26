@@ -1,0 +1,67 @@
+name: InlineSkillAgent
+version: "1.0.0"
+description: "Single inline skill with LLM-based trigger routing"
+
+# Simplest skill usage - one inline skill with LLM-based trigger routing.
+#
+# A "skill" is a named behavior with a trigger condition and a step pipeline.
+# The skill router (LLM) compares the user's input against each skill's trigger.
+# If a trigger matches, that skill's steps execute instead of normal chat.
+#
+# Flow: user input -> skill router (LLM) -> skill steps -> response
+#                  -> no match -> normal LLM chat -> response
+#
+# Skill execution model:
+#   Skills are STATELESS and SINGLE-SHOT.
+#   The executor runs each step prompt as a standalone LLM call with no conversation history, no memory, and no system prompt.
+#   The only way to pass the user's message into a step prompt is the {{ user_input }} Jinja2 variable.
+#   Without {{ user_input }}, the LLM cannot see what the user said.
+#
+#   Because skills are single-shot, step prompts should NOT ask the user to "confirm" or "reply with X".
+#   The user's next message goes through full routing again, not back to the skill.
+#
+# Available template variables inside step prompts:
+#   {{ user_input }}       - the user's original message (or enriched input after disambiguation)
+#   {{ steps[N].result }}  - result from step N (see skill_with_tools.yaml for multi-step examples)
+#   {{ steps[N].args }}    - args passed to step N
+#   {{ context }}          - extra context passed to the executor
+
+system_prompt: |
+  You are a friendly, helpful assistant.
+  When no skill matches the user's request, respond naturally.
+
+llm:
+  provider: openai
+  model: gpt-4.1-mini
+
+# Skills defined directly inside the agent YAML.
+# The router LLM reads each skill's trigger description and decides whether the user's input matches.
+skills:
+  - id: explain_simply
+    description: "Explain concepts in simple terms"
+    trigger: "When user asks to explain something simply, in plain language, or like they're a beginner"
+    steps:
+      - prompt: |
+          The user asked: "{{ user_input }}"
+
+          Explain this concept in the simplest possible terms that a 10-year-old would understand.
+          Use a real-world analogy if it helps.
+          Keep it to 3-4 sentences maximum.
+
+# No tools needed - skills can be prompt-only.
+tools: []
+
+memory:
+  type: in-memory
+  max_messages: 50
+
+max_iterations: 10
+
+metadata:
+  cli:
+    welcome: "=== Inline Skill Demo ==="
+    hints:
+      - "Try: Explain ai agent simply"
+      - "Try: What is a blockchain in plain language?"
+      - "Try: Explain recursion like I'm a beginner"
+      - "Try: What's the weather like? (no skill match - normal chat)"

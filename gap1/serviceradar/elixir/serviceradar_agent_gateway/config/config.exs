@@ -1,0 +1,44 @@
+import Config
+
+# Logger configuration
+config :logger, :console,
+  format: "$time $metadata[$level] $message\n",
+  metadata: [:request_id, :gateway_id, :partition_id]
+
+config :serviceradar_agent_gateway, :metrics,
+  enabled: true,
+  ip: {0, 0, 0, 0},
+  port: 9090
+
+# General application configuration
+config :serviceradar_agent_gateway,
+  namespace: ServiceRadarAgentGateway
+
+config :serviceradar_core,
+  ash_domains: [
+    ServiceRadar.Identity,
+    ServiceRadar.Inventory,
+    ServiceRadar.Infrastructure,
+    ServiceRadar.Monitoring,
+    ServiceRadar.Observability,
+    ServiceRadar.Edge,
+    ServiceRadar.Integrations,
+    ServiceRadar.Jobs,
+    ServiceRadar.AgentConfig,
+    ServiceRadar.Dashboards,
+    ServiceRadar.SweepJobs,
+    ServiceRadar.SysmonProfiles,
+    ServiceRadar.SNMPProfiles,
+    ServiceRadar.NetworkDiscovery,
+    ServiceRadar.Plugins,
+    ServiceRadar.Credentials,
+    ServiceRadar.Camera,
+    ServiceRadar.WifiMap,
+    ServiceRadar.Automation.Northbound,
+    ServiceRadar.Automation.Ansible,
+    ServiceRadar.Security,
+    # Import environment specific config (if present)
+    ServiceRadar.Spatial
+  ]
+
+import_config "#{config_env()}.exs"

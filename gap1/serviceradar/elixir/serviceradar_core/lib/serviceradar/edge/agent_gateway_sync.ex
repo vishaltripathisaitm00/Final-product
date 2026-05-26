@@ -1,0 +1,976 @@
+defmodule ServiceRadar.Edge.AgentGatewaySync do
+  @moduledoc """
+  RPC helpers for agent-gateway to interact with core-owned data.
+
+  These functions are intended to run on core-elx nodes with
+  database access and should be invoked via :rpc.call from the
+  agent-gateway release.
+  """
+
+  import Ash.Expr
+
+  alias Ash.Error.Invalid
+  alias Ash.Error.Query.NotFound
+  alias ServiceRadar.Actors.SystemActor
+  alias ServiceRadar.Edge.AgentReleaseManager
+  alias ServiceRadar.Edge.AgentReleaseTarget
+  alias ServiceRadar.Edge.OnboardingPackage
+  alias ServiceRadar.Edge.ReleaseArtifactDelivery
+  alias ServiceRadar.Infrastructure.Agent
+  alias ServiceRadar.Infrastructure.Gateway
+  alias ServiceRadar.Inventory.Device
+  alias ServiceRadar.Inventory.IdentityReconciler
+  alias ServiceRadar.NetworkDiscovery.MapperJob
+  alias ServiceRadar.SweepJobs.SweepGroup
+
+  require Ash.Query
+  require Logger
+
+  @terminal_release_target_statuses [:healthy, :failed, :rolled_back, :canceled]
+
+  @spec get_config_if_changed(String.t(), String.t()) ::
+          :not_modified | {:ok, map()} | {:error, term()}
+  def get_config_if_changed(agent_id, config_version) do
+    ServiceRadar.Edge.AgentConfigGenerator.get_config_if_changed(agent_id, config_version)
+  end
+
+  @spec component_type_for_component_id(String.t()) :: {:ok, atom()} | {:error, term()}
+  def component_type_for_component_id(component_id) do
+    # DB connection's search_path determines the schema
+    actor = SystemActor.system(:gateway_sync)
+
+    query =
+      OnboardingPackage
+      |> Ash.Query.for_read(:read, %{}, actor: actor)
+      |> Ash.Query.filter(
+        expr(component_id == ^component_id and status in [:issued, :delivered, :activated])
+      )
+      |> Ash.Query.sort(created_at: :desc)
+      |> Ash.Query.limit(1)
+      |> Ash.Query.select([:component_type])
+
+    case Ash.read(query, actor: actor) do
+      {:ok, [%OnboardingPackage{component_type: type}]} when is_atom(type) ->
+        {:ok, type}
+
+      {:ok, []} ->
+        {:error, :not_found}
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  @spec upsert_agent(String.t(), map()) :: :ok | {:error, term()}
+  def upsert_agent(agent_id, attrs) do
+    # DB connection's search_path determines the schema
+    actor = SystemActor.system(:gateway_sync)
+
+    with :ok <- ensure_gateway_for_agent(attrs, actor),
+         :ok <- upsert_agent_record(agent_id, attrs, actor) do
+      reconcile_agent_release_after_version_sync(agent_id, attrs, actor)
+    end
+  end
+
+  @spec heartbeat_agent(String.t(), map()) :: :ok | {:error, term()}
+  def heartbeat_agent(agent_id, attrs) do
+    # DB connection's search_path determines the schema
+    actor = SystemActor.system(:gateway_sync)
+
+    with :ok <- ensure_gateway_for_agent(attrs, actor),
+         :ok <- heartbeat_agent_record_by_id(agent_id, attrs, actor) do
+      reconcile_agent_release_after_version_sync(agent_id, attrs, actor)
+    end
+  end
+
+  @spec reconcile_agent_release(String.t()) :: :ok
+  def reconcile_agent_release(agent_id) do
+    AgentReleaseManager.reconcile_agent(agent_id)
+  end
+
+  @spec resolve_release_artifact_download(String.t(), String.t(), String.t()) ::
+          {:ok, map()} | {:error, term()}
+  def resolve_release_artifact_download(target_id, command_id, caller_agent_id) do
+    ReleaseArtifactDelivery.resolve_download(target_id, command_id, caller_agent_id)
+  end
+
+  @doc """
+  Ensure a device record exists for the agent's host.
+
+  When an agent enrolls, we create or update a device record representing
+  the host machine. This enables the agent's sysmon metrics to be associated
+  with a device in the inventory.
+
+  The device identity is resolved using DIRE (Device Identity and Reconciliation Engine)
+  based on the agent's hostname and source IP.
+  """
+  @spec ensure_device_for_agent(String.t(), map()) ::
+          {:ok, String.t()} | {:error, term()}
+  def ensure_device_for_agent(agent_id, attrs) do
+    # DB connection's search_path determines the schema
+    actor = SystemActor.system(:gateway_sync)
+
+    # Build device update from agent metadata
+    device_update = build_device_update_from_agent(agent_id, attrs)
+
+    # Resolve device ID using DIRE
+    case resolve_device_id_for_agent(device_update, actor) do
+      {:ok, device_uid} ->
+        # Create or update the device record
+        case upsert_device_for_agent(device_uid, agent_id, attrs, actor) do
+          :ok ->
+            complete_agent_device_sync(device_uid, agent_id, attrs, device_update, actor)
+
+          {:ok, adopted_device_uid} ->
+            complete_agent_device_sync(adopted_device_uid, agent_id, attrs, device_update, actor)
+
+          {:error, reason} ->
+            Logger.warning("Failed to upsert device for agent #{agent_id}: #{inspect(reason)}")
+
+            {:error, reason}
+        end
+
+      {:error, reason} ->
+        Logger.warning("Failed to resolve device ID for agent #{agent_id}: #{inspect(reason)}")
+
+        {:error, reason}
+    end
+  end
+
+  defp complete_agent_device_sync(device_uid, agent_id, attrs, device_update, actor) do
+    # Register agent_id as a strong identifier so DIRE can resolve
+    # subsequent enrollments (even from different IPs) to this device
+    ids = IdentityReconciler.extract_strong_identifiers(device_update)
+    IdentityReconciler.register_identifiers(device_uid, ids, actor: actor)
+
+    # Link the agent to the device
+    link_agent_to_device(agent_id, device_uid, actor)
+    retire_superseded_agents(agent_id, device_uid, attrs, actor)
+    {:ok, device_uid}
+  end
+
+  defp resolve_device_id_for_agent(device_update, actor) do
+    apply(IdentityReconciler, :resolve_device_id, [device_update, [actor: actor]])
+  end
+
+  defp build_device_update_from_agent(agent_id, attrs) do
+    %{
+      device_id: nil,
+      ip: agent_source_ip(attrs),
+      mac: nil,
+      partition: Map.get(attrs, :partition, "default"),
+      metadata: %{
+        "agent_id" => agent_id,
+        "hostname" => Map.get(attrs, :hostname),
+        "os" => Map.get(attrs, :os),
+        "arch" => Map.get(attrs, :arch)
+      }
+    }
+  end
+
+  defp upsert_device_for_agent(device_uid, agent_id, attrs, actor) do
+    now = DateTime.truncate(DateTime.utc_now(), :second)
+
+    hostname = Map.get(attrs, :hostname)
+    source_ip = agent_source_ip(attrs)
+    partition = Map.get(attrs, :partition, "default")
+    os_name = Map.get(attrs, :os)
+    arch = Map.get(attrs, :arch)
+    capabilities = Map.get(attrs, :capabilities, [])
+
+    # Build OS info map
+    os_info =
+      %{}
+      |> maybe_put("name", os_name)
+      |> maybe_put("cpu_architecture", arch)
+
+    os_info = if map_size(os_info) == 0, do: nil, else: os_info
+
+    # Check if device exists
+    case Device.get_by_uid(device_uid, true, actor: actor) do
+      {:ok, nil} ->
+        # No record found (get? actions can return nil), fall through to create
+        create_device_for_agent(
+          %{
+            device_uid: device_uid,
+            agent_id: agent_id,
+            hostname: hostname,
+            source_ip: source_ip,
+            partition: partition,
+            os_info: os_info,
+            capabilities: capabilities
+          },
+          actor,
+          now
+        )
+
+      {:ok, device} ->
+        # Update existing device
+        update_existing_device_for_agent(device, agent_id, attrs, capabilities, actor, now)
+
+      {:error, reason} ->
+        if not_found_error?(reason) do
+          # Create new device
+          device_context = %{
+            device_uid: device_uid,
+            agent_id: agent_id,
+            hostname: hostname,
+            source_ip: source_ip,
+            partition: partition,
+            os_info: os_info,
+            capabilities: capabilities
+          }
+
+          create_device_for_agent(device_context, actor, now)
+        else
+          {:error, reason}
+        end
+    end
+  end
+
+  defp create_device_for_agent(device_context, actor, now) do
+    %{
+      device_uid: device_uid,
+      agent_id: agent_id,
+      hostname: hostname,
+      source_ip: source_ip,
+      partition: partition,
+      os_info: os_info,
+      capabilities: capabilities
+    } = device_context
+
+    # Build discovery_sources based on agent capabilities
+    discovery_sources = build_discovery_sources(capabilities)
+
+    create_attrs =
+      %{
+        uid: device_uid,
+        hostname: hostname,
+        name: hostname,
+        ip: source_ip,
+        agent_id: agent_id,
+        type_id: 1,
+        type: "Server",
+        is_available: true,
+        is_managed: true,
+        is_trusted: true,
+        discovery_sources: discovery_sources,
+        first_seen_time: now,
+        last_seen_time: now,
+        created_time: now,
+        modified_time: now
+      }
+      |> maybe_put(:os, os_info)
+      |> maybe_put(:zone, partition)
+      |> compact_attrs()
+
+    # DB connection's search_path determines the schema
+    Device
+    |> Ash.Changeset.for_create(:create, create_attrs)
+    |> Ash.create(actor: actor)
+    |> case do
+      {:ok, _device} ->
+        Logger.info("Created device #{device_uid} for agent #{agent_id}")
+        :ok
+
+      {:error, reason} ->
+        maybe_adopt_existing_active_ip_device(reason, source_ip, device_context, actor, now)
+    end
+  end
+
+  defp maybe_adopt_existing_active_ip_device(reason, source_ip, device_context, actor, now) do
+    if active_ip_unique_conflict?(reason) and present_string?(source_ip) do
+      case fetch_active_device_by_ip(source_ip, actor) do
+        {:ok, %Device{} = existing_device} ->
+          Logger.info(
+            "Adopting existing device #{existing_device.uid} for agent #{device_context.agent_id} after active IP conflict on #{source_ip}"
+          )
+
+          case update_existing_device_for_agent(
+                 existing_device,
+                 device_context.agent_id,
+                 %{
+                   hostname: device_context.hostname,
+                   source_ip: source_ip
+                 },
+                 device_context.capabilities,
+                 actor,
+                 now
+               ) do
+            :ok -> {:ok, existing_device.uid}
+            {:error, update_reason} -> {:error, update_reason}
+          end
+
+        {:error, lookup_reason} ->
+          if not_found_error?(lookup_reason), do: {:error, reason}, else: {:error, lookup_reason}
+      end
+    else
+      {:error, reason}
+    end
+  end
+
+  defp fetch_active_device_by_ip(source_ip, actor) do
+    case Device.get_by_ip(source_ip, false, actor: actor) do
+      {:ok, %Device{} = device} -> {:ok, device}
+      {:ok, [device | _]} -> {:ok, device}
+      {:ok, []} -> {:error, %NotFound{}}
+      {:ok, nil} -> {:error, %NotFound{}}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp update_existing_device_for_agent(device, agent_id, attrs, capabilities, actor, now) do
+    hostname = Map.get(attrs, :hostname)
+    source_ip = agent_source_ip(attrs)
+
+    # Merge discovery_sources with capability-based sources
+    existing_sources = device.discovery_sources || []
+    capability_sources = build_discovery_sources(capabilities)
+    new_sources = Enum.uniq(capability_sources ++ existing_sources)
+    {device_type, device_type_id} = agent_host_device_type(device)
+
+    update_attrs =
+      %{
+        type_id: device_type_id,
+        type: device_type,
+        agent_id: agent_id,
+        is_available: true,
+        is_managed: true,
+        is_trusted: true,
+        discovery_sources: new_sources,
+        last_seen_time: now
+      }
+      |> maybe_put(:hostname, hostname)
+      |> maybe_put(:ip, source_ip)
+      |> compact_attrs()
+
+    # DB connection's search_path determines the schema
+    device
+    |> Ash.Changeset.for_update(:gateway_sync, update_attrs)
+    |> Ash.update(actor: actor)
+    |> case do
+      {:ok, _device} ->
+        Logger.debug("Updated device #{device.uid} for agent #{agent_id}")
+        :ok
+
+      {:error, %Invalid{} = error} ->
+        cond do
+          stale_record_error?(error) ->
+            force_gateway_sync_update(device.uid, update_attrs, actor)
+
+          active_ip_unique_conflict?(error) ->
+            maybe_adopt_existing_active_ip_device(
+              error,
+              source_ip,
+              %{
+                agent_id: agent_id,
+                hostname: hostname,
+                source_ip: source_ip,
+                capabilities: capabilities
+              },
+              actor,
+              now
+            )
+
+          true ->
+            {:error, error}
+        end
+
+      {:error, reason} ->
+        maybe_adopt_existing_active_ip_device(
+          reason,
+          source_ip,
+          %{
+            agent_id: agent_id,
+            hostname: hostname,
+            source_ip: source_ip,
+            capabilities: capabilities
+          },
+          actor,
+          now
+        )
+    end
+  end
+
+  defp agent_host_device_type(%Device{} = device) do
+    if hypervisor_device?(device) do
+      {"Hypervisor", 99}
+    else
+      {"Server", 1}
+    end
+  end
+
+  defp hypervisor_device?(%Device{} = device) do
+    metadata = device.metadata || %{}
+    role = metadata |> Map.get("device_role") |> to_string() |> String.downcase()
+
+    role == "hypervisor" or
+      device.type == "Hypervisor" or
+      Enum.any?(device.discovery_sources || [], &(&1 in ["proxmox-api", "proxmox-candidate"]))
+  end
+
+  # Build discovery_sources list based on agent capabilities
+  defp build_discovery_sources(capabilities) when is_list(capabilities) do
+    base_sources = ["agent"]
+
+    # Add sysmon source if agent has sysmon capability
+    has_sysmon =
+      Enum.any?(capabilities, fn cap ->
+        cap_lower = String.downcase(to_string(cap))
+        String.contains?(cap_lower, "sysmon") or String.contains?(cap_lower, "system_monitor")
+      end)
+
+    if has_sysmon do
+      ["sysmon" | base_sources]
+    else
+      base_sources
+    end
+  end
+
+  defp build_discovery_sources(_), do: ["agent"]
+
+  defp link_agent_to_device(agent_id, device_uid, actor) do
+    # DB connection's search_path determines the schema
+    case Agent.get_by_uid(agent_id, actor: actor) do
+      {:ok, %Agent{device_uid: existing_uid} = agent} when existing_uid != device_uid ->
+        agent
+        |> Ash.Changeset.for_update(:gateway_sync, %{device_uid: device_uid})
+        |> Ash.update(actor: actor)
+        |> case do
+          {:ok, _} ->
+            Logger.debug("Linked agent #{agent_id} to device #{device_uid}")
+            :ok
+
+          {:error, reason} ->
+            Logger.warning("Failed to link agent #{agent_id} to device: #{inspect(reason)}")
+            :ok
+        end
+
+      {:ok, _agent} ->
+        # Already linked or same device
+        :ok
+
+      {:error, _} ->
+        # Agent not found yet, will be linked on next update
+        :ok
+    end
+  end
+
+  defp retire_superseded_agents(agent_id, device_uid, attrs, actor) do
+    source_ip = agent_source_ip(attrs)
+    canonical_agent_id = canonicalize_agent_uid(agent_id)
+
+    query = superseded_agent_query(device_uid, source_ip, actor)
+
+    case Ash.read(query, actor: actor) do
+      {:ok, agents} ->
+        agents
+        |> Enum.reject(&(&1.uid == agent_id))
+        |> Enum.filter(fn agent ->
+          canonicalize_agent_uid(agent.uid) == canonical_agent_id or
+            matching_source?(agent, source_ip)
+        end)
+        |> Enum.each(&mark_agent_superseded(&1, agent_id, actor))
+
+      {:error, reason} ->
+        Logger.warning(
+          "Failed to lookup superseded agents for #{agent_id} on #{device_uid}: #{inspect(reason)}"
+        )
+    end
+  end
+
+  defp superseded_agent_query(device_uid, source_ip, actor) do
+    query = Ash.Query.for_read(Agent, :read, %{}, actor: actor)
+
+    if present_string?(source_ip) do
+      Ash.Query.filter(
+        query,
+        expr(device_uid == ^device_uid or ip == ^source_ip or host == ^source_ip)
+      )
+    else
+      Ash.Query.filter(query, expr(device_uid == ^device_uid))
+    end
+  end
+
+  defp matching_source?(_agent, nil), do: true
+
+  defp matching_source?(%Agent{ip: ip, host: host}, source_ip),
+    do: ip == source_ip or host == source_ip
+
+  defp mark_agent_superseded(%Agent{status: :unavailable}, _replacement_agent_id, _actor), do: :ok
+
+  defp mark_agent_superseded(agent, replacement_agent_id, actor) do
+    reason = "superseded by reenrollment: #{replacement_agent_id}"
+
+    case agent
+         |> Ash.Changeset.for_update(:mark_unavailable, %{reason: reason})
+         |> Ash.update(actor: actor) do
+      {:ok, updated} ->
+        cancel_superseded_release_targets(agent.uid, replacement_agent_id, actor)
+        mark_superseded_release_state(updated, actor)
+        transfer_superseded_assignments(agent.uid, replacement_agent_id, actor)
+
+        Logger.info(
+          "Marked superseded agent #{agent.uid} unavailable in favor of #{replacement_agent_id}"
+        )
+
+        :ok
+
+      {:error, reason} ->
+        Logger.warning(
+          "Failed to mark superseded agent #{agent.uid} unavailable: #{inspect(reason)}"
+        )
+
+        :ok
+    end
+  end
+
+  defp mark_superseded_release_state(agent, actor) do
+    _ =
+      agent
+      |> Ash.Changeset.for_update(:update_release_status, %{
+        release_rollout_state: :canceled,
+        last_update_at: DateTime.utc_now(),
+        last_update_error: "agent_superseded"
+      })
+      |> Ash.update(actor: actor)
+
+    :ok
+  end
+
+  defp cancel_superseded_release_targets(agent_id, replacement_agent_id, actor) do
+    AgentReleaseTarget
+    |> Ash.Query.for_read(:read, %{}, actor: actor)
+    |> Ash.Query.filter(
+      expr(agent_id == ^agent_id and status not in ^@terminal_release_target_statuses)
+    )
+    |> Ash.read(actor: actor)
+    |> case do
+      {:ok, targets} ->
+        Enum.each(targets, fn target ->
+          _ =
+            AgentReleaseTarget.set_status(
+              target,
+              %{
+                status: :canceled,
+                last_status_message: "superseded by #{replacement_agent_id}",
+                last_error: "agent_superseded",
+                completed_at: DateTime.utc_now()
+              },
+              actor: actor
+            )
+        end)
+
+      {:error, reason} ->
+        Logger.warning(
+          "Failed to cancel release targets for superseded agent #{agent_id}: #{inspect(reason)}"
+        )
+    end
+  end
+
+  defp transfer_superseded_assignments(agent_id, replacement_agent_id, actor) do
+    Enum.each(
+      [
+        {MapperJob, :mapper_jobs},
+        {SweepGroup, :sweep_groups}
+      ],
+      fn {resource, label} ->
+        case transfer_agent_assignment(resource, agent_id, replacement_agent_id, actor) do
+          {:ok, 0} ->
+            :ok
+
+          {:ok, count} ->
+            Logger.info(
+              "Reassigned #{count} #{label} from superseded agent #{agent_id} to #{replacement_agent_id}"
+            )
+
+          {:error, reason} ->
+            Logger.warning(
+              "Failed to reassign #{label} from superseded agent #{agent_id} to #{replacement_agent_id}: #{inspect(reason)}"
+            )
+        end
+      end
+    )
+  end
+
+  defp transfer_agent_assignment(resource, agent_id, replacement_agent_id, actor) do
+    query =
+      resource
+      |> Ash.Query.for_read(:read, %{}, actor: actor)
+      |> Ash.Query.filter(agent_id == ^agent_id)
+
+    case Ash.read(query, actor: actor) do
+      {:ok, []} ->
+        {:ok, 0}
+
+      {:ok, records} ->
+        update_agent_assignments(records, replacement_agent_id, actor)
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  defp update_agent_assignments(records, replacement_agent_id, actor) do
+    records
+    |> Enum.reduce_while(0, fn record, count ->
+      record
+      |> Ash.Changeset.for_update(:update, %{agent_id: replacement_agent_id}, actor: actor)
+      |> Ash.update()
+      |> case do
+        {:ok, _record} -> {:cont, count + 1}
+        {:error, reason} -> {:halt, {:error, reason}}
+      end
+    end)
+    |> case do
+      {:error, reason} -> {:error, reason}
+      count -> {:ok, count}
+    end
+  end
+
+  defp canonicalize_agent_uid(uid) when is_binary(uid) do
+    uid
+    |> String.split("-", trim: true)
+    |> collapse_duplicate_prefix()
+    |> Enum.join("-")
+  end
+
+  defp canonicalize_agent_uid(uid), do: uid
+
+  defp collapse_duplicate_prefix([prefix, prefix | rest]) do
+    collapse_duplicate_prefix([prefix | rest])
+  end
+
+  defp collapse_duplicate_prefix(parts), do: parts
+
+  defp maybe_put(map, _key, nil), do: map
+  defp maybe_put(map, _key, ""), do: map
+  defp maybe_put(map, key, value), do: Map.put(map, key, value)
+
+  defp ensure_gateway_for_agent(attrs, actor) do
+    case normalized_gateway_id(Map.get(attrs, :gateway_id)) do
+      nil ->
+        :ok
+
+      gateway_id ->
+        case Gateway.get_by_id(gateway_id, actor: actor) do
+          {:ok, %Gateway{} = gateway} ->
+            heartbeat_gateway(gateway, actor)
+
+          {:error, reason} ->
+            if not_found_error?(reason) do
+              register_gateway(gateway_id, attrs, actor)
+            else
+              {:error, reason}
+            end
+        end
+    end
+  end
+
+  defp normalized_gateway_id(value) when is_binary(value) do
+    value = String.trim(value)
+    if value == "", do: nil, else: value
+  end
+
+  defp normalized_gateway_id(value) when is_atom(value),
+    do: value |> Atom.to_string() |> normalized_gateway_id()
+
+  defp normalized_gateway_id(_value), do: nil
+
+  defp heartbeat_gateway(gateway, actor) do
+    gateway
+    |> Ash.Changeset.for_update(:heartbeat, %{is_healthy: true})
+    |> Ash.update(actor: actor)
+    |> case do
+      {:ok, _gateway} -> :ok
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp register_gateway(gateway_id, attrs, actor) do
+    register_attrs =
+      compact_attrs(%{
+        id: gateway_id,
+        component_id: gateway_id,
+        registration_source: "agent-gateway-auto",
+        created_by: "agent_gateway_sync",
+        metadata: gateway_metadata(attrs)
+      })
+
+    Gateway
+    |> Ash.Changeset.for_create(:register, register_attrs)
+    |> Ash.create(actor: actor)
+    |> case do
+      {:ok, _gateway} ->
+        :ok
+
+      {:error, reason} ->
+        if unique_gateway_conflict?(reason) do
+          case Gateway.get_by_id(gateway_id, actor: actor) do
+            {:ok, %Gateway{} = gateway} -> heartbeat_gateway(gateway, actor)
+            {:error, lookup_reason} -> {:error, lookup_reason}
+          end
+        else
+          {:error, reason}
+        end
+    end
+  end
+
+  defp upsert_agent_record(agent_id, attrs, actor) do
+    case Agent.get_by_uid(agent_id, actor: actor) do
+      {:ok, %Agent{} = agent} ->
+        update_agent(agent, attrs, actor)
+
+      {:error, reason} ->
+        if not_found_error?(reason) do
+          create_agent(agent_id, attrs, actor)
+        else
+          Logger.warning("Failed to lookup agent #{agent_id}: #{inspect(reason)}")
+          {:error, reason}
+        end
+    end
+  end
+
+  defp heartbeat_agent_record_by_id(agent_id, attrs, actor) do
+    case Agent.get_by_uid(agent_id, actor: actor) do
+      {:ok, %Agent{} = agent} ->
+        heartbeat_agent_record(agent, attrs, actor)
+
+      {:error, reason} ->
+        if not_found_error?(reason) do
+          create_agent(agent_id, attrs, actor)
+        else
+          Logger.warning("Failed to lookup agent #{agent_id}: #{inspect(reason)}")
+          {:error, reason}
+        end
+    end
+  end
+
+  defp reconcile_agent_release_after_version_sync(agent_id, attrs, actor) do
+    if present_string?(Map.get(attrs, :version)) do
+      AgentReleaseManager.reconcile_agent(agent_id, actor: actor)
+    end
+
+    :ok
+  end
+
+  defp gateway_metadata(attrs) do
+    attrs
+    |> Map.get(:metadata, %{})
+    |> case do
+      %{} = metadata ->
+        %{
+          domain: metadata_value(metadata, :domain),
+          partition_id: metadata_value(metadata, :partition_id),
+          source: "agent_hello"
+        }
+
+      _ ->
+        %{source: "agent_hello"}
+    end
+    |> compact_attrs()
+  end
+
+  defp update_agent(agent, attrs, actor) do
+    update_attrs =
+      attrs
+      |> Map.take([
+        :name,
+        :capabilities,
+        :host,
+        :ip,
+        :port,
+        :spiffe_identity,
+        :metadata,
+        :gateway_id,
+        :version,
+        :type_id
+      ])
+      |> compact_attrs()
+
+    # DB connection's search_path determines the schema
+    result =
+      if map_size(update_attrs) > 0 do
+        agent
+        |> Ash.Changeset.for_update(:gateway_sync, update_attrs)
+        |> Ash.update(actor: actor)
+      else
+        {:ok, agent}
+      end
+
+    case result do
+      {:ok, updated} -> heartbeat_agent_record(updated, attrs, actor)
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp create_agent(agent_id, attrs, actor) do
+    create_attrs =
+      attrs
+      |> Map.put_new(:type_id, 4)
+      |> Map.put(:uid, agent_id)
+      |> Map.take([
+        :uid,
+        :name,
+        :type_id,
+        :type,
+        :uid_alt,
+        :vendor_name,
+        :version,
+        :policies,
+        :gateway_id,
+        :device_uid,
+        :capabilities,
+        :host,
+        :ip,
+        :port,
+        :spiffe_identity,
+        :metadata
+      ])
+      |> compact_attrs()
+
+    # DB connection's search_path determines the schema
+    Agent
+    |> Ash.Changeset.for_create(:register_connected, create_attrs)
+    |> Ash.create(actor: actor)
+    |> case do
+      {:ok, _} -> :ok
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp heartbeat_agent_record(agent, attrs, actor) do
+    if agent.status != :connected or agent.is_healthy != true do
+      restore_connected_agent(agent, actor)
+    end
+
+    heartbeat_attrs =
+      attrs
+      |> Map.take([:capabilities, :is_healthy, :config_source, :gateway_id, :ip])
+      |> compact_attrs()
+
+    # DB connection's search_path determines the schema
+    agent
+    |> Ash.Changeset.for_update(:heartbeat, heartbeat_attrs)
+    |> Ash.update(actor: actor)
+    |> case do
+      {:ok, _} -> :ok
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp restore_connected_agent(agent, actor) do
+    attrs =
+      agent
+      |> Map.take([
+        :uid,
+        :name,
+        :type_id,
+        :type,
+        :uid_alt,
+        :vendor_name,
+        :version,
+        :policies,
+        :gateway_id,
+        :device_uid,
+        :capabilities,
+        :host,
+        :ip,
+        :port,
+        :spiffe_identity,
+        :metadata
+      ])
+      |> compact_attrs()
+
+    Agent
+    |> Ash.Changeset.for_create(:register_connected, attrs)
+    |> Ash.create(actor: actor)
+    |> case do
+      {:ok, _} -> :ok
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp compact_attrs(attrs) do
+    attrs
+    |> Enum.reject(fn
+      {_key, nil} -> true
+      {_key, ""} -> true
+      {_key, []} -> true
+      {_key, %{} = value} -> map_size(value) == 0
+      _ -> false
+    end)
+    |> Map.new()
+  end
+
+  defp stale_record_error?(%Invalid{errors: errors}) when is_list(errors) do
+    Enum.any?(errors, &match?(%Ash.Error.Changes.StaleRecord{}, &1))
+  end
+
+  defp stale_record_error?(_), do: false
+
+  defp active_ip_unique_conflict?(reason) do
+    reason
+    |> inspect()
+    |> String.contains?("ocsf_devices_unique_active_ip_idx")
+  end
+
+  defp unique_gateway_conflict?(reason) do
+    reason
+    |> inspect()
+    |> String.contains?(["gateways_unique_gateway_id_index", "gateways_pkey"])
+  end
+
+  defp metadata_value(metadata, key) when is_map(metadata) do
+    Map.get(metadata, key) || Map.get(metadata, to_string(key))
+  end
+
+  defp metadata_value(_metadata, _key), do: nil
+
+  defp present_string?(value) when is_binary(value), do: String.trim(value) != ""
+  defp present_string?(_value), do: false
+
+  defp agent_source_ip(attrs) do
+    Enum.find_value([:source_ip, :ip, :host], fn key ->
+      case Map.get(attrs, key) do
+        value when is_binary(value) ->
+          value = String.trim(value)
+          if value == "", do: nil, else: value
+
+        _ ->
+          nil
+      end
+    end)
+  end
+
+  defp force_gateway_sync_update(device_uid, update_attrs, actor) do
+    query =
+      Device
+      |> Ash.Query.for_read(:read, %{include_deleted: true})
+      |> Ash.Query.filter(uid == ^device_uid)
+
+    case Ash.bulk_update(query, :gateway_sync, update_attrs,
+           actor: actor,
+           return_errors?: true,
+           return_records?: false
+         ) do
+      %Ash.BulkResult{status: :success} ->
+        Logger.debug("Force-updated device #{device_uid} via gateway_sync")
+        :ok
+
+      %Ash.BulkResult{status: :partial_success, errors: errors} ->
+        {:error, List.first(errors) || :partial_failure}
+
+      %Ash.BulkResult{status: :error, errors: errors} ->
+        {:error, List.first(errors) || :bulk_update_failed}
+    end
+  end
+
+  defp not_found_error?(%NotFound{}), do: true
+
+  defp not_found_error?(%Invalid{errors: errors}) when is_list(errors) do
+    Enum.any?(errors, &match?(%NotFound{}, &1))
+  end
+
+  defp not_found_error?(_error), do: false
+end

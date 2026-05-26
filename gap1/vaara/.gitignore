@@ -1,0 +1,25 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+*.egg
+.coverage
+*.db
+*.sqlite3
+.venv/
+venv/
+.env
+.DS_Store
+docs/blog/
+docs/grant/
+dist_verify/
+research/
+.claude/
+
+# Private / internal — never publish
+*.tape
+.regwatch/
+scripts/regwatch*
+.shipped/

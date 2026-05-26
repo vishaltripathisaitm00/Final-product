@@ -1,0 +1,20 @@
+# Except this file
+!.gitignore
+*.d
+*.rlib
+.vscode/
+src/*_controller
+src/*.long-type-*.txt
+src/.verus-log/
+e2e/target/
+/target
+/Cargo.lock
+verifiable-controllers.code-workspace
+src/.verus-solver-log/
+src/*.d
+src/*.o
+**/*.rlib
+tools/*.json
+vreplicaset_controller.*.txt
+vstatefulset_controller.*.txt
+certs

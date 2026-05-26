@@ -1,0 +1,581 @@
+#
+#
+#
+# Unless required by applicable law or agreed to in writing, software
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+
+import asyncio
+import json
+import os
+from concurrent import futures
+from typing import Union, List, Dict
+from urllib.parse import urlparse
+
+import portforward
+from kubernetes import client as k8s_client
+from orjson import orjson
+
+from httpx import HTTPStatusError
+
+from kserve import KServeClient, InferResponse, InferRequest
+from kserve import constants
+from kserve.inference_client import InferenceGRPCClient, InferenceRESTClient
+from kserve.protocol.grpc import grpc_predict_v2_pb2 as pb
+from kserve.logging import trace_logger as logger
+from .http_retry import post_with_retry
+
+KSERVE_NAMESPACE = os.environ.get("KSERVE_NAMESPACE", "kserve")
+KSERVE_TEST_NAMESPACE = "kserve-ci-e2e-test"
+MODEL_CLASS_NAME = "modelClass"
+INFERENCESERVICE_CONTAINER = "kserve-container"
+TRANSFORMER_CONTAINER = "transformer-container"
+STORAGE_URI_ENV = "STORAGE_URI"
+
+
+def grpc_client(host, cluster_ip):
+    if ":" not in cluster_ip:
+        cluster_ip = cluster_ip + ":80"
+    logger.info("Cluster IP: %s", cluster_ip)
+    logger.info("gRPC target host: %s", host)
+    return InferenceGRPCClient(
+        cluster_ip,
+        verbose=True,
+        channel_args=[
+            ("grpc.ssl_target_name_override", host),
+        ],
+        timeout=120,
+    )
+
+
+async def predict_isvc(
+    client: InferenceRESTClient,
+    service_name,
+    input: Union[str, InferRequest],
+    version=constants.KSERVE_V1BETA1_VERSION,
+    model_name=None,
+    is_batch=False,
+    network_layer: str = "istio",
+) -> Union[InferResponse, Dict, List[Union[Dict, InferResponse]]]:
+    kfs_client = KServeClient(
+        config_file=os.environ.get("KUBECONFIG", "~/.kube/config")
+    )
+    isvc = kfs_client.get(
+        service_name,
+        namespace=KSERVE_TEST_NAMESPACE,
+        version=version,
+    )
+    scheme, cluster_ip, host, path = get_isvc_endpoint(isvc, network_layer)
+    if model_name is None:
+        model_name = service_name
+    base_url = f"{scheme}://{cluster_ip}{path}"
+    return await predict(
+        client,
+        base_url,
+        host,
+        input,
+        model_name=model_name,
+        is_batch=is_batch,
+        is_graph=False,
+    )
+
+
+async def predict(
+    client: InferenceRESTClient,
+    url,
+    host,
+    input: Union[str, InferRequest],
+    model_name=None,
+    is_batch=False,
+    is_graph=False,
+) -> Union[InferResponse, Dict, List[Union[Dict, InferResponse]]]:
+    if isinstance(input, str):
+        with open(input) as json_file:
+            data = json.load(json_file)
+    else:
+        data = input
+    headers = {"Host": host, "Content-Type": "application/json"}
+    if is_batch:
+        with futures.ThreadPoolExecutor(max_workers=4) as executor:
+            loop = asyncio.get_running_loop()
+            future_list = [
+                await loop.run_in_executor(
+                    executor,
+                    _predict,
+                    client,
+                    url,
+                    input_data,
+                    model_name,
+                    headers,
+                    is_graph,
+                )
+                for input_data in data
+            ]
+            result = await asyncio.gather(*future_list)
+    else:
+        result = await _predict(
+            client,
+            url,
+            data,
+            model_name=model_name,
+            headers=headers,
+            is_graph=is_graph,
+        )
+    logger.info("Got response %s", result)
+    return result
+
+
+async def _predict(
+    client: InferenceRESTClient,
+    url,
+    input_data,
+    model_name,
+    headers=None,
+    is_graph=False,
+    *,
+    retries: int = 5,
+    retry_delay: int = 5,
+) -> Union[InferResponse, Dict]:
+    transient_status_codes = {502, 503, 504}
+    logger.info("Sending Header = %s", headers)
+    logger.info("base url = %s", url)
+    for attempt in range(retries):
+        try:
+            return await client.infer(
+                url,
+                input_data,
+                model_name=model_name,
+                headers=headers,
+                is_graph_endpoint=is_graph,
+            )
+        except HTTPStatusError as e:
+            logger.info(
+                "HTTP %s response body: %s",
+                e.response.status_code,
+                e.response.text,
+            )
+            if (
+                e.response.status_code not in transient_status_codes
+                or attempt == retries - 1
+            ):
+                raise
+            logger.info(
+                "Transient error on attempt %d/%d, retrying in %ds...",
+                attempt + 1,
+                retries,
+                retry_delay,
+            )
+            await asyncio.sleep(retry_delay)
+    raise RuntimeError("unreachable: retries must be >= 1")
+
+
+async def predict_ig(
+    client: InferenceRESTClient,
+    ig_name,
+    input_path,
+    version=constants.KSERVE_V1ALPHA1_VERSION,
+    network_layer: str = "istio",
+) -> Union[InferResponse, Dict]:
+    kserve_client = KServeClient(
+        config_file=os.environ.get("KUBECONFIG", "~/.kube/config")
+    )
+    ig = kserve_client.get_inference_graph(
+        ig_name,
+        namespace=KSERVE_TEST_NAMESPACE,
+        version=version,
+    )
+    scheme, cluster_ip, host, _ = get_isvc_endpoint(ig, network_layer)
+    url = f"{scheme}://{cluster_ip}"
+    return await predict(client, url, host, input_path, is_graph=True)
+
+
+async def explain_art(
+    client, service_name, input_path, network_layer: str = "istio"
+) -> Dict:
+    res = await explain_response(
+        client, service_name, input_path, network_layer=network_layer
+    )
+    return res["explanations"]["adversarial_prediction"]
+
+
+async def explain_response(
+    client, service_name, input_path, network_layer: str
+) -> Dict:
+    kfs_client = KServeClient(
+        config_file=os.environ.get("KUBECONFIG", "~/.kube/config")
+    )
+    isvc = kfs_client.get(
+        service_name,
+        namespace=KSERVE_TEST_NAMESPACE,
+        version=constants.KSERVE_V1BETA1_VERSION,
+    )
+    scheme, cluster_ip, host, path = get_isvc_endpoint(isvc, network_layer)
+    url = f"{scheme}://{cluster_ip}{path}"
+    headers = {"Host": host}
+    with open(input_path) as json_file:
+        data = json.load(json_file)
+        logger.info("Sending request data: %s", data)
+        try:
+            response = await client.explain(
+                url, model_name=service_name, data=data, headers=headers
+            )
+        except (RuntimeError, orjson.JSONDecodeError) as e:
+            logger.info("Explain error -------")
+            pods = kfs_client.core_api.list_namespaced_pod(
+                KSERVE_TEST_NAMESPACE,
+                label_selector="serving.kserve.io/inferenceservice={}".format(
+                    service_name
+                ),
+            )
+            for pod in pods.items:
+                logger.info(pod)
+                logger.info(
+                    "%s\t%s\t%s"
+                    % (pod.metadata.name, pod.status.phase, pod.status.pod_ip)
+                )
+                api_response = kfs_client.core_api.read_namespaced_pod_log(
+                    pod.metadata.name,
+                    KSERVE_TEST_NAMESPACE,
+                    container="kserve-container",
+                )
+                logger.info(api_response)
+            raise e
+        return response
+
+
+def get_cluster_ip(namespace="istio-system", labels: dict = None):
+    cluster_ip = os.environ.get("KSERVE_INGRESS_HOST_PORT")
+    if cluster_ip is None:
+        api_instance = k8s_client.CoreV1Api(k8s_client.ApiClient())
+        if labels is None:
+            labels = {
+                "app": "istio-ingressgateway",
+                "istio": "ingressgateway",
+            }
+        label_selector = ",".join([f"{key}={value}" for key, value in labels.items()])
+        services = api_instance.list_namespaced_service(
+            namespace, label_selector=label_selector
+        )
+        if services.items:
+            service = services.items[0]
+        else:
+            raise RuntimeError(f"No service found with labels: {labels}")
+
+        if service.status.load_balancer.ingress is None:
+            cluster_ip = service.spec.cluster_ip
+        else:
+            if service.status.load_balancer.ingress[0].hostname:
+                cluster_ip = service.status.load_balancer.ingress[0].hostname
+            else:
+                cluster_ip = service.status.load_balancer.ingress[0].ip
+    return cluster_ip
+
+
+async def predict_grpc(
+    service_name,
+    payload,
+    parameters=None,
+    version=constants.KSERVE_V1BETA1_VERSION,
+    model_name=None,
+    network_layer: str = "istio",
+) -> InferResponse:
+    kfs_client = KServeClient(
+        config_file=os.environ.get("KUBECONFIG", "~/.kube/config")
+    )
+    isvc = kfs_client.get(
+        service_name,
+        namespace=KSERVE_TEST_NAMESPACE,
+        version=version,
+    )
+    _, cluster_ip, host, _ = get_isvc_endpoint(isvc, network_layer)
+
+    if model_name is None:
+        model_name = service_name
+    client = grpc_client(host, cluster_ip)
+
+    response = await client.infer(
+        InferRequest.from_grpc(
+            pb.ModelInferRequest(
+                model_name=model_name, inputs=payload, parameters=parameters
+            )
+        )
+    )
+    return response
+
+
+async def predict_modelmesh(
+    client, service_name, input_json, pod_name, model_name=None
+) -> InferResponse:
+    with open(input_json) as json_file:
+        data = json.load(json_file)
+
+    if model_name is None:
+        model_name = service_name
+    with portforward.forward("default", pod_name, 8008, 8008, waiting=5):
+        headers = {"Content-Type": "application/json"}
+        url = "http://localhost:8008"
+        logger.info("Sending Header = %s", headers)
+        logger.info("base url = %s", url)
+
+        response = await client.infer(url, data, model_name=model_name, headers=headers)
+        logger.info("Got response content %s", response)
+        return response
+
+
+def _get_gateway_from_config():
+    """Read the gateway namespace and name from kserveIngressGateway in the inferenceservice-config ConfigMap.
+
+    The controller stores the gateway reference as "namespace/name" in the ingress config.
+    This follows the same parsing logic used by the Go controller in configmap.go.
+    Returns (namespace, name).
+    """
+    api = k8s_client.CoreV1Api(k8s_client.ApiClient())
+    cm = api.read_namespaced_config_map(
+        name="inferenceservice-config", namespace=KSERVE_NAMESPACE
+    )
+    ingress_config = json.loads(cm.data.get("ingress", "{}"))
+    gateway = ingress_config.get("kserveIngressGateway", "")
+    parts = gateway.split("/")
+    if len(parts) == 2:
+        return parts[0], parts[1]
+    return KSERVE_NAMESPACE, "kserve-ingress-gateway"
+
+
+def get_isvc_endpoint(isvc, network_layer: str = "istio"):
+    scheme = urlparse(isvc["status"]["url"]).scheme
+    host = urlparse(isvc["status"]["url"]).netloc
+    path = urlparse(isvc["status"]["url"]).path
+    logger.info(f"Host from isvc status URL = {host}")
+    logger.info(f"Network layer = {network_layer}")
+    if network_layer == "openshift-route":
+        cluster_ip = host
+        logger.info(f"Using external route host: {cluster_ip}")
+    elif network_layer == "istio" or network_layer == "istio-ingress":
+        cluster_ip = get_cluster_ip()
+        logger.info(f"Using internal cluster IP: {cluster_ip}")
+    elif network_layer == "gateway-api":
+        gw_ns, gw_name = _get_gateway_from_config()
+        logger.info(f"Using gateway from config: {gw_ns}/{gw_name}")
+        cluster_ip = get_cluster_ip(
+            namespace=gw_ns,
+            labels={"serving.kserve.io/gateway": gw_name},
+        )
+    elif network_layer == "envoy-gatewayapi":
+        cluster_ip = get_cluster_ip(
+            namespace="envoy-gateway-system",
+            labels={"serving.kserve.io/gateway": "kserve-ingress-gateway"},
+        )
+    elif network_layer == "istio-gatewayapi":
+        cluster_ip = get_cluster_ip(
+            namespace="kserve",
+            labels={"serving.kserve.io/gateway": "kserve-ingress-gateway"},
+        )
+    else:
+        raise ValueError(f"Unknown network layer {network_layer}")
+    return scheme, cluster_ip, host, path
+
+
+def generate(
+    service_name,
+    input_json,
+    version=constants.KSERVE_V1BETA1_VERSION,
+    chat_completions=True,
+    network_layer: str = "istio",
+):
+    url_suffix = "v1/chat/completions" if chat_completions else "v1/completions"
+    res = _openai_request(
+        service_name, input_json, version, url_suffix, network_layer=network_layer
+    )
+    return _process_non_streaming_response(res)
+
+
+def embed(
+    service_name,
+    input_json,
+    version=constants.KSERVE_V1BETA1_VERSION,
+    network_layer: str = "istio",
+):
+    res = _openai_request(
+        service_name, input_json, version, "v1/embeddings", network_layer=network_layer
+    )
+    return _process_non_streaming_response(res)
+
+
+def rerank(
+    service_name,
+    input_json,
+    version=constants.KSERVE_V1BETA1_VERSION,
+    network_layer: str = "istio",
+):
+    res = _openai_request(
+        service_name, input_json, version, "v1/rerank", network_layer=network_layer
+    )
+    return _process_non_streaming_response(res)
+
+
+def _get_openai_endpoint_and_host(
+    service_name,
+    url_suffix,
+    version=constants.KSERVE_V1BETA1_VERSION,
+    network_layer: str = "istio",
+):
+    """
+    Get the OpenAI endpoint for the given service name.
+    Args:
+        service_name: The name of the inference service
+        url_suffix: The suffix for the OpenAI endpoint (e.g., "v1/chat/completions")
+        version: The version of the inference service. Defaults to v1beta1
+        network_layer: The network layer to use for endpoint resolution
+    Returns:
+        A tuple containing the OpenAI endpoint URL and the host name
+    """
+    kfs_client = KServeClient(
+        config_file=os.environ.get("KUBECONFIG", "~/.kube/config")
+    )
+    isvc = kfs_client.get(
+        service_name, namespace=KSERVE_TEST_NAMESPACE, version=version
+    )
+    scheme, cluster_ip, host, path = get_isvc_endpoint(isvc, network_layer)
+    return f"{scheme}://{cluster_ip}{path}/openai/{url_suffix}", host
+
+
+def _openai_request(
+    service_name,
+    input_json,
+    version=constants.KSERVE_V1BETA1_VERSION,
+    url_suffix="",
+    stream=False,
+    network_layer: str = "istio",
+):
+    with open(input_json) as json_file:
+        data = json.load(json_file)
+
+        url, host = _get_openai_endpoint_and_host(
+            service_name, url_suffix, version, network_layer
+        )
+        headers = {"Host": host, "Content-Type": "application/json"}
+
+        logger.info("Sending Header = %s", headers)
+        logger.info("Sending url = %s", url)
+        logger.info("Sending request data: %s", data)
+        response = post_with_retry(
+            url,
+            headers=headers,
+            json_data=data,
+            stream=stream,
+        )
+        logger.info("Got response code %s", response.status_code)
+        if not response.status_code == 200:
+            response.raise_for_status()
+        return response
+
+
+def _process_non_streaming_response(response):
+    preds = json.loads(response.content.decode("utf-8"))
+    logger.info("Got response content %s", preds)
+    return preds
+
+
+def chat_completion_stream(
+    service_name,
+    input_json,
+    version=constants.KSERVE_V1BETA1_VERSION,
+    network_layer: str = "istio",
+):
+    """
+    Make a chat completion streaming request to the inference service and collect all chunks.
+    Returns a tuple containing full response text and all chunks received.
+    """
+    res = _openai_request(
+        service_name,
+        input_json,
+        version,
+        "v1/chat/completions",
+        stream=True,
+        network_layer=network_layer,
+    )
+
+    chunks = []
+    full_content = ""
+
+    for line in res.iter_lines():
+        if line:
+            # Remove the "data: " prefix and process the chunk
+            line = line.decode("utf-8")
+            if line.startswith("data: ") and line != "data: [DONE]":
+                chunk_data = json.loads(line[6:])  # Skip "data: "
+                if "choices" in chunk_data and len(chunk_data["choices"]) > 0:
+                    delta = chunk_data["choices"][0].get("delta", {})
+                    content = delta.get("content", "")
+                    if content:
+                        chunks.append(content)
+                        full_content += content
+    return full_content, chunks
+
+
+def completion_stream(
+    service_name,
+    input_json,
+    version=constants.KSERVE_V1BETA1_VERSION,
+    network_layer: str = "istio",
+):
+    """
+    Make a streaming request to the text completion inference service and collect all chunks.
+    Returns a tuple containing full response text and all chunks received.
+    """
+    res = _openai_request(
+        service_name,
+        input_json,
+        version,
+        "v1/completions",
+        stream=True,
+        network_layer=network_layer,
+    )
+    chunks = []
+    full_content = ""
+
+    for line in res.iter_lines():
+        if line:
+            # Remove the "data: " prefix and process the chunk
+            line = line.decode("utf-8")
+            if line.startswith("data: ") and line != "data: [DONE]":
+                chunk_data = json.loads(line[6:])  # Skip "data: "
+                if "choices" in chunk_data and len(chunk_data["choices"]) > 0:
+                    text = chunk_data["choices"][0].get("text", "")
+                    if text:
+                        chunks.append(text)
+                        full_content += text
+
+    return full_content, chunks
+
+
+def is_model_ready(
+    rest_client,
+    service_name,
+    model_name,
+    version=constants.KSERVE_V1BETA1_VERSION,
+    network_layer: str = "istio",
+):
+    kfs_client = KServeClient(
+        config_file=os.environ.get("KUBECONFIG", "~/.kube/config")
+    )
+    isvc = kfs_client.get(
+        service_name,
+        namespace=KSERVE_TEST_NAMESPACE,
+        version=version,
+    )
+    scheme, cluster_ip, host, path = get_isvc_endpoint(isvc, network_layer)
+    if model_name is None:
+        model_name = service_name
+    base_url = f"{scheme}://{cluster_ip}{path}"
+    headers = {"Host": host}
+    return rest_client.is_model_ready(base_url, model_name, headers=headers)
+
+
+def extract_process_ids_from_logs(logs: str) -> set[int]:
+    process_ids = set()
+    for line in logs.splitlines():
+        tokens = line.strip().split()
+        if len(tokens) >= 5 and tokens[3] == "kserve.trace":
+            process_ids.add(int(tokens[2]))
+    logger.info("Extracted process ids: %s", process_ids)
+    return process_ids

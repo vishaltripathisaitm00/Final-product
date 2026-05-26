@@ -1,0 +1,267 @@
+mod support;
+
+use srql::query::{QueryDirection, QueryRequest};
+use support::{read_json, with_srql_harness};
+
+type BodyValidator = Box<dyn Fn(&serde_json::Value) + Send + Sync>;
+
+struct TestCase<'a> {
+    query: &'a str,
+    expected_count: usize,
+    validator: Option<BodyValidator>,
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn comprehensive_queries_match_fixtures() {
+    let test_cases = vec![
+        TestCase {
+            query: "in:gateways status:active",
+            expected_count: 2,
+            validator: None,
+        },
+        TestCase {
+            query: "in:services service_type:ssh",
+            expected_count: 1,
+            validator: Some(Box::new(|body| {
+                assert_eq!(body["results"][0]["service_name"], "ssh")
+            })),
+        },
+        TestCase {
+            query: "in:cpu_metrics usage_percent:>88.1 usage_percent:<88.3",
+            expected_count: 1,
+            validator: Some(Box::new(|body| {
+                assert_eq!(body["results"][0]["core_id"], 1)
+            })),
+        },
+        TestCase {
+            query: "in:logs severity_text:ERROR",
+            expected_count: 1,
+            validator: Some(Box::new(|body| {
+                assert_eq!(body["results"][0]["body"], "Connection failed")
+            })),
+        },
+        TestCase {
+            query: "in:logs time:last_10m sort:timestamp:desc",
+            expected_count: 2,
+            validator: Some(Box::new(|body| {
+                let results = body["results"].as_array().unwrap();
+                assert_eq!(results[0]["body"], "Connection failed");
+                assert_eq!(results[1]["body"], "Application started");
+            })),
+        },
+        TestCase {
+            query: "in:logs device_id:\"device-alpha\" time:last_10m",
+            expected_count: 1,
+            validator: Some(Box::new(|body| {
+                assert_eq!(body["results"][0]["body"], "Application started");
+                assert_eq!(body["results"][0]["source_device_uid"], "device-alpha");
+            })),
+        },
+        TestCase {
+            query: "in:events device_id:\"device-alpha\" time:last_10m",
+            expected_count: 1,
+            validator: Some(Box::new(|body| {
+                assert_eq!(body["results"][0]["message"], "Device scoped event");
+                assert_eq!(body["results"][0]["source_device_uid"], "device-alpha");
+            })),
+        },
+        TestCase {
+            query: "in:otel_traces service.name:api-service",
+            expected_count: 1,
+            validator: Some(Box::new(|body| {
+                assert_eq!(body["results"][0]["name"], "handle_request")
+            })),
+        },
+        // Device Query Tests
+        TestCase {
+            // device-delta is 8 days old, so last_7d should exclude it.
+            // device-alpha (30m), device-beta (3h), device-gamma (2h) should be included.
+            query: "in:devices time:last_7d",
+            expected_count: 3,
+            validator: None,
+        },
+        TestCase {
+            // Only device-alpha (30m) is within the last hour.
+            query: "in:devices time:last_1h",
+            expected_count: 1,
+            validator: Some(Box::new(|body| {
+                assert_eq!(body["results"][0]["uid"], "device-alpha")
+            })),
+        },
+        TestCase {
+            // Sort by last_seen desc. device-alpha (30m) > gamma (2h) > beta (3h) > delta (8d)
+            query: "in:devices sort:last_seen:desc",
+            expected_count: 4,
+            validator: Some(Box::new(|body| {
+                let results = body["results"].as_array().unwrap();
+                assert_eq!(results[0]["uid"], "device-alpha");
+                assert_eq!(results[1]["uid"], "device-gamma");
+                assert_eq!(results[2]["uid"], "device-beta");
+                assert_eq!(results[3]["uid"], "device-delta");
+            })),
+        },
+        TestCase {
+            // Sort by last_seen asc. delta (8d) < beta (3h) < gamma (2h) < alpha (30m)
+            query: "in:devices sort:last_seen:asc",
+            expected_count: 4,
+            validator: Some(Box::new(|body| {
+                let results = body["results"].as_array().unwrap();
+                assert_eq!(results[0]["uid"], "device-delta");
+                assert_eq!(results[1]["uid"], "device-beta");
+                assert_eq!(results[2]["uid"], "device-gamma");
+                assert_eq!(results[3]["uid"], "device-alpha");
+            })),
+        },
+        TestCase {
+            // Limit 2. Should return top 2 based on default sort (last_seen desc) -> alpha, gamma
+            query: "in:devices limit:2",
+            expected_count: 2,
+            validator: Some(Box::new(|body| {
+                let results = body["results"].as_array().unwrap();
+                assert_eq!(results[0]["uid"], "device-alpha");
+                assert_eq!(results[1]["uid"], "device-gamma");
+            })),
+        },
+        TestCase {
+            // is_available:true -> alpha, gamma, delta
+            query: "in:devices is_available:true",
+            expected_count: 3,
+            validator: None,
+        },
+        TestCase {
+            // is_available:false -> beta
+            query: "in:devices is_available:false",
+            expected_count: 1,
+            validator: Some(Box::new(|body| {
+                assert_eq!(body["results"][0]["uid"], "device-beta")
+            })),
+        },
+        TestCase {
+            // is_active:false -> beta remains queryable but is out of service
+            query: "in:devices is_active:false",
+            expected_count: 1,
+            validator: Some(Box::new(|body| {
+                assert_eq!(body["results"][0]["uid"], "device-beta");
+                assert_eq!(body["results"][0]["is_active"], false);
+            })),
+        },
+        TestCase {
+            // Per-agent latest availability: agent-1 sees alpha and beta as reachable.
+            query: "in:devices available_from_agent:agent-1 sort:uid:asc",
+            expected_count: 2,
+            validator: Some(Box::new(|body| {
+                let results = body["results"].as_array().unwrap();
+                let ids: Vec<&str> = results.iter().map(|r| r["uid"].as_str().unwrap()).collect();
+                assert_eq!(ids, vec!["device-alpha", "device-beta"]);
+            })),
+        },
+        TestCase {
+            // Per-agent latest availability: agent-2 cannot reach alpha.
+            query: "in:devices unavailable_from_agent:agent-2",
+            expected_count: 1,
+            validator: Some(Box::new(|body| {
+                assert_eq!(body["results"][0]["uid"], "device-alpha")
+            })),
+        },
+        TestCase {
+            query: "in:devices availability_source_agent_id:agent-1",
+            expected_count: 1,
+            validator: Some(Box::new(|body| {
+                assert_eq!(body["results"][0]["uid"], "device-alpha")
+            })),
+        },
+        // JSONB path queries for os field
+        TestCase {
+            // os.name:IOS-XE -> device-alpha only
+            query: "in:devices os.name:IOS-XE",
+            expected_count: 1,
+            validator: Some(Box::new(|body| {
+                assert_eq!(body["results"][0]["uid"], "device-alpha")
+            })),
+        },
+        TestCase {
+            // os.name with LIKE pattern -> match devices with "OS" in os name
+            // IOS-XE, NX-OS, PAN-OS, IOS all contain "OS"
+            query: "in:devices os.name:%OS%",
+            expected_count: 4,
+            validator: None,
+        },
+        TestCase {
+            // os.version:17.9.3 -> device-alpha only
+            query: "in:devices os.version:17.9.3",
+            expected_count: 1,
+            validator: Some(Box::new(|body| {
+                assert_eq!(body["results"][0]["uid"], "device-alpha")
+            })),
+        },
+        // JSONB path queries for metadata field
+        TestCase {
+            // metadata.site:dfw-edge -> device-alpha and device-beta
+            query: "in:devices metadata.site:dfw-edge",
+            expected_count: 2,
+            validator: Some(Box::new(|body| {
+                let results = body["results"].as_array().unwrap();
+                let ids: Vec<&str> = results.iter().map(|r| r["uid"].as_str().unwrap()).collect();
+                assert!(ids.contains(&"device-alpha"));
+                assert!(ids.contains(&"device-beta"));
+            })),
+        },
+        TestCase {
+            // metadata.packet_loss_bucket:low -> device-alpha and device-delta
+            query: "in:devices metadata.packet_loss_bucket:low",
+            expected_count: 2,
+            validator: Some(Box::new(|body| {
+                let results = body["results"].as_array().unwrap();
+                let ids: Vec<&str> = results.iter().map(|r| r["uid"].as_str().unwrap()).collect();
+                assert!(ids.contains(&"device-alpha"));
+                assert!(ids.contains(&"device-delta"));
+            })),
+        },
+        // Combined JSONB and scalar filters
+        TestCase {
+            // os.name with LIKE and is_available:true
+            query: "in:devices os.name:%OS% is_available:true",
+            expected_count: 3, // alpha, gamma, delta (beta is not available)
+            validator: None,
+        },
+    ];
+
+    with_srql_harness(|harness| async move {
+        for case in test_cases {
+            let request = QueryRequest {
+                query: case.query.to_string(),
+                limit: None,
+                cursor: None,
+                direction: QueryDirection::Next,
+                mode: None,
+            };
+
+            let response = harness.query(request).await;
+            let (status, body) = read_json(response).await;
+
+            assert_eq!(
+                status,
+                http::StatusCode::OK,
+                "unexpected error for query '{}': {}",
+                case.query,
+                body
+            );
+            let rows = body["results"].as_array().unwrap_or_else(|| {
+                panic!(
+                    "'results' field is not an array or is missing. Body: {}",
+                    body
+                )
+            });
+            assert_eq!(
+                rows.len(),
+                case.expected_count,
+                "Failed query count check: {}",
+                case.query
+            );
+            if let Some(validate) = &case.validator {
+                validate(&body);
+            }
+        }
+    })
+    .await;
+}

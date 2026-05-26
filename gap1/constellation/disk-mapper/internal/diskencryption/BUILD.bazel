@@ -1,0 +1,9 @@
+load("@io_bazel_rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "diskencryption",
+    srcs = ["diskencryption.go"],
+    importpath = "github.com/edgelesssys/constellation/v2/disk-mapper/internal/diskencryption",
+    visibility = ["//disk-mapper:__subpackages__"],
+    deps = ["//internal/cryptsetup"],
+)

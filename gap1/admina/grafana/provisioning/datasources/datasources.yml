@@ -1,0 +1,22 @@
+
+#
+#
+#
+# Unless required by applicable law or agreed to in writing, software
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+
+apiVersion: 1
+datasources:
+  - name: Prometheus (OTEL)
+    type: prometheus
+    access: proxy
+    url: http://otel-collector:8889
+    isDefault: true
+    editable: true
+  - name: ClickHouse
+    type: grafana-clickhouse-datasource
+    access: proxy
+    url: http://clickhouse:8123
+    editable: true
+    jsonData:
+      defaultDatabase: admina

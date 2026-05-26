@@ -1,0 +1,2563 @@
+defmodule ServiceRadarWebNGWeb.DeviceLiveTest do
+  # Writes to shared tables; keep serial to avoid deadlocks in CNPG-backed tests.
+  use ServiceRadarWebNGWeb.ConnCase, async: false
+
+  import Phoenix.Component, only: [to_form: 2]
+  import Phoenix.LiveViewTest
+
+  alias ServiceRadar.Camera.Source, as: CameraSource
+  alias ServiceRadar.Camera.StreamProfile, as: CameraStreamProfile
+  alias ServiceRadar.Inventory.Device
+  alias ServiceRadar.Inventory.VirtualizationDatastore
+  alias ServiceRadar.Inventory.VirtualizationGuest
+  alias ServiceRadar.Inventory.VirtualizationHost
+  alias ServiceRadar.Inventory.VirtualizationHostDisk
+  alias ServiceRadar.Inventory.VirtualizationNetworkInterface
+  alias ServiceRadar.Inventory.VirtualizationStorageSystem
+  alias ServiceRadar.NetworkDiscovery.MapperJob
+  alias ServiceRadar.NetworkDiscovery.MapperSeed
+  alias ServiceRadarWebNG.AshTestHelpers
+  alias ServiceRadarWebNG.Repo
+  alias ServiceRadarWebNG.TestSupport.CameraRelaySessionManagerStub
+  alias ServiceRadarWebNGWeb.NorthboundActionComponents
+
+  setup %{conn: conn} do
+    user = AshTestHelpers.admin_user_fixture()
+
+    %{
+      conn: log_in_user(conn, user),
+      user: user,
+      scope: ServiceRadarWebNG.Accounts.Scope.for_user(user)
+    }
+  end
+
+  test "renders devices from ocsf_devices", %{conn: conn} do
+    uid = "test-device-live-#{System.unique_integer([:positive])}"
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: uid,
+        type_id: 0,
+        hostname: "test-host",
+        is_available: true,
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      }
+    ])
+
+    {:ok, _lv, html} = live(conn, ~p"/devices?limit=10")
+    assert html =~ uid
+    assert html =~ "test-host"
+    assert html =~ "in:devices"
+  end
+
+  test "navigates to the device details page after adding a device", %{conn: conn} do
+    unique = System.unique_integer([:positive])
+    ip = "203.0.113.#{rem(unique, 250) + 1}"
+    expected_uid = manual_device_uid(ip)
+
+    {:ok, view, _html} = live(conn, ~p"/devices?limit=10")
+
+    view
+    |> element("button[phx-click='open_add_device_modal']", "Add Device")
+    |> render_click()
+
+    view
+    |> form("#add-device-form", %{
+      "device" => %{
+        "hostname" => "manual-device-#{unique}.example",
+        "ip" => ip,
+        "type" => "server",
+        "tags" => "source=test"
+      }
+    })
+    |> render_submit()
+
+    assert_redirect(view, ~p"/devices/#{expected_uid}")
+  end
+
+  test "renders out of service state in device list and details", %{conn: conn} do
+    uid = "test-device-inactive-#{System.unique_integer([:positive])}"
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: uid,
+        type_id: 0,
+        hostname: "inactive-host",
+        is_available: true,
+        is_active: false,
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      }
+    ])
+
+    {:ok, list_view, _list_html} = live(conn, ~p"/devices?limit=10")
+    list_html = render_until(list_view, "inactive-host", 10_000)
+
+    assert list_html =~ "inactive-host"
+    assert list_html =~ "Out of service"
+
+    {:ok, details_view, _details_html} = live(conn, ~p"/devices/#{uid}")
+    details_html = render_until(details_view, "Out of service")
+
+    assert details_html =~ "Out of service"
+    assert details_html =~ "In Service"
+    assert details_html =~ "No"
+  end
+
+  test "disables Run Task when no launchable integrations are configured", %{conn: conn} do
+    uid = "test-device-run-task-disabled-#{System.unique_integer([:positive])}"
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: uid,
+        type_id: 0,
+        hostname: "run-task-disabled-host",
+        is_available: true,
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      }
+    ])
+
+    {:ok, view, _html} = live(conn, ~p"/devices?limit=10")
+
+    view
+    |> element("input[phx-click='toggle_device_select'][phx-value-uid='#{uid}']")
+    |> render_click()
+
+    html = render_until(view, "No launchable task integrations are configured")
+
+    assert html =~ "Run Task"
+    assert html =~ "disabled"
+  end
+
+  test "launches selected devices through northbound action modal", %{conn: conn} do
+    action = northbound_action(:device)
+    with_northbound_stubs(device_actions: [action])
+
+    uid = "test-device-run-task-launch-#{System.unique_integer([:positive])}"
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: uid,
+        type_id: 0,
+        hostname: "run-task-launch-host",
+        ip: "192.0.2.55",
+        is_available: true,
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      }
+    ])
+
+    {:ok, view, _html} = live(conn, ~p"/devices?limit=10")
+    assert_receive {:northbound_device_actions, _scope}, 1_000
+
+    view
+    |> element("input[phx-click='toggle_device_select'][phx-value-uid='#{uid}']")
+    |> render_click()
+
+    html =
+      view
+      |> element("button[phx-click='run_task_for_selection']")
+      |> render_click()
+
+    assert html =~ "Disable Switch Port"
+    assert html =~ "Change ticket or operator reason"
+
+    view
+    |> form("#northbound_action_modal-form", %{
+      "action" => %{
+        "action_id" => action.id,
+        "input" => %{"reason" => "maintenance window"}
+      }
+    })
+    |> render_submit()
+
+    assert_receive {:northbound_create_and_dispatch, attrs, opts}, 1_000
+
+    assert attrs.descriptor_id == action.descriptor_id
+    assert attrs.targets == [%{kind: "device", device_uid: uid}]
+    assert attrs.input_values == %{"reason" => "maintenance window"}
+    assert attrs.metadata["ui_surface"] == "devices"
+    assert opts[:actor].email
+  end
+
+  test "northbound action modal renders schema-driven input controls" do
+    action =
+      northbound_action(:device,
+        input_schema: %{
+          "type" => "object",
+          "required" => ["reason"],
+          "properties" => %{
+            "reason" => %{
+              "type" => "string",
+              "title" => "Reason",
+              "description" => "Change ticket or operator reason",
+              "x-order" => 1
+            },
+            "mode" => %{
+              "type" => "string",
+              "enum" => ["audit", "enforce"],
+              "default" => "audit",
+              "x-order" => 2
+            },
+            "dry_run" => %{"type" => "boolean", "default" => true, "x-order" => 3},
+            "limit" => %{"type" => "integer", "default" => 10, "x-order" => 4},
+            "extra_vars" => %{"type" => "object", "x-order" => 5}
+          }
+        }
+      )
+
+    html =
+      render_component(&NorthboundActionComponents.northbound_action_modal/1,
+        id: "northbound_action_modal",
+        title: "Run Task",
+        subtitle: "Create a task invocation",
+        form: to_form(ServiceRadarWebNG.Northbound.ActionForm.default_params(action), as: :action),
+        actions: [action],
+        action: action,
+        error: nil,
+        close_event: "close",
+        change_event: "change",
+        submit_event: "submit"
+      )
+
+    assert html =~ ~s(name="action[input][reason]")
+    assert html =~ "Change ticket or operator reason"
+    assert html =~ ~s(name="action[input][mode]")
+    assert html =~ ~s(<option value="audit" selected)
+    assert html =~ ~s(type="checkbox")
+    assert html =~ ~s(name="action[input][dry_run]")
+    assert html =~ ~s(type="number")
+    assert html =~ ~s(name="action[input][limit]")
+    assert html =~ ~s(name="action[input][extra_vars]")
+  end
+
+  test "northbound action history hides nil-like summaries and explains empty state" do
+    html =
+      render_component(&NorthboundActionComponents.northbound_action_history/1,
+        title: "Task History",
+        subtitle: "Recent actions",
+        entries: [
+          %{
+            invocation_id: "018f2fd1-f0ff-7cf0-9dc0-000000000999",
+            action_label: "Sample Device Lookup",
+            provider_name: "Sample Northbound NMS",
+            state: :succeeded,
+            target_status: :succeeded,
+            target_kind: :device,
+            device_uid: "sr:b195e",
+            inserted_at: ~U[2026-05-17 00:17:02Z],
+            target_result: %{"summary" => "nil"},
+            result_summary: %{"message" => "null"},
+            redacted_input_values: %{"include_neighbors" => false}
+          }
+        ],
+        error: nil,
+        notice: nil,
+        empty_message: "No task invocations have been recorded yet."
+      )
+
+    assert html =~ "Sample Device Lookup"
+    assert html =~ "Include Neighbors: No"
+    refute html =~ "nil"
+    refute html =~ "null"
+
+    empty_html =
+      render_component(&NorthboundActionComponents.northbound_action_history/1,
+        entries: [],
+        error: nil,
+        notice: nil,
+        empty_message: "No task invocations have been recorded yet."
+      )
+
+    assert empty_html =~ "Newly launched tasks appear here"
+  end
+
+  test "northbound action history explains long-running progress" do
+    html =
+      render_component(&NorthboundActionComponents.northbound_action_history/1,
+        title: "Task History",
+        subtitle: "Recent actions",
+        entries: [
+          %{
+            invocation_id: "018f2fd1-f0ff-7cf0-9dc0-000000000998",
+            action_label: "Sample Device Lookup",
+            provider_name: "Sample Northbound NMS",
+            state: :polling,
+            target_status: :result_fetching,
+            target_kind: :device,
+            device_uid: "sr:b195e",
+            inserted_at: ~U[2026-05-17 00:17:02Z],
+            next_poll_at: ~U[2026-05-17 00:17:32Z],
+            poll_attempt_count: 2,
+            target_result: %{},
+            result_summary: %{},
+            redacted_input_values: %{"execution_mode" => "deferred"}
+          }
+        ],
+        error: nil,
+        notice: nil,
+        empty_message: "No task invocations have been recorded yet."
+      )
+
+    assert html =~ "Result fetching"
+    assert html =~ "Fetching external task results"
+    assert html =~ "next poll 2026-05-17 00:17:32"
+    assert html =~ "poll 2"
+  end
+
+  test "device details SRQL bar submits explicit device searches", %{conn: conn} do
+    uid = "test-device-srql-submit-#{System.unique_integer([:positive])}"
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: uid,
+        type_id: 1,
+        type: "Server",
+        hostname: "pve04.local",
+        ip: "192.168.2.10",
+        is_available: true,
+        metadata: %{"proxmox_candidate" => true},
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      }
+    ])
+
+    {:ok, view, _html} = live(conn, ~p"/devices/#{uid}")
+
+    view
+    |> form("#srql-query-bar", %{q: "in:devices metadata.proxmox_candidate:true"})
+    |> render_submit()
+
+    assert_redirect(view, ~p"/devices?#{%{q: "in:devices metadata.proxmox_candidate:true", limit: 50}}")
+  end
+
+  test "device details SRQL bar submits shortcut device searches", %{conn: conn} do
+    uid = "test-device-srql-shortcut-#{System.unique_integer([:positive])}"
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: uid,
+        type_id: 1,
+        type: "Server",
+        hostname: "pve04.local",
+        ip: "192.168.2.10",
+        is_available: true,
+        metadata: %{"proxmox_candidate" => true},
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      }
+    ])
+
+    {:ok, view, _html} = live(conn, ~p"/devices/#{uid}")
+
+    view
+    |> form("#srql-query-bar", %{q: "192.168.2.10"})
+    |> render_submit()
+
+    assert_redirect(view, ~p"/devices?#{%{q: ~s(in:devices ip:"192.168.2.10"), limit: 50}}")
+  end
+
+  test "shows query-wide matching count in the device results header", %{conn: conn} do
+    previous_srql_module = Application.get_env(:serviceradar_web_ng, :srql_module)
+    previous_test_pid = Application.get_env(:serviceradar_web_ng, :device_live_srql_test_pid)
+
+    Application.put_env(:serviceradar_web_ng, :srql_module, __MODULE__.RecordingSRQLStub)
+    Application.put_env(:serviceradar_web_ng, :device_live_srql_test_pid, self())
+
+    on_exit(fn ->
+      restore_env(:srql_module, previous_srql_module)
+      restore_env(:device_live_srql_test_pid, previous_test_pid)
+    end)
+
+    query = ~s|in:devices vendor_name:"Ubiquiti" sort:last_seen:desc limit:20|
+
+    {:ok, view, _html} = live(conn, ~p"/devices?#{%{q: query, limit: "20"}}")
+
+    assert_receive {:srql_query, ~s|in:devices vendor_name:"Ubiquiti" stats:"count() as total"|},
+                   1_000
+
+    assert render(view) =~ "42 total"
+  end
+
+  test "shows advisory when managed-device count exceeds configured limit", %{conn: conn} do
+    previous_limit = Application.get_env(:serviceradar_web_ng, :managed_device_limit)
+    Application.put_env(:serviceradar_web_ng, :managed_device_limit, 1)
+
+    on_exit(fn ->
+      Application.put_env(:serviceradar_web_ng, :managed_device_limit, previous_limit)
+    end)
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: "advisory-device-#{System.unique_integer([:positive])}",
+        type_id: 0,
+        hostname: "advisory-host-1",
+        is_available: true,
+        is_managed: true,
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      },
+      %{
+        uid: "advisory-device-#{System.unique_integer([:positive])}",
+        type_id: 0,
+        hostname: "advisory-host-2",
+        is_available: true,
+        is_managed: true,
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      }
+    ])
+
+    {:ok, _lv, html} = live(conn, ~p"/devices?limit=10")
+
+    assert html =~ "Managed device advisory limit exceeded"
+    assert html =~ "configured advisory limit of 1"
+    assert html =~ "using 2 managed devices"
+  end
+
+  test "does not show advisory when managed-device count stays within configured limit", %{
+    conn: conn
+  } do
+    previous_limit = Application.get_env(:serviceradar_web_ng, :managed_device_limit)
+    Application.put_env(:serviceradar_web_ng, :managed_device_limit, 2)
+
+    on_exit(fn ->
+      Application.put_env(:serviceradar_web_ng, :managed_device_limit, previous_limit)
+    end)
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: "within-limit-device-#{System.unique_integer([:positive])}",
+        type_id: 0,
+        hostname: "within-limit-host",
+        is_available: true,
+        is_managed: true,
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      }
+    ])
+
+    {:ok, _lv, html} = live(conn, ~p"/devices?limit=10")
+
+    refute html =~ "Managed device advisory limit exceeded"
+  end
+
+  test "renders fallback sysmon label when profile data is missing", %{conn: conn} do
+    uid = "test-device-sysmon-missing-#{System.unique_integer([:positive])}"
+    now = DateTime.truncate(DateTime.utc_now(), :second)
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: uid,
+        type_id: 0,
+        hostname: "test-host",
+        is_available: true,
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      }
+    ])
+
+    # Ensure the device is considered to have sysmon metrics so the label renders.
+    Repo.insert_all("cpu_metrics", [
+      %{
+        timestamp: now,
+        gateway_id: "test-gw",
+        core_id: 0,
+        usage_percent: 12.3,
+        device_id: uid,
+        created_at: now
+      }
+    ])
+
+    {:ok, view, _html} = live(conn, ~p"/devices?limit=10")
+    # Badge should not render when no sysmon profile is assigned
+    refute has_element?(view, "[data-testid='sysmon-profile-label']")
+  end
+
+  test "auto-refreshes devices list when a device is created", %{conn: conn, scope: scope} do
+    uid = "test-device-pubsub-#{System.unique_integer([:positive])}"
+    hostname = "pubsub-host-#{System.unique_integer([:positive])}"
+
+    {:ok, view, _html} = live(conn, ~p"/devices?limit=10")
+    refute render(view) =~ hostname
+
+    {:ok, _device} =
+      Device
+      |> Ash.Changeset.for_create(:create, %{uid: uid, hostname: hostname, ip: "10.10.10.10"})
+      |> Ash.create(scope: scope)
+
+    assert render(view) =~ hostname
+  end
+
+  test "shows deleted badge and restore action for deleted devices", %{conn: conn, user: user} do
+    promote_user!(user, :admin)
+    uid = "test-device-deleted-#{System.unique_integer([:positive])}"
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: uid,
+        type_id: 0,
+        hostname: "deleted-host",
+        is_available: false,
+        deleted_at: ~U[2100-01-01 00:00:00Z],
+        deleted_by: "system",
+        deleted_reason: "test",
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      }
+    ])
+
+    {:ok, _lv, html} = live(conn, ~p"/devices/#{uid}")
+    assert html =~ "Deleted"
+    assert html =~ "Restore"
+  end
+
+  test "renders missing-row state instead of crashing for unknown device uid", %{conn: conn} do
+    uid = "missing-device-#{System.unique_integer([:positive])}"
+
+    {:ok, _lv, html} = live(conn, ~p"/devices/#{uid}")
+
+    assert html =~ "No device row returned for this query."
+    assert html =~ uid
+  end
+
+  test "hides SSH action when remote access SSH is disabled", %{conn: conn} do
+    with_remote_access_ssh_enabled(false)
+
+    uid = "test-device-ssh-disabled-#{System.unique_integer([:positive])}"
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: uid,
+        type_id: 1,
+        type: "Server",
+        hostname: "linux-ssh-disabled",
+        metadata: %{"operating_system" => "Ubuntu Linux"},
+        is_available: true,
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      }
+    ])
+
+    {:ok, _lv, html} = live(conn, ~p"/devices/#{uid}")
+    refute html =~ "/devices/#{uid}/remote-access/ssh"
+  end
+
+  test "hides SSH action for Windows-family devices", %{conn: conn} do
+    with_remote_access_ssh_enabled(true)
+
+    uid = "test-device-ssh-windows-#{System.unique_integer([:positive])}"
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: uid,
+        type_id: 1,
+        type: "Server",
+        hostname: "windows-ce-panel",
+        metadata: %{"operating_system" => "Windows CE"},
+        is_available: true,
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      }
+    ])
+
+    {:ok, _lv, html} = live(conn, ~p"/devices/#{uid}")
+    refute html =~ "/devices/#{uid}/remote-access/ssh"
+  end
+
+  test "shows SSH action for SSH-capable devices when enabled", %{conn: conn} do
+    with_remote_access_ssh_enabled(true)
+
+    uid = "test-device-ssh-linux-#{System.unique_integer([:positive])}"
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: uid,
+        type_id: 1,
+        type: "Server",
+        hostname: "linux-ssh-enabled",
+        metadata: %{"operating_system" => "Ubuntu Linux"},
+        is_available: true,
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      }
+    ])
+
+    {:ok, _lv, html} = live(conn, ~p"/devices/#{uid}")
+    assert html =~ "/devices/#{uid}/remote-access/ssh"
+  end
+
+  test "auto-refreshes device details when the viewed device is updated", %{
+    conn: conn,
+    scope: scope
+  } do
+    uid = "test-device-show-pubsub-#{System.unique_integer([:positive])}"
+    initial_hostname = "show-pubsub-initial-#{System.unique_integer([:positive])}"
+    updated_hostname = "show-pubsub-updated-#{System.unique_integer([:positive])}"
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: uid,
+        type_id: 0,
+        hostname: initial_hostname,
+        is_available: true,
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      }
+    ])
+
+    {:ok, view, _html} = live(conn, ~p"/devices/#{uid}")
+    assert render(view) =~ initial_hostname
+
+    {:ok, device} = Device.get_by_uid(uid, true, scope: scope)
+
+    {:ok, _updated} =
+      device
+      |> Ash.Changeset.for_update(:update, %{hostname: updated_hostname})
+      |> Ash.update(scope: scope)
+
+    _ = :sys.get_state(view.pid)
+    assert render(view) =~ updated_hostname
+  end
+
+  test "include_deleted query surfaces deleted devices in the list", %{conn: conn, user: user} do
+    promote_user!(user, :admin)
+    uid = "test-device-deleted-list-#{System.unique_integer([:positive])}"
+    hostname = "deleted-host-#{System.unique_integer([:positive])}"
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: uid,
+        type_id: 0,
+        hostname: hostname,
+        is_available: false,
+        deleted_at: ~U[2100-01-01 00:00:00Z],
+        deleted_by: "system",
+        deleted_reason: "test",
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      }
+    ])
+
+    {:ok, _lv, html} = live(conn, ~p"/devices?limit=10")
+    refute html =~ hostname
+
+    {:ok, _lv, html} = live(conn, ~p"/devices?q=in:devices%20include_deleted:true&limit=10")
+    assert html =~ "in:devices include_deleted:true"
+  end
+
+  test "renders SNMP credential override form in edit mode", %{conn: conn} do
+    uid = "test-device-snmp-#{System.unique_integer([:positive])}"
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: uid,
+        type_id: 0,
+        hostname: "test-host-snmp",
+        is_available: true,
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      }
+    ])
+
+    {:ok, view, _html} = live(conn, ~p"/devices/#{uid}")
+
+    view
+    |> element("[phx-click='toggle_edit']")
+    |> render_click()
+
+    html = render(view)
+    assert html =~ "SNMP Credentials Override"
+    assert html =~ "Save SNMP Credentials"
+  end
+
+  test "renders SNMP system metadata on device details", %{conn: conn} do
+    uid = "test-device-snmp-system-#{System.unique_integer([:positive])}"
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: uid,
+        type_id: 12,
+        hostname: "farm01",
+        ip: "192.168.1.1",
+        owner: %{"name" => "Network Operations"},
+        metadata: %{
+          "sys_name" => "farm01",
+          "sys_location" => "MDF Rack A",
+          "sys_descr" => "Ubiquiti UniFi UDM-Pro 4.4.6 Linux 4.19.152 al324",
+          "sys_contact" => "Network Operations"
+        },
+        is_available: true,
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      }
+    ])
+
+    {:ok, view, _html} = live(conn, ~p"/devices/#{uid}")
+    html = render_until(view, "CPU", 10_000)
+
+    assert html =~ "SNMP Name"
+    assert html =~ "farm01"
+    assert html =~ "SNMP Owner"
+    assert html =~ "Network Operations"
+    assert html =~ "SNMP Location"
+    assert html =~ "MDF Rack A"
+    assert html =~ "SNMP Description"
+    assert html =~ "Ubiquiti UniFi UDM-Pro"
+    assert html =~ "min-w-0 flex-1 break-words whitespace-normal"
+  end
+
+  test "prefers snmp_* metadata aliases for SNMP panel fields", %{conn: conn} do
+    uid = "test-device-snmp-aliases-#{System.unique_integer([:positive])}"
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: uid,
+        type_id: 12,
+        hostname: "farm01",
+        ip: "192.168.1.1",
+        metadata: %{
+          "snmp_name" => "farm01-snmp",
+          "sys_name" => "farm01-sys",
+          "snmp_owner" => "NOC Team",
+          "snmp_location" => "Datacenter B",
+          "snmp_description" => "Ubiquiti UniFi UDM-Pro-Max 4.4.6"
+        },
+        is_available: true,
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      }
+    ])
+
+    {:ok, view, _html} = live(conn, ~p"/devices/#{uid}")
+    html = render_until(view, "CPU")
+
+    assert html =~ "farm01-snmp"
+    assert html =~ "NOC Team"
+    assert html =~ "Datacenter B"
+    assert html =~ "UDM-Pro-Max 4.4.6"
+    refute html =~ "farm01-sys"
+  end
+
+  test "renders SNMP panel labels even when SNMP metadata values are missing", %{conn: conn} do
+    uid = "test-device-snmp-empty-#{System.unique_integer([:positive])}"
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: uid,
+        type_id: 0,
+        hostname: "host-no-snmp",
+        ip: "192.168.50.10",
+        metadata: %{},
+        is_available: true,
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      }
+    ])
+
+    {:ok, view, _html} = live(conn, ~p"/devices/#{uid}")
+    html = render_until(view, "CPU", 10_000)
+
+    assert html =~ "SNMP Name"
+    assert html =~ "SNMP Owner"
+    assert html =~ "SNMP Location"
+    assert html =~ "SNMP Description"
+  end
+
+  test "renders curated device metadata without dumping internal keys", %{conn: conn} do
+    uid = "test-device-curated-metadata-#{System.unique_integer([:positive])}"
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: uid,
+        type_id: 12,
+        hostname: "metadata-host",
+        ip: "192.168.1.20",
+        metadata: %{
+          "integration_type" => "armis",
+          "source_device_id" => "42",
+          "sync_service_id" => "agent-dusk01",
+          "controller_name" => "Dusk UniFi",
+          "controller_url" => "https://unifi.example.local",
+          "unifi_api_names" => "tonka01",
+          "unifi_api_urls" => "https://192.168.10.1/proxy/network/integration/v1",
+          "mikrotik_api_names" => "edge-mikrotik",
+          "mikrotik_api_urls" => "http://192.168.6.167/rest",
+          "proxmox_candidate_probe_enabled" => true,
+          "sys_name" => "aruba-24g-02",
+          "sys_location" => "Minnetonka, MN",
+          "sys_contact" => "support@example.test",
+          "sys_object_id" => ".1.3.6.1.4.1.11.2.3.7.11.153",
+          "uptime" => 168_519_247,
+          "sys_descr" => "HP J9727A 2920-24G-PoE+ Switch",
+          "device_role" => "gateway",
+          "bridge_port_count" => 8,
+          "type" => "Tablet",
+          "category" => "OT",
+          "risk_score" => "7",
+          "is_active" => false,
+          "source_tags" => "managed,ot",
+          "boundary_names" => "All OT Boundaries",
+          "serial_numbers" => "SN-123",
+          "purdue_level" => "2.5",
+          "visibility" => "Full",
+          "site" => %{"name" => "Plant 7"},
+          "network_interfaces" => [%{"name" => "eth0"}, %{"name" => "eth1"}],
+          "netbox_device_id" => "nb-123",
+          "tenant_name" => "Manufacturing",
+          "rack_name" => "MDF-A",
+          "asset_tag" => "asset-7799",
+          "classification_source" => "unifi",
+          "classification_confidence" => 0.94,
+          "classification_reason" => "matched UniFi gateway role",
+          "alt_ip:10.0.0.1" => true,
+          "alt_ip:192.168.10.1" => true,
+          "alt_mac:0eea1432d277" => true,
+          "_alias_last_seen_at" => "2026-05-16T18:00:00Z",
+          "debug_unifi_payload" => %{"raw" => "payload"},
+          "device_id" => "raw-integration-id"
+        },
+        is_available: true,
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      }
+    ])
+
+    {:ok, view, _html} = live(conn, ~p"/devices/#{uid}")
+    html = render_until(view, "Dusk UniFi", 10_000)
+
+    assert html =~ "Metadata"
+    assert html =~ "UniFi"
+    assert html =~ "Armis"
+    assert html =~ "NetBox"
+    assert html =~ "SNMP"
+    assert html =~ "Proxmox"
+    assert html =~ "Dusk UniFi"
+    assert html =~ "gateway"
+    assert html =~ "Tablet"
+    assert html =~ "Candidate probe"
+    assert html =~ "Yes"
+    assert html =~ "aruba-24g-02"
+    assert html =~ "Minnetonka, MN"
+    assert html =~ ".1.3.6.1.4.1.11.2.3.7.11.153"
+    assert html =~ "19d 12h"
+    assert html =~ "All OT Boundaries"
+    assert html =~ "Risk Score"
+    assert html =~ "7 / 10"
+    assert html =~ "In Service"
+    assert html =~ "SN-123"
+    assert html =~ "Plant 7"
+    assert html =~ "2 items"
+    assert html =~ "nb-123"
+    assert html =~ "Manufacturing"
+    assert html =~ "MDF-A"
+    assert html =~ "matched UniFi gateway role"
+
+    refute html =~ "Additional metadata keys"
+    refute html =~ "Other Metadata"
+    refute html =~ "MikroTik"
+    refute html =~ "tonka01"
+    refute html =~ "edge-mikrotik"
+    refute html =~ "10.0.0.1"
+    refute html =~ "192.168.10.1"
+    refute html =~ "0eea1432d277"
+    refute html =~ "Integration Details"
+    refute html =~ "asset-7799"
+    refute html =~ "_alias_last_seen_at"
+    refute html =~ "debug_unifi_payload"
+    refute html =~ "raw-integration-id"
+  end
+
+  test "marks SNMP fallback-derived classification in list and details views", %{conn: conn} do
+    uid = "test-device-snmp-fallback-#{System.unique_integer([:positive])}"
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: uid,
+        type_id: 12,
+        type: "Router",
+        hostname: "fallback-router",
+        ip: "192.168.60.1",
+        vendor_name: "Ubiquiti",
+        model: "UDM-Pro-Max 4.4.6",
+        metadata: %{
+          "sys_descr" => "Ubiquiti UniFi UDM-Pro-Max 4.4.6 Linux 4.19.152 al324",
+          "sys_object_id" => "1.3.6.1.4.1.8072.3.2.10"
+        },
+        is_available: true,
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      }
+    ])
+
+    {:ok, _list_view, list_html} = live(conn, ~p"/devices?limit=10")
+    assert list_html =~ "SNMP Fallback"
+
+    {:ok, _details_view, details_html} = live(conn, ~p"/devices/#{uid}")
+    assert details_html =~ "Classification"
+    assert details_html =~ "SNMP fallback-derived"
+  end
+
+  test "renders sysmon cpu header gauge and process/memory/disk sections", %{conn: conn} do
+    uid = "test-device-sysmon-metrics-#{System.unique_integer([:positive])}"
+    now = DateTime.truncate(DateTime.utc_now(), :second)
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: uid,
+        type_id: 0,
+        hostname: "test-host-sysmon",
+        is_available: true,
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      }
+    ])
+
+    Repo.insert_all("cpu_metrics", [
+      %{
+        timestamp: now,
+        gateway_id: "test-gw",
+        core_id: 0,
+        usage_percent: 42.4,
+        device_id: uid,
+        created_at: now
+      }
+    ])
+
+    Repo.insert_all("memory_metrics", [
+      %{
+        timestamp: now,
+        gateway_id: "test-gw",
+        used_bytes: 1_073_741_824,
+        available_bytes: 2_147_483_648,
+        total_bytes: 3_221_225_472,
+        device_id: uid,
+        created_at: now
+      }
+    ])
+
+    Repo.insert_all("disk_metrics", [
+      %{
+        timestamp: now,
+        gateway_id: "test-gw",
+        mount_point: "/",
+        device_name: "/dev/sda1",
+        used_bytes: 10_737_418_240,
+        total_bytes: 21_474_836_480,
+        device_id: uid,
+        created_at: now
+      }
+    ])
+
+    Repo.insert_all("process_metrics", [
+      %{
+        timestamp: now,
+        gateway_id: "test-gw",
+        pid: 4242,
+        name: "nginx",
+        cpu_usage: 12.3,
+        memory_usage: 1_048_576,
+        status: "Running",
+        device_id: uid,
+        created_at: now
+      }
+    ])
+
+    {:ok, view, _html} = live(conn, ~p"/devices/#{uid}")
+    html = render_until(view, "CPU", 10_000)
+
+    assert html =~ "CPU"
+    assert html =~ "42.4%"
+    assert html =~ "Memory"
+    assert html =~ "Disk"
+    assert html =~ "Processes"
+    assert html =~ "nginx"
+  end
+
+  test "renders Proxmox virtualization inventory on device details", %{conn: conn, scope: scope} do
+    unique = System.unique_integer([:positive])
+    uid = "test-device-proxmox-#{unique}"
+    observed_at = DateTime.utc_now()
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: uid,
+        type_id: 0,
+        hostname: "pve-live-#{unique}",
+        is_available: true,
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      }
+    ])
+
+    {:ok, host} =
+      VirtualizationHost
+      |> Ash.Changeset.for_create(
+        :create,
+        %{
+          provider: "proxmox",
+          provider_ref: "proxmox:node:pve-live-#{unique}",
+          device_uid: uid,
+          name: "pve-live-#{unique}",
+          status: "online",
+          cpu_ratio: 0.42,
+          memory_used_bytes: 1_073_741_824,
+          memory_total_bytes: 4_294_967_296,
+          observed_at: observed_at
+        }
+      )
+      |> Ash.create(scope: scope)
+
+    {:ok, _datastore} =
+      VirtualizationDatastore
+      |> Ash.Changeset.for_create(
+        :create,
+        %{
+          provider: "proxmox",
+          provider_ref: "proxmox:datastore:pve-live-#{unique}:local-zfs",
+          host_id: host.id,
+          name: "local-zfs",
+          storage_type: "zfspool",
+          active: true,
+          enabled: true,
+          used_bytes: 2_147_483_648,
+          total_bytes: 8_589_934_592,
+          observed_at: observed_at
+        }
+      )
+      |> Ash.create(scope: scope)
+
+    {:ok, _disk} =
+      VirtualizationHostDisk
+      |> Ash.Changeset.for_create(
+        :create,
+        %{
+          provider: "proxmox",
+          provider_ref: "proxmox:disk:pve-live-#{unique}:sda",
+          host_id: host.id,
+          device_uid: uid,
+          path: "/dev/sda",
+          disk_type: "ssd",
+          model: "Samsung PM893",
+          health: "PASSED",
+          size_bytes: 1_000_204_886_016,
+          observed_at: observed_at
+        }
+      )
+      |> Ash.create(scope: scope)
+
+    {:ok, _interface} =
+      VirtualizationNetworkInterface
+      |> Ash.Changeset.for_create(
+        :create,
+        %{
+          provider: "proxmox",
+          provider_ref: "proxmox:iface:pve-live-#{unique}:vmbr0",
+          host_id: host.id,
+          device_uid: uid,
+          name: "vmbr0",
+          interface_type: "bridge",
+          active: true,
+          address: "192.0.2.10",
+          bridge_ports: "eno1",
+          observed_at: observed_at
+        }
+      )
+      |> Ash.create(scope: scope)
+
+    {:ok, _ceph} =
+      VirtualizationStorageSystem
+      |> Ash.Changeset.for_create(
+        :create,
+        %{
+          provider: "proxmox",
+          provider_ref: "proxmox:ceph:pve-live-#{unique}",
+          host_id: host.id,
+          name: "Ceph",
+          storage_system_type: "ceph",
+          health: "HEALTH_OK",
+          status: "online",
+          observed_at: observed_at
+        }
+      )
+      |> Ash.create(scope: scope)
+
+    {:ok, _guest} =
+      VirtualizationGuest
+      |> Ash.Changeset.for_create(
+        :create,
+        %{
+          provider: "proxmox",
+          provider_ref: "proxmox:vm:#{unique}",
+          host_id: host.id,
+          name: "guest-#{unique}",
+          guest_type: "vm",
+          vmid: unique,
+          status: "running",
+          observed_at: observed_at
+        }
+      )
+      |> Ash.create(scope: scope)
+
+    {:ok, _view, html} = live(conn, ~p"/devices/#{uid}")
+
+    assert html =~ "Virtualization"
+    assert html =~ "Proxmox"
+    assert html =~ "local-zfs"
+    assert html =~ "zfspool"
+    assert html =~ "Samsung PM893"
+    assert html =~ "vmbr0"
+    assert html =~ "eno1"
+    assert html =~ "Ceph"
+    assert html =~ "HEALTH_OK"
+    assert html =~ "1 running"
+    assert html =~ "Open PVE shell"
+    assert html =~ "target_kind=pve_host"
+    assert html =~ "console_mode=proxmox_termproxy"
+  end
+
+  test "renders provider-neutral virtualization inventory on device details", %{
+    conn: conn,
+    scope: scope
+  } do
+    unique = System.unique_integer([:positive])
+    uid = "test-device-vsphere-#{unique}"
+    observed_at = DateTime.utc_now()
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: uid,
+        type_id: 0,
+        hostname: "esxi-live-#{unique}",
+        is_available: true,
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      }
+    ])
+
+    {:ok, host} =
+      VirtualizationHost
+      |> Ash.Changeset.for_create(
+        :create,
+        %{
+          provider: "vsphere",
+          provider_ref: "vsphere:host:esxi-live-#{unique}",
+          device_uid: uid,
+          name: "esxi-live-#{unique}",
+          status: "connected",
+          cpu_ratio: 0.27,
+          memory_used_bytes: 8_589_934_592,
+          memory_total_bytes: 34_359_738_368,
+          observed_at: observed_at
+        }
+      )
+      |> Ash.create(scope: scope)
+
+    {:ok, _datastore} =
+      VirtualizationDatastore
+      |> Ash.Changeset.for_create(
+        :create,
+        %{
+          provider: "vsphere",
+          provider_ref: "vsphere:datastore:ds-#{unique}",
+          host_id: host.id,
+          name: "vsanDatastore",
+          storage_type: "vsan",
+          active: true,
+          enabled: true,
+          used_bytes: 4_294_967_296,
+          total_bytes: 17_179_869_184,
+          observed_at: observed_at
+        }
+      )
+      |> Ash.create(scope: scope)
+
+    {:ok, _guest} =
+      VirtualizationGuest
+      |> Ash.Changeset.for_create(
+        :create,
+        %{
+          provider: "vsphere",
+          provider_ref: "vsphere:vm:#{unique}",
+          host_id: host.id,
+          name: "vsphere-guest-#{unique}",
+          guest_type: "vm",
+          status: "running",
+          observed_at: observed_at
+        }
+      )
+      |> Ash.create(scope: scope)
+
+    {:ok, _view, html} = live(conn, ~p"/devices/#{uid}")
+
+    assert html =~ "Virtualization"
+    assert html =~ "vSphere"
+    assert html =~ "vsanDatastore"
+    assert html =~ "vsan"
+    assert html =~ "1 running"
+    refute html =~ "Open PVE shell"
+    refute html =~ "proxmox-console"
+  end
+
+  test "renders guest network identity on virtualized device details", %{conn: conn, scope: scope} do
+    unique = System.unique_integer([:positive])
+    host_uid = "test-device-guest-host-#{unique}"
+    guest_uid = "test-device-guest-vm-#{unique}"
+    observed_at = DateTime.utc_now()
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: host_uid,
+        type_id: 0,
+        hostname: "esxi-guest-host-#{unique}",
+        is_available: true,
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      },
+      %{
+        uid: guest_uid,
+        type_id: 0,
+        hostname: "app-vm-#{unique}",
+        is_available: true,
+        first_seen_time: ~U[2100-01-01 00:00:00Z],
+        last_seen_time: ~U[2100-01-01 00:00:00Z]
+      }
+    ])
+
+    {:ok, host} =
+      VirtualizationHost
+      |> Ash.Changeset.for_create(
+        :create,
+        %{
+          provider: "vsphere",
+          provider_ref: "vsphere:host:guest-network-#{unique}",
+          device_uid: host_uid,
+          name: "esxi-guest-host-#{unique}",
+          status: "connected",
+          observed_at: observed_at
+        }
+      )
+      |> Ash.create(scope: scope)
+
+    {:ok, guest} =
+      VirtualizationGuest
+      |> Ash.Changeset.for_create(
+        :create,
+        %{
+          provider: "vsphere",
+          provider_ref: "vsphere:vm:guest-network-#{unique}",
+          host_id: host.id,
+          device_uid: guest_uid,
+          name: "app-vm-#{unique}",
+          guest_type: "vm",
+          status: "running",
+          disk_used_bytes: 0,
+          disk_total_bytes: 1_073_741_824,
+          observed_at: observed_at
+        }
+      )
+      |> Ash.create(scope: scope)
+
+    {:ok, _interface} =
+      VirtualizationNetworkInterface
+      |> Ash.Changeset.for_create(
+        :create,
+        %{
+          provider: "vsphere",
+          provider_ref: "vsphere:guest-nic:#{unique}:4000",
+          host_id: host.id,
+          guest_id: guest.id,
+          guest_provider_ref: guest.provider_ref,
+          device_uid: guest_uid,
+          name: "ens192",
+          interface_type: "vmxnet3",
+          active: true,
+          bridge_ports: "VM Network",
+          mac_address: "00:50:56:aa:bb:cc",
+          ip_addresses: ["192.0.2.77/24", "2001:db8::77/64"],
+          source: "guest_tools",
+          observed_at: observed_at
+        }
+      )
+      |> Ash.create(scope: scope)
+
+    {:ok, _view, html} = live(conn, ~p"/devices/#{guest_uid}")
+
+    assert html =~ "Virtualization"
+    assert html =~ "vSphere"
+    assert html =~ "ens192"
+    assert html =~ "vmxnet3"
+    assert html =~ "192.0.2.77/24 +1"
+    assert html =~ "VM Network"
+    assert html =~ "Usage unavailable"
+    assert html =~ "provisioned 1.0 GB"
+  end
+
+  describe "device show page interfaces tab" do
+    setup %{conn: conn} do
+      device_uid = "test-device-interfaces-#{System.unique_integer([:positive])}"
+
+      Repo.insert_all("ocsf_devices", [
+        %{
+          uid: device_uid,
+          type_id: 0,
+          hostname: "test-host-interfaces",
+          ip: "192.168.1.55",
+          is_available: true,
+          first_seen_time: ~U[2100-01-01 00:00:00Z],
+          last_seen_time: ~U[2100-01-01 00:00:00Z]
+        }
+      ])
+
+      {:ok, conn: conn, device_uid: device_uid}
+    end
+
+    test "shows interfaces tab empty state for devices targeted by discovery", %{
+      conn: conn,
+      device_uid: device_uid,
+      scope: scope
+    } do
+      {:ok, job} =
+        MapperJob
+        |> Ash.Changeset.for_create(:create, %{name: "mapper-empty-state"})
+        |> Ash.create(scope: scope)
+
+      {:ok, _seed} =
+        MapperSeed
+        |> Ash.Changeset.for_create(:create, %{seed: "192.168.1.0/24", mapper_job_id: job.id})
+        |> Ash.create(scope: scope)
+
+      {:ok, _job} =
+        job
+        |> Ash.Changeset.for_update(:record_run, %{
+          last_run_at: DateTime.utc_now(),
+          last_run_status: :error,
+          last_run_interface_count: 0,
+          last_run_error: "mapper timeout"
+        })
+        |> Ash.update(scope: scope)
+
+      {:ok, view, _html} = live(conn, ~p"/devices/#{device_uid}")
+
+      assert has_element?(view, "button[phx-click='switch_tab'][phx-value-tab='interfaces']")
+
+      view
+      |> element("button[phx-click='switch_tab'][phx-value-tab='interfaces']")
+      |> render_click()
+
+      html = render(view)
+      assert html =~ "No interface data yet."
+      assert html =~ "mapper timeout"
+      assert html =~ job.name
+    end
+
+    test "renders interfaces table on interfaces tab", %{conn: conn, device_uid: device_uid} do
+      insert_test_interfaces!(device_uid)
+      {:ok, view, _html} = live(conn, ~p"/devices/#{device_uid}")
+
+      # Click on interfaces tab
+      view
+      |> element("button[phx-click='switch_tab'][phx-value-tab='interfaces']")
+      |> render_click()
+
+      html = render(view)
+      assert html =~ "eth0"
+      assert html =~ "Primary Ethernet"
+    end
+
+    test "shows human-readable interface types", %{conn: conn, device_uid: device_uid} do
+      insert_test_interfaces!(device_uid)
+      {:ok, view, _html} = live(conn, ~p"/devices/#{device_uid}")
+
+      view
+      |> element("button[phx-click='switch_tab'][phx-value-tab='interfaces']")
+      |> render_click()
+
+      html = render(view)
+      # ethernetCsmacd should be displayed as "Ethernet"
+      assert html =~ "Ethernet"
+      # softwareLoopback should be displayed as "Loopback"
+      assert html =~ "Loopback"
+    end
+
+    test "shows status badges for interfaces", %{conn: conn, device_uid: device_uid} do
+      insert_test_interfaces!(device_uid)
+      {:ok, view, _html} = live(conn, ~p"/devices/#{device_uid}")
+
+      view
+      |> element("button[phx-click='switch_tab'][phx-value-tab='interfaces']")
+      |> render_click()
+
+      # Should have status badges
+      assert has_element?(view, ".badge")
+    end
+
+    test "can select interfaces with checkboxes", %{conn: conn, device_uid: device_uid} do
+      insert_test_interfaces!(device_uid)
+      {:ok, view, _html} = live(conn, ~p"/devices/#{device_uid}")
+
+      view
+      |> element("button[phx-click='switch_tab'][phx-value-tab='interfaces']")
+      |> render_click()
+
+      # Should have checkboxes for selection
+      assert has_element?(view, "input[type=checkbox]")
+    end
+
+    test "launches selected interfaces through northbound action modal", %{
+      conn: conn,
+      device_uid: device_uid
+    } do
+      action = northbound_action(:interface)
+      with_northbound_stubs(interface_actions: [action])
+      insert_test_interfaces!(device_uid)
+
+      {:ok, view, _html} = live(conn, ~p"/devices/#{device_uid}")
+
+      view
+      |> element("button[phx-click='switch_tab'][phx-value-tab='interfaces']")
+      |> render_click()
+
+      assert_receive {:northbound_interface_actions, _scope}, 1_000
+
+      interface_uid = "#{device_uid}-eth0"
+
+      view
+      |> element("input[phx-click='toggle_interface_select'][phx-value-uid='#{interface_uid}']")
+      |> render_click()
+
+      html =
+        view
+        |> element("button[phx-click='run_task_for_interface_selection']")
+        |> render_click()
+
+      assert html =~ "Disable Switch Port"
+
+      view
+      |> form("#northbound_interface_action_modal-form", %{
+        "action" => %{
+          "action_id" => action.id,
+          "input" => %{"reason" => "port remediation"}
+        }
+      })
+      |> render_submit()
+
+      assert_receive {:northbound_create_and_dispatch, attrs, opts}, 1_000
+      html = render(view)
+
+      assert html =~ "Task dispatched for 1 interface"
+      assert html =~ "Results update in Task History"
+
+      assert attrs.descriptor_id == action.descriptor_id
+
+      assert attrs.targets == [
+               %{kind: "interface", device_uid: device_uid, interface_uid: interface_uid}
+             ]
+
+      assert attrs.input_values == %{"reason" => "port remediation"}
+      assert attrs.metadata["ui_surface"] == "device_interfaces"
+      assert opts[:actor].email
+    end
+
+    test "can toggle interface favorite", %{conn: conn, device_uid: device_uid} do
+      insert_test_interfaces!(device_uid)
+      {:ok, view, _html} = live(conn, ~p"/devices/#{device_uid}")
+
+      view
+      |> element("button[phx-click='switch_tab'][phx-value-tab='interfaces']")
+      |> render_click()
+
+      # Click favorite star for first interface
+      view
+      |> element("button[phx-click='toggle_interface_favorite'][phx-value-uid='#{device_uid}-eth0']")
+      |> render_click()
+
+      # Should show favorited state (star icon changes)
+      html = render(view)
+      assert html =~ "hero-star"
+    end
+
+    test "shows flows tab when device-scoped flows exist", %{conn: conn, device_uid: device_uid} do
+      insert_test_flow!(device_uid, "192.168.1.55")
+      {:ok, view, _html} = live(conn, ~p"/devices/#{device_uid}")
+
+      assert has_element?(view, "button[phx-click='switch_tab'][phx-value-tab='flows']")
+
+      view
+      |> element("button[phx-click='switch_tab'][phx-value-tab='flows']")
+      |> render_click()
+
+      assert has_element?(view, "a.btn.btn-ghost.btn-xs", "Details")
+      html = render_until(view, "bidirectional")
+      assert html =~ "DNS"
+      assert html =~ "bidirectional"
+    end
+
+    test "hides flows tab when no scoped flows exist", %{conn: conn, device_uid: device_uid} do
+      {:ok, view, _html} = live(conn, ~p"/devices/#{device_uid}")
+      refute has_element?(view, "button[phx-click='switch_tab'][phx-value-tab='flows']")
+    end
+
+    test "device flows and /flows details show consistent persisted enrichment", %{
+      conn: conn,
+      device_uid: device_uid
+    } do
+      device_ip = "192.168.1.55"
+      insert_test_flow!(device_uid, device_ip)
+
+      {:ok, device_view, _html} = live(conn, ~p"/devices/#{device_uid}")
+
+      device_view
+      |> element("button[phx-click='switch_tab'][phx-value-tab='flows']")
+      |> render_click()
+
+      device_html = render_until(device_view, "bidirectional")
+      assert device_html =~ "DNS"
+      assert device_html =~ "bidirectional"
+
+      q =
+        "in:flows time:last_24h src_endpoint_ip:#{device_ip} dst_endpoint_ip:8.8.8.8 src_endpoint_port:52344 dst_endpoint_port:53 protocol_num:17 sort:time:desc limit:1"
+
+      assert {:error, {:redirect, %{to: redirect_to}}} =
+               live(conn, ~p"/flows?#{%{q: q, open: "first", limit: 50}}")
+
+      {:ok, flows_view, _flows_html} = live(conn, redirect_to)
+      flows_html = render_until(flows_view, "DNS")
+
+      assert flows_html =~ "DNS"
+    end
+
+    test "logs tab shows immediate empty state while device logs load asynchronously", %{conn: conn} do
+      previous_srql_module = Application.get_env(:serviceradar_web_ng, :srql_module)
+      previous_log_delay = Application.get_env(:serviceradar_web_ng, :device_live_log_query_delay_ms)
+
+      Application.put_env(:serviceradar_web_ng, :srql_module, __MODULE__.RecordingSRQLStub)
+      Application.put_env(:serviceradar_web_ng, :device_live_log_query_delay_ms, 250)
+
+      on_exit(fn ->
+        restore_env(:srql_module, previous_srql_module)
+        restore_env(:device_live_log_query_delay_ms, previous_log_delay)
+      end)
+
+      {:ok, view, _html} = live(conn, ~p"/devices/stub-device")
+
+      html =
+        view
+        |> element("button[phx-click='switch_tab'][phx-value-tab='logs']")
+        |> render_click()
+
+      assert html =~ "No logs found for this device."
+      refute html =~ "Loading device logs"
+      assert render_until(view, "No logs found for this device.", 2_000) =~ "No logs found for this device."
+    end
+  end
+
+  test "agent availability falls back to recent sweep history when canonical rows are absent" do
+    html =
+      render_component(&ServiceRadarWebNGWeb.DeviceLive.Show.agent_availability_section/1,
+        rows: [],
+        device_row: %{},
+        sweep_results: %{
+          results: [
+            %{
+              execution: %{agent_id: "agent-dusk01"},
+              status: :available,
+              inserted_at: ~U[2026-05-17 06:42:00Z],
+              response_time_ms: 11,
+              open_ports: [],
+              sweep_modes_results: %{"icmp" => "success", "tcp" => "no_response"}
+            }
+          ]
+        }
+      )
+
+    assert html =~ "Source: recent sweep history"
+    assert html =~ "agent-dusk01"
+    assert html =~ "Available"
+    assert html =~ "ICMP ok"
+    refute html =~ "No per-agent sweep availability has been recorded"
+  end
+
+  describe "interfaces bulk edit" do
+    setup %{conn: conn} do
+      device_uid = "test-device-bulk-#{System.unique_integer([:positive])}"
+      ts = DateTime.truncate(DateTime.utc_now(), :second)
+
+      Repo.insert_all("ocsf_devices", [
+        %{
+          uid: device_uid,
+          type_id: 0,
+          hostname: "test-host-bulk",
+          is_available: true,
+          first_seen_time: ~U[2100-01-01 00:00:00Z],
+          last_seen_time: ~U[2100-01-01 00:00:00Z]
+        }
+      ])
+
+      Repo.insert_all("discovered_interfaces", [
+        %{
+          timestamp: ts,
+          device_id: device_uid,
+          interface_uid: "#{device_uid}-eth0",
+          if_name: "eth0",
+          if_descr: "Bulk Test Interface 1",
+          if_type_name: "ethernetCsmacd",
+          if_oper_status: 1,
+          if_admin_status: 1,
+          speed_bps: 1_000_000_000,
+          if_index: 1
+        },
+        %{
+          timestamp: ts,
+          device_id: device_uid,
+          interface_uid: "#{device_uid}-eth1",
+          if_name: "eth1",
+          if_descr: "Bulk Test Interface 2",
+          if_type_name: "ethernetCsmacd",
+          if_oper_status: 1,
+          if_admin_status: 1,
+          speed_bps: 1_000_000_000,
+          if_index: 2
+        }
+      ])
+
+      {:ok, conn: conn, device_uid: device_uid}
+    end
+
+    test "shows bulk edit button when interfaces are selected", %{
+      conn: conn,
+      device_uid: device_uid
+    } do
+      {:ok, view, _html} = live(conn, ~p"/devices/#{device_uid}")
+
+      view
+      |> element("button[phx-click='switch_tab'][phx-value-tab='interfaces']")
+      |> render_click()
+
+      # Select an interface
+      view
+      |> element("input[phx-click='toggle_interface_select'][phx-value-uid='#{device_uid}-eth0']")
+      |> render_click()
+
+      html = render(view)
+      assert html =~ "Bulk Edit" or html =~ "bulk"
+    end
+
+    test "bulk edit modal has all action options", %{conn: conn, device_uid: device_uid} do
+      {:ok, view, _html} = live(conn, ~p"/devices/#{device_uid}")
+
+      view
+      |> element("button[phx-click='switch_tab'][phx-value-tab='interfaces']")
+      |> render_click()
+
+      # Select an interface
+      view
+      |> element("input[phx-click='toggle_interface_select'][phx-value-uid='#{device_uid}-eth0']")
+      |> render_click()
+
+      # Open bulk edit modal
+      view
+      |> element("[phx-click=open_interfaces_bulk_edit]")
+      |> render_click()
+
+      html = render(view)
+      assert html =~ "Add to Favorites"
+      assert html =~ "Remove from Favorites"
+      assert html =~ "Enable Metrics Collection"
+      assert html =~ "Disable Metrics Collection"
+      assert html =~ "Add Tags"
+    end
+  end
+
+  describe "device show page camera relays" do
+    setup %{conn: conn} do
+      previous_manager = Application.get_env(:serviceradar_web_ng, :camera_relay_session_manager)
+
+      previous_open_result =
+        Application.get_env(:serviceradar_web_ng, :camera_relay_session_manager_open_result)
+
+      previous_close_result =
+        Application.get_env(:serviceradar_web_ng, :camera_relay_session_manager_close_result)
+
+      previous_fetcher = Application.get_env(:serviceradar_web_ng, :camera_relay_session_fetcher)
+
+      previous_fetch_result =
+        Application.get_env(:serviceradar_web_ng, :camera_relay_session_fetch_result)
+
+      previous_poll_interval =
+        Application.get_env(:serviceradar_web_ng, :camera_relay_poll_interval_ms)
+
+      previous_test_pid =
+        Application.get_env(:serviceradar_web_ng, :camera_relay_session_manager_test_pid)
+
+      Application.put_env(
+        :serviceradar_web_ng,
+        :camera_relay_session_manager,
+        CameraRelaySessionManagerStub
+      )
+
+      Application.put_env(
+        :serviceradar_web_ng,
+        :camera_relay_session_manager_test_pid,
+        self()
+      )
+
+      Application.put_env(
+        :serviceradar_web_ng,
+        :camera_relay_session_fetcher,
+        fn _relay_session_id, _opts ->
+          Application.get_env(
+            :serviceradar_web_ng,
+            :camera_relay_session_fetch_result,
+            {:ok, nil}
+          )
+        end
+      )
+
+      Application.put_env(:serviceradar_web_ng, :camera_relay_poll_interval_ms, 30_000)
+
+      on_exit(fn ->
+        restore_env(:camera_relay_session_manager, previous_manager)
+        restore_env(:camera_relay_session_manager_open_result, previous_open_result)
+        restore_env(:camera_relay_session_manager_close_result, previous_close_result)
+        restore_env(:camera_relay_session_fetcher, previous_fetcher)
+        restore_env(:camera_relay_session_fetch_result, previous_fetch_result)
+        restore_env(:camera_relay_poll_interval_ms, previous_poll_interval)
+        restore_env(:camera_relay_session_manager_test_pid, previous_test_pid)
+      end)
+
+      viewer = AshTestHelpers.viewer_user_fixture()
+      device_uid = "test-device-camera-#{System.unique_integer([:positive])}"
+
+      Repo.insert_all("ocsf_devices", [
+        %{
+          uid: device_uid,
+          type_id: 7,
+          hostname: "camera-host",
+          vendor_name: "Axis",
+          is_available: true,
+          first_seen_time: ~U[2100-01-01 00:00:00Z],
+          last_seen_time: ~U[2100-01-01 00:00:00Z]
+        }
+      ])
+
+      %{source: source, profile: profile} = insert_camera_source!(device_uid)
+
+      %{
+        conn: log_in_user(conn, viewer),
+        device_uid: device_uid,
+        source: source,
+        profile: profile
+      }
+    end
+
+    test "renders relay-capable camera streams for viewers", %{
+      conn: conn,
+      device_uid: device_uid,
+      source: source,
+      profile: profile
+    } do
+      {:ok, _view, html} = live(conn, ~p"/devices/#{device_uid}")
+
+      assert html =~ "Camera Streams"
+      assert html =~ source.display_name
+      assert html =~ profile.profile_name
+      assert html =~ "Open Relay"
+    end
+
+    test "renders unavailable camera sources without an open relay action", %{
+      conn: conn,
+      device_uid: device_uid
+    } do
+      %{source: source, profile: profile} =
+        insert_camera_source!(device_uid, %{
+          display_name: "Garage Door",
+          availability_status: "unavailable",
+          availability_reason: "UniFi Protect state DISCONNECTED"
+        })
+
+      {:ok, _view, html} = live(conn, ~p"/devices/#{device_uid}")
+
+      assert html =~ source.display_name
+      assert html =~ "Unavailable"
+      assert html =~ "UniFi Protect state DISCONNECTED"
+      assert html =~ "Relay unavailable"
+      assert html =~ profile.profile_name
+
+      refute html =~
+               "button phx-click=\"open_camera_relay\" phx-value-camera_source_id=\"#{source.id}\" phx-value-stream_profile_id=\"#{profile.id}\""
+    end
+
+    test "renders camera streams when inventory is still keyed by raw camera MAC", %{
+      conn: conn
+    } do
+      device_uid = "sr:camera-fallback-#{System.unique_integer([:positive])}"
+      mac = "7845582F3F73"
+
+      Repo.insert_all("ocsf_devices", [
+        %{
+          uid: device_uid,
+          type_id: 7,
+          hostname: "front-door-camera",
+          mac: mac,
+          vendor_name: "Ubiquiti",
+          is_available: true,
+          first_seen_time: ~U[2100-01-01 00:00:00Z],
+          last_seen_time: ~U[2100-01-01 00:00:00Z]
+        }
+      ])
+
+      %{source: source, profile: profile} = insert_camera_source!(mac)
+
+      {:ok, _view, html} = live(conn, ~p"/devices/#{device_uid}")
+
+      assert html =~ "Camera Streams"
+      assert html =~ source.display_name
+      assert html =~ profile.profile_name
+      assert html =~ "Open Relay"
+    end
+
+    test "opens and closes a camera relay session from device details", %{
+      conn: conn,
+      device_uid: device_uid,
+      source: source,
+      profile: profile
+    } do
+      relay_session_id = Ecto.UUID.generate()
+
+      Application.put_env(
+        :serviceradar_web_ng,
+        :camera_relay_session_manager_open_result,
+        {:ok,
+         %{
+           id: relay_session_id,
+           camera_source_id: source.id,
+           stream_profile_id: profile.id,
+           agent_id: source.assigned_agent_id,
+           gateway_id: source.assigned_gateway_id,
+           status: :opening
+         }}
+      )
+
+      Application.put_env(
+        :serviceradar_web_ng,
+        :camera_relay_session_manager_close_result,
+        {:ok,
+         %{
+           id: relay_session_id,
+           camera_source_id: source.id,
+           stream_profile_id: profile.id,
+           agent_id: source.assigned_agent_id,
+           gateway_id: source.assigned_gateway_id,
+           status: :closing
+         }}
+      )
+
+      {:ok, view, _html} = live(conn, ~p"/devices/#{device_uid}")
+
+      view
+      |> element(
+        "button[phx-click='open_camera_relay'][phx-value-camera_source_id='#{source.id}'][phx-value-stream_profile_id='#{profile.id}']"
+      )
+      |> render_click()
+
+      source_id = source.id
+      profile_id = profile.id
+
+      assert_receive {:open_session, ^source_id, ^profile_id, opts}
+      assert opts[:scope].user.role == :viewer
+      assert render(view) =~ "Opening"
+      assert render(view) =~ "Stop Relay"
+      assert render(view) =~ "Browser viewer channel is attached to the persisted relay session."
+      assert render(view) =~ "Preferred transport: websocket_h264_annexb_webcodecs"
+      assert render(view) =~ "/v1/camera-relay-sessions/#{relay_session_id}/stream"
+
+      view
+      |> element("button[phx-click='close_camera_relay']")
+      |> render_click()
+
+      assert_receive {:close_session, ^relay_session_id, opts}
+      assert opts[:scope].user.role == :viewer
+      assert render(view) =~ "Closing"
+    end
+
+    test "passes insecure skip verify when opening a relay from device details", %{
+      conn: conn,
+      device_uid: device_uid,
+      source: source,
+      profile: profile
+    } do
+      relay_session_id = Ecto.UUID.generate()
+
+      Application.put_env(
+        :serviceradar_web_ng,
+        :camera_relay_session_manager_open_result,
+        {:ok,
+         %{
+           id: relay_session_id,
+           camera_source_id: source.id,
+           stream_profile_id: profile.id,
+           agent_id: source.assigned_agent_id,
+           gateway_id: source.assigned_gateway_id,
+           status: :opening
+         }}
+      )
+
+      {:ok, source} =
+        CameraSource.update_source(source, %{source_url: "rtsps://camera.local/stream"},
+          actor: AshTestHelpers.system_actor()
+        )
+
+      {:ok, view, _html} = live(conn, ~p"/devices/#{device_uid}")
+
+      view
+      |> element(
+        "button[phx-click='open_camera_relay'][phx-value-camera_source_id='#{source.id}'][phx-value-stream_profile_id='#{profile.id}'][phx-value-insecure_skip_verify='true']",
+        "Skip TLS Verify"
+      )
+      |> render_click()
+
+      source_id = source.id
+      profile_id = profile.id
+
+      assert_receive {:open_session, ^source_id, ^profile_id, opts}
+      assert opts[:insecure_skip_verify] == true
+    end
+
+    test "refreshes relay session state from persisted relay session records", %{
+      conn: conn,
+      device_uid: device_uid,
+      source: source,
+      profile: profile
+    } do
+      relay_session_id = Ecto.UUID.generate()
+
+      Application.put_env(
+        :serviceradar_web_ng,
+        :camera_relay_session_manager_open_result,
+        {:ok,
+         %{
+           id: relay_session_id,
+           camera_source_id: source.id,
+           stream_profile_id: profile.id,
+           agent_id: source.assigned_agent_id,
+           gateway_id: source.assigned_gateway_id,
+           status: :opening
+         }}
+      )
+
+      {:ok, view, _html} = live(conn, ~p"/devices/#{device_uid}")
+
+      view
+      |> element(
+        "button[phx-click='open_camera_relay'][phx-value-camera_source_id='#{source.id}'][phx-value-stream_profile_id='#{profile.id}']"
+      )
+      |> render_click()
+
+      Application.put_env(
+        :serviceradar_web_ng,
+        :camera_relay_session_fetch_result,
+        {:ok,
+         %{
+           id: relay_session_id,
+           camera_source_id: source.id,
+           stream_profile_id: profile.id,
+           agent_id: source.assigned_agent_id,
+           gateway_id: source.assigned_gateway_id,
+           status: :active,
+           media_ingest_id: "core-media-1"
+         }}
+      )
+
+      send(view.pid, {:refresh_camera_relay_session, relay_session_id})
+      html = render_until(view, "Relay status: Active")
+      assert html =~ "Active"
+      assert html =~ "Stop Relay"
+      assert html =~ "Preferred transport: websocket_h264_annexb_webcodecs"
+
+      Application.put_env(
+        :serviceradar_web_ng,
+        :camera_relay_session_fetch_result,
+        {:ok,
+         %{
+           id: relay_session_id,
+           camera_source_id: source.id,
+           stream_profile_id: profile.id,
+           agent_id: source.assigned_agent_id,
+           gateway_id: source.assigned_gateway_id,
+           status: :closed,
+           media_ingest_id: "core-media-1"
+         }}
+      )
+
+      send(view.pid, {:refresh_camera_relay_session, relay_session_id})
+      html = render(view)
+      assert html =~ "Closed"
+      assert html =~ "Open Relay"
+    end
+
+    test "does not regress a closing relay back to active from a stale refresh", %{
+      conn: conn,
+      device_uid: device_uid,
+      source: source,
+      profile: profile
+    } do
+      relay_session_id = Ecto.UUID.generate()
+
+      Application.put_env(
+        :serviceradar_web_ng,
+        :camera_relay_session_manager_open_result,
+        {:ok,
+         %{
+           id: relay_session_id,
+           camera_source_id: source.id,
+           stream_profile_id: profile.id,
+           agent_id: source.assigned_agent_id,
+           gateway_id: source.assigned_gateway_id,
+           status: :opening
+         }}
+      )
+
+      Application.put_env(
+        :serviceradar_web_ng,
+        :camera_relay_session_manager_close_result,
+        {:ok,
+         %{
+           id: relay_session_id,
+           camera_source_id: source.id,
+           stream_profile_id: profile.id,
+           agent_id: source.assigned_agent_id,
+           gateway_id: source.assigned_gateway_id,
+           status: :closing,
+           termination_kind: "manual_stop",
+           close_reason: "viewer closed device details"
+         }}
+      )
+
+      {:ok, view, _html} = live(conn, ~p"/devices/#{device_uid}")
+
+      view
+      |> element(
+        "button[phx-click='open_camera_relay'][phx-value-camera_source_id='#{source.id}'][phx-value-stream_profile_id='#{profile.id}']"
+      )
+      |> render_click()
+
+      view
+      |> element("button[phx-click='close_camera_relay']")
+      |> render_click()
+
+      Application.put_env(
+        :serviceradar_web_ng,
+        :camera_relay_session_fetch_result,
+        {:ok,
+         %{
+           id: relay_session_id,
+           camera_source_id: source.id,
+           stream_profile_id: profile.id,
+           agent_id: source.assigned_agent_id,
+           gateway_id: source.assigned_gateway_id,
+           status: :active,
+           media_ingest_id: "core-media-1"
+         }}
+      )
+
+      send(view.pid, {:refresh_camera_relay_session, relay_session_id})
+      html = render(view)
+
+      assert html =~ "Closing"
+      refute html =~ "Active"
+    end
+  end
+
+  defp promote_user!(user, role) do
+    user
+    |> Ash.Changeset.for_update(:update_role, %{role: role}, actor: AshTestHelpers.system_actor())
+    |> Ash.update!()
+  end
+
+  defp with_remote_access_ssh_enabled(enabled?) do
+    previous = Application.get_env(:serviceradar_web_ng, :remote_access_ssh_enabled)
+    Application.put_env(:serviceradar_web_ng, :remote_access_ssh_enabled, enabled?)
+
+    on_exit(fn ->
+      restore_env(:remote_access_ssh_enabled, previous)
+    end)
+  end
+
+  defp insert_camera_source!(device_uid, attrs \\ %{}) do
+    {:ok, source} =
+      CameraSource.create_source(
+        Map.merge(
+          %{
+            device_uid: device_uid,
+            vendor: "axis",
+            vendor_camera_id: "axis-#{System.unique_integer([:positive])}",
+            display_name: "Lobby Camera",
+            source_url: "rtsp://camera.local/stream",
+            assigned_agent_id: "agent-camera-1",
+            assigned_gateway_id: "gateway-camera-1"
+          },
+          attrs
+        ),
+        actor: AshTestHelpers.system_actor()
+      )
+
+    {:ok, profile} =
+      CameraStreamProfile.create_profile(
+        %{
+          camera_source_id: source.id,
+          profile_name: "Main Stream",
+          codec_hint: "h264",
+          container_hint: "annexb",
+          rtsp_transport: "tcp",
+          relay_eligible: true
+        },
+        actor: AshTestHelpers.system_actor()
+      )
+
+    %{source: source, profile: profile}
+  end
+
+  defp with_northbound_stubs(opts) do
+    previous_catalog = Application.get_env(:serviceradar_web_ng, :northbound_catalog_module)
+
+    previous_invocation_service =
+      Application.get_env(:serviceradar_web_ng, :northbound_invocation_service_module)
+
+    previous_test_pid = Application.get_env(:serviceradar_web_ng, :northbound_action_test_pid)
+    previous_device_actions = Application.get_env(:serviceradar_web_ng, :northbound_device_actions)
+
+    previous_interface_actions =
+      Application.get_env(:serviceradar_web_ng, :northbound_interface_actions)
+
+    Application.put_env(
+      :serviceradar_web_ng,
+      :northbound_catalog_module,
+      __MODULE__.NorthboundCatalogStub
+    )
+
+    Application.put_env(
+      :serviceradar_web_ng,
+      :northbound_invocation_service_module,
+      __MODULE__.NorthboundInvocationServiceStub
+    )
+
+    Application.put_env(:serviceradar_web_ng, :northbound_action_test_pid, self())
+
+    Application.put_env(
+      :serviceradar_web_ng,
+      :northbound_device_actions,
+      Keyword.get(opts, :device_actions, [])
+    )
+
+    Application.put_env(
+      :serviceradar_web_ng,
+      :northbound_interface_actions,
+      Keyword.get(opts, :interface_actions, [])
+    )
+
+    on_exit(fn ->
+      restore_env(:northbound_catalog_module, previous_catalog)
+      restore_env(:northbound_invocation_service_module, previous_invocation_service)
+      restore_env(:northbound_action_test_pid, previous_test_pid)
+      restore_env(:northbound_device_actions, previous_device_actions)
+      restore_env(:northbound_interface_actions, previous_interface_actions)
+    end)
+  end
+
+  defp northbound_action(scope, opts \\ []) do
+    scope = to_string(scope)
+
+    %{
+      id: "northbound:#{scope}:disable-port",
+      descriptor_id: northbound_descriptor_id(scope),
+      label: "Disable Switch Port",
+      description: "Calls an external NMS to disable a selected target.",
+      provider_type: "wasm_plugin",
+      provider_name: "Network Automation",
+      scope: scope,
+      destination: nil,
+      input_schema:
+        Keyword.get(opts, :input_schema, %{
+          "type" => "object",
+          "required" => ["reason"],
+          "properties" => %{
+            "reason" => %{
+              "type" => "string",
+              "title" => "Reason",
+              "description" => "Change ticket or operator reason"
+            }
+          }
+        }),
+      safety_classification: Keyword.get(opts, :safety_classification, "destructive"),
+      requires_confirmation: Keyword.get(opts, :requires_confirmation, true),
+      timeout_seconds: Keyword.get(opts, :timeout_seconds, 120)
+    }
+  end
+
+  defp northbound_descriptor_id("device"), do: "018f2fd1-f0ff-7cf0-9dc0-000000000101"
+  defp northbound_descriptor_id(_scope), do: "018f2fd1-f0ff-7cf0-9dc0-000000000202"
+
+  defp restore_env(key, nil), do: Application.delete_env(:serviceradar_web_ng, key)
+  defp restore_env(key, value), do: Application.put_env(:serviceradar_web_ng, key, value)
+
+  defp insert_test_interfaces!(device_uid) do
+    ts = DateTime.truncate(DateTime.utc_now(), :second)
+
+    Repo.insert_all("discovered_interfaces", [
+      %{
+        timestamp: ts,
+        device_id: device_uid,
+        interface_uid: "#{device_uid}-eth0",
+        if_name: "eth0",
+        if_descr: "Primary Ethernet",
+        if_type_name: "ethernetCsmacd",
+        if_oper_status: 1,
+        if_admin_status: 1,
+        speed_bps: 1_000_000_000,
+        if_index: 1
+      },
+      %{
+        timestamp: ts,
+        device_id: device_uid,
+        interface_uid: "#{device_uid}-lo0",
+        if_name: "lo0",
+        if_descr: "Loopback",
+        if_type_name: "softwareLoopback",
+        if_oper_status: 1,
+        if_admin_status: 1,
+        speed_bps: nil,
+        if_index: 2
+      }
+    ])
+  end
+
+  defp insert_test_flow!(device_uid, device_ip) do
+    ts = DateTime.truncate(DateTime.utc_now(), :second)
+
+    Repo.insert_all("ocsf_network_activity", [
+      %{
+        time: ts,
+        src_endpoint_ip: device_ip,
+        src_endpoint_port: 52_344,
+        dst_endpoint_ip: "8.8.8.8",
+        dst_endpoint_port: 53,
+        protocol_num: 17,
+        protocol_name: "udp",
+        direction_label: "bidirectional",
+        dst_service_label: "DNS",
+        src_hosting_provider: "SourceNet Inc",
+        dst_hosting_provider: "DestNet LLC",
+        src_mac: "001122334455",
+        dst_mac: "AABBCCDDEEFF",
+        src_mac_vendor: "SourceVendor Corp",
+        dst_mac_vendor: "DestVendor Inc",
+        bytes_total: 1_024,
+        packets_total: 8,
+        bytes_in: 256,
+        bytes_out: 768,
+        sampler_address: "10.1.1.1",
+        ocsf_payload: %{"device_id" => device_uid},
+        created_at: ts
+      }
+    ])
+  end
+
+  test "renders MTR dashboard visuals on the device diagnostics tab", %{conn: conn} do
+    uid = "test-device-mtr-dashboard-#{System.unique_integer([:positive])}"
+    now = DateTime.truncate(DateTime.utc_now(), :second)
+    trace_one_id = uuid_binary()
+    trace_two_id = uuid_binary()
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: uid,
+        type_id: 0,
+        hostname: "mtr-dashboard-host",
+        ip: "10.42.0.15",
+        is_available: true,
+        first_seen_time: now,
+        last_seen_time: now
+      }
+    ])
+
+    Repo.insert_all("mtr_traces", [
+      %{
+        id: trace_one_id,
+        time: now,
+        agent_id: "agent-mtr-1",
+        device_id: uid,
+        target: "10.42.0.15",
+        target_ip: "10.42.0.15",
+        target_reached: true,
+        total_hops: 6,
+        protocol: "icmp",
+        ip_version: 4,
+        created_at: now
+      },
+      %{
+        id: trace_two_id,
+        time: DateTime.add(now, -60, :second),
+        agent_id: "agent-mtr-1",
+        device_id: uid,
+        target: "10.42.0.15",
+        target_ip: "10.42.0.15",
+        target_reached: false,
+        total_hops: 9,
+        protocol: "icmp",
+        ip_version: 4,
+        error: "timeout",
+        created_at: DateTime.add(now, -60, :second)
+      }
+    ])
+
+    Repo.insert_all("mtr_hops", [
+      %{
+        id: uuid_binary(),
+        time: now,
+        trace_id: trace_one_id,
+        hop_number: 6,
+        addr: "10.42.0.15",
+        sent: 5,
+        received: 5,
+        loss_pct: 0.0,
+        avg_us: 12_000,
+        created_at: now
+      },
+      %{
+        id: uuid_binary(),
+        time: DateTime.add(now, -60, :second),
+        trace_id: trace_two_id,
+        hop_number: 9,
+        addr: "10.42.0.1",
+        sent: 5,
+        received: 2,
+        loss_pct: 60.0,
+        avg_us: 34_000,
+        created_at: DateTime.add(now, -60, :second)
+      }
+    ])
+
+    {:ok, view, _html} = live(conn, ~p"/devices/#{uid}?tab=mtr")
+    html = render_until(view, "Recent Availability Timeline")
+
+    assert html =~ "Reachability"
+    assert html =~ "Recent Availability Timeline"
+    assert html =~ "Reached"
+    assert html =~ "Unreachable"
+    assert html =~ "23.0ms"
+  end
+
+  test "shows MTR tab on default device details when diagnostics exist", %{conn: conn} do
+    uid = "test-device-mtr-tab-visible-#{System.unique_integer([:positive])}"
+    now = DateTime.truncate(DateTime.utc_now(), :second)
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: uid,
+        type_id: 0,
+        hostname: "mtr-tab-visible-host",
+        ip: "10.42.0.35",
+        is_available: true,
+        first_seen_time: now,
+        last_seen_time: now
+      }
+    ])
+
+    Repo.insert_all("mtr_traces", [
+      %{
+        id: uuid_binary(),
+        time: now,
+        agent_id: "agent-mtr-tab-visible",
+        device_id: uid,
+        target: "10.42.0.35",
+        target_ip: "10.42.0.35",
+        target_reached: true,
+        total_hops: 3,
+        protocol: "icmp",
+        ip_version: 4,
+        created_at: now
+      }
+    ])
+
+    {:ok, view, _html} = live(conn, ~p"/devices/#{uid}")
+
+    assert has_element?(view, "button[phx-click='switch_tab'][phx-value-tab='mtr']")
+
+    html =
+      view
+      |> element("button[phx-click='switch_tab'][phx-value-tab='mtr']")
+      |> render_click()
+
+    assert html =~ "Reachability"
+    assert html =~ "100.0%"
+    assert html =~ "Reached"
+  end
+
+  test "loads MTR data when patching the same device to the mtr tab", %{conn: conn} do
+    uid = "test-device-mtr-patch-#{System.unique_integer([:positive])}"
+    now = DateTime.truncate(DateTime.utc_now(), :second)
+
+    Repo.insert_all("ocsf_devices", [
+      %{
+        uid: uid,
+        type_id: 0,
+        hostname: "mtr-patch-host",
+        ip: "10.42.0.25",
+        is_available: true,
+        first_seen_time: now,
+        last_seen_time: now
+      }
+    ])
+
+    Repo.insert_all("mtr_traces", [
+      %{
+        id: uuid_binary(),
+        time: now,
+        agent_id: "agent-mtr-2",
+        device_id: uid,
+        target: "10.42.0.25",
+        target_ip: "10.42.0.25",
+        target_reached: true,
+        total_hops: 4,
+        protocol: "icmp",
+        ip_version: 4,
+        created_at: now
+      }
+    ])
+
+    {:ok, view, _html} = live(conn, ~p"/devices/#{uid}")
+    html = render_patch(view, ~p"/devices/#{uid}?tab=mtr")
+
+    assert html =~ "Reachability"
+    assert html =~ "100.0%"
+    assert html =~ "Reached"
+  end
+
+  defp uuid_binary do
+    Ecto.UUID.dump!(Ecto.UUID.generate())
+  end
+
+  defp manual_device_uid(ip) do
+    :sha256
+    |> :crypto.hash("manual:#{ip}")
+    |> Base.encode16(case: :lower)
+    |> String.slice(0, 32)
+  end
+
+  defp render_until(view, expected, timeout_ms \\ 2_000) do
+    deadline = System.monotonic_time(:millisecond) + timeout_ms
+    render_until(view, expected, deadline, nil)
+  end
+
+  defp render_until(view, expected, deadline, last_html) do
+    html = render(view)
+
+    cond do
+      html =~ expected ->
+        html
+
+      System.monotonic_time(:millisecond) >= deadline ->
+        last_html || html
+
+      true ->
+        Process.sleep(50)
+        render_until(view, expected, deadline, html)
+    end
+  end
+
+  defmodule RecordingSRQLStub do
+    @moduledoc false
+
+    @behaviour ServiceRadarWebNG.SRQLBehaviour
+
+    def query(query) when is_binary(query), do: query(query, %{})
+    def query(_query), do: {:error, :invalid_query}
+
+    def query(query, _opts) when is_binary(query) do
+      if pid = Application.get_env(:serviceradar_web_ng, :device_live_srql_test_pid) do
+        send(pid, {:srql_query, query})
+      end
+
+      cond do
+        String.contains?(query, "in:logs") ->
+          if delay_ms = Application.get_env(:serviceradar_web_ng, :device_live_log_query_delay_ms) do
+            Process.sleep(delay_ms)
+          end
+
+          {:ok, %{"results" => [], "pagination" => %{}}}
+
+        String.contains?(query, ~s|stats:"count() as total"|) ->
+          {:ok, %{"results" => [%{"total" => 42}], "pagination" => %{}}}
+
+        String.contains?(query, "rollup_stats:inventory_summary") ->
+          {:ok,
+           %{
+             "results" => [
+               %{
+                 "total" => 42,
+                 "available" => 40,
+                 "unavailable" => 2,
+                 "by_type" => [],
+                 "by_vendor" => []
+               }
+             ],
+             "pagination" => %{}
+           }}
+
+        true ->
+          {:ok,
+           %{
+             "results" => [
+               %{
+                 "uid" => "stub-device",
+                 "hostname" => "stub-device",
+                 "vendor_name" => "Ubiquiti",
+                 "is_available" => true
+               }
+             ],
+             "pagination" => %{}
+           }}
+      end
+    end
+
+    def query(_query, _opts), do: {:error, :invalid_query}
+
+    def query_request(%{"query" => query}) when is_binary(query), do: query(query, %{})
+    def query_request(_payload), do: {:error, :invalid_request}
+  end
+
+  defmodule NorthboundCatalogStub do
+    @moduledoc false
+
+    def eligible_device_actions(scope) do
+      notify({:northbound_device_actions, scope})
+      Application.get_env(:serviceradar_web_ng, :northbound_device_actions, [])
+    end
+
+    def eligible_interface_actions(scope) do
+      notify({:northbound_interface_actions, scope})
+      Application.get_env(:serviceradar_web_ng, :northbound_interface_actions, [])
+    end
+
+    defp notify(message) do
+      if pid = Application.get_env(:serviceradar_web_ng, :northbound_action_test_pid) do
+        send(pid, message)
+      end
+    end
+  end
+
+  defmodule NorthboundInvocationServiceStub do
+    @moduledoc false
+
+    def create_and_dispatch(attrs, opts) do
+      if pid = Application.get_env(:serviceradar_web_ng, :northbound_action_test_pid) do
+        send(pid, {:northbound_create_and_dispatch, attrs, opts})
+      end
+
+      {:ok, %{id: "018f2fd1-f0ff-7cf0-9dc0-000000000999"}}
+    end
+  end
+end

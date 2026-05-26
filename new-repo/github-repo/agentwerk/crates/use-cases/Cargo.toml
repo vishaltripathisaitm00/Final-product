@@ -1,0 +1,27 @@
+[package]
+name = "use-cases"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+agentwerk = { path = "../agentwerk" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal"] }
+serde_json = "1"
+reqwest = { version = "0.12", features = ["json"] }
+
+[[bin]]
+name = "deep-research"
+path = "src/deep_research/main.rs"
+
+[[bin]]
+name = "terminal-repl"
+path = "src/terminal_repl/main.rs"
+
+[[bin]]
+name = "divide-and-conquer"
+path = "src/divide_and_conquer/main.rs"
+
+[[bin]]
+name = "malware-scanner"
+path = "src/malware_scanner/main.rs"

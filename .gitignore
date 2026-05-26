@@ -1,0 +1,87 @@
+# Node / JS / TS build artifacts
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+build/
+**/build/
+.next/
+**/.next/
+.aether-runtime/
+**/.aether-runtime/
+.vite/
+**/.vite/
+coverage/
+**/coverage/
+
+# Rust build artifacts
+target/
+**/target/
+target-codex/
+**/target-codex/
+*.rlib
+*.rmeta
+fuzz/target/
+fuzz/Cargo.lock
+
+# Python envs and caches
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+**/.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.venv/
+**/.venv/
+venv/
+**/venv/
+env/
+**/env/
+*.egg-info/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+reports/
+
+# IDE / OS / System files
+.vscode/*
+!.vscode/settings.json
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Logs / temporary files
+*.log
+*.bak
+*.exe
+*.bin
+*.pid
+/tmp/
+
+# Secrets / env
+.env
+.env.*
+!.env.example
+!.env.backend.example
+
+# Large ML models & runtime caches
+.braincore/
+**/.braincore/
+.tooling/
+**/.tooling/
+
+# Backup Git folders to preserve history locally without committing them
+**/.git_backup/
+**/.gitattributes_backup
+
+# Ignore specifically files larger than 100MB that exceed GitHub's limit
+*en_US-ryan-high.onnx
+*.ext4
+agent_align_data_v3.json

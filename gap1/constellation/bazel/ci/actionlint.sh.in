@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+
+###### script header ######
+
+lib=$(realpath @@BASE_LIB@@) || exit 1
+stat "${lib}" >> /dev/null || exit 1
+
+# shellcheck source=../sh/lib.bash
+if ! source "${lib}"; then
+  echo "Error: could not find import"
+  exit 1
+fi
+
+actionlint=$(realpath @@ACTIONLINT@@)
+stat "${actionlint}" >> /dev/null
+shellcheck=$(realpath @@SHELLCHECK@@ || echo) # might not exist
+
+cd "${BUILD_WORKSPACE_DIRECTORY}"
+
+###### script body ######
+
+${actionlint} -shellcheck="${shellcheck}"

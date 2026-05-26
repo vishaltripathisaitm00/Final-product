@@ -1,0 +1,347 @@
+# Changelog
+
+> "History is written by the victors, changelogs are written by developers who broke something." - Winston Churchill (probably)
+
+All notable changes to this project will be documented in this file, or at least we'll try to remember to do so.
+
+## [Unreleased]
+
+### Changed
+
+- **SQL migrations** (`sqlite/` + `postgres/` embedded by `sqlx::migrate!`) live under **`kowalski-core/migrations/`**, not the repository root—required for **crates.io** packaging and shared with `kowalski_core::db::run_migrations`.
+
+## [1.2.0] - 2026-05-03
+
+> Workspace and crates **`1.2.0`**: Knowledge Compiler layout simplification (`debug/raw`, `debug/reports`, `debug/lint`, `debug/followups`, `agents_log`), horde HTTP artifact conventions, GitHub-aware ingest, and operator docs/UI updates (full list below).
+
+### Added
+
+- **Knowledge Compiler:** [`examples/knowledge-compiler/AGENTS.md`](examples/knowledge-compiler/AGENTS.md) operator guide (`GITHUB_TOKEN`, MCP vs CLI).
+- **GitHub-aware URL fetch** as an **internal tool** in `kowalski-core`: [`tools/internal/github.rs`](kowalski-core/src/tools/internal/github.rs) (README API + `raw.githubusercontent.com`, optional `GITHUB_TOKEN`, plain-HTTP fallback). **HTML → readable Markdown** heuristics in [`tools/internal/web.rs`](kowalski-core/src/tools/internal/web.rs); ingest bundling moved to [`source_bundle.rs`](kowalski-core/src/source_bundle.rs) so **`kowalski-cli` stays an executor**. **`KOWALSKI_AGENT_APP_ROOT`** overrides the dev-only default app path. See **Tool sources** / **Strict boundaries** in AGENTS files.
+- **Obsidian operator flow (paste-first):** each run ends with **`workdir/PASTE_ME.md`** (and **`run_finished.paste_for_obsidian`** in the UI) — one markdown block for copy-paste. All intermediate pipeline output (ingest, wiki, reports, scratch) is under **`workdir/debug/`**. **Horde Run** panel: **Copy to clipboard**.
+- **Concept wikilink repair** extends to concept→concept links with reciprocal **Related Concepts** backlinks.
+- **Operator UI:** root + `ui/` + `kowalski-core` **AGENTS** now state UI-first smoke acceptance (Horde / Federation / Chat); Federation panel help text updated for `agent-app` + Horde tab (removed stale `extension run`).
+- **`ui/README.md`:** **Operator smoke checklist (~2 minutes)** (Home, Chat, Federation **Start All**, Horde **Run Horde**, optional registry refresh).
+- **Horde workdir:** `POST /api/hordes/{horde_id}/clean-workdir` runs the same filesystem cleanup as **clean on startup** (removes `debug/`, legacy top-level `raw/` / `wiki/` / `scratch/`, `agents_log/`, and workdir `PASTE_ME.md`). Vue **Horde Run** and **Federation → Horde cards** include an inline **Clean now** control next to “Clean on startup”. After a successful clean, the UI starts a **new Chat** session (`POST /api/chat/reset`), matching sidebar **New conversation**.
+
+### Fixed
+
+- **`markdown_pipeline` normalization:** for non-empty LLM output, optional `normalize_sections` no longer appends extra `##` headings using substring checks — models that use emoji or alternate titles (e.g. `## 📝 TL;DR` instead of `## TL;DR`) were falsely treated as “missing” sections, which duplicated headings and injected `normalize_fallback` text (e.g. “Model output was empty…”) into otherwise valid handoff files. Synthesis from **truly** empty output is unchanged.
+- **HTML → markdown (internal web ingest):** `<a href="…">` is converted to **`[text](url)`** before tag stripping so hyperlinks survive the heuristic HTML pass (plain tag removal previously dropped URLs entirely).
+- **`agent-app worker`** (federation SSE): the blocking HTTP client used the default **30s** request timeout, so idle **`GET /api/federation/stream`** reads failed and stderr showed `federation stream decode warning (ignored): error decoding response body` (reqwest’s misleading label for that timeout). The stream client now disables that timeout for the long-lived connection.
+
+### Changed
+
+- **Knowledge Compiler:** ingest bundles live under **`workdir/debug/raw/`** (was **`debug/raw/sources/`**); **`kowalski_core::source_bundle`**, `agent-app`, and example docs updated.
+- **Knowledge Compiler:** removed the **`debug/derived/**` tree — ask output is **`workdir/debug/reports/`**, Marp/slides prompts use **`debug/slides/`**; `agent-app`, **`agents/ask.md`**, prompts, and README updated. Horde startup cleanup no longer references top-level **`derived/`** or legacy **`derived/obsidian-paste.md`**.
+- **Knowledge Compiler:** lint report path is **`workdir/debug/lint/`** (was **`debug/derived/lint/`**); `agent-app`, **`agents/lint.md`**, and prompts updated accordingly.
+- **Horde HTTP:** follow-up markdown and managed worker log directories are fixed paths under **`workdir`** defined as **`FOLLOWUP_ARTIFACT_REL`** (`debug/followups/`) and **`AGENTS_LOG_REL`** (`agents_log/`) in [`kowalski/src/horde.rs`](kowalski/src/horde.rs) (not `horde.md` frontmatter).
+- **Knowledge Compiler / `agent-app`:** **`main-agent.md` removed** — CLI **`list` / `validate` / `run` / `worker`** now read **`horde.md`** + **`agents/*.md`** (same source as the server). Removed unused **`kc.research`** agent, prompts, and investigation template from the example.
+- **Knowledge Compiler / `.gitignore`:** local **`agent-app run`** uses **`examples/knowledge-compiler/output/{PASTE_ME.md,debug/}`** (same default workdir as **`horde.md`**). Ignore rules target **`output/`** only.
+- **Knowledge Compiler:** removed optional **external mdBook vault** wiring from `agent_app_ops` (no `external_vault_root` / corpus injection / `EXTERNAL_VAULT_MERGED.md` / `mdbook-summary-suggestion.md`).
+- CI: added **`docs`** job (Lychee markdown link check, offline). Local: **`just docs-links`** / `./scripts/docs-linkcheck.sh`.
+- Added **`.lychee.toml`**, **`justfile`**, **`scripts/docs-linkcheck.sh`**, root **`LICENSE`** (MIT), and **`CONTRIBUTING.md`**.
+- Added docs governance: **`docs/GOVERNANCE.md`** plus governance references in docs index.
+- Added architecture snapshots: **`docs/architecture_v02.md`**, **`docs/architecture_v03_future.md`**, and Excalidraw sources under `docs/img/`.
+- Consolidated legacy AGENTS content into **`docs/purgatory/legacy_v1.1.0.md`** and replaced inline legacy blocks with pointers.
+- **Horde / ACL:** `run_finished.paste_for_obsidian` is renamed to **`handoff_markdown`** (serde still accepts the old JSON key when deserializing). Generic server defaults no longer assume Obsidian or the Knowledge Compiler narrative; per-app copy belongs in each **`horde.md`**.
+- **`agent-app` markdown stages:** local and federation **`compile` / `ask` / …** workers share **`kowalski_core::markdown_pipeline`** (`context_paths`, `@artifact@`, `@step:name@`, per-stage **`output`**, optional **`normalize_*`**). Rust no longer runs wiki repair, index rebuild, or **`write_paste_me_file`** — final deliverable shape is whatever the last stage’s prompt writes (the KC example ends with **`PASTE_ME.md`** as `agents/lint.md` `output`). **`horde.md`** **`delivery_*`** fields remain for server/UI copy; the sample manifest dropped unused **`handoff_*`** keys.
+- **LLM / operator UX:** Ollama and **OpenAI-compatible** providers now attach the same style of **“what to check”** hints (API base, model, key, network). [`kowalski-core/src/llm/provider.rs`](kowalski-core/src/llm/provider.rs) documents the convention for future **`LLMProvider`** implementations. **`agent-app`** `chat_no_tools` preserves the server error body on failed **`POST /api/chat`**; CLI **`friendly_http_status_error`** adds Ollama-specific hints for HTTP 5xx on `/api/chat`.
+
+## [1.1.0] - 2026-04-30
+
+> Horde-first release line: Knowledge Compiler app workflow, markdown-defined multi-agent orchestration, federation worker/delegate loop, and operator visibility upgrades.
+
+### Added
+
+- **Knowledge Compiler horde workflow** as the first federation-oriented app path (`examples/knowledge-compiler`), including reproducible ingest -> compile -> ask -> lint runs and proof-run instructions.
+- **Markdown-defined agent orchestration** (`main-agent.md` + `agents/*.md`) with CLI operators to list, validate, and run app-defined sub-agent pipelines.
+- **Federation app execution loop** for delegated horde work: task delegation, worker execution, progress publishing, and structured task results with artifact paths.
+- **Operator-facing observability** for federation runs in the Vue UI, including step-by-step task progress events and final artifact delivery visibility.
+
+### Changed
+
+- **Documentation line moved to 1.1.0** across workspace and crate READMEs/roadmaps, with explicit summary of what changed between `1.0.0` and `1.1.0` for the horde workflow.
+- **Knowledge Compiler runtime UX** now supports natural-language extension entry, serialized sub-agent execution trace output, and clearer end-of-run artifact reporting.
+
+### Documentation
+
+- Added **`docs/README.md`** (index), **`docs/OVERVIEW_1_1.md`** (1.1.x narrative), and **`docs/purgatory/`** for superseded articles and legacy static HTML.
+- Updated **`docs/article_memory.md`**, **`docs/memory_architecture.md`**, **`docs/article_tooling.md`**, and **`docs/key_technology.md`** for **`TemplateAgent`** / **`kowalski-core`** naming and current memory stack wording.
+- Corrected **per-crate `ROADMAP.md`** files (version **1.1.0**; CLI vs **`kowalski`** HTTP responsibilities).
+
+
+## [1.0.0] - 2026-04-12
+
+> First **1.x** line: consolidated crates, operator CLI + Vue UI, MCP (HTTP/SSE + DataFusion server), optional Postgres/pgvector/AGE, federation hooks.
+
+### Added
+
+- **Workspace version 1.0.0** for `kowalski-core`, `kowalski-cli`, `kowalski`, `kowalski-mcp-datafusion`, and the Vue **operator UI** (`ui/`).
+- **HTTP API** (`kowalski`): chat, chat stream, tool-aware streaming via **`tools_stream`** on **`POST /api/chat/stream`** (tokens only after tool execution in the same request); graph status and **`POST /api/graph/cypher`** (Apache AGE) when built with **`--features postgres`**.
+- **Vue Chat:** checkbox **Tool-aware stream** (`tools_stream`).
+- **CI:** `pgvector/pgvector:pg16` for default Postgres tests; **`apache/age:release_PG16_1.6.0`** job for **`postgres_age_cypher`** integration test; **`kowalski-cli`** build with **`postgres`** feature.
+- **`kowalski-mcp-datafusion`:** Streamable HTTP MCP server over CSV/Parquet (DataFusion).
+
+### Changed
+
+- **Cargo feature `postgres`:** PostgreSQL + **`pgvector`** are **optional**. The feature enables `sqlx/postgres`, optional **`pgvector`**, and **`pgvector/sqlx`** (vector types for SQLx). Default builds omit them. Enable with `cargo build -p kowalski-core --features postgres`, `cargo build -p kowalski-cli --features postgres`, or `cargo build -p kowalski --features full` (includes CLI + postgres). If `memory.database_url` is `postgres://…` without the feature, configuration returns a clear error.
+- **Semantic memory (Tier 3) + Postgres:** When **`memory.database_url`** is **`postgres://…`**, semantic tier uses **`PostgresSemanticStore`** ([`semantic_pg.rs`](kowalski-core/src/memory/semantic_pg.rs)): tables **`semantic_memory`** / **`semantic_relation`** ([`003_semantic_memory.sql`](kowalski-core/migrations/postgres/003_semantic_memory.sql)), **pgvector** cosine distance (`<=>`). **`MemoryProvider::retrieve`** embeds the query via **`LLMProvider`** and runs SQL similarity (with `ILIKE` fallback). New config **`memory.embedding_vector_dimensions`** (default **768**, must match `vector(N)` in the migration). Depends on **`pgvector`** crate. In-process **`SemanticStore`** remains the default when no Postgres URL.
+- **Episodic memory (Tier 2):** Replaced **RocksDB** with **`sqlx`** + **`episodic_kv`**: default is a **local SQLite file** under `episodic_path` (directory → `episodic.sqlite`, or an explicit `.sqlite`/`.db`). Optional **`postgres://…`** in `memory.database_url` uses the same JSON rows in **PostgreSQL** (`kowalski-core/migrations/postgres/002_episodic_kv.sql`). **`EpisodicBuffer::open(&MemoryConfig, …)`**, **`Consolidator::new(&MemoryConfig, …)`** (async); **`consolidate`** runs SQL migrations when `database_url` is set.
+- **Semantic memory relations:** Replaced **`petgraph`** with a **`HashMap<String, Vec<(String, String)>>`** (subject → outgoing `(predicate, object)` edges). Same behavior for the current query pattern; **one fewer dependency**; no graph crate—only `std`. See [`docs/DESIGN_MEMORY_AND_DEPENDENCIES.md`](docs/DESIGN_MEMORY_AND_DEPENDENCIES.md).
+
+### Documentation
+
+- Documented **memory stack rationale**: **Qdrant** was used in an **initial proof of concept** for semantic memory; the **ongoing goal** is a **simple, robust, dependency-light** default with **minimal moving parts**. Canonical write-up: [`docs/DESIGN_MEMORY_AND_DEPENDENCIES.md`](docs/DESIGN_MEMORY_AND_DEPENDENCIES.md). Linked from root and component `AGENTS.md`, READMEs, memory articles, and rebuild notes.
+- Refreshed **README.md**, **AGENTS.md**, **ROADMAP.md** (root and key sub-crates).
+
+[1.2.0]: https://github.com/yarenty/kowalski/releases/tag/1.2.0
+[1.1.0]: https://github.com/yarenty/kowalski/releases/tag/1.1.0
+[1.0.0]: https://github.com/yarenty/kowalski/releases/tag/1.0.0
+
+## [0.5.2] - 2024-07-06
+
+> "Version 0.5.2: Now with a memory like an elephant (but less likely to trample your data)."
+
+### 🧠 Added
+- **Memory Module: The Brain Arrives!**
+  - Introduced the shiny new `kowalski-memory` module, giving agents the power to remember, forget, and reminisce about the good old days (i.e., previous prompts).
+  - Supports **all 3 types of memory**:
+    - **Episodic Memory:** For remembering what just happened ("Did I already answer that?").
+    - **Semantic Memory:** For storing facts, concepts, and trivia ("Paris is the capital of France, and so is every other AI's favorite example.").
+    - **Working Memory:** For short-term, in-the-moment reasoning ("What was I doing again?").
+  - Modular, extensible, and ready for future memory experiments (or existential crises).
+
+### 🏁 Benchmarking: Kowalski vs. LangChain
+- **Initial Benchmark Suite:**
+  - Added a set of benchmarking scenarios to compare Kowalski's performance and reasoning against LangChain.
+  - Benchmarks cover simple LLM calls, tool use, memory retrieval, and CSV analysis.
+  - Results logged for both frameworks—let the games (and the bragging) begin!
+
+### 🛠️ Improved
+- Documentation updates for the new memory module and benchmarking process.
+- Minor bug fixes and performance tweaks (because every release needs a few of these).
+
+## [0.5.1] - 2024-07-01
+
+> "Version 0.5.1: Now with 42% more reactivity and a filesystem that actually listens to you."
+
+### ✨ Added
+- **React-Style Tool Processing for All Agents:**
+  - Agents now process tool calls in a React-like, stepwise fashion (think: "thought, tool, action, repeat").
+  - Enables more dynamic, context-aware, and multi-step reasoning for all agent types.
+  - Tool outputs are now seamlessly integrated into agent responses—no more "tool says hi, agent ignores it" moments.
+
+- **New Filesystem Tools (`fs`):**
+  - Added a suite of pluggable filesystem tools for reading, writing, listing, and manipulating files and directories.
+  - Agents can now interact with the local filesystem in a safe, modular way (no more "accidentally deleted the project" moments... probably).
+  - Unified interface for file operations across all agents.
+
+- **Data-Agent: Now Fully Operational:**
+  - The `kowalski-data-agent` is now feature-complete and ready for data wrangling.
+  - Supports CSV, tabular, and structured data analysis out of the box.
+  - Improved error handling, configuration, and extensibility for custom data workflows.
+
+### 🛠️ Improved
+- Enhanced agent orchestration logic for better multi-step tool use.
+- Unified tool API across all agent modules for easier extension and maintenance.
+- Documentation updates for new tools and agent capabilities.
+
+## [0.5.0] - 2024-06-29
+
+> "Version 0.5.0: The Great Kowalski Restructurization. Now with 100% more modules!"
+
+### 🚀 Major Release: Modular Kowalski
+- **Project Restructurization:**
+  - Split the codebase into clear, separate modules:
+    - `kowalski-core`: Foundational types, agent abstractions, conversation, roles, configuration, error handling, and toolchain logic.
+    - `kowalski-agent-template`: Flexible agent base, builder, and ready-to-use templates for rapid agent development.
+    - `kowalski-tools`: Pluggable tools for code, data, web, and document analysis.
+    - `kowalski-federation`: (WIP) Multi-agent orchestration, registry, and federation protocols.
+    - Specific agents (e.g., academic, code, data, web) now live in their own crates.
+  - Each module now has its own README and clear documentation.
+  - Lays the groundwork for future multi-agent, federated, and plugin-based development.
+
+### 🏗️ Architecture
+- **Separation of Concerns:** Each module is now responsible for a single aspect of the system, making the codebase easier to maintain, extend, and test.
+- **Extensibility:** New agents, tools, and federation protocols can be added without touching the core logic.
+- **Documentation:** All major modules now have comprehensive, modern README files.
+
+### 🧪 Federation (Experimental)
+- Initial implementation of `kowalski-federation` for multi-agent orchestration.
+- Open questions remain about protocol selection (A2A, ACP, MCP, or custom).
+- Marked as UNDER CONSTRUCTION—expect rapid changes and design discussions.
+
+### 🧰 Tools
+- All tools (code, data, web, document) are now in `kowalski-tools` and can be plugged into any agent.
+
+### 🧑‍💻 Agent Templates
+- `kowalski-agent-template` provides a builder and templates for fast custom agent creation.
+- General and research agent templates included as examples.
+
+### 🗃️ Other
+- Updated and unified dependency management across all modules.
+- Improved test coverage and modular test structure.
+- Cleaned up legacy code, TODOs, and dead ends from previous versions.
+
+---
+
+## [0.3.0] - 2024-03-10
+
+> "Version 0.3.0: Because 0.2.0 wasn't confusing enough." - A Version Control Enthusiast
+
+### 🎭 Added
+- **CLI Interface** (because typing commands is more fun than clicking buttons):
+  - `kowalski chat`: Talk to your AI without all the fancy UI
+  - `kowalski academic`: Analyze papers without actually reading them
+  - `kowalski model`: Manage your AI models like a pro
+  - Command-line arguments that make sense (for once)
+  - Helpful error messages (they're still errors, but at least they're helpful)
+
+### 🔧 Changed
+- Completely revamped command-line interface (it's not just a bunch of flags anymore)
+- Improved model management commands (your AI models are now properly domesticated)
+- Enhanced error handling in CLI (because users deserve to know what they did wrong)
+- Better streaming response handling (watch your AI think in real-time, now with better formatting)
+
+### 🐛 Fixed
+- CLI argument parsing issues (now it actually understands what you're trying to say)
+- Model management command errors (your models won't disappear into the void anymore)
+- Response streaming formatting (no more broken lines or missing characters)
+- Various "it works on my machine" issues (it still might not work on yours, but at least we tried)
+
+### 📚 Documentation
+- Added CLI usage examples (because reading the code is so last year)
+- Updated README with command-line instructions (they're actually useful this time)
+- Added command help messages (they're sarcastic, but they work)
+- Improved error messages (they're still errors, but at least they're funny)
+
+### 🔬 Technical Debt
+- Replaced quick CLI hacks with slightly more sophisticated CLI hacks
+- Moved CLI-related TODOs to actual GitHub issues
+- Pretended to understand command-line argument parsing better
+
+### 🎯 Dependencies
+- Added `clap` for proper CLI argument parsing (because parsing strings manually is so 2010)
+- Updated other dependencies (because old code is like old milk - it smells bad)
+- Removed deprecated dependencies (they served us well, but it's time to move on)
+
+## [0.2.0] - 2024-03-09
+
+> "The best time to write a changelog is when you make the changes. The second best time is right before a release when you've forgotten everything you did." - Ancient Developer Proverb
+
+### 🎭 Added
+- **New Agents** (because one AI personality wasn't enough):
+  - `GeneralAgent`: Your friendly neighborhood AI with a dash of sass
+  - `ToolingAgent`: The Swiss Army knife of web research
+  - `AcademicAgent`: The one that actually reads the papers
+
+- **Tool System** (like Batman's utility belt, but for AI):
+  - Web browsing capabilities (because opening Chrome is too mainstream)
+  - DuckDuckGo integration (Google who?)
+  - HTML parsing with multiple fallback strategies
+  - Dynamic content handling (JavaScript can't hide from us anymore)
+  - Rate limiting (to avoid angry emails from server admins)
+
+- **Examples** (because documentation is better with code):
+  - `model_manager`: Herding your AI models like cats
+  - `academic_research`: Making research papers readable again
+  - `web_research`: Like having a very fast research assistant
+  - `web_search`: For when typing in a browser is too much work
+  - `web_dynamic`: Handling modern web apps like a pro
+  - `web_static`: Old-school HTML scraping
+  - `general_chat`: When you just want to chat with a sarcastic AI
+
+### 🔧 Changed
+- Completely revamped agent architecture (it's not spaghetti code anymore, we promise)
+- Improved conversation management (your AI won't forget things... as often)
+- Enhanced streaming responses (watch your AI think in real-time)
+- Better error handling (because things will go wrong, we just handle it better now)
+
+### 🐛 Fixed
+- Memory leaks in conversation handling (your RAM can thank us later)
+- Race conditions in async operations (time is now properly wibbly-wobbly)
+- Various "it works on my machine" issues
+- That one bug that nobody could reproduce but everyone complained about
+
+### 📚 Documentation
+- Added sarcastic comments throughout the codebase
+- Created actually useful examples (a rare achievement)
+- Updated README with proper setup instructions
+- Added this CHANGELOG (because git log was getting boring)
+
+### 🔬 Technical Debt
+- Replaced quick hacks with slightly more sophisticated hacks
+- Moved TODOs to actual GitHub issues
+- Pretended to understand async/await better
+
+### 🎯 Dependencies
+- Updated all the things (except the ones that would break everything)
+- Added more crates (because why solve problems yourself?)
+- Removed deprecated dependencies (they served us well)
+
+## [0.1.0] - 2024-03-07
+
+### Added
+- Initial release
+- Basic Ollama integration
+- Proof that we could make it work
+- A lot of hopes and dreams
+
+> "Change is inevitable, except from a vending machine." - Robert C. Gallagher
+
+> "Version numbers are like birthdays - they keep increasing but nothing really changes." - A Cynical Developer
+
+### Added
+- Basic agent functionality (because talking to machines wasn't complicated enough)
+- Multiple model support (because one AI model isn't confusing enough)
+- Conversation management (like herding cats, but with more JSON)
+- Role-based interactions (giving AI personalities, what could go wrong?)
+- PDF and text file support (because copy-pasting was too mainstream)
+- Streaming responses (watch your AI think in real-time, it's like watching paint dry but more expensive)
+- Configuration system (because hardcoding values is too simple)
+- Error handling (because we're optimists who plan for the worst)
+
+### Features
+- Implemented `Agent` struct (it's like a digital pet, but less cuddly)
+- Added `ModelManager` for handling Ollama models (your personal AI zookeeper)
+- Created `Role`, `Audience`, and `Preset` enums (because we love pretending our AI has a personality)
+- Added `PdfReader` and `PaperCleaner` utilities (because PDFs are like onions - they have layers and make you cry)
+- Implemented conversation history (because AIs need memories too)
+- Added streaming support (for those who enjoy watching their CPU melt in real-time)
+
+### Technical Debt
+- "TODO" comments that will definitely be addressed in the next version (narrator: they won't)
+- Some magic numbers that seemed like a good idea at 3 AM
+- Documentation that assumes the reader can read minds
+- Error messages that are more cryptic than your ex's texts
+
+### Known Issues
+- Sometimes the AI gets philosophical (we're working on reducing its exposure to existential literature)
+- Configuration files multiply like rabbits in the wrong directory
+- Error messages occasionally include Shakespeare quotes (we suspect the AI is going through a literature phase)
+- The code works (this is suspicious and under investigation)
+
+> "It's not a bug, it's an undocumented feature." - Anonymous  
+> "The code is more what you'd call 'guidelines' than actual rules." - Pirates of the Caribbean, probably
+
+### Dependencies
+- Added every crate that looked interesting on crates.io
+- Removed half of them because they were causing conflicts
+- Added them back because the errors were worse
+- Settled on a set that mostly works (fingers crossed)
+
+### Documentation
+- Added comments that range from "obviously redundant" to "cryptically useless"
+- Created a README that nobody will read
+- Added docstrings that are more entertaining than informative
+- Included examples that work 60% of the time, every time
+
+> "Documentation is like true love - it exists, but it's hard to find." - A Documentation Writer
+> "The only thing worse than no documentation is wrong documentation." - A Frustrated Developer
+
+[0.5.2]: https://github.com/yarenty/kowalski/releases/tag/0.5.2 
+[0.5.1]: https://github.com/yarenty/kowalski/releases/tag/0.5.1 
+[0.5.0]: https://github.com/yarenty/kowalski/releases/tag/0.5.0 
+[0.2.0]: https://github.com/yarenty/kowalski/releases/tag/0.2.0 
+[0.1.0]: https://github.com/yarenty/kowalski/releases/tag/0.1.0 

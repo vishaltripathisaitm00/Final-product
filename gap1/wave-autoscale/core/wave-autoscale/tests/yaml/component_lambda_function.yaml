@@ -1,0 +1,10 @@
+---
+kind: ScalingComponent
+id: lambda_function
+component_kind: aws-lambda
+metadata:
+  region: ap-northeast-3
+  access_key: {{ env.access_key }}
+  secret_key: {{ env.secret_key }}
+  function_name: test-lambda-function
+  qualifier: latest

@@ -1,0 +1,330 @@
+//! Raft node container and lifecycle management.
+//!
+//! The [`Node`] struct acts as a host for a Raft consensus participant,
+//! coordinating between the core protocol implementation (provided by `d-engine-core`)
+//! and external subsystems:
+//!
+//! ## Key Responsibilities
+//! - Manages the Raft finite state machine lifecycle
+//! - Maintains node readiness state for cluster coordination
+//! - Executes the main event processing loop inside Raft
+//!
+//! ## Example Usage
+//! ```ignore
+//! let node = NodeBuilder::new(node_config).start().await?;
+//! tokio::spawn(async move {
+//!     node.run().await.expect("Raft node execution failed");
+//! });
+//! ```
+
+mod builder;
+pub use builder::*;
+
+mod leader_notifier;
+pub(crate) use leader_notifier::*;
+
+#[doc(hidden)]
+mod type_config;
+use tracing::info;
+#[doc(hidden)]
+pub use type_config::*;
+
+/// Test Modules
+#[cfg(test)]
+mod builder_test;
+#[cfg(test)]
+mod node_test;
+#[cfg(test)]
+mod test_helpers;
+
+use std::fmt::Debug;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
+
+use d_engine_core::Membership;
+use d_engine_core::Raft;
+use d_engine_core::RaftEvent;
+use d_engine_core::RaftNodeConfig;
+use d_engine_core::Result;
+use d_engine_core::TypeConfig;
+use d_engine_core::alias::MOF;
+#[cfg(feature = "watch")]
+use d_engine_core::watch::WatchRegistry;
+use tokio::sync::Mutex;
+use tokio::sync::mpsc;
+use tokio::sync::watch;
+
+/// Raft consensus node
+///
+/// Represents a single node participating in a Raft cluster.
+/// Coordinates protocol execution, storage, and networking.
+///
+/// Created via [`NodeBuilder`].
+///
+/// # Running the Node
+///
+/// ```rust,ignore
+/// let node = builder.start()?;
+/// node.run().await?;  // Blocks until shutdown
+/// ```
+pub struct Node<T>
+where
+    T: TypeConfig,
+{
+    pub(crate) node_id: u32,
+    pub(crate) raft_core: Arc<Mutex<Raft<T>>>,
+
+    // Cluster Membership
+    pub(crate) membership: Arc<MOF<T>>,
+
+    // Network & Storage events, (copied from Raft)
+    // TODO: find a better solution
+    pub(crate) event_tx: mpsc::Sender<RaftEvent>,
+
+    // Client commands (drain-driven)
+    pub(crate) cmd_tx: mpsc::Sender<d_engine_core::ClientCmd>,
+
+    pub(crate) ready: AtomicBool,
+
+    /// Notifies when RPC server is ready to accept requests
+    pub(crate) rpc_ready_tx: watch::Sender<bool>,
+
+    /// Notifies when leader is elected (includes leader changes)
+    pub(crate) leader_notifier: LeaderNotifier,
+
+
+    pub(crate) membership_rx: watch::Receiver<crate::membership::MembershipSnapshot>,
+
+    /// Raft node config
+    pub(crate) node_config: Arc<RaftNodeConfig>,
+
+    /// Optional watch registry for watcher registration
+    /// When None, watch functionality is disabled
+    #[cfg(feature = "watch")]
+    pub(crate) watch_registry: Option<Arc<WatchRegistry>>,
+
+    /// Watch dispatcher task handle (keeps dispatcher alive)
+    #[cfg(feature = "watch")]
+    pub(crate) _watch_dispatcher_handle: Option<tokio::task::JoinHandle<()>>,
+
+    /// State machine worker thread handle (dedicated OS thread, not a tokio task).
+    /// Wrapped in Mutex so run(&self) can take it for joining after Raft loop exits,
+    /// ensuring `Arc<DB>` is released before run() returns.
+    pub(crate) sm_worker_handle: std::sync::Mutex<Option<std::thread::JoinHandle<()>>>,
+
+
+    pub(crate) _commit_handler_handle: Option<tokio::task::JoinHandle<()>>,
+
+    /// Lease cleanup task handle (background TTL cleanup)
+    pub(crate) _lease_cleanup_handle: Option<tokio::task::JoinHandle<()>>,
+
+    /// Shutdown signal for graceful termination
+    pub(crate) shutdown_signal: watch::Receiver<()>,
+}
+
+impl<T> Debug for Node<T>
+where
+    T: TypeConfig,
+{
+    fn fmt(
+        &self,
+        f: &mut std::fmt::Formatter<'_>,
+    ) -> std::fmt::Result {
+        f.debug_struct("Node").field("node_id", &self.node_id).finish()
+    }
+}
+impl<T> Node<T>
+where
+    T: TypeConfig,
+{
+    /// Starts and runs the Raft node's main execution loop.
+    ///
+    /// # Workflow
+    /// Strategy-based bootstrap depending on node type:
+    /// - **Learner**: Skip cluster ready check, join cluster after warmup
+    /// - **Voter**: Wait for cluster ready, then warmup connections
+    ///
+    /// Both paths converge to the Raft event processing loop.
+    ///
+    /// # Errors
+    /// Returns `Err` if any bootstrap step or Raft execution fails.
+    ///
+    /// # Example
+    /// ```ignore
+    /// let node = Node::new(...);
+    /// tokio::spawn(async move {
+    ///     node.run().await.expect("Node execution failed");
+    /// });
+    /// ```
+    pub async fn run(&self) -> Result<()> {
+        let mut shutdown_signal = self.shutdown_signal.clone();
+        shutdown_signal.borrow_and_update();
+
+        // Strategy pattern: bootstrap based on node type
+        if self.node_config.is_learner() {
+            self.run_as_learner(&mut shutdown_signal).await?;
+        } else {
+            self.run_as_voter(&mut shutdown_signal).await?;
+        }
+
+        // Start Raft main loop.
+        // Note: IO thread is closed inside Raft::run() on shutdown before returning.
+        self.start_raft_loop().await?;
+
+        // Shutdown in reverse startup order: join sm-worker thread first so its
+        // Arc<DB> clone is dropped before we return, releasing the RocksDB LOCK.
+        let handle = self.sm_worker_handle.lock().unwrap().take();
+        if let Some(handle) = handle {
+            tokio::task::spawn_blocking(move || {
+                let _ = handle.join();
+            })
+            .await
+            .ok();
+        }
+
+        Ok(())
+    }
+
+    /// Learner bootstrap: skip cluster ready check, join after warmup.
+    async fn run_as_learner(
+        &self,
+        shutdown: &mut watch::Receiver<()>,
+    ) -> Result<()> {
+        info!("Learner node bootstrap initiated");
+
+        // Set RPC ready immediately (no cluster wait needed)
+        self.set_rpc_ready(true);
+
+        // Warm up connections
+        self.warmup_with_shutdown(shutdown).await?;
+
+        // Join cluster as learner
+        let raft = self.raft_core.lock().await;
+        info!(%self.node_config.cluster.node_id, "Learner joining cluster");
+        raft.join_cluster().await?;
+        drop(raft); // Release lock before entering main loop
+
+        Ok(())
+    }
+
+    /// Voter bootstrap: wait for cluster ready, then warmup.
+    async fn run_as_voter(
+        &self,
+        shutdown: &mut watch::Receiver<()>,
+    ) -> Result<()> {
+        info!("Voter node bootstrap initiated");
+
+        // Wait for cluster ready
+        tokio::select! {
+            result = self.membership.check_cluster_is_ready() => result?,
+            _ = shutdown.changed() => {
+                info!("Shutdown during cluster ready check");
+                return Ok(());
+            }
+        }
+
+        // Set RPC ready after cluster is healthy
+        self.set_rpc_ready(true);
+
+        // Warm up connections
+        self.warmup_with_shutdown(shutdown).await
+    }
+
+    /// Warm up peer connections with shutdown handling.
+    async fn warmup_with_shutdown(
+        &self,
+        shutdown: &mut watch::Receiver<()>,
+    ) -> Result<()> {
+        tokio::select! {
+            result = self.membership.pre_warm_connections() => result?,
+            _ = shutdown.changed() => {
+                info!("Shutdown during connection warmup");
+                return Ok(());
+            }
+        }
+        Ok(())
+    }
+
+    /// Start Raft main loop.
+    async fn start_raft_loop(&self) -> Result<()> {
+        let mut raft = self.raft_core.lock().await;
+        raft.run().await
+    }
+
+    /// Marks the node's RPC server as ready to accept requests.
+    ///
+    /// # Parameters
+    /// - `is_ready`: When `true`, marks RPC server as ready. When `false`, marks server as
+    ///   temporarily unavailable.
+    ///
+    /// # Note
+    /// This indicates the RPC server is listening, NOT that leader election is complete.
+    /// Use `leader_change_notifier()` to wait for leader election.
+    ///
+    /// # Usage
+    /// Called internally after RPC server starts and cluster health check passes.
+    pub(crate) fn set_rpc_ready(
+        &self,
+        is_ready: bool,
+    ) {
+        info!("Set node RPC server ready: {}", is_ready);
+        self.ready.store(is_ready, Ordering::SeqCst);
+        // Notify waiters that RPC server is ready
+        let _ = self.rpc_ready_tx.send(is_ready);
+    }
+
+    /// Checks if the node's RPC server is ready to accept requests.
+    ///
+    /// # Returns
+    /// `true` if the RPC server is operational and listening,
+    /// `false` otherwise.
+    ///
+    /// # Note
+    /// This does NOT indicate leader election status. Use `leader_change_notifier()` for that.
+    pub(crate) fn is_rpc_ready(&self) -> bool {
+        self.ready.load(Ordering::Acquire)
+    }
+
+    /// Returns a receiver for leader change notifications.
+    ///
+    /// Subscribe to be notified when:
+    /// - First leader is elected (initial election)
+    /// - Leader changes (re-election)
+    /// - No leader exists (during election)
+    ///
+    /// # Performance
+    /// Event-driven notification, <1ms latency
+    ///
+    /// # Example
+    /// ```ignore
+    /// let mut leader_rx = node.leader_change_notifier();
+    /// while leader_rx.changed().await.is_ok() {
+    ///     if let Some(info) = leader_rx.borrow().as_ref() {
+    ///         println!("Leader: {} (term {})", info.leader_id, info.term);
+    ///     }
+    /// }
+    /// ```
+    pub fn leader_change_notifier(&self) -> watch::Receiver<Option<crate::LeaderInfo>> {
+        self.leader_notifier.subscribe()
+    }
+
+
+    ///
+    /// Returns a `watch::Receiver` that fires whenever a `ConfChange` entry
+
+    /// without waiting for a change.
+    pub fn membership_change_notifier(
+        &self
+    ) -> watch::Receiver<crate::membership::MembershipSnapshot> {
+        self.membership_rx.clone()
+    }
+
+    /// Returns this node's unique identifier.
+    ///
+    /// Useful for logging, metrics, and integrations that need to identify
+    /// which Raft node is handling operations.
+    pub fn node_id(&self) -> u32 {
+        self.node_id
+    }
+}

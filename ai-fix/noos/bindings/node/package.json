@@ -1,0 +1,59 @@
+{
+  "name": "@triangle-technology/noos",
+  "version": "0.1.2",
+  "description": "Reliability layer for LLM agents: scope drift, cost circuit breaks, procedural correction memory, tool-call loop detection as event-driven decisions.",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "license": "MIT",
+  "author": "TRIANGLE.TECHNOLOGY COMPANY LIMITED",
+  "homepage": "https://github.com/Triangle-Technology/noos",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Triangle-Technology/noos.git"
+  },
+  "optionalDependencies": {
+    "@triangle-technology/noos-win32-x64-msvc": "0.1.2",
+    "@triangle-technology/noos-darwin-x64": "0.1.2",
+    "@triangle-technology/noos-darwin-arm64": "0.1.2",
+    "@triangle-technology/noos-linux-x64-gnu": "0.1.2",
+    "@triangle-technology/noos-linux-arm64-gnu": "0.1.2"
+  },
+  "keywords": [
+    "llm",
+    "agent",
+    "regulator",
+    "reliability",
+    "circuit-breaker",
+    "langchain",
+    "openai",
+    "anthropic"
+  ],
+  "engines": {
+    "node": ">= 18"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "README.md",
+    "npm"
+  ],
+  "napi": {
+    "binaryName": "noos",
+    "targets": [
+      "x86_64-pc-windows-msvc",
+      "x86_64-apple-darwin",
+      "aarch64-apple-darwin",
+      "x86_64-unknown-linux-gnu",
+      "aarch64-unknown-linux-gnu"
+    ]
+  },
+  "scripts": {
+    "build": "napi build --platform --release",
+    "build:debug": "napi build --platform",
+    "test": "node --test --experimental-test-coverage __test__",
+    "example": "node examples/basic.mjs"
+  },
+  "devDependencies": {
+    "@napi-rs/cli": "^3.0.0"
+  }
+}

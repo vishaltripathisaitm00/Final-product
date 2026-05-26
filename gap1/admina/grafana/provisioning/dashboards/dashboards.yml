@@ -1,0 +1,18 @@
+
+#
+#
+#
+# Unless required by applicable law or agreed to in writing, software
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+
+apiVersion: 1
+providers:
+  - name: 'Admina'
+    orgId: 1
+    folder: 'Admina'
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

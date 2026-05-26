@@ -1,0 +1,78 @@
+# Environment variables (contains secrets)
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+.pytest_cache/
+
+# Virtual environments
+venv/
+ENV/
+env/
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs
+logs/
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Security - SSL certificates and keys
+*.pem
+*.key
+*.crt
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Node.js
+node_modules/
+package-lock.json
+npm-debug.log
+yarn-error.log
+.pnpm-debug.log
+.aider*
+
+# Debug / test output artifacts
+out.txt
+git_logs*.txt
+pytest_out.txt
+test_*.txt
+test_*.log
+err.log
+
+# Coverage
+coverage.xml
+htmlcov/
+.coverage
+
+# Kubernetes secrets (contain credentials)
+deploy/kubernetes/secret.yaml

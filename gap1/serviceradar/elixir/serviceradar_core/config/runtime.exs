@@ -1,0 +1,1078 @@
+import Config
+
+# Runtime configuration for production deployments.
+# This file is executed at runtime, not compile time.
+
+alias Cluster.Strategy.DNSPoll
+alias Cluster.Strategy.Kubernetes.DNS
+alias Geolix.Adapter.MMDB2
+alias ServiceRadar.Edge.RemoteAccessSSHCACommandSigner
+alias ServiceRadar.EventWriter.Processors.CausalSignals
+alias ServiceRadar.EventWriter.Processors.Flows
+
+# GeoLite2 MMDB configuration (all environments)
+geolite_dir = System.get_env("GEOLITE_MMDB_DIR", "/var/lib/serviceradar/geoip")
+
+geolite_city_enabled =
+  "GEOLITE_CITY_ENABLED"
+  |> System.get_env("false")
+  |> String.downcase()
+  |> Kernel.in(["1", "true", "yes", "on"])
+
+base_geolite_dbs = [
+  %{
+    id: :geolite2_asn,
+    adapter: MMDB2,
+    source: Path.join(geolite_dir, "GeoLite2-ASN.mmdb")
+  },
+  %{
+    id: :geolite2_country,
+    adapter: MMDB2,
+    source: Path.join(geolite_dir, "GeoLite2-Country.mmdb")
+  }
+]
+
+city_geolite_dbs =
+  (geolite_city_enabled &&
+     [
+       %{
+         id: :geolite2_city,
+         adapter: MMDB2,
+         source: Path.join(geolite_dir, "GeoLite2-City.mmdb")
+       }
+     ]) || []
+
+ipinfo_dbs = [
+  %{
+    id: :ipinfo_lite,
+    adapter: MMDB2,
+    source: Path.join(geolite_dir, "ipinfo_lite.mmdb")
+  }
+]
+
+remote_access_ssh_certificate_policy =
+  case System.get_env("SERVICERADAR_REMOTE_ACCESS_SSH_CERTIFICATE_POLICY_JSON") do
+    nil ->
+      case System.get_env("SERVICERADAR_REMOTE_ACCESS_SSH_CERTIFICATE_POLICY_FILE") do
+        nil -> %{}
+        "" -> %{}
+        path -> path |> File.read!() |> Jason.decode!()
+      end
+
+    "" ->
+      %{}
+
+    raw ->
+      Jason.decode!(raw)
+  end
+
+remote_access_ssh_ca_signer_enabled =
+  System.get_env("SERVICERADAR_REMOTE_ACCESS_SSH_CA_SIGNER_ENABLED", "false") in ~w(true 1 yes)
+
+remote_access_desktop_rdp_enabled =
+  System.get_env("SERVICERADAR_REMOTE_ACCESS_DESKTOP_RDP_ENABLED", "false") in ~w(true 1 yes)
+
+remote_access_ssh_ca_signer_args =
+  case System.get_env("SERVICERADAR_REMOTE_ACCESS_SSH_CA_SIGNER_ARGS_JSON") do
+    nil ->
+      []
+
+    "" ->
+      []
+
+    raw ->
+      case Jason.decode!(raw) do
+        values when is_list(values) -> Enum.filter(values, &is_binary/1)
+        _other -> []
+      end
+  end
+
+config :geolix, databases: base_geolite_dbs ++ city_geolite_dbs ++ ipinfo_dbs
+
+config :serviceradar_core,
+  # AshCloak encryption key (required for PII encryption)
+  geolite_mmdb_dir: geolite_dir
+
+if is_map(remote_access_ssh_certificate_policy) and
+     map_size(remote_access_ssh_certificate_policy) > 0 do
+  config :serviceradar_core,
+    remote_access_ssh_certificate_policy: remote_access_ssh_certificate_policy
+end
+
+config :serviceradar_core,
+  remote_access_desktop_rdp_enabled: remote_access_desktop_rdp_enabled
+
+if remote_access_ssh_ca_signer_enabled do
+  signer_command =
+    System.get_env(
+      "SERVICERADAR_REMOTE_ACCESS_SSH_CA_SIGNER_COMMAND",
+      "serviceradar-sshca-signer"
+    )
+
+  signer_ca_key_id = System.get_env("SERVICERADAR_REMOTE_ACCESS_SSH_CA_KEY_ID")
+
+  config :serviceradar_core, RemoteAccessSSHCACommandSigner,
+    command: signer_command,
+    args: remote_access_ssh_ca_signer_args,
+    ca_key_id: signer_ca_key_id
+
+  config :serviceradar_core, ServiceRadar.Edge.RemoteAccessSSHCertificates,
+    signer: RemoteAccessSSHCACommandSigner
+end
+
+if config_env() == :prod do
+  read_secret_env = fn env_name, file_env_name ->
+    case System.get_env(env_name) do
+      nil ->
+        case System.get_env(file_env_name) do
+          nil -> nil
+          "" -> nil
+          path -> path |> File.read!() |> String.trim()
+        end
+
+      "" ->
+        nil
+
+      value ->
+        value
+    end
+  end
+
+  edge_crypto_secret =
+    read_secret_env.("SERVICERADAR_EDGE_CRYPTO_SECRET", "SERVICERADAR_EDGE_CRYPTO_SECRET_FILE") ||
+      read_secret_env.("EDGE_ONBOARDING_ENCRYPTION_KEY", "EDGE_ONBOARDING_ENCRYPTION_KEY_FILE")
+
+  if is_binary(edge_crypto_secret) and String.trim(edge_crypto_secret) != "" do
+    config :serviceradar_core, :crypto_secret, String.trim(edge_crypto_secret)
+  end
+
+  cloak_key =
+    case System.get_env("CLOAK_KEY") do
+      nil -> nil
+      "" -> nil
+      value -> value
+    end ||
+      case System.get_env("CLOAK_KEY_FILE") do
+        nil ->
+          nil
+
+        "" ->
+          nil
+
+        path ->
+          case File.read(path) do
+            {:ok, contents} -> String.trim(contents)
+            {:error, reason} -> raise "failed to read CLOAK_KEY_FILE #{path}: #{inspect(reason)}"
+          end
+      end ||
+      raise """
+      environment variable CLOAK_KEY (or CLOAK_KEY_FILE) is missing.
+      This key is required for encrypting sensitive fields like email addresses.
+
+      Generate a 32-byte key with:
+        :crypto.strong_rand_bytes(32) |> Base.encode64()
+      """
+
+  spiffe_mode =
+    case System.get_env("SPIFFE_MODE", "filesystem") do
+      "workload_api" -> :workload_api
+      _ -> :filesystem
+    end
+
+  spiffe_socket =
+    System.get_env("SPIFFE_WORKLOAD_API_SOCKET") ||
+      System.get_env("SPIFFE_ENDPOINT_SOCKET") ||
+      "unix:///run/spire/sockets/agent.sock"
+
+  spiffe_bundle_path = System.get_env("SPIFFE_TRUST_BUNDLE_PATH")
+
+  platform_sync_component_id =
+    System.get_env("SERVICERADAR_PLATFORM_SYNC_COMPONENT_ID") || "platform-sync"
+
+  age_graph_name =
+    System.get_env("SERVICERADAR_AGE_GRAPH_NAME") ||
+      System.get_env("AGE_GRAPH_NAME") ||
+      "platform_graph"
+
+  topology_v2_contract_consumption_enabled =
+    "SERVICERADAR_TOPOLOGY_V2_CONSUMPTION_ENABLED"
+    |> System.get_env("true")
+    |> String.downcase()
+    |> Kernel.in(["1", "true", "yes", "on"])
+
+  parse_bool = fn env_name, default ->
+    case System.get_env(env_name) do
+      nil -> default
+      value -> String.downcase(value) in ["1", "true", "yes", "on"]
+    end
+  end
+
+  parse_int_env = fn env_name, default ->
+    case System.get_env(env_name) do
+      nil ->
+        default
+
+      "" ->
+        default
+
+      value ->
+        case Integer.parse(value) do
+          {int, ""} -> int
+          _ -> default
+        end
+    end
+  end
+
+  mtr_automation_enabled = parse_bool.("MTR_AUTOMATION_ENABLED", false)
+  mtr_retention_days = "MTR_RETENTION_DAYS" |> parse_int_env.(30) |> max(1) |> min(395)
+
+  netflow_security_refresh_reschedule_seconds =
+    "NETFLOW_SECURITY_REFRESH_INTERVAL_SECONDS"
+    |> System.get_env()
+    |> case do
+      nil -> 86_400
+      "" -> 86_400
+      _ -> max(parse_int_env.("NETFLOW_SECURITY_REFRESH_INTERVAL_SECONDS", 86_400), 86_400)
+    end
+
+  netflow_security_refresh_cache_ttl_seconds =
+    "NETFLOW_SECURITY_REFRESH_CACHE_TTL_SECONDS"
+    |> System.get_env()
+    |> case do
+      nil ->
+        netflow_security_refresh_reschedule_seconds
+
+      "" ->
+        netflow_security_refresh_reschedule_seconds
+
+      _ ->
+        parse_int_env.(
+          "NETFLOW_SECURITY_REFRESH_CACHE_TTL_SECONDS",
+          netflow_security_refresh_reschedule_seconds
+        )
+    end
+
+  netflow_security_threat_candidate_limit =
+    parse_int_env.("NETFLOW_SECURITY_THREAT_CANDIDATE_LIMIT", 10_000)
+
+  database_url =
+    System.get_env("DATABASE_URL") ||
+      raise """
+      environment variable DATABASE_URL is missing.
+      For example: ecto://USER:PASS@HOST/DATABASE
+      """
+
+  maybe_ipv6 = if System.get_env("ECTO_IPV6") in ~w(true 1), do: [:inet6], else: []
+  ssl_mode = System.get_env("CNPG_SSL_MODE", "require")
+
+  ssl_opts =
+    case ssl_mode do
+      "disable" -> false
+      _ -> [verify: :verify_none]
+    end
+
+  parse_int = fn value ->
+    case Integer.parse(value) do
+      {int, ""} -> int
+      _ -> nil
+    end
+  end
+
+  pool_size = parse_int.(System.get_env("POOL_SIZE") || "10") || 10
+  search_path = System.get_env("CNPG_SEARCH_PATH", "platform, public, ag_catalog")
+
+  database_timeout =
+    "DATABASE_TIMEOUT_MS"
+    |> System.get_env()
+    |> case do
+      nil -> nil
+      "" -> nil
+      value -> parse_int.(value)
+    end
+
+  database_pool_timeout =
+    "DATABASE_POOL_TIMEOUT_MS"
+    |> System.get_env()
+    |> case do
+      nil -> nil
+      "" -> nil
+      value -> parse_int.(value)
+    end
+
+  database_prepare =
+    case System.get_env("DATABASE_PREPARE", "") do
+      "unnamed" -> :unnamed
+      "named" -> :named
+      _ -> nil
+    end
+
+  repo_opts = [
+    url: database_url,
+    ssl: ssl_opts,
+    socket_options: maybe_ipv6,
+    pool_size: pool_size,
+    parameters: [search_path: search_path],
+    types: ServiceRadar.PostgresTypes
+  ]
+
+  queue_target =
+    "DATABASE_QUEUE_TARGET_MS"
+    |> System.get_env()
+    |> case do
+      nil -> nil
+      "" -> nil
+      value -> parse_int.(value)
+    end
+
+  queue_interval =
+    "DATABASE_QUEUE_INTERVAL_MS"
+    |> System.get_env()
+    |> case do
+      nil -> nil
+      "" -> nil
+      value -> parse_int.(value)
+    end
+
+  repo_opts =
+    repo_opts
+    |> then(fn opts ->
+      if queue_target, do: Keyword.put(opts, :queue_target, queue_target), else: opts
+    end)
+    |> then(fn opts ->
+      if queue_interval, do: Keyword.put(opts, :queue_interval, queue_interval), else: opts
+    end)
+    |> then(fn opts ->
+      if database_timeout, do: Keyword.put(opts, :timeout, database_timeout), else: opts
+    end)
+    |> then(fn opts ->
+      if database_pool_timeout,
+        do: Keyword.put(opts, :pool_timeout, database_pool_timeout),
+        else: opts
+    end)
+    |> then(fn opts ->
+      if database_prepare, do: Keyword.put(opts, :prepare, database_prepare), else: opts
+    end)
+
+  control_repo_pool_size =
+    parse_int.(System.get_env("CONTROL_REPO_POOL_SIZE") || "5") || 5
+
+  control_repo_queue_target =
+    "CONTROL_DATABASE_QUEUE_TARGET_MS"
+    |> System.get_env()
+    |> case do
+      nil -> queue_target
+      "" -> nil
+      value -> parse_int.(value)
+    end
+
+  control_repo_queue_interval =
+    "CONTROL_DATABASE_QUEUE_INTERVAL_MS"
+    |> System.get_env()
+    |> case do
+      nil -> queue_interval
+      "" -> nil
+      value -> parse_int.(value)
+    end
+
+  control_repo_timeout =
+    "CONTROL_DATABASE_TIMEOUT_MS"
+    |> System.get_env()
+    |> case do
+      nil -> database_timeout
+      "" -> nil
+      value -> parse_int.(value)
+    end
+
+  control_repo_pool_timeout =
+    "CONTROL_DATABASE_POOL_TIMEOUT_MS"
+    |> System.get_env()
+    |> case do
+      nil -> database_pool_timeout
+      "" -> nil
+      value -> parse_int.(value)
+    end
+
+  control_repo_opts =
+    repo_opts
+    |> Keyword.put(:pool_size, control_repo_pool_size)
+    |> then(fn opts ->
+      if control_repo_queue_target,
+        do: Keyword.put(opts, :queue_target, control_repo_queue_target),
+        else: opts
+    end)
+    |> then(fn opts ->
+      if control_repo_queue_interval,
+        do: Keyword.put(opts, :queue_interval, control_repo_queue_interval),
+        else: opts
+    end)
+    |> then(fn opts ->
+      if control_repo_timeout, do: Keyword.put(opts, :timeout, control_repo_timeout), else: opts
+    end)
+    |> then(fn opts ->
+      if control_repo_pool_timeout,
+        do: Keyword.put(opts, :pool_timeout, control_repo_pool_timeout),
+        else: opts
+    end)
+
+  sweep_srql_page_limit =
+    "SWEEP_SRQL_PAGE_LIMIT"
+    |> System.get_env()
+    |> case do
+      nil -> nil
+      "" -> nil
+      value -> parse_int.(value)
+    end
+
+  sync_ingestor_batch_concurrency =
+    "SYNC_INGESTOR_BATCH_CONCURRENCY"
+    |> System.get_env()
+    |> case do
+      nil -> nil
+      "" -> nil
+      value -> parse_int.(value)
+    end
+
+  sync_ingestor_coalesce_ms =
+    "SYNC_INGESTOR_COALESCE_MS"
+    |> System.get_env()
+    |> case do
+      nil -> nil
+      "" -> nil
+      value -> parse_int.(value)
+    end
+
+  sync_ingestor_max_inflight =
+    "SYNC_INGESTOR_MAX_INFLIGHT"
+    |> System.get_env()
+    |> case do
+      nil -> nil
+      "" -> nil
+      value -> parse_int.(value)
+    end
+
+  sync_ingestor_queue_max_chunks =
+    "SYNC_INGESTOR_QUEUE_MAX_CHUNKS"
+    |> System.get_env()
+    |> case do
+      nil -> nil
+      "" -> nil
+      value -> parse_int.(value)
+    end
+
+  plugin_storage_defaults = Application.get_env(:serviceradar_core, :plugin_storage, [])
+
+  plugin_storage_overrides =
+    []
+    |> then(fn acc ->
+      case System.get_env("PLUGIN_STORAGE_PUBLIC_URL") do
+        nil -> acc
+        "" -> acc
+        value -> Keyword.put(acc, :public_url, value)
+      end
+    end)
+    |> then(fn acc ->
+      case read_secret_env.("PLUGIN_STORAGE_SIGNING_SECRET", "PLUGIN_STORAGE_SIGNING_SECRET_FILE") do
+        nil -> acc
+        "" -> acc
+        value -> Keyword.put(acc, :signing_secret, value)
+      end
+    end)
+    |> then(fn acc ->
+      case System.get_env("PLUGIN_STORAGE_DOWNLOAD_TTL_SECONDS") do
+        nil ->
+          acc
+
+        "" ->
+          acc
+
+        value ->
+          case Integer.parse(value) do
+            {parsed, ""} -> Keyword.put(acc, :download_ttl_seconds, parsed)
+            _ -> acc
+          end
+      end
+    end)
+
+  # Cluster configuration
+  hosted_cluster_contract =
+    case System.get_env("SERVICERADAR_HOSTED_CLUSTER_CONTRACT") do
+      nil ->
+        %{}
+
+      raw ->
+        case Jason.decode(raw) do
+          {:ok, contract} when is_map(contract) -> contract
+          _ -> %{}
+        end
+    end
+
+  cluster_strategy =
+    get_in(hosted_cluster_contract, ["strategy"]) ||
+      "CLUSTER_STRATEGY"
+      |> System.get_env("epmd")
+      |> String.downcase()
+
+  cluster_enabled =
+    case get_in(hosted_cluster_contract, ["enabled"]) do
+      value when is_boolean(value) -> value
+      _ -> System.get_env("CLUSTER_ENABLED", "true") in ~w(true 1 yes)
+    end
+
+  topologies =
+    if cluster_enabled do
+      case cluster_strategy do
+        "kubernetes" ->
+          namespace = System.get_env("NAMESPACE", "serviceradar")
+          kubernetes_selector = System.get_env("KUBERNETES_SELECTOR", "app=serviceradar-core")
+
+          kubernetes_node_basename =
+            System.get_env("KUBERNETES_NODE_BASENAME", "serviceradar_core")
+
+          web_service =
+            System.get_env("CLUSTER_WEB_SERVICE", "serviceradar-web-ng-headless")
+
+          web_node_basename =
+            System.get_env("CLUSTER_WEB_NODE_BASENAME", "serviceradar_web_ng")
+
+          gateway_service =
+            System.get_env("CLUSTER_GATEWAY_SERVICE", "serviceradar-agent-gateway-headless")
+
+          gateway_node_basename =
+            System.get_env("CLUSTER_GATEWAY_NODE_BASENAME", "serviceradar_agent_gateway")
+
+          [
+            serviceradar: [
+              strategy: Cluster.Strategy.Kubernetes,
+              config: [
+                mode: :dns,
+                kubernetes_node_basename: kubernetes_node_basename,
+                kubernetes_selector: kubernetes_selector,
+                kubernetes_namespace: namespace,
+                polling_interval: 5_000
+              ]
+            ],
+            serviceradar_web: [
+              strategy: DNS,
+              config: [
+                service: web_service,
+                application_name: web_node_basename,
+                namespace: namespace,
+                polling_interval: 5_000
+              ]
+            ],
+            serviceradar_gateway: [
+              strategy: DNS,
+              config: [
+                service: gateway_service,
+                application_name: gateway_node_basename,
+                namespace: namespace,
+                polling_interval: 5_000
+              ]
+            ]
+          ]
+
+        "dns" ->
+          dns_query =
+            get_in(hosted_cluster_contract, ["core", "dns_query"]) ||
+              System.get_env("CLUSTER_DNS_QUERY", "")
+
+          node_basename =
+            get_in(hosted_cluster_contract, ["core", "node_basename"]) ||
+              System.get_env("CLUSTER_NODE_BASENAME", "serviceradar_core")
+
+          web_dns_query =
+            get_in(hosted_cluster_contract, ["core", "web_dns_query"]) ||
+              System.get_env("CLUSTER_WEB_DNS_QUERY", "")
+
+          web_node_basename =
+            get_in(hosted_cluster_contract, ["core", "web_node_basename"]) ||
+              System.get_env("CLUSTER_WEB_NODE_BASENAME", "serviceradar_web_ng")
+
+          gateway_dns_query =
+            get_in(hosted_cluster_contract, ["core", "gateway_dns_query"]) ||
+              System.get_env("CLUSTER_GATEWAY_DNS_QUERY", "")
+
+          gateway_node_basename =
+            get_in(hosted_cluster_contract, ["core", "gateway_node_basename"]) ||
+              System.get_env("CLUSTER_GATEWAY_NODE_BASENAME", "serviceradar_agent_gateway")
+
+          maybe_add_dns_topology = fn current_topologies, name, query, basename ->
+            if query in [nil, ""] do
+              current_topologies
+            else
+              current_topologies ++
+                [
+                  {name,
+                   [
+                     strategy: DNSPoll,
+                     config: [
+                       polling_interval: 5_000,
+                       query: query,
+                       node_basename: basename
+                     ]
+                   ]}
+                ]
+            end
+          end
+
+          []
+          |> maybe_add_dns_topology.(:serviceradar, dns_query, node_basename)
+          |> maybe_add_dns_topology.(:serviceradar_web, web_dns_query, web_node_basename)
+          |> maybe_add_dns_topology.(
+            :serviceradar_gateway,
+            gateway_dns_query,
+            gateway_node_basename
+          )
+
+        "epmd" ->
+          hosts_str = System.get_env("CLUSTER_HOSTS", "")
+
+          hosts =
+            hosts_str
+            |> String.split(",", trim: true)
+            |> Enum.map(&String.trim/1)
+            |> Enum.map(&String.to_atom/1)
+
+          if hosts == [] do
+            []
+          else
+            [
+              serviceradar: [
+                strategy: Cluster.Strategy.Epmd,
+                config: [hosts: hosts]
+              ]
+            ]
+          end
+
+        "gossip" ->
+          gossip_port = String.to_integer(System.get_env("CLUSTER_GOSSIP_PORT", "45892"))
+          gossip_secret = System.get_env("CLUSTER_GOSSIP_SECRET")
+
+          if gossip_secret do
+            [
+              serviceradar: [
+                strategy: Cluster.Strategy.Gossip,
+                config: [
+                  port: gossip_port,
+                  if_addr: "0.0.0.0",
+                  multicast_addr: "230.1.1.1",
+                  multicast_ttl: 1,
+                  secret: gossip_secret
+                ]
+              ]
+            ]
+          else
+            []
+          end
+
+        _ ->
+          []
+      end
+    else
+      []
+    end
+
+  otx_env = fn env_name ->
+    case System.get_env(env_name) do
+      nil -> nil
+      "" -> nil
+      value -> value
+    end
+  end
+
+  otx_api_key =
+    read_secret_env.(
+      "SERVICERADAR_OTX_API_KEY",
+      "SERVICERADAR_OTX_API_KEY_FILE"
+    )
+
+  otx_provider_config =
+    %{
+      "api_key" => otx_api_key,
+      "base_url" => otx_env.("SERVICERADAR_OTX_BASE_URL"),
+      "modified_since" => otx_env.("SERVICERADAR_OTX_MODIFIED_SINCE"),
+      "limit" => parse_int_env.("SERVICERADAR_OTX_PAGE_SIZE", nil),
+      "page" => parse_int_env.("SERVICERADAR_OTX_PAGE", nil),
+      "timeout_ms" => parse_int_env.("SERVICERADAR_OTX_TIMEOUT_MS", nil),
+      "max_indicators" => parse_int_env.("SERVICERADAR_OTX_MAX_INDICATORS", nil),
+      "max_retries" => parse_int_env.("SERVICERADAR_OTX_MAX_RETRIES", nil),
+      "backoff_ms" => parse_int_env.("SERVICERADAR_OTX_BACKOFF_MS", nil)
+    }
+    |> Enum.reject(fn {_key, value} -> is_nil(value) end)
+    |> Map.new()
+
+  config :serviceradar_core, ServiceRadar.ControlRepo, control_repo_opts
+
+  config :serviceradar_core, ServiceRadar.Observability.NetflowSecurityRefreshWorker,
+    reschedule_seconds: netflow_security_refresh_reschedule_seconds,
+    cache_ttl_seconds: netflow_security_refresh_cache_ttl_seconds,
+    threat_candidate_limit: netflow_security_threat_candidate_limit
+
+  if otx_provider_config != %{} do
+    config :serviceradar_core, ServiceRadar.Observability.ThreatIntelOTXSyncWorker,
+      provider_config: otx_provider_config,
+      plugin_id: "alienvault-otx-core",
+      partition: System.get_env("SERVICERADAR_OTX_PARTITION", "default")
+  end
+
+  otx_raw_storage =
+    case System.get_env("SERVICERADAR_OTX_RAW_STORAGE", "file") do
+      "memory" -> :memory
+      _ -> :file
+    end
+
+  config :serviceradar_core, ServiceRadar.Observability.ThreatIntelRawPayloadStore,
+    jetstream_bucket: System.get_env("SERVICERADAR_OTX_RAW_BUCKET", "serviceradar_threat_intel"),
+    jetstream_ttl_seconds: parse_int_env.("SERVICERADAR_OTX_RAW_TTL_SECONDS", 0),
+    jetstream_max_bucket_size: parse_int_env.("SERVICERADAR_OTX_RAW_MAX_BUCKET_BYTES", nil),
+    jetstream_max_chunk_size: parse_int_env.("SERVICERADAR_OTX_RAW_MAX_CHUNK_BYTES", nil),
+    jetstream_replicas: parse_int_env.("SERVICERADAR_OTX_RAW_REPLICAS", 1),
+    jetstream_storage: otx_raw_storage
+
+  config :serviceradar_core, ServiceRadar.Repo, repo_opts
+  config :serviceradar_core, :age_graph_name, age_graph_name
+  config :serviceradar_core, :platform_sync_component_id, platform_sync_component_id
+
+  config :serviceradar_core, :spiffe,
+    mode: spiffe_mode,
+    trust_domain: System.get_env("SPIFFE_TRUST_DOMAIN", "serviceradar.local"),
+    cert_dir: System.get_env("SPIFFE_CERT_DIR", "/etc/serviceradar/certs"),
+    workload_api_socket: spiffe_socket,
+    trust_bundle_path: spiffe_bundle_path
+
+  config :serviceradar_core,
+    control_repo_enabled: System.get_env("CONTROL_REPO_ENABLED", "true") in ~w(true 1 yes)
+
+  if topologies != [] do
+    config :libcluster, topologies: topologies
+  end
+
+  # Ansible integration retention + worker cadences. RetentionWorker
+  # treats `0` as "disabled" for run_detail_days; nil / unset for
+  # run_summary_days means "keep forever".
+  ansible_retention_run_detail_days =
+    "ANSIBLE_RETENTION_RUN_DETAIL_DAYS" |> parse_int_env.(90) |> max(0)
+
+  ansible_retention_run_summary_days =
+    case parse_int_env.("ANSIBLE_RETENTION_RUN_SUMMARY_DAYS", 0) do
+      n when is_integer(n) and n > 0 -> n
+      _ -> nil
+    end
+
+  config :serviceradar_core,
+    ansible_retention_run_detail_days: ansible_retention_run_detail_days,
+    ansible_retention_run_summary_days: ansible_retention_run_summary_days,
+    ansible_retention_interval_seconds:
+      "ANSIBLE_RETENTION_INTERVAL_SECONDS" |> parse_int_env.(86_400) |> max(3_600),
+    awx_controller_health_interval_seconds:
+      "AWX_CONTROLLER_HEALTH_INTERVAL_SECONDS" |> parse_int_env.(30) |> max(5),
+    awx_run_watchdog_interval_seconds:
+      "AWX_RUN_WATCHDOG_INTERVAL_SECONDS" |> parse_int_env.(60) |> max(30),
+    awx_schedule_evaluator_interval_seconds:
+      "AWX_SCHEDULE_EVALUATOR_INTERVAL_SECONDS" |> parse_int_env.(60) |> max(30),
+    ansible_catalog_base_dir:
+      System.get_env("ANSIBLE_CATALOG_BASE_DIR") ||
+        Path.join(System.tmp_dir!(), "serviceradar_ansible_catalog")
+
+  config :serviceradar_core,
+    cluster_enabled: cluster_enabled
+
+  config :serviceradar_core,
+    device_enrichment_rules_dir:
+      System.get_env(
+        "DEVICE_ENRICHMENT_RULES_DIR",
+        "/var/lib/serviceradar/rules/device-enrichment"
+      )
+
+  config :serviceradar_core,
+    env: :prod,
+    cloak_key: cloak_key
+
+  config :serviceradar_core,
+    mapper_topology_edge_stale_minutes:
+      parse_int_env.("SERVICERADAR_MAPPER_TOPOLOGY_EDGE_STALE_MINUTES", 180)
+
+  config :serviceradar_core,
+    mtr_automation_enabled: mtr_automation_enabled,
+    mtr_retention_days: mtr_retention_days,
+    mtr_automation_baseline_enabled:
+      parse_bool.("MTR_AUTOMATION_BASELINE_ENABLED", mtr_automation_enabled),
+    mtr_automation_trigger_enabled:
+      parse_bool.("MTR_AUTOMATION_TRIGGER_ENABLED", mtr_automation_enabled),
+    mtr_automation_consensus_enabled:
+      parse_bool.("MTR_AUTOMATION_CONSENSUS_ENABLED", mtr_automation_enabled)
+
+  config :serviceradar_core,
+    run_startup_migrations:
+      System.get_env("SERVICERADAR_CORE_RUN_MIGRATIONS", "false") in ~w(true 1 yes)
+
+  # Status handler for agent-gateway push results (core-elx only)
+  config :serviceradar_core,
+    status_handler_enabled: System.get_env("STATUS_HANDLER_ENABLED", "true") in ~w(true 1 yes)
+
+  config :serviceradar_core,
+    sweep_srql_page_limit: sweep_srql_page_limit || 500
+
+  config :serviceradar_core,
+    sync_ingestor_async: System.get_env("SYNC_INGESTOR_ASYNC", "true") in ~w(true 1 yes)
+
+  config :serviceradar_core,
+    sync_ingestor_batch_concurrency: sync_ingestor_batch_concurrency || 2
+
+  config :serviceradar_core,
+    sync_ingestor_coalesce_ms: sync_ingestor_coalesce_ms || 250
+
+  config :serviceradar_core,
+    sync_ingestor_max_inflight: sync_ingestor_max_inflight || 2
+
+  config :serviceradar_core,
+    sync_ingestor_queue_max_chunks: sync_ingestor_queue_max_chunks || 10
+
+  config :serviceradar_core,
+    topology_v2_contract_consumption_enabled: topology_v2_contract_consumption_enabled
+
+  if plugin_storage_overrides != [] do
+    config :serviceradar_core,
+           :plugin_storage,
+           Keyword.merge(plugin_storage_defaults, plugin_storage_overrides)
+  end
+
+  # Core NATS connection configuration
+  nats_enabled = System.get_env("NATS_ENABLED", "false") in ~w(true 1 yes)
+  nats_url = System.get_env("NATS_URL", "nats://localhost:4222")
+  nats_uri = URI.parse(nats_url)
+  nats_tls_enabled = System.get_env("NATS_TLS", "false") in ~w(true 1 yes)
+  nats_server_name = System.get_env("NATS_SERVER_NAME", "nats.serviceradar")
+  cert_dir = System.get_env("SPIFFE_CERT_DIR", "/etc/serviceradar/certs")
+  nats_creds_file = System.get_env("NATS_CREDS_FILE")
+
+  oban_notifier =
+    case "OBAN_NOTIFIER" |> System.get_env("postgres") |> String.downcase() do
+      value when value in ["pg", "process_group", "process-groups"] -> Oban.Notifiers.PG
+      _ -> Oban.Notifiers.Postgres
+    end
+
+  # Oban configuration
+  object_store_retention_enabled =
+    System.get_env("OBJECT_STORE_RETENTION_ENABLED", "false") in ~w(true 1 yes)
+
+  object_store_retention_dry_run =
+    System.get_env("OBJECT_STORE_RETENTION_DRY_RUN", "true") in ~w(true 1 yes)
+
+  object_store_retention_cron =
+    System.get_env("OBJECT_STORE_RETENTION_CRON", "0 3 * * *")
+
+  object_store_retention_crontab =
+    if object_store_retention_enabled do
+      [
+        {object_store_retention_cron, ServiceRadar.ObjectStore.RetentionWorker,
+         args: %{"enabled" => true}, queue: :maintenance}
+      ]
+    else
+      []
+    end
+
+  config :serviceradar_core, Oban,
+    engine: Oban.Engines.Basic,
+    repo: ServiceRadar.Repo,
+    prefix: System.get_env("OBAN_SCHEMA", "platform"),
+    notifier: oban_notifier,
+    queues: [
+      default: String.to_integer(System.get_env("OBAN_QUEUE_DEFAULT") || "10"),
+      maintenance: String.to_integer(System.get_env("OBAN_QUEUE_MAINTENANCE") || "2"),
+      monitoring: String.to_integer(System.get_env("OBAN_QUEUE_MONITORING") || "5"),
+      alerts: String.to_integer(System.get_env("OBAN_QUEUE_ALERTS") || "5"),
+      service_checks: String.to_integer(System.get_env("OBAN_QUEUE_SERVICE_CHECKS") || "10"),
+      notifications: String.to_integer(System.get_env("OBAN_QUEUE_NOTIFICATIONS") || "5"),
+      onboarding: String.to_integer(System.get_env("OBAN_QUEUE_ONBOARDING") || "3"),
+      events: String.to_integer(System.get_env("OBAN_QUEUE_EVENTS") || "10"),
+      sweeps: String.to_integer(System.get_env("OBAN_QUEUE_SWEEPS") || "20"),
+      edge: String.to_integer(System.get_env("OBAN_QUEUE_EDGE") || "10"),
+      integrations: String.to_integer(System.get_env("OBAN_QUEUE_INTEGRATIONS") || "5"),
+      nats_accounts: String.to_integer(System.get_env("OBAN_QUEUE_NATS_ACCOUNTS") || "3"),
+      maintenance: String.to_integer(System.get_env("OBAN_QUEUE_MAINTENANCE") || "5")
+    ],
+    plugins: [
+      Oban.Plugins.Pruner,
+      {Oban.Plugins.Cron,
+       crontab:
+         [
+           {System.get_env("TRACE_SUMMARIES_REFRESH_CRON") || "*/2 * * * *",
+            ServiceRadar.Jobs.RefreshTraceSummariesWorker, queue: :maintenance},
+           {"*/15 * * * *", ServiceRadar.Jobs.ReapStalePeriodicJobsWorker, queue: :maintenance},
+           {"17 * * * *", ServiceRadar.Jobs.PruneStaleAgentsWorker, queue: :maintenance},
+           {"17 3 * * *", ServiceRadar.Observability.DataRetentionWorker, queue: :maintenance},
+           {"*/10 * * * *", ServiceRadar.Edge.RemoteAccessRecordingReaperWorker,
+            queue: :maintenance},
+           {"31 3 * * *", ServiceRadar.Edge.RemoteAccessVersionRetentionWorker,
+            queue: :maintenance}
+         ] ++ object_store_retention_crontab}
+    ],
+    peer: Oban.Peers.Database
+
+  config :serviceradar_core, :object_store_retention,
+    enabled?: object_store_retention_enabled,
+    dry_run?: object_store_retention_dry_run,
+    agent_release_keep_latest:
+      String.to_integer(System.get_env("OBJECT_STORE_RETENTION_AGENT_RELEASE_KEEP_LATEST") || "5"),
+    datasvc_timeout_ms:
+      String.to_integer(System.get_env("OBJECT_STORE_RETENTION_DATASVC_TIMEOUT_MS") || "30000")
+
+  if nats_enabled && nats_creds_file in [nil, ""] do
+    raise """
+    NATS_CREDS_FILE is required for NATS JWT auth.
+    Generate or provision JWT credentials and set NATS_CREDS_FILE.
+    """
+  end
+
+  nats_tls_config =
+    if nats_tls_enabled do
+      [
+        verify: :verify_peer,
+        cacertfile: Path.join(cert_dir, "root.pem"),
+        certfile: Path.join(cert_dir, "core.pem"),
+        keyfile: Path.join(cert_dir, "core-key.pem"),
+        server_name_indication: String.to_charlist(nats_server_name)
+      ]
+    else
+      false
+    end
+
+  log_promotion_enabled =
+    System.get_env("LOG_PROMOTION_CONSUMER_ENABLED", "true") in ~w(true 1 yes)
+
+  # EventWriter configuration (NATS JetStream → CNPG consumer)
+  # Enable with EVENT_WRITER_ENABLED=true
+  event_writer_enabled = System.get_env("EVENT_WRITER_ENABLED", "false") in ~w(true 1 yes)
+
+  config :serviceradar_core, ServiceRadar.NATS.Connection,
+    host: nats_uri.host || "localhost",
+    port: nats_uri.port || 4222,
+    user: System.get_env("NATS_USER"),
+    password: {:system, "NATS_PASSWORD"},
+    creds_file: nats_creds_file,
+    tls: nats_tls_config
+
+  config :serviceradar_core, :log_promotion_consumer_enabled, log_promotion_enabled
+
+  if event_writer_enabled do
+    event_writer_creds = System.get_env("EVENT_WRITER_NATS_CREDS_FILE")
+
+    if event_writer_creds in [nil, ""] do
+      raise """
+      EVENT_WRITER_NATS_CREDS_FILE is required when EVENT_WRITER_ENABLED=true.
+      Generate or provision JWT credentials and set EVENT_WRITER_NATS_CREDS_FILE.
+      """
+    end
+
+    nats_url = System.get_env("EVENT_WRITER_NATS_URL", "nats://localhost:4222")
+    nats_uri = URI.parse(nats_url)
+
+    # Build TLS configuration for mTLS
+    nats_tls_enabled = System.get_env("EVENT_WRITER_NATS_TLS", "false") in ~w(true 1 yes)
+    cert_dir = System.get_env("SPIFFE_CERT_DIR", "/etc/serviceradar/certs")
+
+    nats_tls_config =
+      if nats_tls_enabled do
+        [
+          verify: :verify_peer,
+          cacertfile: Path.join(cert_dir, "root.pem"),
+          certfile: Path.join(cert_dir, "core.pem"),
+          keyfile: Path.join(cert_dir, "core-key.pem"),
+          server_name_indication: ~c"nats.serviceradar"
+        ]
+      else
+        false
+      end
+
+    config :serviceradar_core, ServiceRadar.EventWriter,
+      enabled: true,
+      nats: [
+        host: nats_uri.host || "localhost",
+        port: nats_uri.port || 4222,
+        user: System.get_env("EVENT_WRITER_NATS_USER"),
+        password: {:system, "EVENT_WRITER_NATS_PASSWORD"},
+        creds_file: event_writer_creds,
+        tls: nats_tls_config
+      ],
+      batch_size: String.to_integer(System.get_env("EVENT_WRITER_BATCH_SIZE") || "100"),
+      batch_timeout: String.to_integer(System.get_env("EVENT_WRITER_BATCH_TIMEOUT") || "1000"),
+      consumer_name: System.get_env("EVENT_WRITER_CONSUMER_NAME", "serviceradar-event-writer"),
+      streams: [
+        %{
+          name: "EVENTS",
+          subject: "events.>",
+          processor: ServiceRadar.EventWriter.Processors.Events,
+          batch_size: 100,
+          batch_timeout: 1_000
+        },
+        %{
+          name: "FALCO",
+          stream_name: "events",
+          subject: "falco.logs",
+          processor: ServiceRadar.EventWriter.Processors.FalcoEvents,
+          batch_size: 100,
+          batch_timeout: 1_000
+        },
+        %{
+          name: "TRIVY",
+          stream_name: "trivy_reports",
+          subject: "trivy.report.>",
+          processor: ServiceRadar.EventWriter.Processors.TrivyReports,
+          batch_size: 100,
+          batch_timeout: 1_000
+        },
+        %{
+          name: "OTEL_METRICS",
+          subject: "otel.metrics.>",
+          processor: ServiceRadar.EventWriter.Processors.OtelMetrics,
+          batch_size: 100,
+          batch_timeout: 1_000
+        },
+        %{
+          name: "OTEL_TRACES",
+          subject: "otel.traces.>",
+          processor: ServiceRadar.EventWriter.Processors.OtelTraces,
+          batch_size: 100,
+          batch_timeout: 1_000
+        },
+        %{
+          name: "BMP_CAUSAL",
+          subject: "bmp.events.>",
+          processor: CausalSignals,
+          batch_size: 100,
+          batch_timeout: 1_000
+        },
+        %{
+          name: "ARANCINI_CAUSAL",
+          subject: "arancini.updates.>",
+          processor: CausalSignals,
+          batch_size: 100,
+          batch_timeout: 1_000
+        },
+        %{
+          name: "SIEM_CAUSAL",
+          subject: "siem.events.>",
+          processor: CausalSignals,
+          batch_size: 100,
+          batch_timeout: 1_000
+        },
+        %{
+          name: "SFLOW_RAW",
+          subject: "flows.raw.sflow",
+          processor: Flows,
+          batch_size: 50,
+          batch_timeout: 500
+        },
+        %{
+          name: "NETFLOW_RAW",
+          subject: "flows.raw.netflow",
+          processor: Flows,
+          batch_size: 50,
+          batch_timeout: 500
+        }
+      ]
+
+    config :serviceradar_core, :event_writer_enabled, true
+  end
+end

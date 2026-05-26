@@ -1,0 +1,565 @@
+# observability-signals Specification
+
+## Purpose
+TBD - created by archiving change add-logs-events-alerts-panes. Update Purpose after archive.
+## Requirements
+### Requirement: Signal taxonomy
+The system SHALL classify observability data into logs (raw), events (derived OCSF), and alerts (stateful escalation) with consistent tenant scoping.
+
+#### Scenario: Raw syslog remains a log
+- **WHEN** a syslog message is ingested
+- **THEN** it SHALL be stored as a log record
+- **AND** it SHALL NOT be stored as an event unless promoted by a rule
+
+#### Scenario: Internal health state stored as an event
+- **WHEN** an internal health transition is emitted
+- **THEN** it SHALL be stored as an OCSF event
+
+### Requirement: Raw logs ingestion
+The system SHALL ingest syslog, SNMP traps, GELF logs, and OTEL logs as OTEL log records with source metadata and tenant scoping. OTEL fields (timestamp, severity, body, resource, scope, attributes, and trace/span identifiers when present) SHALL be preserved in storage and query results.
+
+#### Scenario: SNMP trap stored as OTEL log
+- **WHEN** an SNMP trap is received
+- **THEN** the system SHALL persist the log as an OTEL log record
+- **AND** it SHALL include source metadata and a normalized severity/body
+
+#### Scenario: OTEL log attributes preserved
+- **WHEN** an OTEL log record is ingested
+- **THEN** the system SHALL retain resource attributes, scope attributes, and log attributes
+- **AND** trace/span identifiers SHALL be queryable when present
+
+### Requirement: Log-to-event promotion
+The system SHALL support per-tenant rules that promote log records into OCSF events and retain provenance links.
+
+#### Scenario: Promotion creates linked event
+- **GIVEN** a promotion rule that matches a log record
+- **WHEN** the log is ingested
+- **THEN** the system SHALL create an OCSF event
+- **AND** the event SHALL reference the source log record and rule
+
+### Requirement: Event-to-alert generation
+The system SHALL allow alerts to be generated from events and SHALL link alerts to their triggering events.
+
+#### Scenario: Critical event triggers alert
+- **GIVEN** an event classified as critical by alert rules
+- **WHEN** the event is created
+- **THEN** an alert SHALL be created or updated
+- **AND** the alert SHALL reference the triggering event
+
+### Requirement: Observability panes in the UI
+The web UI SHALL provide a shared observability shell for logs, traces, metrics, events, alerts, flows, BMP, BGP Routing, and Camera Relays. Navigating to any of those panes, including direct entry by URL, SHALL preserve the same top-level observability shell and active-pane treatment rather than replacing it with pane-specific top-level navigation chrome.
+
+#### Scenario: Switching from logs to flows keeps the shared shell
+- **GIVEN** a user is viewing `/observability` in the logs pane
+- **WHEN** the user opens the flows pane
+- **THEN** the observability shell SHALL remain visible
+- **AND** the flows pane SHALL appear as the active top-level observability pane instead of suppressing the shared shell
+
+#### Scenario: Direct entry into a route-backed observability pane keeps the shared shell
+- **WHEN** a user navigates directly to a route-backed observability pane such as BMP, BGP Routing, or Camera Relays
+- **THEN** the page SHALL render within the same observability shell used by the other observability panes
+- **AND** the matching top-level observability pane SHALL appear active
+
+### Requirement: Integration sync lifecycle logging
+The system SHALL record integration sync lifecycle updates as OTEL log records and SHALL NOT emit OCSF events by default.
+
+#### Scenario: Sync start recorded as a log
+- **GIVEN** an integration source begins a sync
+- **WHEN** the sync start is recorded
+- **THEN** the system SHALL write a log record to the tenant logs table
+- **AND** the log SHALL include the integration source identifier and stage "started"
+
+#### Scenario: Sync failure remains a log unless promoted
+- **GIVEN** an integration sync finishes with result "failed" or "timeout"
+- **WHEN** the sync finish is recorded
+- **THEN** the system SHALL write a log record with the result and error details
+- **AND** it SHALL NOT create an OCSF event unless a promotion rule matches
+
+### Requirement: Stateful alert rules with grouping
+The system SHALL support stateful alert rules that evaluate threshold windows
+(e.g., N occurrences in T minutes) and SHALL allow grouping by configurable
+attribute keys with a default group of integration source id.
+
+#### Scenario: Grouped threshold evaluation
+- **GIVEN** a rule with group keys ["serviceradar.sync.integration_source_id"]
+- **WHEN** five matching failures arrive within ten minutes for the same source
+- **THEN** the system SHALL create an alert for that source
+- **AND** failures from a different source SHALL be evaluated separately
+
+### Requirement: Stateful rules evaluate OCSF events
+The system SHALL evaluate stateful alert rules against OCSF events generated by
+log promotion or direct event ingestion rather than raw log records.
+
+#### Scenario: OCSF event evaluation
+- **GIVEN** a stateful rule targeting OCSF events
+- **WHEN** promoted events exceed the configured threshold in the window
+- **THEN** the system SHALL create an alert tied to the event stream
+
+### Requirement: Durable rule state snapshots
+The system SHALL persist rule state snapshots per rule+group key using fixed-size
+buckets and SHALL restore state after restart without creating duplicate alerts.
+
+#### Scenario: Restart recovery
+- **GIVEN** a rule with a ten-minute window and one-minute buckets
+- **WHEN** the service restarts mid-window
+- **THEN** the engine SHALL reload the latest snapshot
+- **AND** it SHALL continue evaluation without re-firing the last alert
+
+### Requirement: Cooldown and re-notify for long-lived incidents
+The system SHALL support cooldown and re-notify intervals for active alerts
+triggered by stateful rules.
+
+#### Scenario: Re-notify during sustained failure
+- **GIVEN** a rule with a re-notify interval of six hours
+- **WHEN** the triggering condition remains true
+- **THEN** the system SHALL re-notify at the configured interval
+- **AND** it SHALL NOT create duplicate alerts within the cooldown window
+
+### Requirement: Bounded rule evaluation history
+The system SHALL record rule evaluation transitions (fired, recovered, cooldown)
+with bounded retention and compression to prevent unbounded storage growth.
+
+#### Scenario: Evaluation history retention
+- **GIVEN** rule evaluation history retention is set to seven days
+- **WHEN** history rows are older than seven days
+- **THEN** the system SHALL remove or compress them per retention policy
+
+### Requirement: OTEL log schema visibility in the UI
+The Logs UI SHALL surface OTEL log fields in the detail view, including resource attributes, scope information, attributes, and trace/span identifiers when present.
+
+#### Scenario: Log detail shows OTEL metadata
+- **GIVEN** a user opens a log detail view
+- **WHEN** the log record includes OTEL resource/scope/attributes
+- **THEN** the UI SHALL display those OTEL fields alongside time, severity, service, and body
+
+### Requirement: Analysis detections enter observability state
+The system SHALL ingest camera-analysis detections or derived findings into platform observability/event surfaces using a normalized contract.
+
+#### Scenario: Object detection produces a normalized event
+- **GIVEN** an analysis worker reports a person detection for an active relay session
+- **WHEN** the result is ingested by the platform
+- **THEN** the system SHALL create a normalized event or derived signal linked to the relay session and camera source
+- **AND** the result SHALL be queryable through the normal observability surfaces
+
+### Requirement: Analysis events preserve provenance
+The system SHALL preserve provenance between relay sessions, analysis workers, and derived events.
+
+#### Scenario: Operator inspects an analysis result
+- **GIVEN** a derived event produced by camera analysis
+- **WHEN** an operator views the result
+- **THEN** the system SHALL expose the originating relay session and analysis pipeline identity
+- **AND** SHALL distinguish derived analysis output from raw camera state
+
+### Requirement: HTTP worker results are normalized into observability state
+The system SHALL normalize successful HTTP worker responses through the camera analysis result contract before ingesting them into observability state.
+
+#### Scenario: Worker returns a detection payload
+- **GIVEN** the platform dispatches a bounded analysis input to an HTTP worker
+- **WHEN** the worker returns a valid result payload
+- **THEN** the platform SHALL normalize the response as camera analysis output
+- **AND** SHALL ingest the derived result through the normal observability event surfaces
+
+### Requirement: Worker failures are observable
+The system SHALL expose HTTP analysis worker failures and dropped work through telemetry.
+
+#### Scenario: Worker times out
+- **GIVEN** the platform dispatches a bounded analysis input to an HTTP worker
+- **WHEN** the worker times out or returns an invalid response
+- **THEN** the platform SHALL record the failure as analysis dispatch telemetry
+- **AND** SHALL distinguish worker failure from raw relay session failure
+
+### Requirement: Reference analysis workers must preserve analysis provenance
+The system SHALL provide at least one reference analysis worker implementation whose derived outputs preserve relay session, branch, and worker provenance through normal observability ingestion.
+
+#### Scenario: Reference worker emits a derived finding
+- **GIVEN** a relay-scoped analysis branch sends a normalized analysis input to the reference worker
+- **WHEN** the worker returns a valid result payload
+- **THEN** the platform SHALL ingest the derived result through the normal observability path
+- **AND** SHALL preserve the originating relay session, analysis branch, and worker identity
+
+### Requirement: Reference workers may return bounded no-op results
+The system SHALL allow a reference analysis worker to return no derived findings for bounded unsupported or uninteresting inputs.
+
+#### Scenario: Input does not produce a finding
+- **GIVEN** a normalized analysis input that the reference worker intentionally treats as a no-op
+- **WHEN** the worker processes the request
+- **THEN** the worker MAY return an empty result set
+- **AND** the platform SHALL treat that as a successful bounded analysis outcome rather than a relay failure
+
+### Requirement: Boombox-backed analysis preserves observability provenance
+The system SHALL preserve relay session, analysis branch, and worker provenance when ingesting results from Boombox-backed analysis.
+
+#### Scenario: Boombox-backed worker returns a derived finding
+- **GIVEN** a relay-scoped analysis branch bridged through Boombox
+- **WHEN** the downstream worker returns a valid analysis result
+- **THEN** the platform SHALL ingest the result through the normal observability path
+- **AND** SHALL preserve the originating relay session, branch, and worker identity
+
+### Requirement: Boombox sidecar findings preserve observability provenance
+The system SHALL preserve relay session, analysis branch, and worker provenance when ingesting normalized results from a Boombox-backed sidecar worker.
+
+#### Scenario: Sidecar worker returns a derived finding
+- **GIVEN** a relay-scoped Boombox-backed sidecar worker path
+- **WHEN** the sidecar returns a valid normalized analysis result
+- **THEN** the platform SHALL ingest the result through the normal observability path
+- **AND** SHALL preserve the originating relay session, branch, and worker identity
+
+### Requirement: External Boombox worker findings preserve observability provenance
+The system SHALL preserve relay session, analysis branch, and worker provenance when ingesting normalized results from an external Boombox-backed worker.
+
+#### Scenario: External worker returns a derived finding
+- **GIVEN** a relay-scoped analysis branch with an attached external Boombox-backed worker
+- **WHEN** the worker returns a valid normalized analysis result
+- **THEN** the platform SHALL ingest the result through the normal observability path
+- **AND** SHALL preserve the originating relay session, branch, and worker identity
+
+### Requirement: Worker selection remains observable
+The system SHALL emit observable worker identity and selection outcomes for relay-scoped camera analysis dispatch.
+
+#### Scenario: A registered worker is selected successfully
+- **GIVEN** a relay-scoped analysis branch with a resolvable worker target
+- **WHEN** the platform dispatches work to that worker
+- **THEN** observability signals SHALL preserve the selected worker identity
+- **AND** SHALL preserve the originating relay session and branch identity
+
+#### Scenario: Worker selection fails
+- **GIVEN** a relay-scoped analysis branch that requests an unavailable or unmatched worker
+- **WHEN** the platform cannot resolve a valid worker
+- **THEN** the platform SHALL emit an explicit bounded failure signal
+- **AND** SHALL preserve the originating relay session and branch identity in that signal
+
+### Requirement: Worker health and failover remain observable
+The system SHALL emit observable worker health, selection, and failover outcomes for relay-scoped camera analysis dispatch.
+
+#### Scenario: Worker health changes
+- **GIVEN** a registered camera analysis worker
+- **WHEN** the platform marks that worker healthy or unhealthy
+- **THEN** observability signals SHALL preserve the worker identity
+- **AND** SHALL preserve the health reason metadata when present
+
+#### Scenario: Capability-targeted branch fails over
+- **GIVEN** a relay-scoped analysis branch that fails over from one worker to another
+- **WHEN** the platform performs the failover
+- **THEN** observability signals SHALL preserve the originating relay session and branch identity
+- **AND** SHALL preserve the original worker identity, replacement worker identity, and failover attempt count
+
+#### Scenario: Terminal worker selection or failover failure
+- **GIVEN** a relay-scoped analysis branch that cannot resolve or fail over to a healthy worker
+- **WHEN** the platform terminates that selection path
+- **THEN** observability signals SHALL preserve the relay session and branch identity
+- **AND** SHALL emit an explicit bounded failure reason
+
+### Requirement: Camera Analysis Worker Probe Telemetry
+The platform SHALL emit operational telemetry for active camera analysis worker probing.
+
+#### Scenario: Probe succeeds
+- **WHEN** the platform successfully probes a registered camera analysis worker
+- **THEN** it emits a probe success signal including worker identity and adapter metadata
+
+#### Scenario: Probe fails
+- **WHEN** the platform fails to probe a registered camera analysis worker
+- **THEN** it emits a probe failure signal including worker identity and normalized failure reason
+
+#### Scenario: Probe changes worker health state
+- **WHEN** an active probe causes a worker health transition
+- **THEN** the platform emits a health transition signal with the previous and new health states
+
+### Requirement: Probe History Mirrors Emitted Probe Outcomes
+The operator-visible recent probe history SHALL align with the platform’s active probe outcomes.
+
+#### Scenario: Probe failure is visible through management surface
+- **WHEN** the platform emits a failed active probe outcome for a worker
+- **THEN** the worker management surface can show a recent failed probe entry with the same normalized reason
+
+### Requirement: Worker Flapping State Transitions SHALL Emit Observability Signals
+The platform SHALL emit explicit observability signals when a registered camera analysis worker enters or leaves flapping state.
+
+#### Scenario: Worker starts flapping
+- **WHEN** recomputation changes a worker from not flapping to flapping
+- **THEN** the platform SHALL emit a worker flapping transition signal
+- **AND** the signal SHALL include worker identity and bounded transition metadata
+
+#### Scenario: Worker stops flapping
+- **WHEN** recomputation changes a worker from flapping to not flapping
+- **THEN** the platform SHALL emit a worker flapping transition signal indicating recovery
+
+### Requirement: Camera Analysis Worker Degradation SHALL Emit Thresholded Alert Signals
+The platform SHALL emit explicit observability signals when a registered camera analysis worker crosses bounded degradation thresholds.
+
+#### Scenario: Worker alert activates
+- **WHEN** a worker meets a configured degradation threshold such as sustained unhealthy state, flapping, or failover exhaustion
+- **THEN** the platform SHALL emit an alert activation signal for that worker
+- **AND** the signal SHALL include worker identity and normalized alert metadata
+
+#### Scenario: Worker alert clears
+- **WHEN** a worker no longer meets an active degradation threshold
+- **THEN** the platform SHALL emit an alert clear signal for that worker
+
+### Requirement: Camera Analysis Worker Alerts SHALL Be Transition-Based
+The platform SHALL emit worker alert signals on state transitions instead of on every repeated probe or dispatch event.
+
+#### Scenario: Worker remains in the same alert state
+- **WHEN** repeated worker events occur without changing the derived alert state
+- **THEN** the platform SHALL NOT emit a new worker alert transition signal for each repeated event
+
+### Requirement: Camera analysis worker alert transitions generate observability signals
+The platform SHALL route camera analysis worker alert activation and clear transitions into the existing observability event and alert pipeline.
+
+#### Scenario: Worker alert activates
+- **WHEN** a registered camera analysis worker enters an active derived alert state such as sustained unhealthy, flapping, or failover exhausted
+- **THEN** the platform SHALL emit a normalized observability event for that transition
+- **AND** the platform SHALL create or update the corresponding routed alert
+
+#### Scenario: Worker alert clears
+- **WHEN** a registered camera analysis worker leaves an active derived alert state
+- **THEN** the platform SHALL emit a normalized observability recovery or clear signal
+- **AND** the corresponding routed alert SHALL resolve or clear through the standard alert path
+
+### Requirement: Camera analysis worker alert routing is duplicate-safe
+The platform SHALL suppress duplicate routed alerts while the authoritative worker alert state remains unchanged.
+
+#### Scenario: Repeated failures do not create duplicate routed alerts
+- **GIVEN** a camera analysis worker remains in the same derived alert state across multiple repeated probe or dispatch failures
+- **WHEN** additional failures occur without changing that derived alert state
+- **THEN** the platform SHALL NOT emit a new routed alert transition for each repeated failure
+
+### Requirement: Worker assignment visibility uses runtime-derived source of truth
+The platform SHALL derive worker assignment visibility from the authoritative analysis dispatch runtime rather than from stale registry metadata.
+
+#### Scenario: Runtime snapshot backs assignment visibility
+- **WHEN** current assignment visibility is requested for a registered camera analysis worker
+- **THEN** the platform SHALL use the active dispatch snapshot as the source of truth
+- **AND** it SHALL NOT require persistent assignment records in the worker registry
+
+### Requirement: Camera analysis worker alerts participate in notification policy
+The platform SHALL evaluate routed camera analysis worker alerts through the standard notification-policy path used by existing observability alerts.
+
+#### Scenario: Routed worker alert is notification-eligible
+- **GIVEN** a camera analysis worker enters a derived routed alert state
+- **WHEN** the corresponding observability alert is created or activated
+- **THEN** the alert SHALL be eligible for standard notification-policy evaluation
+- **AND** the platform SHALL NOT require a worker-specific notification subsystem
+
+#### Scenario: Routed worker alert clears through the standard path
+- **GIVEN** a routed camera analysis worker alert is active
+- **WHEN** the worker leaves the derived alert state and the routed alert clears
+- **THEN** the notification-policy path SHALL observe the clear through the standard alert lifecycle
+
+### Requirement: Long-lived worker alerts use bounded re-notify semantics
+The platform SHALL rely on the existing alert cooldown and re-notify behavior for sustained routed camera analysis worker alerts.
+
+#### Scenario: Sustained worker degradation re-notifies without duplicate transitions
+- **GIVEN** a routed camera analysis worker alert remains active without changing alert state
+- **WHEN** the standard alert re-notify interval elapses
+- **THEN** the platform SHALL re-notify through the standard alert path
+- **AND** it SHALL NOT emit duplicate routed worker alert transitions for the unchanged worker state
+
+### Requirement: Routed worker alerts expose current notification audit state
+The platform SHALL expose bounded current notification audit state for routed camera analysis worker alerts from the standard alert lifecycle.
+
+#### Scenario: Active routed worker alert has notification audit context
+- **GIVEN** a routed camera analysis worker alert exists in the standard alert model
+- **WHEN** current worker notification audit state is requested
+- **THEN** the platform SHALL expose bounded current fields such as notification count and last notification time
+
+#### Scenario: Worker has no active routed alert
+- **WHEN** a camera analysis worker has no active routed alert
+- **THEN** the platform SHALL NOT claim notification delivery state for that worker
+
+### Requirement: Camera relay health degradation emits structured events
+The system SHALL emit structured relay health events for repeated relay failures, gateway saturation denials, and abnormal viewer-idle churn so those conditions can be monitored and correlated.
+
+#### Scenario: Relay failure burst is detected
+- **GIVEN** camera relay session starts are failing repeatedly within a bounded time window
+- **WHEN** the failure threshold is crossed
+- **THEN** the system SHALL emit a structured relay health event describing the failure burst
+- **AND** the event SHALL include the relevant gateway, agent, and relay context when available
+
+#### Scenario: Gateway saturation denies new relay sessions
+- **GIVEN** the gateway rejects new relay sessions because the configured concurrency limit is exhausted
+- **WHEN** saturation denials occur
+- **THEN** the system SHALL emit a structured relay health event for the saturation condition
+
+### Requirement: Camera relay health events can drive alerting
+The system SHALL provide default alert rules or templates that can create alerts from structured camera relay health events for repeated failures and sustained saturation.
+
+#### Scenario: Repeated relay failures trigger an alert
+- **GIVEN** the relay health event stream records repeated failure-burst events for the same gateway or camera source
+- **WHEN** the configured alert threshold is met
+- **THEN** the system SHALL create or update an alert for that condition
+- **AND** the alert SHALL reference the triggering relay health event or events
+
+#### Scenario: Sustained saturation triggers an alert
+- **GIVEN** the relay health event stream records gateway saturation over the configured alert window
+- **WHEN** the saturation condition persists
+- **THEN** the system SHALL create or update an alert for the saturation incident
+
+### Requirement: Opt-in live log streaming
+The Observability logs pane SHALL default to standard paginated browsing with live updates disabled. The pane SHALL expose a header control that lets the operator explicitly enable live log streaming for the current view.
+
+#### Scenario: Logs open in standard browsing mode
+- **WHEN** a user opens the `/observability` logs pane
+- **THEN** the logs list SHALL load as a normal paginated view
+- **AND** incoming log-ingest refresh events SHALL NOT force the list to reload automatically
+
+#### Scenario: Operator enables live mode
+- **GIVEN** the user is viewing the logs pane
+- **WHEN** the user activates the `Live` control in the pane header
+- **THEN** the logs pane SHALL begin auto-refreshing as new logs arrive
+- **AND** the UI SHALL indicate that live mode is active
+
+#### Scenario: Manual browsing pauses live mode
+- **GIVEN** live mode is active in the logs pane
+- **WHEN** the user changes pagination, query text, or log filters
+- **THEN** the logs pane SHALL pause live mode before applying the manual navigation change
+- **AND** subsequent incoming log-ingest refresh events SHALL NOT reset the user's current page or query state unless live mode is enabled again
+
+### Requirement: Camera relay subsections stay under Camera Relays
+Camera relay operational surfaces SHALL remain under the Camera Relays top-level observability pane. Camera Analysis Workers SHALL be presented as a subsection of Camera Relays rather than a separate top-level observability destination.
+
+#### Scenario: Camera relay worker management loads as a subsection
+- **GIVEN** a user is in the Camera Relays observability pane
+- **WHEN** the user opens Camera Analysis Workers
+- **THEN** the Camera Relays top-level pane SHALL remain active
+- **AND** the worker management surface SHALL render as a Camera Relays subsection
+
+#### Scenario: Direct worker link resolves under Camera Relays
+- **WHEN** a user opens a direct link to the camera worker management surface
+- **THEN** the UI SHALL resolve that request under the Camera Relays top-level observability pane
+- **AND** the worker management subsection SHALL be selected on load
+
+### Requirement: Event-derived alerts SHALL be incident-grouped
+The system SHALL treat repeated event-derived alerts as incident updates when incoming events resolve to the same incident fingerprint and the existing incident is still active.
+
+#### Scenario: Repeated Falco critical detections collapse into one incident
+- **GIVEN** critical Falco-promoted events that share the same configured incident grouping fields
+- **WHEN** multiple matching events arrive while the incident is still active
+- **THEN** the system SHALL keep a single active alert incident for that fingerprint
+- **AND** duplicate events SHALL update the active incident instead of creating new alert rows
+
+#### Scenario: A new incident is created after the previous incident is no longer active
+- **GIVEN** an earlier event-derived incident has been resolved or aged out of its suppression window
+- **WHEN** a matching event arrives again
+- **THEN** the system SHALL create a new alert incident
+- **AND** the new incident SHALL remain linked to the triggering event
+
+### Requirement: Duplicate event bursts SHALL NOT trigger repeated immediate notification attempts
+The system SHALL suppress repeated immediate notification attempts for duplicate event-derived alerts while an incident remains active and inside its cooldown window.
+
+#### Scenario: Duplicate events arrive while outbound notification is unavailable
+- **GIVEN** an active event-derived incident with an initial notification attempt already recorded
+- **AND** outbound webhook notification is unavailable
+- **WHEN** duplicate matching events arrive inside the cooldown window
+- **THEN** the system SHALL NOT perform a new immediate notification attempt for each duplicate event
+- **AND** it SHALL NOT emit one warning log per duplicate event for the same incident burst
+
+#### Scenario: Sustained incident is re-notified after the configured interval
+- **GIVEN** an active incident with `renotify_seconds` configured
+- **WHEN** the incident remains active beyond the renotify interval
+- **THEN** the system SHALL attempt a repeat notification at the configured interval
+- **AND** duplicate events before that interval SHALL remain suppressed for immediate notification
+
+### Requirement: Incident suppression SHALL preserve observability provenance
+The system SHALL preserve source-event provenance when duplicate events are suppressed into an existing incident.
+
+#### Scenario: Duplicate event updates incident audit data
+- **GIVEN** an active event-derived incident
+- **WHEN** a duplicate matching event is associated with that incident
+- **THEN** the incident SHALL record updated occurrence metadata including at least occurrence count and last-seen time
+- **AND** operators SHALL be able to inspect the grouping context that caused the event to be suppressed into that incident
+
+### Requirement: Logs time filtering uses observed timestamps when available
+The system SHALL evaluate log time filters and ordering against an effective timestamp that prefers `observed_timestamp` when present and falls back to the event `timestamp`.
+
+#### Scenario: Syslog without timezone appears in recent results
+- **GIVEN** a syslog log record with an event `timestamp` that lacks timezone context and an `observed_timestamp` set at ingest
+- **WHEN** a user queries `in:logs time:last_24h sort:timestamp:desc`
+- **THEN** the log SHALL be included based on the observed timestamp
+- **AND** the stored event timestamp SHALL remain unchanged in the result payload
+
+### Requirement: External Causal Signal Normalization
+The system SHALL normalize external SIEM and BMP/BGP routing events into a common causal signal envelope with source provenance and replay-safe identity.
+
+#### Scenario: BMP event normalized for causal evaluation
+- **GIVEN** a BMP routing event is received from the external BMP collector path
+- **WHEN** the event enters the observability pipeline
+- **THEN** the system SHALL normalize it into the causal envelope with signal type, severity, source, and event identity fields
+- **AND** the normalized event SHALL be eligible for topology causal overlay evaluation
+
+#### Scenario: SIEM alert normalized with provenance
+- **GIVEN** a SIEM alert event is received from an external source
+- **WHEN** the event is normalized
+- **THEN** the causal envelope SHALL include source provenance, detection timestamp, and normalized severity
+
+### Requirement: BMP Causal Ingestion Path
+BMP routing events SHALL enter ServiceRadar through `BMP collector (risotto) -> NATS JetStream -> Elixir Broadway consumer` and SHALL NOT require agent-originated gRPC payloads.
+
+#### Scenario: BMP event consumed through JetStream and Broadway
+- **GIVEN** risotto publishes a BMP routing event to JetStream
+- **WHEN** the Broadway consumer processes the event
+- **THEN** the event SHALL be persisted/forwarded through the causal signal pipeline
+- **AND** causal overlay updates SHALL proceed without requiring agent stream delivery
+
+#### Scenario: Agent stream remains scoped to agent-originated payloads
+- **GIVEN** an agent gRPC stream is connected
+- **WHEN** external BMP events are processed
+- **THEN** the system SHALL process BMP events through the JetStream/Broadway path
+- **AND** the agent stream contract SHALL remain unchanged for agent-originated data
+
+### Requirement: Routing Signal Persistence Fidelity
+The observability pipeline SHALL persist BMP routing signals in a way that preserves raw payload fidelity while storing normalized causal envelope fields for query and overlay use.
+
+#### Scenario: Routing event persists normalized and raw forms
+- **GIVEN** a BMP routing event is consumed by Broadway
+- **WHEN** the event is persisted
+- **THEN** the system SHALL store normalized causal fields used by overlays and queries
+- **AND** the system SHALL preserve raw routing payload data for replay/remapping
+
+#### Scenario: OCSF projection remains optional
+- **GIVEN** a routing event does not map cleanly to a single OCSF activity class
+- **WHEN** the event is normalized and persisted
+- **THEN** the system SHALL preserve the event in canonical causal form without dropping routing detail
+- **AND** optional OCSF projection fields MAY be emitted where semantically suitable
+
+### Requirement: Routing Correlation Keys
+Normalized BMP causal events SHALL include routing correlation keys needed to join with topology and causal overlays.
+
+#### Scenario: Event carries topology-joinable keys
+- **GIVEN** a BMP event includes peer/router context
+- **WHEN** the event is normalized
+- **THEN** the normalized envelope SHALL include stable source identity and routing correlation fields
+- **AND** those fields SHALL be sufficient for downstream topology/causal association workflows
+
+### Requirement: Grouped Causal Context Support
+The observability pipeline SHALL support grouped causal contexts so normalized events can be evaluated against routing/security propagation domains.
+
+#### Scenario: Event evaluated in grouped context
+- **GIVEN** a normalized causal event references one or more grouped contexts
+- **WHEN** causal evaluation executes
+- **THEN** propagation SHALL be evaluated within the referenced contexts
+- **AND** resulting classifications SHALL be emitted for overlay consumption
+
+#### Scenario: Conflicting grouped signal domains resolve deterministically
+- **GIVEN** a normalized causal event references multiple signal domains with different precedence
+- **WHEN** grouped causal evaluation executes
+- **THEN** precedence resolution SHALL be deterministic
+- **AND** the chosen primary domain/context SHALL be included in explainability metadata
+
+### Requirement: Causal Explainability Metadata
+The system SHALL emit explainability metadata for propagated causal outcomes.
+
+#### Scenario: Propagated state includes evidence metadata
+- **GIVEN** a node state is marked affected due to propagation
+- **WHEN** overlay state is emitted
+- **THEN** metadata SHALL include source signal references and propagation context identifiers
+- **AND** operators SHALL be able to inspect why the state was assigned
+
+### Requirement: Grouped Evaluation Guardrails
+Grouped causal evaluation SHALL enforce bounded context handling to preserve predictable latency under burst input.
+
+#### Scenario: Context set is bounded under burst input
+- **GIVEN** an event carries context references exceeding configured limits
+- **WHEN** normalization/evaluation executes
+- **THEN** contexts SHALL be truncated to configured bounds
+- **AND** guardrail metadata SHALL indicate truncation and applied limits
+

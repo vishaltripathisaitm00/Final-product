@@ -1,0 +1,4 @@
+/target
+
+# Default knowledge store directory created by every bound agent.
+**/.agentwerk

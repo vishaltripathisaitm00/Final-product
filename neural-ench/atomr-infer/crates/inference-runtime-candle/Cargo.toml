@@ -1,0 +1,36 @@
+[package]
+name = "atomr-infer-runtime-candle"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace   = true
+homepage.workspace     = true
+authors.workspace      = true
+keywords.workspace     = true
+categories.workspace   = true
+readme                 = "README.md"
+description            = "Pure-Rust transformer inference for atomr-infer via the candle crate family. Feature-gated; default-features-off compiles to a typed-error stub."
+
+[features]
+default = []
+# Pulls in `candle-*` crates plus atomr-accel's GpuDispatcher /
+# PerActorAllocator substrate so the runner's thread-pinning and
+
+# their own.
+candle  = [
+  "dep:candle-core",
+  "dep:candle-nn",
+  "dep:candle-transformers",
+  "dep:atomr-accel",
+]
+
+[dependencies]
+atomr-infer-core      = { workspace = true }
+atomr-infer-runtime   = { workspace = true }
+async-trait         = { workspace = true }
+serde               = { workspace = true }
+candle-core         = { workspace = true, optional = true }
+candle-nn           = { workspace = true, optional = true }
+candle-transformers = { workspace = true, optional = true }
+atomr-accel         = { workspace = true, optional = true }

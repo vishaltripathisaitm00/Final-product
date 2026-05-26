@@ -1,0 +1,75 @@
+use crate::kubernetes_api_objects::error::UnmarshalError;
+use crate::kubernetes_api_objects::exec::{
+    api_resource::*, dynamic::*, object_meta::*, resource::*, volume_resource_requirements::*,
+};
+use crate::kubernetes_api_objects::spec::{persistent_volume_claim::*, resource::*};
+use vstd::prelude::*;
+
+verus! {
+
+// PersistentVolumeClaim is a type of API object representing a request for storage (typically used by a Pod).
+// PersistentVolumeClaim objects are often defined in StatefulSet objects as the Volumes mounted to the Pods.
+//
+// This definition is a wrapper of PersistentVolumeClaim defined at
+// https://github.com/Arnavion/k8s-openapi/blob/v0.17.0/src/v1_26/api/core/v1/persistent_volume_claim.rs.
+// It is supposed to be used in exec controller code.
+//
+// More detailed information: https://kubernetes.io/docs/concepts/storage/persistent-volumes/.
+
+implement_object_wrapper_type!(
+    PersistentVolumeClaim,
+    deps_hack::k8s_openapi::api::core::v1::PersistentVolumeClaim,
+    PersistentVolumeClaimView
+);
+
+implement_eq!(PersistentVolumeClaim);
+
+implement_field_wrapper_type!(
+    PersistentVolumeClaimSpec,
+    deps_hack::k8s_openapi::api::core::v1::PersistentVolumeClaimSpec,
+    PersistentVolumeClaimSpecView
+);
+
+impl PersistentVolumeClaim {
+    #[verifier(external_body)]
+    pub fn spec(&self) -> (spec: Option<PersistentVolumeClaimSpec>)
+        ensures self@.spec == spec.deep_view()
+    {
+        match &self.inner.spec {
+            Some(s) => Some(PersistentVolumeClaimSpec::from_kube(s.clone())),
+            None => None,
+        }
+    }
+
+    #[verifier(external_body)]
+    pub fn set_spec(&mut self, spec: PersistentVolumeClaimSpec)
+        ensures final(self)@ == old(self)@.with_spec(spec@),
+    {
+        self.inner.spec = Some(spec.into_kube());
+    }
+}
+
+impl PersistentVolumeClaimSpec {
+    #[verifier(external_body)]
+    pub fn set_access_modes(&mut self, access_modes: Vec<String>)
+        ensures final(self)@ == old(self)@.with_access_modes(access_modes.deep_view()),
+    {
+        self.inner.access_modes = Some(access_modes);
+    }
+
+    #[verifier(external_body)]
+    pub fn set_resources(&mut self, resources: VolumeResourceRequirements)
+        ensures final(self)@ == old(self)@.with_resources(resources@),
+    {
+        self.inner.resources = Some(resources.into_kube());
+    }
+
+    #[verifier(external_body)]
+    pub fn set_storage_class_name(&mut self, storage_class_name: String)
+        ensures final(self)@ == old(self)@.with_storage_class_name(storage_class_name@),
+    {
+        self.inner.storage_class_name = Some(storage_class_name);
+    }
+}
+
+}

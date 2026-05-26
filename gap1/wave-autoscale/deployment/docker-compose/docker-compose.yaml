@@ -1,0 +1,26 @@
+services:
+  wave-autoscale:
+    depends_on:
+      postgres:
+        condition: service_healthy
+    image: "waveautoscale/wave-autoscale:latest"
+    ports:
+      - "3024:3024"
+      - "3025:3025"
+    volumes:
+      - "./config:/app/config"
+    command: "./wave-autoscale"
+  postgres:
+    image: "postgres:latest"
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - "./postgres-data:/var/lib/postgresql/data"
+    healthcheck:
+      test: [ "CMD", "pg_isready", "-U", "postgres" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
