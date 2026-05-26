@@ -466,6 +466,68 @@ const KINDS: PlatformKind[] = [
     ],
   },
   {
+    id: "mysql",
+    name: "MySQL",
+    category: "database",
+    description: "Connect a MySQL or MariaDB instance.",
+    fields: [
+      { name: "name", label: "Database label", required: true },
+      { name: "host", label: "Host", required: true },
+      { name: "port", label: "Port", placeholder: "3306" },
+      { name: "database", label: "Database name", required: true },
+      { name: "username", label: "Username", required: true },
+      { name: "password", label: "Password", type: "password", required: true },
+    ],
+  },
+  {
+    id: "mongodb",
+    name: "MongoDB",
+    category: "database",
+    description: "Connect a MongoDB cluster (Atlas or self-hosted).",
+    fields: [
+      { name: "name", label: "Cluster label", required: true },
+      { name: "uri", label: "Connection URI", placeholder: "mongodb+srv://…", type: "password", required: true },
+    ],
+  },
+  {
+    id: "redis",
+    name: "Redis",
+    category: "database",
+    description: "Connect a Redis instance for cache & queue introspection.",
+    fields: [
+      { name: "name", label: "Instance label", required: true },
+      { name: "host", label: "Host", required: true },
+      { name: "port", label: "Port", placeholder: "6379" },
+      { name: "password", label: "Password", type: "password" },
+    ],
+  },
+  {
+    id: "cassandra",
+    name: "Cassandra",
+    category: "database",
+    description: "Connect an Apache Cassandra cluster.",
+    fields: [
+      { name: "name", label: "Cluster label", required: true },
+      { name: "contactPoints", label: "Contact points", placeholder: "host1,host2", required: true },
+      { name: "keyspace", label: "Keyspace", required: true },
+      { name: "username", label: "Username" },
+      { name: "password", label: "Password", type: "password" },
+    ],
+  },
+  {
+    id: "snowflake",
+    name: "Snowflake",
+    category: "database",
+    description: "Connect a Snowflake warehouse for analytics queries.",
+    fields: [
+      { name: "name", label: "Account label", required: true },
+      { name: "account", label: "Account identifier", required: true },
+      { name: "warehouse", label: "Warehouse", required: true },
+      { name: "username", label: "Username", required: true },
+      { name: "password", label: "Password", type: "password", required: true },
+    ],
+  },
+  {
     id: "postgres",
     name: "PostgreSQL",
     category: "database",
@@ -529,7 +591,7 @@ export default function PlatformsPage() {
     saveConnections(next);
   };
 
-  const submit = (config: Record<string, string>) => {
+  const submit = async (config: Record<string, string>) => {
     if (!activeKind) return;
     const connection: Connection = {
       id: crypto.randomUUID(),
@@ -537,20 +599,41 @@ export default function PlatformsPage() {
       name: config.name || activeKind.name,
       status: "pending",
       connectedAt: new Date().toISOString(),
-      config,
+      // Strip secret-looking fields before persisting locally
+      config: Object.fromEntries(
+        Object.entries(config).filter(
+          ([k]) => !/token|secret|password|apikey|key/i.test(k)
+        )
+      ),
     };
     persist([connection, ...connections]);
     setOpen(false);
     setActiveKind(null);
     toast.success(`${activeKind.name} connection registered`);
 
-    // Simulate handshake → flip to healthy after a moment
-    setTimeout(() => {
+    // Ping the backend: register a "platform_connected" signal.
+    try {
+      await api.ingestSignal({
+        source: "indrajala-ui",
+        signal_type: "platform_connected",
+        severity: "info",
+        title: `${activeKind.name} connected: ${connection.name}`,
+        body: `Operator registered a new ${activeKind.name} (${activeKind.category}) connection from the Platforms panel.`,
+        labels: { platform_kind: activeKind.id, category: activeKind.category, name: connection.name },
+        payload: { connection_id: connection.id, kind: activeKind.id },
+      });
       const updated = (loadConnections().length ? loadConnections() : connections).map((c) =>
         c.id === connection.id ? { ...c, status: "healthy" as const } : c
       );
       persist(updated);
-    }, 1500);
+    } catch {
+      // Couldn't reach backend — leave as pending and inform user
+      const updated = (loadConnections().length ? loadConnections() : connections).map((c) =>
+        c.id === connection.id ? { ...c, status: "degraded" as const } : c
+      );
+      persist(updated);
+      toast.error("Connection saved locally; backend unreachable");
+    }
   };
 
   const remove = (id: string) => {
@@ -650,18 +733,26 @@ export default function PlatformsPage() {
                       variant="outline"
                       size="sm"
                       className="h-7 text-xs flex-1"
-                      onClick={() => {
+                      onClick={async () => {
                         const updated = connections.map((x) =>
                           x.id === c.id ? { ...x, status: "pending" as const } : x
                         );
                         persist(updated);
-                        setTimeout(() => {
+                        try {
+                          // Real backend round-trip — pings /health
+                          await api.health();
                           const ok = (loadConnections().length ? loadConnections() : updated).map((x) =>
                             x.id === c.id ? { ...x, status: "healthy" as const } : x
                           );
                           persist(ok);
-                          toast.success("Reconnected");
-                        }, 1000);
+                          toast.success("Connection healthy");
+                        } catch {
+                          const bad = (loadConnections().length ? loadConnections() : updated).map((x) =>
+                            x.id === c.id ? { ...x, status: "down" as const } : x
+                          );
+                          persist(bad);
+                          toast.error("Backend unreachable");
+                        }
                       }}
                     >
                       <RefreshCw className="size-3" />
