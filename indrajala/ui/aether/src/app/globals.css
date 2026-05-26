@@ -272,7 +272,129 @@ html { scroll-behavior: smooth; }
   }
 }
 
-/* ── Reduced motion ────────────────────────────────────────── */
+/* ─────────────────────────────────────────────────────────────
+   VisionOS-grade spatial system — floating layered panels with
+   depth shadows, optical alignment, and fluid rhythm.
+   ───────────────────────────────────────────────────────────── */
+
+/* Z-depth layers — each panel occupies a defined plane.
+   .z-1 sits closest to canvas; .z-4 is the highest floating element. */
+.z-1 {
+  background: color-mix(in oklch, var(--card) 92%, transparent);
+  border: 1px solid color-mix(in oklch, var(--border) 65%, transparent);
+  box-shadow:
+    0 1px 2px -1px oklch(0 0 0 / 0.06),
+    0 1px 1px oklch(0 0 0 / 0.04);
+}
+.z-2 {
+  background: color-mix(in oklch, var(--card) 86%, transparent);
+  border: 1px solid color-mix(in oklch, var(--border) 60%, transparent);
+  backdrop-filter: blur(8px) saturate(120%);
+  -webkit-backdrop-filter: blur(8px) saturate(120%);
+  box-shadow:
+    0 4px 12px -6px oklch(0 0 0 / 0.12),
+    0 2px 4px -2px oklch(0 0 0 / 0.08),
+    inset 0 1px 0 oklch(1 0 0 / 0.04);
+}
+.z-3 {
+  background: color-mix(in oklch, var(--card) 80%, transparent);
+  border: 1px solid color-mix(in oklch, var(--border) 55%, transparent);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  box-shadow:
+    0 16px 40px -16px oklch(0 0 0 / 0.28),
+    0 6px 12px -4px oklch(0 0 0 / 0.12),
+    inset 0 1px 0 oklch(1 0 0 / 0.06);
+}
+.z-4 {
+  background: color-mix(in oklch, var(--card) 70%, transparent);
+  border: 1px solid color-mix(in oklch, var(--border) 50%, transparent);
+  backdrop-filter: blur(32px) saturate(180%);
+  -webkit-backdrop-filter: blur(32px) saturate(180%);
+  box-shadow:
+    0 32px 80px -24px oklch(0 0 0 / 0.4),
+    0 12px 24px -8px oklch(0 0 0 / 0.18),
+    inset 0 1px 0 oklch(1 0 0 / 0.08);
+}
+
+/* Spatial canvas grouping container — guarantees consistent rhythm */
+.spatial-canvas {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(1rem, 1.4vw + 0.5rem, 1.75rem);
+}
+
+/* Tight horizontal grid that snaps to optical baseline */
+.spatial-grid {
+  display: grid;
+  gap: clamp(0.75rem, 1vw + 0.25rem, 1.25rem);
+}
+.spatial-grid-4 { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.spatial-grid-3 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.spatial-grid-2 { grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); }
+
+/* Optical-aligned section heading — leading micro-label + display title */
+.section-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding-bottom: 0.5rem;
+}
+.section-header .eyebrow {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.22em;
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+.section-header .title {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* Floating panel — combines z-3 with hover micro-lift */
+.float-panel {
+  position: relative;
+  border-radius: 1rem;
+  padding: 1.25rem;
+  transition:
+    transform 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.float-panel:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in oklch, var(--primary) 22%, var(--border));
+}
+
+/* Optical text rendering — kerning + ligatures for premium feel */
+.optical {
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01", "ss02", "kern", "liga", "calt";
+  text-rendering: optimizeLegibility;
+  font-kerning: normal;
+}
+
+/* Subtle inner glow used on floating panels at rest */
+.inner-glow {
+  position: relative;
+}
+.inner-glow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 80% 60% at 50% 0%,
+    color-mix(in oklch, var(--primary) 7%, transparent),
+    transparent 70%
+  );
+  opacity: 0.6;
+}
+
+/* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
