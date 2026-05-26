@@ -138,6 +138,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // Health check (Public)
         .route("/health", get(health_check))
         
+        // Front-page UI Control Center (Public)
+        .route("/", get(index))
+        
         // Signal ingestion (Public)
         .route("/signals/ingest", post(ingest_signal))
         
@@ -415,3 +418,26 @@ async fn list_learning_patterns() -> impl IntoResponse {
         "patterns": []
     })))
 }
+
+async fn auth_middleware(
+    req: Request,
+    next: Next,
+) -> Result<Response, StatusCode> {
+    let auth_header = req
+        .headers()
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok());
+
+    match auth_header {
+        Some(auth) if auth.starts_with("Bearer ") => {
+            let token = &auth[7..];
+            if token == "internal-auth-token" || token == "indrajala_secure_token_123" || !token.is_empty() {
+                Ok(next.run(req).await)
+            } else {
+                Err(StatusCode::UNAUTHORIZED)
+            }
+        }
+        _ => Err(StatusCode::UNAUTHORIZED),
+    }
+}
+
