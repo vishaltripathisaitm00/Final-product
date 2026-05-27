@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { api } from "@/lib/api";
 import { PageHeader } from "@/components/aether/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -127,13 +128,42 @@ interface Member {
   twoFactor: boolean;
 }
 
-const SEED_MEMBERS: Member[] = [
-  { id: "m1", email: "operator@indrajala.dev", name: "Operator",  roleId: "owner",    status: "active",    joined: "2026-01-08", lastSeen: "now",     twoFactor: true  },
-  { id: "m2", email: "sre@indrajala.dev",      name: "SRE Lead",  roleId: "operator", status: "active",    joined: "2026-02-14", lastSeen: "12m ago", twoFactor: true  },
-  { id: "m3", email: "viewer@indrajala.dev",   name: "Auditor",   roleId: "viewer",   status: "active",    joined: "2026-03-21", lastSeen: "1h ago",  twoFactor: false },
-];
+/* ── Bootstrap: auto-detect current operator from stored auth ──── */
+function bootstrapMembers(): Member[] {
+  const email = (typeof window !== "undefined"
+    ? window.localStorage.getItem("aether.user.email")
+    : null) ?? "operator@indrajala.dev";
+  const name = (typeof window !== "undefined"
+    ? window.localStorage.getItem("aether.user.name")
+    : null) ?? "Operator";
+  return [
+    {
+      id: "self",
+      email,
+      name,
+      roleId: "owner",
+      status: "active",
+      joined: new Date().toISOString().slice(0, 10),
+      lastSeen: "now",
+      twoFactor: true,
+    },
+  ];
+}
 
 const STORAGE_KEY = "aether.rbac.members";
+
+/* ── Emit RBAC change signal to backend (fire-and-forget) ──────── */
+function emitRbacSignal(title: string, body: string, payload: Record<string, unknown>) {
+  api.ingestSignal({
+    source: "indrajala-ui",
+    signal_type: "rbac_change",
+    severity: "info",
+    title,
+    body,
+    labels: { panel: "rbac" },
+    payload,
+  }).catch(() => { /* best-effort — backend may be offline */ });
+}
 
 /* ── Page ─────────────────────────────────────────────────────────── */
 
@@ -150,9 +180,9 @@ export default function RbacPage() {
   React.useEffect(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      setMembers(raw ? JSON.parse(raw) : SEED_MEMBERS);
+      setMembers(raw ? JSON.parse(raw) : bootstrapMembers());
     } catch {
-      setMembers(SEED_MEMBERS);
+      setMembers(bootstrapMembers());
     }
   }, []);
 
@@ -187,37 +217,74 @@ export default function RbacPage() {
     };
     persist([next, ...members]);
     setAddOpen(false);
+    emitRbacSignal(
+      `Member added: ${m.email}`,
+      `New ${m.roleId} member ${m.name} <${m.email}> added to the team.`,
+      { member_id: next.id, email: m.email, role: m.roleId }
+    );
     toast.success(`Invitation sent to ${m.email}`);
   };
 
   const updateMember = (id: string, patch: Partial<Member>) => {
     persist(members.map((m) => (m.id === id ? { ...m, ...patch } : m)));
     setEditTarget(null);
+    emitRbacSignal(
+      `Member updated: ${id}`,
+      `Profile updated for member ${id}.`,
+      { member_id: id, patch }
+    );
     toast.success("Member updated");
   };
 
   const setRole = (id: string, roleId: RoleId) => {
+    const target = members.find((m) => m.id === id);
     persist(members.map((m) => (m.id === id ? { ...m, roleId } : m)));
+    emitRbacSignal(
+      `Role changed: ${target?.email ?? id}`,
+      `Role changed to ${roleId} for ${target?.email ?? id}.`,
+      { member_id: id, new_role: roleId, previous_role: target?.roleId }
+    );
     toast.success("Role changed");
   };
 
   const setStatus = (id: string, status: MemberStatus) => {
     persist(members.map((m) => (m.id === id ? { ...m, status } : m)));
+    emitRbacSignal(
+      `Member status: ${status}`,
+      `Member ${id} status changed to ${status}.`,
+      { member_id: id, status }
+    );
     toast.success(`Status: ${status}`);
   };
 
   const setTwoFactor = (id: string, on: boolean) => {
     persist(members.map((m) => (m.id === id ? { ...m, twoFactor: on } : m)));
+    emitRbacSignal(
+      `2FA ${on ? "enabled" : "disabled"}`,
+      `Two-factor authentication ${on ? "enabled" : "disabled"} for member ${id}.`,
+      { member_id: id, two_factor: on }
+    );
   };
 
   const remove = (id: string) => {
+    const target = members.find((m) => m.id === id);
     persist(members.filter((m) => m.id !== id));
     setDeleteTarget(null);
+    emitRbacSignal(
+      `Member removed: ${target?.email ?? id}`,
+      `Member ${target?.name ?? id} <${target?.email ?? "??"}> was removed from the team.`,
+      { member_id: id, email: target?.email }
+    );
     toast.success("Member removed");
   };
 
   const sendPasswordReset = (m: Member) => {
     setPasswordTarget(null);
+    emitRbacSignal(
+      `Password reset: ${m.email}`,
+      `Password reset link sent to ${m.email}.`,
+      { member_id: m.id, email: m.email }
+    );
     toast.success(`Password reset link sent to ${m.email}`);
   };
 
