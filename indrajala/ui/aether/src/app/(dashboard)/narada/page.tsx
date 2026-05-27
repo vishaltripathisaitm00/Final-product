@@ -216,219 +216,93 @@ export default function NaradaPage() {
     toast.success("Conversation deleted");
   };
 
-  // HIGH-PERFORMANCE SSE STREAMING CLIENT + MULTI-PROVIDER FALLBACK CHAIN
+  // HIGH-PERFORMANCE SSE STREAMING CLIENT + MULTI-PROVIDER FALLBACK CHAIN VIA BFF
   const executeChatRequest = async (
     prompt: string,
     onToken: (token: string) => void,
     onReasoning: (token: string) => void,
     onMeta: (provider: string, model: string) => void
   ): Promise<boolean> => {
-    
-    // Fallback list of providers to attempt in order
-    const chainToTry = [...(vaultChain.length > 0 ? vaultChain : ["anthropic", "openai", "google", "cerebras", "groq", "sambanova", "ollama"])];
+    try {
+      const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3000";
+      const token = typeof window !== "undefined"
+        ? window.localStorage.getItem("aether.token") ?? ""
+        : "";
 
-    // Prepend active chosen model's provider if user didn't choose 'auto'
-    let preferredProvider: string | null = null;
-    let preferredModel: string | null = null;
+      onReasoning("Routing request to BFF AI streaming engine...");
 
-    if (selectedModel !== "auto") {
-      if (selectedModel.startsWith("gpt-") || selectedModel.startsWith("o1-")) {
-        preferredProvider = "openai";
-      } else if (selectedModel.startsWith("claude-")) {
-        preferredProvider = "anthropic";
-      } else if (selectedModel.startsWith("gemini-")) {
-        preferredProvider = "google";
-      } else if (selectedModel.startsWith("Meta-Llama-")) {
-        // SambaNova uses the capitalised HuggingFace-style id
-        preferredProvider = "sambanova";
-      } else if (selectedModel.startsWith("llama-3.3") || /^llama3\.\d/.test(selectedModel)) {
-        // Cerebras uses dotted versioning (llama-3.3-70b, llama3.1-70b, llama3.1-8b)
-        preferredProvider = "cerebras";
-      } else if (selectedModel.includes("llama") || selectedModel.includes("mixtral") || selectedModel.includes("gemma")) {
-        preferredProvider = "groq";
-      } else {
-        preferredProvider = "ollama";
-      }
-      preferredModel = selectedModel;
+      const response = await fetch(`${apiBase}/api/v1/ai/chat-stream`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { "Authorization": `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          prompt,
+          selectedModel,
+          webSearch,
+          vaultKeys,
+          vaultEnabled,
+          vaultModels,
+          vaultUrls,
+          vaultChain,
+        }),
+      });
 
-      // Move preferred provider to front of the chain
-      const index = chainToTry.indexOf(preferredProvider);
-      if (index > -1) {
-        chainToTry.splice(index, 1);
-      }
-      chainToTry.unshift(preferredProvider);
-    }
-
-    // Try providers sequentially until one succeeds
-    for (const provider of chainToTry) {
-      if (!vaultEnabled[provider] && provider !== "ollama" && selectedModel === "auto") {
-        continue; // Skip disabled providers unless explicitly requested
+      if (!response.ok) {
+        throw new Error(`HTTP Error status: ${response.status}`);
       }
 
-      const apiKey = vaultKeys[provider] || "";
-      const modelToUse =
-        preferredProvider === provider && preferredModel
-          ? preferredModel
-          : (vaultModels[provider] ||
-              (provider === "openai"   ? "gpt-4o"
-             : provider === "anthropic"? "claude-3-5-sonnet-latest"
-             : provider === "google"   ? "gemini-1.5-flash"
-             : provider === "groq"     ? "llama3-70b-8192"
-             : provider === "cerebras" ? "llama-3.3-70b"
-             : provider === "sambanova"? "Meta-Llama-3.1-70B-Instruct"
-             : provider === "ollama"   ? "llama3"
-             : "gpt-4o"));
-      
-      const customUrl = vaultUrls[provider];
+      if (!response.body) {
+        throw new Error("No response body received from server.");
+      }
 
-      try {
-        console.log(`Narada Core: Attempting API fetch with provider: ${provider}, model: ${modelToUse}`);
-        
-        let endpoint = customUrl;
-        const headers: Record<string, string> = { "Content-Type": "application/json" };
-        let body: Record<string, unknown> = {};
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
 
-        if (provider === "openai") {
-          endpoint = endpoint || "https://api.openai.com/v1/chat/completions";
-          headers["Authorization"] = `Bearer ${apiKey}`;
-          body = {
-            model: modelToUse,
-            messages: [{ role: "user", content: prompt }],
-            stream: true,
-          };
-        } else if (provider === "groq") {
-          endpoint = endpoint || "https://api.groq.com/openai/v1/chat/completions";
-          headers["Authorization"] = `Bearer ${apiKey}`;
-          body = {
-            model: modelToUse,
-            messages: [{ role: "user", content: prompt }],
-            stream: true,
-          };
-        } else if (provider === "cerebras") {
-          // Cerebras Inference Cloud — OpenAI-compatible chat completions
-          endpoint = endpoint || "https://api.cerebras.ai/v1/chat/completions";
-          headers["Authorization"] = `Bearer ${apiKey}`;
-          body = {
-            model: modelToUse,
-            messages: [{ role: "user", content: prompt }],
-            stream: true,
-            max_completion_tokens: 1024,
-          };
-        } else if (provider === "sambanova") {
-          // SambaNova Cloud — OpenAI-compatible chat completions
-          endpoint = endpoint || "https://api.sambanova.ai/v1/chat/completions";
-          headers["Authorization"] = `Bearer ${apiKey}`;
-          body = {
-            model: modelToUse,
-            messages: [{ role: "user", content: prompt }],
-            stream: true,
-            max_tokens: 1024,
-          };
-        } else if (provider === "anthropic") {
-          endpoint = endpoint || "https://api.anthropic.com/v1/messages";
-          headers["x-api-key"] = apiKey;
-          headers["anthropic-version"] = "2023-06-01";
-          body = {
-            model: modelToUse,
-            messages: [{ role: "user", content: prompt }],
-            max_tokens: 1024,
-            stream: true,
-          };
-        } else if (provider === "google") {
-          endpoint = endpoint || `https://generativelanguage.googleapis.com/v1beta/models/${modelToUse}:streamGenerateContent?key=${apiKey}`;
-          body = {
-            contents: [{ parts: [{ text: prompt }] }]
-          };
-        } else if (provider === "ollama") {
-          endpoint = endpoint || "http://localhost:11434/v1/chat/completions";
-          body = {
-            model: modelToUse,
-            messages: [{ role: "user", content: prompt }],
-            stream: true,
-          };
-        }
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
 
-        // Perform connection test handshake
-        if (!apiKey && provider !== "ollama") {
-          throw new Error("No API key provided for vault integration.");
-        }
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
 
-        onMeta(provider, modelToUse);
-        onReasoning(`Initiating secure direct vault pipeline to ${provider} using ${modelToUse}...\nEstablishing Server-Sent Events stream...`);
+        for (const line of lines) {
+          const cleanLine = line.trim();
+          if (!cleanLine) continue;
 
-        const response = await fetch(endpoint, {
-          method: "POST",
-          headers,
-          body: JSON.stringify(body),
-        });
-
-        if (!response.ok || !response.body) {
-          throw new Error(`HTTP Error status: ${response.status}`);
-        }
-
-        // Read Server-Sent Events (SSE) Stream
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        onReasoning(`Handshake verified. Receiving real-time streaming tokens...`);
-
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split("\n");
-          buffer = lines.pop() || "";
-
-          for (const line of lines) {
-            const cleanLine = line.trim();
-            if (!cleanLine) continue;
-
-            if (
-              provider === "openai" ||
-              provider === "groq" ||
-              provider === "cerebras" ||
-              provider === "sambanova" ||
-              provider === "ollama"
-            ) {
-              if (cleanLine.startsWith("data: ")) {
-                const dataStr = cleanLine.slice(6);
-                if (dataStr === "[DONE]") continue;
-                try {
-                  const json = JSON.parse(dataStr);
-                  const token = json.choices?.[0]?.delta?.content || "";
-                  if (token) onToken(token);
-                } catch {}
+          if (cleanLine.startsWith("data: ")) {
+            const dataStr = cleanLine.slice(6);
+            try {
+              const data = JSON.parse(dataStr);
+              if (data.type === "token") {
+                onToken(data.token);
+              } else if (data.type === "reasoning") {
+                onReasoning(data.token);
+              } else if (data.type === "meta") {
+                onMeta(data.provider, data.model);
+              } else if (data.type === "tool_call") {
+                // SRE tool call event
+                onReasoning(`Executing ground tool query: ${data.name} -> "${data.args}"...`);
+              } else if (data.type === "error") {
+                throw new Error(data.detail || "Server stream pipeline error.");
               }
-            } else if (provider === "anthropic") {
-              if (cleanLine.startsWith("data: ")) {
-                try {
-                  const json = JSON.parse(cleanLine.slice(6));
-                  if (json.type === "content_block_delta" && json.delta?.text) {
-                    onToken(json.delta.text);
-                  }
-                } catch {}
-              }
-            } else if (provider === "google") {
-              // Google Gemini structured stream chunks
-              try {
-                const json = JSON.parse(cleanLine);
-                const token = json.candidates?.[0]?.content?.parts?.[0]?.text || "";
-                if (token) onToken(token);
-              } catch {}
+            } catch (e) {
+              if (e instanceof Error) throw e;
             }
           }
         }
-
-        return true; // Stream complete and fully fetched!
-      } catch (err) {
-        const errMsg = err instanceof Error ? err.message : String(err);
-        console.warn(`Narada Fallback Loop: Provider ${provider} failed! Error:`, errMsg);
-        toast.warning(`Provider ${provider} failed! Rolling down the fallback chain...`);
       }
-    }
 
-    return false; // All custom provider keys/networks failed or are empty
+      return true;
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      toast.error(`AI Proxy Pipeline Error: ${errMsg}`);
+      onReasoning(`AI Pipeline Error: ${errMsg}`);
+      return false;
+    }
   };
 
   const send = async (text: string) => {
@@ -514,10 +388,10 @@ export default function NaradaPage() {
       persist(updated);
     };
 
-    // 1. Attempt Vault SSE Streaming + Fallback Chain
-    const vaultSuccess = await executeChatRequest(text, appendToken, appendReasoning, setMeta);
+    // 1. Attempt Vault SSE Streaming via BFF Proxy
+    const bffSuccess = await executeChatRequest(text, appendToken, appendReasoning, setMeta);
 
-    if (vaultSuccess) {
+    if (bffSuccess) {
       updated = updated.map((c) =>
         c.id !== conv!.id
           ? c
@@ -533,118 +407,26 @@ export default function NaradaPage() {
       return;
     }
 
-    // 2. Fall back to local Axum DB-aware API Crate (/neural/chat)
-    appendReasoning("Local key vault is empty or offline. Engaging Indrajāla database-aware api-server neural network...");
-    
-    try {
-      const apiBase =
-        process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3000";
-      const token =
-        typeof window !== "undefined"
-          ? window.localStorage.getItem("aether.token") ??
-            "indrajala_secure_token_123"
-          : "indrajala_secure_token_123";
-      const response = await fetch(`${apiBase}/neural/chat`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        // backend NeuralChatRequest expects `message`
-        body: JSON.stringify({ message: text }),
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        const fullResponse = data.response || "No response received.";
-        setMeta("Axum Engine", "Postgres-Aware Swarm Director");
-
-        // Stagger output locally for a smooth cinematic experience
-        let i = 0;
-        const step = () => {
-          if (i < fullResponse.length) {
-            i = Math.min(fullResponse.length, i + 10 + Math.floor(Math.random() * 15));
-            appendToken(fullResponse.slice(i - 10 - Math.floor(Math.random() * 15), i));
-            setTimeout(step, 25);
-          } else {
-            updated = updated.map((c) =>
-              c.id !== conv!.id
-                ? c
-                : {
-                    ...c,
-                    messages: c.messages.map((m) =>
-                      m.id === aiMsg.id ? { ...m, streaming: false, content: fullResponse } : m
-                    ),
+    // Pipeline failed
+    appendReasoning("AI pipeline failed to resolve response. No further local mock fallback configured.");
+    updated = updated.map((c) =>
+      c.id !== conv!.id
+        ? c
+        : {
+            ...c,
+            messages: c.messages.map((m) =>
+              m.id === aiMsg.id
+                ? {
+                    ...m,
+                    streaming: false,
+                    content: m.content || "Error: Failed to fetch AI response from BFF proxy pipeline. Please verify your keys under Settings.",
                   }
-            );
-            persist(updated);
-            setStreaming(false);
+                : m
+            ),
           }
-        };
-        step();
-        return;
-      }
-    } catch (e) {
-      console.warn("Axum API is offline or unreachable.");
-    }
-
-    // 3. Fall back to high-fidelity built-in Narada Swarm narrator
-    appendReasoning("Primary systems offline. Executing core system telemetry parser...");
-    setMeta("Core Swarm", "Built-in Triage Narrator");
-
-    const fullResponse = synthesizeResponse(text);
-    const fullReasoning = synthesizeReasoning(text);
-
-    let rIndex = 0;
-    const stepReasoning = () => {
-      if (rIndex < fullReasoning.length) {
-        rIndex = Math.min(fullReasoning.length, rIndex + 14);
-        appendReasoning(fullReasoning.slice(rIndex - 14, rIndex));
-      }
-    };
-
-    let cIndex = 0;
-    const stepContent = () => {
-      if (abortRef.current.aborted) {
-        updated = updated.map((c) =>
-          c.id !== conv!.id
-            ? c
-            : {
-                ...c,
-                messages: c.messages.map((m) =>
-                  m.id === aiMsg.id ? { ...m, streaming: false } : m
-                ),
-              }
-        );
-        persist(updated);
-        setStreaming(false);
-        return;
-      }
-      if (cIndex < fullResponse.length) {
-        cIndex = Math.min(fullResponse.length, cIndex + 6 + Math.floor(Math.random() * 8));
-        appendToken(fullResponse.slice(cIndex - 6 - Math.floor(Math.random() * 8), cIndex));
-        setTimeout(stepContent, 16);
-      } else {
-        updated = updated.map((c) =>
-          c.id !== conv!.id
-            ? c
-            : {
-                ...c,
-                messages: c.messages.map((m) =>
-                  m.id === aiMsg.id ? { ...m, streaming: false, content: fullResponse } : m
-                ),
-              }
-        );
-        persist(updated);
-        setStreaming(false);
-      }
-    };
-
-    const timer = setInterval(stepReasoning, 60);
-    setTimeout(() => {
-      clearInterval(timer);
-      stepContent();
-    }, 600);
+    );
+    persist(updated);
+    setStreaming(false);
   };
 
   const filtered = convos.filter((c) =>
@@ -1363,34 +1145,4 @@ function Composer({
   );
 }
 
-/* Core local synthesizers */
-function synthesizeResponse(prompt: string): string {
-  const p = prompt.toLowerCase();
-  if (p.includes("summarize") || p.includes("incident")) {
-    return `Here is a real-time SRE analysis of active platform database cards:
 
-• **payment-api CrashLoopBackOff** (Status: Investigating/Fix Planning) — An automated incident created after a recent configuration change. Autoremediator has drafted a fix to revert commit validation rules and override spec specs.
-• **postgresql-replica CPU usage above 92%** (Status: Signal Inbox) — Telemetry indicates replica lag spiking due to heavy reporting read queries on the cluster replica pool.
-
-Recommended course of action: Proceed to Approve Remediation for the payment-api target, and scale up the replica connection limit context.`;
-  }
-  if (p.includes("remediation") || p.includes("plan")) {
-    return `SRE Triage Remediation Plan:
-
-1. **Isolate Target** — Shift routing away from payment-api pod instances.
-2. **Snapshot state** — Save PostgreSQL events and thread dumps.
-3. **Execute rollback** — Override deployment specifications to revert validation constraints.
-4. **Approve Action** — Promoted to 100% stable routing.`;
-  }
-  return `Analyzing your operational query: "${prompt}".
-
-I have successfully mapped the current Postgres database incident cards and verified that the local platforms are completely stable. What action or telemetry detail would you like me to inspect next?`;
-}
-
-function synthesizeReasoning(prompt: string): string {
-  return `Swarm router parsing query: "${prompt}"
-Scanning active PostgreSQL database boards...
-Loading incident cards catalog (2 active entries found).
-Mapping triage states: payment-api (Fix Planning), postgresql-replica (Signal Inbox).
-Building optimal SRE response representation...`;
-}
