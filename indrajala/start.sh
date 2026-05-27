@@ -661,16 +661,37 @@ start_grafana() {
   GRAFANA_PORT="$p"
 
   step "Starting Grafana on http://127.0.0.1:$GRAFANA_PORT (docker)…"
+  # Provisioning paths — auto-load Indrajāla's default dashboards + datasources
+  local PROV_DIR="$REPO_ROOT/observability/grafana/provisioning"
+  local DASH_DIR="$REPO_ROOT/observability/grafana/dashboards"
+  local VOL_ARGS=()
+  if [ -d "$PROV_DIR" ]; then
+    VOL_ARGS+=( -v "$PROV_DIR:/etc/grafana/provisioning:ro" )
+  fi
+  if [ -d "$DASH_DIR" ]; then
+    VOL_ARGS+=( -v "$DASH_DIR:/var/lib/grafana/dashboards:ro" )
+  fi
+  # On Linux, expose host.docker.internal so dashboards can reach the host
+  local HOST_ARGS=()
+  if [ "$(uname -s)" = "Linux" ]; then
+    HOST_ARGS+=( --add-host=host.docker.internal:host-gateway )
+  fi
   if ! $DOCKER run -d --rm \
       --name "$GRAFANA_CONTAINER" \
       -p "$GRAFANA_PORT:3000" \
+      "${HOST_ARGS[@]}" \
+      "${VOL_ARGS[@]}" \
       -e GF_AUTH_ANONYMOUS_ENABLED=true \
-      -e GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer \
+      -e GF_AUTH_ANONYMOUS_ORG_ROLE=Editor \
+      -e GF_AUTH_BASIC_ENABLED=true \
+      -e GF_SECURITY_ADMIN_USER=admin \
+      -e GF_SECURITY_ADMIN_PASSWORD=admin \
       -e GF_SECURITY_ALLOW_EMBEDDING=true \
       -e GF_SECURITY_COOKIE_SAMESITE=disabled \
       -e GF_AUTH_DISABLE_LOGIN_FORM=false \
       -e GF_USERS_DEFAULT_THEME=dark \
       -e GF_FEATURE_TOGGLES_ENABLE=publicDashboards \
+      -e GF_INSTALL_PLUGINS=yesoreyeram-infinity-datasource \
       grafana/grafana:11.3.0 \
       >>"$GRAFANA_LOG" 2>&1; then
     warn "Grafana container failed to start — see $GRAFANA_LOG"
