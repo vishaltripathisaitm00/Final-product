@@ -166,7 +166,7 @@ chmod +x /home/vistripa/Documents/product-development/indrajala/stop-dev.sh
 ## TASK 5: Update indrajala-ui .env.local to use the running backend
 
 ```bash
-cat > /home/vistripa/Documents/product-development/indrajala/indrajala-ui/.env.local << 'ENVEOF'
+cat > /home/vistripa/Documents/product-development/indrajala/indrajala-ui/.env.local << ENVEOF
 # INDRAJĀLA Backend API — running on localhost:8443
 NEXT_PUBLIC_INDRAJALA_API_URL=http://127.0.0.1:8443
 
@@ -233,4 +233,3 @@ Terminal:
 
 
 ```
-
