@@ -86,7 +86,7 @@ export function NavMain({
                 </>
               ) : (
                 <SidebarMenuButton asChild tooltip={item.title} className="cursor-pointer press" isActive={pathname === item.url}>
-                  <Link href={item.url}>
+                  <Link href={item.url} prefetch={true}>
                     {item.icon && <item.icon />}
                     <span>{item.title}</span>
                   </Link>
