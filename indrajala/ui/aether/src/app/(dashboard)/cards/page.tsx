@@ -76,24 +76,16 @@ export default function CardsPage() {
         icon={Layers}
         actions={
           <>
-            <div className="hidden sm:flex items-center rounded-lg border bg-card/60 p-0.5">
-              <Button
-                variant={view === "grid" ? "secondary" : "ghost"}
-                size="sm"
-                onClick={() => setView("grid")}
-                className="h-7 px-2"
-              >
-                <Grid3x3 className="size-3.5" />
-              </Button>
-              <Button
-                variant={view === "kanban" ? "secondary" : "ghost"}
-                size="sm"
-                onClick={() => setView("kanban")}
-                className="h-7 px-2"
-              >
-                <KanbanSquare className="size-3.5" />
-              </Button>
-            </div>
+            <SegmentedControl
+              size="md"
+              className="hidden sm:inline-flex"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: "grid",   label: "Grid",   icon: Grid3x3 },
+                { value: "kanban", label: "Kanban", icon: KanbanSquare },
+              ]}
+            />
             <Button variant="outline" size="sm" onClick={() => cards.refetch()}>
               <RefreshCw className="size-3.5" />
               <span className="ml-1.5 hidden sm:inline">Refresh</span>
