@@ -225,12 +225,12 @@ export default function NaradaPage() {
   ): Promise<boolean> => {
     
     // Fallback list of providers to attempt in order
-    const chainToTry = [...(vaultChain.length > 0 ? vaultChain : ["anthropic", "openai", "google", "groq", "ollama"])];
-    
+    const chainToTry = [...(vaultChain.length > 0 ? vaultChain : ["anthropic", "openai", "google", "cerebras", "groq", "sambanova", "ollama"])];
+
     // Prepend active chosen model's provider if user didn't choose 'auto'
     let preferredProvider: string | null = null;
     let preferredModel: string | null = null;
-    
+
     if (selectedModel !== "auto") {
       if (selectedModel.startsWith("gpt-") || selectedModel.startsWith("o1-")) {
         preferredProvider = "openai";
@@ -238,6 +238,12 @@ export default function NaradaPage() {
         preferredProvider = "anthropic";
       } else if (selectedModel.startsWith("gemini-")) {
         preferredProvider = "google";
+      } else if (selectedModel.startsWith("Meta-Llama-")) {
+        // SambaNova uses the capitalised HuggingFace-style id
+        preferredProvider = "sambanova";
+      } else if (selectedModel.startsWith("llama-3.3") || /^llama3\.\d/.test(selectedModel)) {
+        // Cerebras uses dotted versioning (llama-3.3-70b, llama3.1-70b, llama3.1-8b)
+        preferredProvider = "cerebras";
       } else if (selectedModel.includes("llama") || selectedModel.includes("mixtral") || selectedModel.includes("gemma")) {
         preferredProvider = "groq";
       } else {
@@ -288,6 +294,26 @@ export default function NaradaPage() {
             model: modelToUse,
             messages: [{ role: "user", content: prompt }],
             stream: true,
+          };
+        } else if (provider === "cerebras") {
+          // Cerebras Inference Cloud — OpenAI-compatible chat completions
+          endpoint = endpoint || "https://api.cerebras.ai/v1/chat/completions";
+          headers["Authorization"] = `Bearer ${apiKey}`;
+          body = {
+            model: modelToUse,
+            messages: [{ role: "user", content: prompt }],
+            stream: true,
+            max_completion_tokens: 1024,
+          };
+        } else if (provider === "sambanova") {
+          // SambaNova Cloud — OpenAI-compatible chat completions
+          endpoint = endpoint || "https://api.sambanova.ai/v1/chat/completions";
+          headers["Authorization"] = `Bearer ${apiKey}`;
+          body = {
+            model: modelToUse,
+            messages: [{ role: "user", content: prompt }],
+            stream: true,
+            max_tokens: 1024,
           };
         } else if (provider === "anthropic") {
           endpoint = endpoint || "https://api.anthropic.com/v1/messages";
@@ -349,7 +375,13 @@ export default function NaradaPage() {
             const cleanLine = line.trim();
             if (!cleanLine) continue;
 
-            if (provider === "openai" || provider === "groq" || provider === "ollama") {
+            if (
+              provider === "openai" ||
+              provider === "groq" ||
+              provider === "cerebras" ||
+              provider === "sambanova" ||
+              provider === "ollama"
+            ) {
               if (cleanLine.startsWith("data: ")) {
                 const dataStr = cleanLine.slice(6);
                 if (dataStr === "[DONE]") continue;
