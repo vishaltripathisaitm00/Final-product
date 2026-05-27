@@ -1315,7 +1315,7 @@
         let cardListCache = [];
 
         // Chart Instances
-        let chartCpu, chartMem, chartTraffic;
+        let chartCpu, chartMem, chartTraffic, chartLatency, chartActivity;
 
         // Initialize view & fetch real database data
         window.addEventListener('DOMContentLoaded', () => {
@@ -1344,6 +1344,8 @@
                     if (chartCpu) chartCpu.resize();
                     if (chartMem) chartMem.resize();
                     if (chartTraffic) chartTraffic.resize();
+                    if (chartLatency) chartLatency.resize();
+                    if (chartActivity) chartActivity.resize();
                 }, 100);
             }
         }
@@ -1919,6 +1921,8 @@
                 cpu: [45, 52, 49, 62, 58, 48, 51, 46],
                 mem: 74.5,
                 traffic: [380, 420, 390, 480, 460, 450, 440, 455],
+                latency: [14, 18, 15, 22, 19, 16, 17, 18],
+                activity: [0, 1, 0, 0, 2, 0, 1, 0],
                 health: 98,
                 conn: 85,
                 threads: 92,
@@ -1930,6 +1934,8 @@
                 cpu: [72, 85, 92, 88, 79, 83, 81, 78],
                 mem: 89.2,
                 traffic: [120, 140, 155, 130, 160, 145, 150, 158],
+                latency: [2.1, 3.8, 3.2, 7.8, 4.9, 2.2, 3.1, 4.0],
+                activity: [0, 0, 1, 0, 0, 0, 0, 0],
                 health: 94,
                 conn: 96,
                 threads: 85,
@@ -1941,6 +1947,9 @@
                 cpu: [22, 28, 25, 30, 34, 29, 27, 26],
                 mem: 45.1,
                 traffic: [850, 920, 890, 980, 1050, 990, 970, 965],
+                latency: 45,
+                latency: [45, 52, 48, 65, 58, 49, 51, 50],
+                activity: [2, 5, 3, 8, 4, 3, 4, 3],
                 health: 99,
                 conn: 48,
                 threads: 60,
@@ -1981,6 +1990,8 @@
                 cpu: [10, 15, 18, 12, 14, 16, 15, 15],
                 mem: 35.0,
                 traffic: [50, 65, 80, 75, 70, 90, 85, 88],
+                latency: [8, 12, 10, 15, 12, 11, 14, 13],
+                activity: [0, 0, 0, 1, 0, 0, 0, 0],
                 health: 100,
                 conn: 25,
                 threads: 40,
@@ -2035,6 +2046,8 @@
             const labelMem = document.getElementById('label-mem-title');
             const labelTraffic = document.getElementById('label-traffic-title');
             const labelHealth = document.getElementById('label-health-title');
+            const labelLatency = document.getElementById('label-latency-title');
+            const labelActivity = document.getElementById('label-activity-title');
             const labelProg1 = document.getElementById('label-progress-1');
             const labelProg2 = document.getElementById('label-progress-2');
             const labelProg3 = document.getElementById('label-progress-3');
@@ -2044,6 +2057,8 @@
                 labelMem.innerHTML = `<i class="fa-solid fa-memory" style="color: var(--accent-purple)"></i> Container Memory RSS usage (MB)`;
                 labelTraffic.innerHTML = `<i class="fa-solid fa-chart-simple" style="color: var(--accent-green)"></i> Pod Container Resource Throttled Cycles`;
                 labelHealth.innerHTML = `<i class="fa-solid fa-heart-pulse" style="color: var(--accent-orange)"></i> Pod Operational Health Score`;
+                labelLatency.innerHTML = `<i class="fa-solid fa-clock" style="color: var(--accent-blue)"></i> Ingress Response Latency (ms)`;
+                labelActivity.innerHTML = `<i class="fa-solid fa-triangle-exclamation" style="color: var(--accent-red)"></i> HTTP 5xx Server Exception Drops`;
                 labelProg1.textContent = "Container Restarts Ratio";
                 labelProg2.textContent = "OOM Kills Status";
                 labelProg3.textContent = "Quota Throttling Ratio";
@@ -2052,6 +2067,8 @@
                 labelMem.innerHTML = `<i class="fa-solid fa-memory" style="color: var(--accent-purple)"></i> Shared Buffers Cache Hit Ratio (%)`;
                 labelTraffic.innerHTML = `<i class="fa-solid fa-chart-simple" style="color: var(--accent-green)"></i> Deadlocks & Transaction Write Rates (tps)`;
                 labelHealth.innerHTML = `<i class="fa-solid fa-heart-pulse" style="color: var(--accent-orange)"></i> Database Cluster Replication Status`;
+                labelLatency.innerHTML = `<i class="fa-solid fa-clock" style="color: var(--accent-blue)"></i> Database Lock Wait Time (ms)`;
+                labelActivity.innerHTML = `<i class="fa-solid fa-triangle-exclamation" style="color: var(--accent-red)"></i> PostgreSQL Deadlock Exceptions`;
                 labelProg1.textContent = "Deadlocks Detected Count";
                 labelProg2.textContent = "Replica Lag Bytes";
                 labelProg3.textContent = "Index Scan Hit Ratio";
@@ -2060,6 +2077,8 @@
                 labelMem.innerHTML = `<i class="fa-solid fa-memory" style="color: var(--accent-purple)"></i> JVM Eden/Survivor Heap Ratio (%)`;
                 labelTraffic.innerHTML = `<i class="fa-solid fa-chart-simple" style="color: var(--accent-green)"></i> JVM Active Threads Pool Size`;
                 labelHealth.innerHTML = `<i class="fa-solid fa-heart-pulse" style="color: var(--accent-orange)"></i> JVM Microservice Health Index`;
+                labelLatency.innerHTML = `<i class="fa-solid fa-clock" style="color: var(--accent-blue)"></i> REST Endpoint Latency (ms)`;
+                labelActivity.innerHTML = `<i class="fa-solid fa-triangle-exclamation" style="color: var(--accent-red)"></i> Active Java Exceptions / sec`;
                 labelProg1.textContent = "Garbage Collection Cycles";
                 labelProg2.textContent = "Active Classloader Counts";
                 labelProg3.textContent = "Thread Contention Gating";
@@ -2068,6 +2087,8 @@
                 labelMem.innerHTML = `<i class="fa-solid fa-memory" style="color: var(--accent-purple)"></i> Host Memory Cache Utilization (%)`;
                 labelTraffic.innerHTML = `<i class="fa-solid fa-chart-simple" style="color: var(--accent-green)"></i> Network Interface Tx/Rx Throughput (Kbps)`;
                 labelHealth.innerHTML = `<i class="fa-solid fa-heart-pulse" style="color: var(--accent-orange)"></i> Linux Bare-metal Host Score`;
+                labelLatency.innerHTML = `<i class="fa-solid fa-clock" style="color: var(--accent-blue)"></i> System Disk R/W Queue Delay (ms)`;
+                labelActivity.innerHTML = `<i class="fa-solid fa-triangle-exclamation" style="color: var(--accent-red)"></i> Linux CPU Hardware Interrupts / sec`;
                 labelProg1.textContent = "Host Disk Space Remaining";
                 labelProg2.textContent = "System Load Averages";
                 labelProg3.textContent = "CPU Temperature index";
@@ -2085,6 +2106,18 @@
             chartMem.data.datasets[0].data = [data.mem, 100 - data.mem];
             chartMem.update();
 
+            if (chartLatency) {
+                chartLatency.data.datasets[0].data = [...data.latency];
+                chartLatency.data.datasets[0].label = targetType === 'db' ? 'Lock Wait (ms)' : 'Latency (ms)';
+                chartLatency.update();
+            }
+
+            if (chartActivity) {
+                chartActivity.data.datasets[0].data = [...data.activity];
+                chartActivity.data.datasets[0].label = targetType === 'node' ? 'Interrupts/s' : 'Exceptions/s';
+                chartActivity.update();
+            }
+
             updateDashboardFills(data);
         }
 
@@ -2094,6 +2127,13 @@
             document.getElementById('val-mem').textContent = `${data.mem.toFixed(1)}%`;
             document.getElementById('val-traffic').textContent = `${data.traffic[data.traffic.length - 1]} ${targetType === 'db' ? 'tps' : (targetType === 'node' ? 'Kbps' : 'req/s')}`;
             document.getElementById('val-health').textContent = `${data.health} / 100`;
+            
+            if (data.latency) {
+                document.getElementById('val-latency').textContent = `${data.latency[data.latency.length - 1].toFixed(1)} ms`;
+            }
+            if (data.activity) {
+                document.getElementById('val-activity').textContent = `${data.activity[data.activity.length - 1]} ${targetType === 'node' ? 'ints/s' : 'errors'}`;
+            }
 
             document.getElementById('val-progress-conn').textContent = `${data.conn} / 100`;
             document.getElementById('fill-conn').style.width = `${data.conn}%`;
@@ -2106,22 +2146,26 @@
         }
 
         function spinDashboard() {
-            const overlays = ['spinner-cpu', 'spinner-mem', 'spinner-traffic', 'spinner-health'];
+            const overlays = ['spinner-cpu', 'spinner-mem', 'spinner-traffic', 'spinner-health', 'spinner-latency', 'spinner-activity'];
             const labels = [
-                'Phase 1/4: Analyzing platform connection schemas...',
-                'Phase 2/4: Injecting Grafana Dashboard JSON template...',
-                'Phase 3/4: Registering custom Prometheus scrapers...',
-                'Phase 4/4: Dashboard active! Live streaming enabled.'
+                'Phase 1/6: Analyzing platform schemas...',
+                'Phase 2/6: Validating telemetry constraints...',
+                'Phase 3/6: Injecting Grafana JSON template...',
+                'Phase 4/6: Mapping custom scraper targets...',
+                'Phase 5/6: Connecting Prometheus instances...',
+                'Phase 6/6: Dashboard active! Live streaming enabled.'
             ];
 
             overlays.forEach(id => {
-                document.getElementById(id).classList.add('active');
+                const el = document.getElementById(id);
+                if (el) el.classList.add('active');
             });
 
             let currentPhase = 0;
             const phaseTimer = setInterval(() => {
                 if (currentPhase < overlays.length) {
-                    const spanEl = document.getElementById(overlays[currentPhase]).querySelector('span');
+                    const el = document.getElementById(overlays[currentPhase]);
+                    const spanEl = el ? el.querySelector('span') : null;
                     if (spanEl) {
                         spanEl.textContent = labels[currentPhase];
                         spanEl.style.color = 'var(--accent-green)';
@@ -2130,10 +2174,11 @@
                 } else {
                     clearInterval(phaseTimer);
                     overlays.forEach(id => {
-                        document.getElementById(id).classList.remove('active');
+                        const el = document.getElementById(id);
+                        if (el) el.classList.remove('active');
                     });
                 }
-            }, 500);
+            }, 300);
         }
 
         // Dropdown Menu Toggles
@@ -2170,6 +2215,8 @@
                     active_cpu_points: data.cpu,
                     current_memory_ratio: data.mem,
                     active_traffic_points: data.traffic,
+                    active_latency_points: data.latency,
+                    active_error_points: data.activity,
                     last_health_score: data.health
                 },
                 grafana_dashboard_schema: template
@@ -2189,11 +2236,11 @@
             
             // Build SRE formatted CSV rows
             let csvContent = "data:text/csv;charset=utf-8,";
-            csvContent += "Timestamp,Target,Type,CPU_Telemetry,Memory_Telemetry_Percent,Traffic_Telemetry_Rate,Overall_Health\n";
+            csvContent += "Timestamp,Target,Type,CPU_Telemetry,Memory_Telemetry_Percent,Traffic_Telemetry_Rate,Response_Latency_ms,Error_Exception_Rate,Overall_Health\n";
             
             for (let i = 0; i < data.cpu.length; i++) {
                 const dummyTime = new Date(Date.now() - (data.cpu.length - 1 - i) * 2000).toISOString();
-                csvContent += `${dummyTime},${activeTarget},${targetType},${data.cpu[i].toFixed(2)},${data.mem.toFixed(2)},${data.traffic[i]},${data.health}\n`;
+                csvContent += `${dummyTime},${activeTarget},${targetType},${data.cpu[i].toFixed(2)},${data.mem.toFixed(2)},${data.traffic[i]},${data.latency[i].toFixed(2)},${data.activity[i]},${data.health}\n`;
             }
 
             const encodedUri = encodeURI(csvContent);
@@ -2301,6 +2348,70 @@
                     }
                 }
             });
+
+            const ctxLatency = document.getElementById('chart-latency').getContext('2d');
+            const gradientLatency = ctxLatency.createLinearGradient(0, 0, 0, 200);
+            gradientLatency.addColorStop(0, 'rgba(0, 210, 255, 0.4)');
+            gradientLatency.addColorStop(1, 'rgba(0, 210, 255, 0.0)');
+
+            chartLatency = new Chart(ctxLatency, {
+                type: 'line',
+                data: {
+                    labels: ['T-14s', 'T-12s', 'T-10s', 'T-8s', 'T-6s', 'T-4s', 'T-2s', 'Now'],
+                    datasets: [{
+                        label: 'Response Latency',
+                        data: [...mockTargetDetails[activeTarget].latency],
+                        borderColor: '#00d2ff',
+                        borderWidth: 2,
+                        backgroundColor: gradientLatency,
+                        fill: true,
+                        tension: 0.3,
+                        pointRadius: 4,
+                        pointBackgroundColor: '#00d2ff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { grid: { color: 'rgba(255, 255, 255, 0.05)' }, ticks: { color: '#8e9bb0' } },
+                        x: { grid: { display: false }, ticks: { color: '#8e9bb0' } }
+                    }
+                }
+            });
+
+            const ctxActivity = document.getElementById('chart-activity').getContext('2d');
+            const gradientActivity = ctxActivity.createLinearGradient(0, 0, 0, 200);
+            gradientActivity.addColorStop(0, 'rgba(157, 78, 221, 0.4)');
+            gradientActivity.addColorStop(1, 'rgba(157, 78, 221, 0.0)');
+
+            chartActivity = new Chart(ctxActivity, {
+                type: 'line',
+                data: {
+                    labels: ['T-14s', 'T-12s', 'T-10s', 'T-8s', 'T-6s', 'T-4s', 'T-2s', 'Now'],
+                    datasets: [{
+                        label: 'Activity Telemetry',
+                        data: [...mockTargetDetails[activeTarget].activity],
+                        borderColor: '#9d4edd',
+                        borderWidth: 2,
+                        backgroundColor: gradientActivity,
+                        fill: true,
+                        tension: 0.2,
+                        pointRadius: 3,
+                        pointBackgroundColor: '#9d4edd'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { grid: { color: 'rgba(255, 255, 255, 0.05)' }, ticks: { color: '#8e9bb0' } },
+                        x: { grid: { display: false }, ticks: { color: '#8e9bb0' } }
+                    }
+                }
+            });
         }
 
         // Real-Time Telemetry scraper loop
@@ -2320,6 +2431,22 @@
                 let nextTraffic = Math.max(10, currentTraffic + trafficChange);
                 target.traffic.shift();
                 target.traffic.push(nextTraffic);
+
+                if (target.latency) {
+                    let currentLatency = target.latency[target.latency.length - 1];
+                    let latencyChange = (Math.random() - 0.5) * 4;
+                    let nextLatency = Math.max(1, currentLatency + latencyChange);
+                    target.latency.shift();
+                    target.latency.push(nextLatency);
+                }
+
+                if (target.activity) {
+                    let currentActivity = target.activity[target.activity.length - 1];
+                    let activityChange = Math.random() > 0.85 ? (Math.random() > 0.5 ? 1 : -1) : 0;
+                    let nextActivity = Math.max(0, currentActivity + activityChange);
+                    target.activity.shift();
+                    target.activity.push(nextActivity);
+                }
             });
 
             // If active view is Dashboard, update active target charts
@@ -2331,6 +2458,16 @@
 
                 chartTraffic.data.datasets[0].data = [...activeData.traffic];
                 chartTraffic.update('none');
+
+                if (chartLatency) {
+                    chartLatency.data.datasets[0].data = [...activeData.latency];
+                    chartLatency.update('none');
+                }
+
+                if (chartActivity) {
+                    chartActivity.data.datasets[0].data = [...activeData.activity];
+                    chartActivity.update('none');
+                }
 
                 updateDashboardFills(activeData);
             }
