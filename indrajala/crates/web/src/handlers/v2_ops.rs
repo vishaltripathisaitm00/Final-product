@@ -10,7 +10,8 @@ use sha2::{Digest, Sha256};
 use std::sync::Arc;
 
 use crate::models::{
-    audit_with_details, push_runtime_event, require_role, AppState, RuntimeEvent, UserRole,
+    audit_with_details, push_runtime_event, require_role, AppState, RuntimeEvent, SessionInfo,
+    UserRole,
 };
 use indrajala_storage::{V2Board, V2BoardColumn, V2Card, V2CardEvent, V2Signal};
 
@@ -25,6 +26,13 @@ use indrajala_storage::{V2Board, V2BoardColumn, V2Card, V2CardEvent, V2Signal};
 const DEFAULT_TENANT_ID: &str = "tenant-default";
 const DEFAULT_TENANT_NAME: &str = "Default Tenant";
 const DEFAULT_TENANT_SLUG: &str = "default";
+
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+pub(crate) enum SignalIngestEnvelope {
+    Direct(SignalIngestRequest),
+    Alertmanager(AlertmanagerWebhook),
+}
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct SignalIngestRequest {
@@ -49,6 +57,40 @@ pub(crate) struct SignalIngestRequest {
     labels: Value,
     #[serde(default = "empty_object")]
     payload: Value,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct AlertmanagerWebhook {
+    #[serde(default)]
+    tenant_id: Option<String>,
+    #[serde(rename = "externalURL", default)]
+    external_url: Option<String>,
+    #[serde(rename = "groupLabels", default = "empty_object")]
+    group_labels: Value,
+    #[serde(rename = "commonLabels", default = "empty_object")]
+    common_labels: Value,
+    #[serde(rename = "commonAnnotations", default = "empty_object")]
+    common_annotations: Value,
+    #[serde(default)]
+    alerts: Vec<AlertmanagerAlert>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct AlertmanagerAlert {
+    #[serde(default)]
+    status: Option<String>,
+    #[serde(default = "empty_object")]
+    labels: Value,
+    #[serde(default = "empty_object")]
+    annotations: Value,
+    #[serde(rename = "startsAt", default)]
+    starts_at: Option<String>,
+    #[serde(rename = "endsAt", default)]
+    ends_at: Option<String>,
+    #[serde(rename = "generatorURL", default)]
+    generator_url: Option<String>,
+    #[serde(default)]
+    fingerprint: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -116,6 +158,25 @@ fn stable_id(prefix: &str, input: &str) -> String {
     format!("{prefix}-{}", &digest[..24])
 }
 
+fn json_str<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
+    value.get(key).and_then(Value::as_str).filter(|s| !s.is_empty())
+}
+
+fn merge_json_objects(base: &Value, overlay: &Value) -> Value {
+    let mut merged = serde_json::Map::new();
+    if let Some(object) = base.as_object() {
+        for (key, value) in object {
+            merged.insert(key.clone(), value.clone());
+        }
+    }
+    if let Some(object) = overlay.as_object() {
+        for (key, value) in object {
+            merged.insert(key.clone(), value.clone());
+        }
+    }
+    Value::Object(merged)
+}
+
 fn normalize_severity(value: Option<&str>) -> String {
     match value.unwrap_or("medium").to_ascii_lowercase().as_str() {
         "critical" | "high" | "medium" | "low" | "info" | "unknown" => {
@@ -150,18 +211,92 @@ fn priority(severity: &str) -> String {
 fn correlation_key(signal: &SignalIngestRequest) -> String {
     // Keep computes/uses alert fingerprints for dedupe; Indrajala maps that
     // production pattern to stable source/service/title correlation fields.
-    let seed = signal.source_event_id.clone().unwrap_or_else(|| {
-        [
-            signal.source.as_str(),
-            signal.signal_type.as_str(),
-            signal.cluster_name.as_deref().unwrap_or(""),
-            signal.namespace.as_deref().unwrap_or(""),
-            signal.service_name.as_deref().unwrap_or(""),
-            signal.title.as_str(),
-        ]
-        .join("|")
-    });
+    let alert_name = json_str(&signal.labels, "alertname").unwrap_or("");
+    let seed = [
+        signal.source.as_str(),
+        signal.signal_type.as_str(),
+        signal.cluster_name.as_deref().unwrap_or(""),
+        signal.namespace.as_deref().unwrap_or(""),
+        signal.service_name.as_deref().unwrap_or(""),
+        alert_name,
+        signal.title.as_str(),
+    ]
+    .join("|");
     stable_id("corr", &seed)
+}
+
+impl AlertmanagerWebhook {
+    fn into_signals(self) -> Result<Vec<SignalIngestRequest>, String> {
+        if self.alerts.is_empty() {
+            return Err("Alertmanager webhook contained no alerts".to_string());
+        }
+
+        let tenant_id = self.tenant_id;
+        let external_url = self.external_url;
+        let group_labels = self.group_labels;
+        let common_labels = self.common_labels;
+        let common_annotations = self.common_annotations;
+
+        Ok(self
+            .alerts
+            .into_iter()
+            .map(|alert| {
+                let labels = merge_json_objects(&common_labels, &alert.labels);
+                let annotations = merge_json_objects(&common_annotations, &alert.annotations);
+                let title = json_str(&annotations, "summary")
+                    .or_else(|| json_str(&labels, "alertname"))
+                    .unwrap_or("Alertmanager alert")
+                    .to_string();
+                let body = json_str(&annotations, "description")
+                    .or(alert.generator_url.as_deref())
+                    .map(ToString::to_string);
+                let source_event_id = alert.fingerprint.clone().or_else(|| {
+                    let seed = json!({
+                        "labels": labels.clone(),
+                        "startsAt": alert.starts_at.clone(),
+                        "generatorURL": alert.generator_url.clone(),
+                    });
+                    Some(stable_id("am", &seed.to_string()))
+                });
+
+                SignalIngestRequest {
+                    tenant_id: tenant_id.clone(),
+                    source: "alertmanager".to_string(),
+                    source_event_id,
+                    signal_type: "alert".to_string(),
+                    severity: json_str(&labels, "severity").map(ToString::to_string),
+                    cluster_name: json_str(&labels, "cluster").map(ToString::to_string),
+                    namespace: json_str(&labels, "namespace").map(ToString::to_string),
+                    service_name: json_str(&labels, "service")
+                        .or_else(|| json_str(&labels, "app"))
+                        .or_else(|| json_str(&labels, "job"))
+                        .map(ToString::to_string),
+                    title,
+                    body,
+                    labels,
+                    payload: json!({
+                        "provider": "alertmanager",
+                        "status": alert.status.clone(),
+                        "startsAt": alert.starts_at.clone(),
+                        "endsAt": alert.ends_at.clone(),
+                        "generatorURL": alert.generator_url.clone(),
+                        "externalURL": external_url.clone(),
+                        "groupLabels": group_labels.clone(),
+                        "annotations": annotations,
+                    }),
+                }
+            })
+            .collect())
+    }
+}
+
+impl SignalIngestEnvelope {
+    fn into_signals(self) -> Result<Vec<SignalIngestRequest>, String> {
+        match self {
+            SignalIngestEnvelope::Direct(signal) => Ok(vec![signal]),
+            SignalIngestEnvelope::Alertmanager(webhook) => webhook.into_signals(),
+        }
+    }
 }
 
 fn default_acceptance_criteria(service: Option<&str>) -> Value {
@@ -196,9 +331,37 @@ fn event(
 pub(crate) async fn ingest_signal_handler(
     headers: HeaderMap,
     State(state): State<Arc<AppState>>,
-    Json(body): Json<SignalIngestRequest>,
+    Json(body): Json<SignalIngestEnvelope>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
     let session = require_role(&state, &headers, UserRole::Admin).await?;
+    let signals = body
+        .into_signals()
+        .map_err(|err| json_error(StatusCode::BAD_REQUEST, err))?;
+
+    let mut accepted = Vec::with_capacity(signals.len());
+    for signal in signals {
+        accepted.push(ingest_normalized_signal(&state, &session, signal)?);
+    }
+
+    if accepted.len() == 1 {
+        Ok((StatusCode::ACCEPTED, Json(accepted.remove(0))))
+    } else {
+        Ok((
+            StatusCode::ACCEPTED,
+            Json(json!({
+                "status": "accepted",
+                "count": accepted.len(),
+                "signals": accepted
+            })),
+        ))
+    }
+}
+
+fn ingest_normalized_signal(
+    state: &Arc<AppState>,
+    session: &SessionInfo,
+    body: SignalIngestRequest,
+) -> Result<Value, (StatusCode, Json<Value>)> {
     let tenant_id = body.tenant_id.as_deref().unwrap_or(DEFAULT_TENANT_ID);
     let severity = normalize_severity(body.severity.as_deref());
     let now = Utc::now().to_rfc3339();
@@ -337,15 +500,12 @@ pub(crate) async fn ingest_signal_handler(
         },
     );
 
-    Ok((
-        StatusCode::ACCEPTED,
-        Json(json!({
-            "id": signal.id,
-            "status": "accepted",
-            "card_id": card.id,
-            "correlation_id": correlation_id
-        })),
-    ))
+    Ok(json!({
+        "id": signal.id,
+        "status": "accepted",
+        "card_id": card.id,
+        "correlation_id": correlation_id
+    }))
 }
 
 pub(crate) async fn list_boards_handler(
