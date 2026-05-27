@@ -229,6 +229,68 @@ export default function NaradaPage() {
         ? window.localStorage.getItem("aether.token") ?? ""
         : "";
 
+      if (selectedModel.startsWith("neural-")) {
+        const sub = selectedModel.slice("neural-".length); // "react", "reason", "society", "self-heal"
+        onMeta("Indrajāla Neural Engine", `Phase ${sub === "react" ? "2 ReAct Agent" : sub === "reason" ? "3 Reasoning Engine" : sub === "society" ? "4 Debate Society" : "5 Self-Healer"}`);
+        onReasoning(`Engaging Indrajāla Neural Engine [Phase ${sub.toUpperCase()}] to analyze operational target: "${prompt}"...`);
+
+        // Prepare request body matching Rust handlers expectations
+        let body: Record<string, any> = {};
+        if (sub === "react") {
+          body = { query: prompt, namespace: "default", approved: true };
+        } else if (sub === "reason") {
+          body = { query: prompt, max_depth: 3, enable_backtracking: true };
+        } else if (sub === "society") {
+          body = { query: prompt, debate_rounds: 2, system_instructions: "Perform rigorous debate." };
+        } else if (sub === "self-heal") {
+          body = { anomaly_id: crypto.randomUUID(), service_name: "payment-api", description: prompt, platform_type: "kubernetes" };
+        }
+
+        const response = await fetch(`${apiBase}/api/v1/neural/${sub}`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { "Authorization": `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify(body),
+        });
+
+        if (!response.ok) {
+          const errData = await response.json().catch(() => ({}));
+          throw new Error(errData.error || `HTTP ${response.status} from Neural Engine`);
+        }
+
+        const result = await response.json();
+        
+        if (sub === "react") {
+          onReasoning(`Neural ReAct sequence executed successfully over namespace "default".\nIterations: ${result.iterations ?? 1}`);
+          if (result.thought_log && Array.isArray(result.thought_log)) {
+            result.thought_log.forEach((t: string) => onReasoning(`[Thought] ${t}`));
+          }
+          onToken(result.final_answer || "ReAct execution completed successfully.");
+        } else if (sub === "reason") {
+          onReasoning(`Meta-Reasoning engine generated optimal strategy.`);
+          if (result.deductions && Array.isArray(result.deductions)) {
+            result.deductions.forEach((d: string) => onReasoning(`[Deduction] ${d}`));
+          }
+          onToken(result.final_answer || "Reasoning solved successfully.");
+        } else if (sub === "society") {
+          onReasoning(`Multi-Agent debate complete.\nDebaters: ${result.participants?.join(", ") ?? "SRE swarm"}`);
+          if (result.debate_transcript) {
+            onReasoning(`[Transcript]\n${result.debate_transcript}`);
+          }
+          onToken(result.final_answer || "Debate finished.");
+        } else if (sub === "self-heal") {
+          onReasoning(`Self-healing anomaly detection completed.\nStatus: ${result.remediation_status || "Plan Curated"}\nSeverity: ${result.severity || "HIGH"}`);
+          if (result.anomalies_found && Array.isArray(result.anomalies_found)) {
+            result.anomalies_found.forEach((a: string) => onReasoning(`[Anomaly Found] ${a}`));
+          }
+          onToken(result.recommended_remediation_plan || "Remediation plan generated successfully.");
+        }
+
+        return true; 
+      }
+
       onReasoning("Routing request to BFF AI streaming engine...");
 
       const response = await fetch(`${apiBase}/api/v1/ai/chat-stream`, {
@@ -629,6 +691,38 @@ export default function NaradaPage() {
                   <DropdownMenuItem onClick={() => setSelectedModel("llama3")} className="gap-2">
                     <Cpu className="size-3.5 text-muted-foreground" />
                     <span className="text-xs font-mono">Ollama Local (llama3)</span>
+                  </DropdownMenuItem>
+
+                  {/* Neural Engine Agentic Modes */}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Neural Agentic Swarm</DropdownMenuLabel>
+                  <DropdownMenuItem onClick={() => setSelectedModel("neural-react")} className="gap-2">
+                    <Sparkles className="size-3.5 text-violet-400 animate-pulse" />
+                    <div>
+                      <p className="text-xs font-mono">neural-react (Phase 2)</p>
+                      <p className="text-[10px] text-muted-foreground">Autonomous ReAct Agent solver</p>
+                    </div>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setSelectedModel("neural-reason")} className="gap-2">
+                    <Sparkles className="size-3.5 text-indigo-400 animate-pulse" />
+                    <div>
+                      <p className="text-xs font-mono">neural-reason (Phase 3)</p>
+                      <p className="text-[10px] text-muted-foreground">Meta-Reasoning strategy solver</p>
+                    </div>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setSelectedModel("neural-society")} className="gap-2">
+                    <Sparkles className="size-3.5 text-pink-400 animate-pulse" />
+                    <div>
+                      <p className="text-xs font-mono">neural-society (Phase 4)</p>
+                      <p className="text-[10px] text-muted-foreground">Multi-Agent swarm debate</p>
+                    </div>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setSelectedModel("neural-self-heal")} className="gap-2">
+                    <Sparkles className="size-3.5 text-red-400 animate-pulse" />
+                    <div>
+                      <p className="text-xs font-mono">neural-self-heal (Phase 5)</p>
+                      <p className="text-[10px] text-muted-foreground">Autonomous SRE remediation plan</p>
+                    </div>
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
