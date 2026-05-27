@@ -13,9 +13,23 @@ export function Providers({ children }: { children: React.ReactNode }) {
       new QueryClient({
         defaultOptions: {
           queries: {
-            staleTime: 30 * 1000,
+            // Treat data as fresh for 60s so revisiting a page is instant
+            staleTime: 60_000,
+            // Keep cache 10 minutes — covers most "back" navigations
+            gcTime: 10 * 60_000,
             refetchOnWindowFocus: false,
-            retry: 1,
+            refetchOnMount: false,        // serve from cache on remount
+            refetchOnReconnect: "always", // but always refresh when network returns
+            retry: (failureCount, error) => {
+              // Don't retry 4xx — those won't get better
+              const status = (error as { status?: number })?.status;
+              if (status && status >= 400 && status < 500) return false;
+              return failureCount < 2;
+            },
+            retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 5000),
+          },
+          mutations: {
+            retry: 0,
           },
         },
       })
@@ -32,9 +46,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
         <SidebarConfigProvider>
           {children}
           <Toaster
-            position="bottom-right"
+            position="top-right"
+            offset={16}
+            duration={3200}
             toastOptions={{
-              className: "glass border-border",
+              className: "glass",
             }}
           />
         </SidebarConfigProvider>
