@@ -933,3 +933,194 @@ a:focus-visible {
 .apple-switch-track {
   transition: background-color var(--dur-base) var(--ease-smooth);
 }
+
+/* ═════════════════════════════════════════════════════════════════════
+   PREMIUM POLISH PASS
+   Type scale · OLED-vibrant dark · lift hierarchy · transitions.
+   ═════════════════════════════════════════════════════════════════════ */
+
+/* ── Semantic type scale ─────────────────────────────────────────── */
+.type-display {
+  font-size: clamp(34px, 4vw, 48px);
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.type-headline {
+  font-size: clamp(24px, 2.4vw, 30px);
+  line-height: 1.15;
+  letter-spacing: -0.018em;
+  font-weight: 600;
+}
+.type-title-1 {
+  font-size: 20px;
+  line-height: 1.2;
+  letter-spacing: -0.012em;
+  font-weight: 600;
+}
+.type-title-2 {
+  font-size: 17px;
+  line-height: 1.25;
+  letter-spacing: -0.008em;
+  font-weight: 600;
+}
+.type-body {
+  font-size: 14px;
+  line-height: 1.55;
+  letter-spacing: -0.003em;
+  font-weight: 400;
+}
+.type-callout {
+  font-size: 13px;
+  line-height: 1.5;
+  letter-spacing: -0.002em;
+  font-weight: 500;
+}
+.type-label {
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: var(--secondary-label);
+  font-family: var(--font-mono, ui-monospace), monospace;
+}
+.type-caption {
+  font-size: 11px;
+  line-height: 1.45;
+  letter-spacing: 0;
+  font-weight: 400;
+  color: var(--tertiary-label);
+}
+
+/* ── Lift hierarchy ──────────────────────────────────────────────── */
+.lift-subtle    { transition: box-shadow var(--dur-base) var(--ease-smooth), transform var(--dur-base) var(--ease-smooth); }
+.lift-subtle:hover { box-shadow: var(--shadow-sm); }
+
+.lift-standard  { transition: box-shadow var(--dur-base) var(--ease-smooth), transform var(--dur-base) var(--ease-smooth), border-color var(--dur-base) var(--ease-smooth); }
+.lift-standard:hover { box-shadow: var(--shadow-md); transform: translateY(-1px); border-color: color-mix(in oklch, var(--apple-blue) 22%, var(--border)); }
+
+.lift-emphatic  { transition: box-shadow var(--dur-spring) var(--ease-smooth), transform var(--dur-spring) var(--ease-smooth); }
+.lift-emphatic:hover { box-shadow: var(--shadow-lg); transform: translateY(-3px); }
+
+/* ── Toast pill (sonner overrides) ───────────────────────────────── */
+[data-sonner-toaster] [data-sonner-toast] {
+  border-radius: var(--r-lg) !important;
+  box-shadow: var(--shadow-lg) !important;
+  border: 0.5px solid var(--separator) !important;
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  background: color-mix(in oklch, var(--card) 80%, transparent) !important;
+  font-size: 13px !important;
+  letter-spacing: -0.003em;
+}
+[data-sonner-toast][data-type="success"] {
+  border-color: color-mix(in oklch, var(--apple-green) 35%, transparent) !important;
+}
+[data-sonner-toast][data-type="error"] {
+  border-color: color-mix(in oklch, var(--apple-red) 35%, transparent) !important;
+}
+[data-sonner-toast][data-type="warning"] {
+  border-color: color-mix(in oklch, var(--apple-orange) 35%, transparent) !important;
+}
+
+/* ── Counter animation (KPI numbers tick on update) ──────────────── */
+@keyframes tick-flash {
+  0%   { background-color: color-mix(in oklch, var(--apple-blue) 14%, transparent); }
+  100% { background-color: transparent; }
+}
+.tick-flash { animation: tick-flash 700ms var(--ease-smooth) both; }
+
+/* ── Page transition (cross-fade with subtle scale) ──────────────── */
+@keyframes page-enter {
+  from { opacity: 0; transform: translateY(4px) scale(0.998); filter: blur(2px); }
+  to   { opacity: 1; transform: none; filter: none; }
+}
+.page-enter { animation: page-enter 320ms var(--ease-smooth) both; }
+
+/* ── Tooltip polish (small, dense, fast) ─────────────────────────── */
+[data-slot="tooltip-content"] {
+  font-size: 11px !important;
+  padding: 5px 8px !important;
+  border-radius: var(--r-sm) !important;
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  box-shadow: var(--shadow-md);
+}
+
+/* ── Refined dark-mode vibrancy: brighter primary surfaces for OLED ── */
+.dark {
+  --background: oklch(0.115 0.014 268);            /* deeper, more cobalt */
+  --card: oklch(0.158 0.018 268);                   /* lifts off background */
+  --popover: oklch(0.15 0.018 268);
+  --muted: oklch(0.20 0.018 268);
+  --primary: oklch(0.78 0.235 268);                 /* extra chroma */
+  --info: oklch(0.78 0.21 232);
+  --success: oklch(0.80 0.23 148);
+  --warning: oklch(0.85 0.22 72);
+
+  /* Chart channels — saturated for OLED clarity */
+  --chart-1: oklch(0.78 0.235 268);
+  --chart-2: oklch(0.80 0.23 148);
+  --chart-3: oklch(0.85 0.22 72);
+  --chart-4: oklch(0.76 0.27 14);
+  --chart-5: oklch(0.80 0.20 200);
+}
+
+/* ── Sidebar refinement — slight glass shimmer ───────────────────── */
+[data-slot="sidebar-inner"] {
+  background: color-mix(in oklch, var(--sidebar) 92%, transparent) !important;
+  backdrop-filter: blur(36px) saturate(180%);
+  -webkit-backdrop-filter: blur(36px) saturate(180%);
+}
+
+/* ── Premium link underline (offset, animated) ───────────────────── */
+.link-premium {
+  position: relative;
+  text-decoration: none;
+  color: var(--apple-blue);
+  font-weight: 500;
+}
+.link-premium::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.45;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--dur-base) var(--ease-smooth), opacity var(--dur-base) var(--ease-smooth);
+}
+.link-premium:hover::after { transform: scaleX(1); opacity: 0.9; }
+
+/* ── Hairline divider helper with optional inset margins ─────────── */
+.hr-soft {
+  border: none;
+  height: 0.5px;
+  background: var(--separator);
+}
+
+/* ── Pulsing live-dot variants (apple system colours) ────────────── */
+.pulse-dot {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--apple-green);
+}
+.pulse-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: inherit;
+  opacity: 0.55;
+  animation: pulse-ring 1.8s var(--ease-smooth) infinite;
+}
+.pulse-dot.amber { background: var(--apple-orange); }
+.pulse-dot.red   { background: var(--apple-red); }
+.pulse-dot.blue  { background: var(--apple-blue); }
