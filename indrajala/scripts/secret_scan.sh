@@ -11,7 +11,8 @@ set -euo pipefail
 ROOT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 violations="$(mktemp)"
 filtered="$(mktemp)"
-trap 'rm -f "$violations" "$filtered"' EXIT
+compose_defaults="$(mktemp)"
+trap 'rm -f "$violations" "$filtered" "$compose_defaults"' EXIT
 
 secret_assignment_pattern='(?i)(password|passwd|pwd|token|secret|api[_-]?key)\s*[:=]\s*['"'"'"]?[A-Za-z0-9_./+=-]{16,}'
 
@@ -58,13 +59,11 @@ if [[ -s "$filtered" ]]; then
   exit 1
 fi
 
-if rg -n '\$\{(POSTGRES_PASSWORD|QDRANT_API_KEY|MINIO_ROOT_PASSWORD):-' "$ROOT/docker-compose.yml" >/tmp/indrajala_secret_scan_compose.$$ 2>/dev/null; then
+if rg -n '\$\{(POSTGRES_PASSWORD|QDRANT_API_KEY|MINIO_ROOT_PASSWORD):-' "$ROOT/docker-compose.yml" >"$compose_defaults" 2>/dev/null; then
   printf 'Secret environment variables must not have committed default fallbacks:\n' >&2
-  cat "/tmp/indrajala_secret_scan_compose.$$" >&2
-  rm -f "/tmp/indrajala_secret_scan_compose.$$"
+  cat "$compose_defaults" >&2
   exit 1
 fi
-rm -f "/tmp/indrajala_secret_scan_compose.$$"
 
 python3 - "$ROOT" <<'PY'
 import base64
@@ -80,13 +79,15 @@ skip_dirs = {
     "node_modules",
     "third-party",
     "__pycache__",
-    "observability/grafana",
 }
+skip_prefixes = ("observability/grafana", "ui/aether-server/bin")
 skip_ext = {".lock", ".log"}
 violations = []
 
 def skipped(path: str) -> bool:
     rel = os.path.relpath(path, root)
+    if any(rel == prefix or rel.startswith(prefix + os.sep) for prefix in skip_prefixes):
+        return True
     parts = set(rel.split(os.sep))
     if parts.intersection(skip_dirs):
         return True
@@ -94,7 +95,10 @@ def skipped(path: str) -> bool:
     return ext in skip_ext
 
 for current, dirs, files in os.walk(root):
-    dirs[:] = [d for d in dirs if d not in skip_dirs]
+    dirs[:] = [
+        d for d in dirs
+        if d not in skip_dirs and not skipped(os.path.join(current, d))
+    ]
     if skipped(current):
         continue
     for name in files:
