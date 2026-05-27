@@ -944,7 +944,7 @@ helm install indrajala ./charts/indrajala/ \
 ## PART 5: CRITICAL SUCCESS CRITERIA
 
 ### Build Verification
-- [x] `cargo build --release` completes, 0 errors, 0 warnings - full workspace passed before final patch; `RUSTFLAGS='-D warnings' cargo build --release -p indrajala-web` passed after final patch
+- [x] `cargo build --release` completes, 0 errors, 0 warnings - full workspace release passed earlier; `RUSTFLAGS='-D warnings' cargo build --release -p indrajala-web` passed after final patch
 - [x] `cargo test` passes, 100% success - full workspace passed after final patch; focused V2/safety tests also passed
 - [ ] Docker Compose services all healthy
 
