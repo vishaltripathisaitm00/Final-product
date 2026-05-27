@@ -22,6 +22,7 @@ import {
   KeyRound,
   Terminal as TerminalIcon,
   Lock,
+  KanbanSquare,
 } from "lucide-react";
 
 import { Logo } from "@/components/logo";
@@ -57,6 +58,7 @@ const navData = {
       label: "Operations",
       items: [
         { title: "Cards", url: "/cards", icon: Layers },
+        { title: "Kanban", url: "/kanban", icon: KanbanSquare },
         { title: "Approvals", url: "/approvals", icon: ShieldCheck },
         { title: "Sandbox", url: "/sandbox", icon: Beaker },
         { title: "Terminal", url: "/terminal", icon: TerminalIcon },

@@ -971,9 +971,8 @@ impl SqliteStore {
                     merged_signal_ids.push(signal_id.clone());
                 }
             }
-            let mut merged_evidence =
-                serde_json::from_str::<serde_json::Value>(&existing_evidence)
-                    .unwrap_or_else(|_| serde_json::json!({}));
+            let mut merged_evidence = serde_json::from_str::<serde_json::Value>(&existing_evidence)
+                .unwrap_or_else(|_| serde_json::json!({}));
             if let Some(object) = merged_evidence.as_object_mut() {
                 object.insert("last_evidence".to_string(), evidence.clone());
                 object.insert(
