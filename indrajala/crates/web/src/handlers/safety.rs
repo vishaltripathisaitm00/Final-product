@@ -5,8 +5,8 @@
 //! - Secret redaction
 //! - Audit logging
 
-use crate::models::AppState;
-use axum::{extract::State, response::IntoResponse, Json};
+use crate::models::{audit_with_details, require_role, AppState, UserRole};
+use axum::{extract::State, http::HeaderMap, response::IntoResponse, Json};
 use indrajala_security::{Environment, RedactionEngine, RiskLevel, SafetyPolicyEngine};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -34,9 +34,14 @@ pub struct PolicyEvaluationResponse {
 }
 
 pub async fn evaluate_policy(
-    State(_state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    State(state): State<Arc<AppState>>,
     Json(body): Json<PolicyEvaluationRequest>,
 ) -> impl IntoResponse {
+    let session = match require_role(&state, &headers, UserRole::Viewer).await {
+        Ok(session) => session,
+        Err(response) => return response.into_response(),
+    };
     let request_id = Uuid::new_v4();
 
     let env = match body.environment.as_str() {
@@ -49,6 +54,18 @@ pub async fn evaluate_policy(
 
     let engine = SafetyPolicyEngine::new();
     let decision = engine.evaluate(&body.action, env, body.is_read_only, body.confidence);
+    audit_with_details(
+        &state,
+        &session.username,
+        &session.role,
+        "SAFETY_POLICY_EVALUATE",
+        &body.action,
+        decision.allowed,
+        Some(format!(
+            "environment={} approval_required={}",
+            body.environment, decision.requires_approval
+        )),
+    );
 
     let response = PolicyEvaluationResponse {
         allowed: decision.allowed,
@@ -78,9 +95,14 @@ pub struct RedactionResponse {
 }
 
 pub async fn redact_secrets(
-    State(_state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    State(state): State<Arc<AppState>>,
     Json(body): Json<RedactionRequest>,
 ) -> impl IntoResponse {
+    let session = match require_role(&state, &headers, UserRole::Viewer).await {
+        Ok(session) => session,
+        Err(response) => return response.into_response(),
+    };
     let engine = RedactionEngine::new();
     let redacted = engine.redact(&body.text);
 
@@ -93,6 +115,15 @@ pub async fn redact_secrets(
         redacted_length: redacted.len(),
         secrets_found: secrets_count,
     };
+    audit_with_details(
+        &state,
+        &session.username,
+        &session.role,
+        "SAFETY_REDACT",
+        "payload",
+        true,
+        Some(format!("secrets_found={secrets_count}")),
+    );
 
     Json(response).into_response()
 }
@@ -105,14 +136,27 @@ pub struct AuditQueryRequest {
 }
 
 pub async fn list_audit_logs(
-    State(_state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    State(state): State<Arc<AppState>>,
     Json(_body): Json<AuditQueryRequest>,
 ) -> impl IntoResponse {
-    // This will be backed by database in production
+    let session = match require_role(&state, &headers, UserRole::Admin).await {
+        Ok(session) => session,
+        Err(response) => return response.into_response(),
+    };
+    audit_with_details(
+        &state,
+        &session.username,
+        &session.role,
+        "SAFETY_AUDIT_LIST",
+        "audit_logs",
+        true,
+        None,
+    );
     Json(json!({
         "entries": [],
         "total": 0,
-        "message": "Audit logs endpoint - database integration coming soon"
+        "message": "Audit logs endpoint protected by RBAC; durable audit stream is available via /api/v1/admin/audit"
     }))
     .into_response()
 }
@@ -132,9 +176,14 @@ pub struct RiskClassificationResponse {
 }
 
 pub async fn classify_risk(
-    State(_state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    State(state): State<Arc<AppState>>,
     Json(body): Json<RiskClassificationRequest>,
 ) -> impl IntoResponse {
+    let session = match require_role(&state, &headers, UserRole::Viewer).await {
+        Ok(session) => session,
+        Err(response) => return response.into_response(),
+    };
     let env = match body.target_environment.as_str() {
         "dev" => Environment::Dev,
         "test" => Environment::Test,
@@ -147,6 +196,18 @@ pub async fn classify_risk(
     let risk = engine.classify_risk(&body.action, env, body.is_read_only);
 
     let requires_approval = SafetyPolicyEngine::requires_approval(risk, env, 0.75);
+    audit_with_details(
+        &state,
+        &session.username,
+        &session.role,
+        "SAFETY_RISK_CLASSIFY",
+        &body.action,
+        !matches!(risk, RiskLevel::L5CriticalForbidden),
+        Some(format!(
+            "target_environment={} approval_required={requires_approval}",
+            body.target_environment
+        )),
+    );
 
     let response = RiskClassificationResponse {
         risk_level: format!("{}", risk),

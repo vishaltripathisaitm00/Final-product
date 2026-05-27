@@ -1,0 +1,268 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "liveNow": true,
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Open cards",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "id": 1,
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 5 }, { "color": "red", "value": 20 }] },
+          "mappings": []
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "type": "json",
+          "source": "url",
+          "format": "table",
+          "url": "http://host.docker.internal:8443/cards",
+          "url_options": { "method": "GET", "data": "" },
+          "root_selector": "cards",
+          "columns": [{ "selector": "id", "text": "id", "type": "string" }],
+          "filters": [{ "field": "status", "operator": "!=", "value": ["closed"] }],
+          "computed_columns": [],
+          "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
+        }
+      ],
+      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
+    },
+    {
+      "type": "stat",
+      "title": "Critical severity",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "id": 2,
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "colorMode": "background"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 1 }] }
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "type": "json",
+          "source": "url",
+          "format": "table",
+          "url": "http://host.docker.internal:8443/cards",
+          "root_selector": "cards",
+          "columns": [{ "selector": "id", "text": "id", "type": "string" }],
+          "filters": [{ "field": "severity", "operator": "==", "value": ["critical"] }],
+          "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
+        }
+      ],
+      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
+    },
+    {
+      "type": "stat",
+      "title": "Active agents",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "id": 3,
+      "options": {
+        "reduceOptions": { "calcs": ["count"], "fields": "/.*role/", "values": false },
+        "colorMode": "value",
+        "graphMode": "area"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "type": "json",
+          "source": "url",
+          "format": "table",
+          "url": "http://host.docker.internal:8443/agents/active",
+          "root_selector": "agents",
+          "columns": [
+            { "selector": "role", "text": "role", "type": "string" },
+            { "selector": "status", "text": "status", "type": "string" }
+          ],
+          "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
+        }
+      ],
+      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
+    },
+    {
+      "type": "stat",
+      "title": "Models available",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "id": 4,
+      "options": {
+        "reduceOptions": { "calcs": ["count"], "fields": "/.*model_name/", "values": false },
+        "colorMode": "value"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "type": "json",
+          "source": "url",
+          "format": "table",
+          "url": "http://host.docker.internal:8443/models/available",
+          "root_selector": "models",
+          "columns": [{ "selector": "model_name", "text": "model_name", "type": "string" }],
+          "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
+        }
+      ],
+      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
+    },
+    {
+      "type": "barchart",
+      "title": "Cards by severity",
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 4 },
+      "id": 5,
+      "options": {
+        "orientation": "horizontal",
+        "showValue": "always",
+        "stacking": "none",
+        "legend": { "displayMode": "list", "placement": "bottom", "calcs": [] }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": { "lineWidth": 1, "fillOpacity": 80, "axisPlacement": "auto" },
+          "color": { "mode": "palette-classic" }
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "type": "json",
+          "source": "url",
+          "format": "table",
+          "url": "http://host.docker.internal:8443/cards",
+          "root_selector": "cards",
+          "columns": [
+            { "selector": "severity", "text": "severity", "type": "string" },
+            { "selector": "id",       "text": "count",    "type": "number" }
+          ],
+          "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
+        }
+      ],
+      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
+    },
+    {
+      "type": "piechart",
+      "title": "Cards by status",
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 4 },
+      "id": 6,
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "/.*/", "values": false },
+        "pieType": "donut",
+        "displayLabels": ["name", "percent"],
+        "legend": { "displayMode": "table", "placement": "right", "values": ["value", "percent"] }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "type": "json",
+          "source": "url",
+          "format": "table",
+          "url": "http://host.docker.internal:8443/cards",
+          "root_selector": "cards",
+          "columns": [{ "selector": "status", "text": "status", "type": "string" }],
+          "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
+        }
+      ],
+      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
+    },
+    {
+      "type": "table",
+      "title": "Live agent fleet",
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 13 },
+      "id": 7,
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": { "show": false, "reducer": ["count"], "fields": [] }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": { "align": "auto", "cellOptions": { "type": "auto" } },
+          "mappings": [
+            { "type": "value", "options": { "running": { "color": "green", "text": "running" }, "idle": { "color": "blue", "text": "idle" }, "error": { "color": "red", "text": "error" } } }
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "type": "json",
+          "source": "url",
+          "format": "table",
+          "url": "http://host.docker.internal:8443/agents/active",
+          "root_selector": "agents",
+          "columns": [
+            { "selector": "role",   "text": "Role",   "type": "string" },
+            { "selector": "status", "text": "Status", "type": "string" }
+          ],
+          "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
+        }
+      ],
+      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
+    },
+    {
+      "type": "table",
+      "title": "Live cards (top 20)",
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 13 },
+      "id": 8,
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": { "align": "auto" },
+          "mappings": [
+            { "type": "value", "options": { "critical": { "color": "red" }, "high": { "color": "yellow" }, "medium": { "color": "blue" }, "low": { "color": "green" } } }
+          ]
+        },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "severity" }, "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-background" } }] }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "type": "json",
+          "source": "url",
+          "format": "table",
+          "url": "http://host.docker.internal:8443/cards",
+          "root_selector": "cards",
+          "columns": [
+            { "selector": "title",             "text": "Title",     "type": "string" },
+            { "selector": "severity",          "text": "severity",  "type": "string" },
+            { "selector": "status",            "text": "Status",    "type": "string" },
+            { "selector": "risk_score",        "text": "Risk",      "type": "number" },
+            { "selector": "affected_service",  "text": "Service",   "type": "string" }
+          ],
+          "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
+        }
+      ],
+      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
+    }
+  ],
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "tags": ["indrajala", "live", "auto-populated"],
+  "templating": { "list": [] },
+  "time": { "from": "now-1h", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "Indrajāla — Live Operations (auto)",
+  "uid": "indrajala-live",
+  "version": 1
+}

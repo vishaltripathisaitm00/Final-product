@@ -946,20 +946,47 @@ impl SqliteStore {
         evidence: &serde_json::Value,
     ) -> Result<String> {
         let now = Utc::now().to_rfc3339();
-        let existing_id = self
+        let existing = self
             .conn
             .query_row(
-                "SELECT id FROM signal_correlations
+                "SELECT id, signal_ids, evidence FROM signal_correlations
                  WHERE tenant_id = ?1 AND correlation_key = ?2 AND status = 'open'
                  LIMIT 1",
                 params![tenant_id, correlation_key],
-                |row| row.get::<_, String>(0),
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                    ))
+                },
             )
             .optional()?;
 
-        let signal_ids_json = serde_json::to_string(signal_ids)?;
-        let evidence_json = serde_json::to_string(evidence)?;
-        if let Some(existing_id) = existing_id {
+        if let Some((existing_id, existing_signal_ids, existing_evidence)) = existing {
+            let mut merged_signal_ids: Vec<String> =
+                serde_json::from_str(&existing_signal_ids).unwrap_or_default();
+            for signal_id in signal_ids {
+                if !merged_signal_ids.iter().any(|known| known == signal_id) {
+                    merged_signal_ids.push(signal_id.clone());
+                }
+            }
+            let mut merged_evidence =
+                serde_json::from_str::<serde_json::Value>(&existing_evidence)
+                    .unwrap_or_else(|_| serde_json::json!({}));
+            if let Some(object) = merged_evidence.as_object_mut() {
+                object.insert("last_evidence".to_string(), evidence.clone());
+                object.insert(
+                    "signal_count".to_string(),
+                    serde_json::json!(merged_signal_ids.len()),
+                );
+            } else {
+                merged_evidence = serde_json::json!({
+                    "previous": merged_evidence,
+                    "last_evidence": evidence,
+                    "signal_count": merged_signal_ids.len()
+                });
+            }
             self.conn.execute(
                 "UPDATE signal_correlations
                  SET title = ?1, severity = ?2, signal_ids = ?3, evidence = ?4, updated_at = ?5
@@ -967,8 +994,8 @@ impl SqliteStore {
                 params![
                     title,
                     severity,
-                    signal_ids_json,
-                    evidence_json,
+                    serde_json::to_string(&merged_signal_ids)?,
+                    serde_json::to_string(&merged_evidence)?,
                     now,
                     existing_id
                 ],
@@ -976,6 +1003,8 @@ impl SqliteStore {
             return Ok(existing_id);
         }
 
+        let signal_ids_json = serde_json::to_string(signal_ids)?;
+        let evidence_json = serde_json::to_string(evidence)?;
         self.conn.execute(
             "INSERT INTO signal_correlations (
                 id, tenant_id, correlation_key, title, severity, status, confidence,
