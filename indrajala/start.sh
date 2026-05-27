@@ -190,32 +190,80 @@ free_port_force() {
   port_in_use "$port" || return 0
   local holders; holders="$(port_holders "$port")"
   [ -z "$holders" ] && return 0
+  # The cmdline of the *real* port-holder may not contain "aether" — the
+  # node-22 worker spawned by tsx watch references the hoisted node_modules
+  # (e.g. ui/node_modules/tsx/dist/preflight.cjs) plus a cwd we can't see in
+  # argv. So we ALSO check the process's cwd via /proc/<pid>/cwd before
+  # deciding whether it's "ours".
+  local our_root="$REPO_ROOT"
+  local ui_root="$REPO_ROOT/ui"
+  is_ours_pid() {
+    local p="$1"
+    local c; c="$(ps -p "$p" -o args= 2>/dev/null || true)"
+    # Cmdline matches
+    case "$c" in
+      *target/release/indrajala*|*npm*run*dev*|*next*dev*|*tsx*src/index.ts*|\
+      *uvicorn*braincore*|*python*braincore.app*|\
+      *aether-server*|*indrajala*ui*node_modules*tsx*|*aether/node_modules/next*)
+        return 0 ;;
+    esac
+    # cwd is inside our repo
+    local cwd; cwd="$(readlink -f "/proc/$p/cwd" 2>/dev/null || true)"
+    [ -z "$cwd" ] && return 1
+    case "$cwd" in
+      "$our_root"|"$our_root"/*|"$ui_root"|"$ui_root"/*) return 0 ;;
+    esac
+    return 1
+  }
+
   for pid in $holders; do
     [ "$pid" = "$$" ] && continue
     [ "$pid" = "1" ] && continue
-    local cmd; cmd="$(ps -p "$pid" -o args= 2>/dev/null || true)"
-    # Belt-and-braces: only kill if the command looks like one of ours
-    case "$cmd" in
-      *target/release/indrajala*|*npm*run*dev*|*next*dev*|*uvicorn*braincore*|*node*aether*)
-        warn "  Releasing $name port $port (PID $pid → $(echo "$cmd" | cut -c1-60))"
-        kill -TERM "$pid" 2>/dev/null || true
-        ;;
-      *)
-        warn "  Port $port held by foreign PID $pid ($(echo "$cmd" | cut -c1-50)) — leaving it alone"
-        ;;
-    esac
+    if is_ours_pid "$pid"; then
+      local cmd; cmd="$(ps -p "$pid" -o args= 2>/dev/null || true)"
+      warn "  Releasing $name port $port (PID $pid → $(echo "$cmd" | cut -c1-70))"
+      kill -TERM "$pid" 2>/dev/null || true
+      # Walk descendants too — tsx watch spawns a node child that holds the port
+      if command -v pgrep >/dev/null 2>&1; then
+        local kids; kids="$(pgrep -P "$pid" 2>/dev/null || true)"
+        for k in $kids; do
+          [ "$k" = "$$" ] && continue
+          kill -TERM "$k" 2>/dev/null || true
+        done
+      fi
+    else
+      local cmd; cmd="$(ps -p "$pid" -o args= 2>/dev/null || true)"
+      warn "  Port $port held by foreign PID $pid ($(echo "$cmd" | cut -c1-60)) — leaving it alone"
+    fi
   done
   sleep 1
-  # Force-kill any indrajala holders that didn't go gracefully
+  # Hard-kill any of our holders that survived
   for pid in $holders; do
     [ "$pid" = "$$" ] && continue
     [ "$pid" = "1" ] && continue
-    local cmd; cmd="$(ps -p "$pid" -o args= 2>/dev/null || true)"
-    case "$cmd" in
-      *target/release/indrajala*|*npm*run*dev*|*next*dev*|*uvicorn*braincore*|*node*aether*)
-        kill -KILL "$pid" 2>/dev/null || true ;;
-    esac
+    if is_ours_pid "$pid"; then
+      kill -KILL "$pid" 2>/dev/null || true
+      if command -v pgrep >/dev/null 2>&1; then
+        local kids; kids="$(pgrep -P "$pid" 2>/dev/null || true)"
+        for k in $kids; do
+          [ "$k" = "$$" ] && continue
+          kill -KILL "$k" 2>/dev/null || true
+        done
+      fi
+    fi
   done
+  # Re-check: if any of our processes still hold the port, sweep again with
+  # the broader name-based pattern as a last resort.
+  if port_in_use "$port"; then
+    local lingering; lingering="$(port_holders "$port")"
+    for pid in $lingering; do
+      [ "$pid" = "$$" ] && continue
+      [ "$pid" = "1" ] && continue
+      is_ours_pid "$pid" || continue
+      kill -KILL "$pid" 2>/dev/null || true
+    done
+    sleep 0.5
+  fi
 }
 
 # ─── Micro: find a free port, starting at $1, never killing strangers ───
