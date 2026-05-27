@@ -37,7 +37,7 @@ export default function Page() {
                 className="text-[10px] uppercase tracking-[0.28em] font-mono"
                 style={{ color: "var(--tertiary-label)" }}
               >
-                Autonomous Aether
+                Sovereign Operations
               </span>
             </span>
           </a>

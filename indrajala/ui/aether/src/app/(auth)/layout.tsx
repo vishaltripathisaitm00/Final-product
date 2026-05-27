@@ -3,7 +3,7 @@ import { AuroraBackground } from "@/components/aether/aurora-bg";
 
 export const metadata: Metadata = {
   title: "Authentication",
-  description: "Enter the Aether — autonomous incident command.",
+  description: "Enter INDRAJĀLA — autonomous incident command.",
 };
 
 export default function AuthLayout({

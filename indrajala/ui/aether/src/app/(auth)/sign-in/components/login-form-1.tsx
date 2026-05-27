@@ -45,7 +45,7 @@ export function LoginForm1({ className, ...props }: React.ComponentProps<"div">)
             <div className="mx-auto size-14 rounded-2xl bg-gradient-to-br from-primary to-info flex items-center justify-center shadow-lg shadow-primary/20 mb-3">
               <Sparkles className="size-6 text-primary-foreground" />
             </div>
-            <CardTitle className="text-2xl tracking-tight">Welcome to Aether</CardTitle>
+            <CardTitle className="text-2xl tracking-tight">Welcome back</CardTitle>
             <CardDescription>Enter the command center</CardDescription>
           </CardHeader>
           <CardContent>
@@ -81,7 +81,7 @@ export function LoginForm1({ className, ...props }: React.ComponentProps<"div">)
               <Button type="submit" className="w-full" disabled={pending}>
                 {pending ? "Authenticating…" : (
                   <>
-                    Enter Aether
+                    Enter INDRAJĀLA
                     <ArrowRight className="size-3.5 ml-1.5" />
                   </>
                 )}
@@ -101,7 +101,10 @@ export function LoginForm1({ className, ...props }: React.ComponentProps<"div">)
         </Card>
       </motion.div>
       <p className="text-muted-foreground text-center text-[11px] *:[a]:underline *:[a]:underline-offset-4 *:[a]:hover:text-primary">
-        By continuing, you agree to our <a href="#">Terms</a> and <a href="#">Privacy Policy</a>.
+        By continuing, you agree to our{" "}
+        <a href="/legal/terms" target="_blank" rel="noreferrer">Terms</a>{" "}
+        and{" "}
+        <a href="/legal/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.
       </p>
     </div>
   );
