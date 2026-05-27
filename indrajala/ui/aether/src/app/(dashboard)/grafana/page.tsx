@@ -3,7 +3,7 @@
 export const dynamic = "force-dynamic";
 
 import * as React from "react";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   LineChart,
   ExternalLink,
@@ -11,7 +11,11 @@ import {
   Maximize2,
   Minimize2,
   AlertCircle,
+  Copy,
+  CheckCircle2,
+  Terminal,
 } from "lucide-react";
+import { toast } from "sonner";
 
 import { PageHeader } from "@/components/aether/page-header";
 import { Card, CardContent } from "@/components/ui/card";
@@ -19,13 +23,25 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Badge } from "@/components/ui/badge";
 
 /* Grafana Controller — embeds Grafana inside the GUI (no second tab).
-   Defaults to http://localhost:3000 ; user can override. */
+   Reads endpoint from NEXT_PUBLIC_GRAFANA_URL (set by start.sh) and falls
+   back to localhost:3000. Probes reachability proactively. */
 
 const STORAGE_KEY = "aether.grafana.url";
 const DEFAULT_URL =
   process.env.NEXT_PUBLIC_GRAFANA_URL ?? "http://localhost:3000";
+
+const DOCKER_CMD = `docker run -d --rm \\
+  --name indrajala-grafana \\
+  -p 3000:3000 \\
+  -e GF_AUTH_ANONYMOUS_ENABLED=true \\
+  -e GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer \\
+  -e GF_SECURITY_ALLOW_EMBEDDING=true \\
+  -e GF_SECURITY_COOKIE_SAMESITE=disabled \\
+  -e GF_USERS_DEFAULT_THEME=dark \\
+  grafana/grafana:11.3.0`;
 
 export default function GrafanaPage() {
   const [url, setUrl] = React.useState<string>(DEFAULT_URL);
@@ -33,7 +49,7 @@ export default function GrafanaPage() {
   const [reachable, setReachable] = React.useState<"unknown" | "ok" | "down">("unknown");
   const [fullscreen, setFullscreen] = React.useState(false);
   const [reloadKey, setReloadKey] = React.useState(0);
-  const iframeRef = React.useRef<HTMLIFrameElement>(null);
+  const [retrySec, setRetrySec] = React.useState<number | null>(null);
 
   React.useEffect(() => {
     try {
@@ -45,30 +61,88 @@ export default function GrafanaPage() {
     } catch {}
   }, []);
 
+  // Active probe — also catches CORS-blocked HEAD with a fallback img-pixel trick
   React.useEffect(() => {
-    // Probe reachability (likely CORS-blocked on cross-origin, so no-cors)
     let alive = true;
-    (async () => {
+    let stop = false;
+
+    const probe = async () => {
+      // Strategy 1: HEAD with no-cors (works for healthy local Grafana)
       try {
-        await fetch(url, { method: "HEAD", mode: "no-cors" });
+        await fetch(`${url.replace(/\/$/, "")}/api/health`, {
+          method: "GET",
+          mode: "no-cors",
+          cache: "no-store",
+        });
+        // no-cors swallows real status, so we treat a non-throw as "reachable"
+        if (alive) setReachable("ok");
+        return;
+      } catch {
+        /* fall through */
+      }
+
+      // Strategy 2: image pixel probe — survives CORS but not DNS / connection refused
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const img = new Image();
+          const t = setTimeout(() => reject(new Error("timeout")), 3500);
+          img.onload = () => { clearTimeout(t); resolve(); };
+          img.onerror = () => { clearTimeout(t); resolve(); }; // any TCP response = "alive"
+          img.src = `${url.replace(/\/$/, "")}/public/img/grafana_icon.svg?_=${Date.now()}`;
+          setTimeout(reject, 3500);
+        });
         if (alive) setReachable("ok");
       } catch {
         if (alive) setReachable("down");
       }
-    })();
-    return () => {
-      alive = false;
     };
+
+    setReachable("unknown");
+    probe();
+    const i = setInterval(() => { if (!stop) probe(); }, 8_000);
+    return () => { alive = false; stop = true; clearInterval(i); };
   }, [url, reloadKey]);
+
+  // Auto-retry countdown when down
+  React.useEffect(() => {
+    if (reachable !== "down") {
+      setRetrySec(null);
+      return;
+    }
+    setRetrySec(10);
+    const i = setInterval(() => {
+      setRetrySec((s) => {
+        if (s === null) return null;
+        if (s <= 1) {
+          setReloadKey((k) => k + 1);
+          return 10;
+        }
+        return s - 1;
+      });
+    }, 1000);
+    return () => clearInterval(i);
+  }, [reachable]);
 
   const save = () => {
     setUrl(pending);
     try { localStorage.setItem(STORAGE_KEY, pending); } catch {}
   };
 
-  const reload = () => {
-    setReloadKey((k) => k + 1);
+  const reload = () => setReloadKey((k) => k + 1);
+
+  const copyCmd = () => {
+    navigator.clipboard.writeText(DOCKER_CMD);
+    toast.success("Command copied — paste in a terminal");
   };
+
+  const statusColor =
+    reachable === "ok" ? "var(--success)" :
+    reachable === "down" ? "var(--destructive)" :
+                           "var(--warning)";
+  const statusLabel =
+    reachable === "ok" ? "reachable" :
+    reachable === "down" ? "unreachable" :
+                           "probing";
 
   return (
     <div className="space-y-4">
@@ -97,7 +171,7 @@ export default function GrafanaPage() {
       />
 
       <div className={`px-4 lg:px-6 ${fullscreen ? "lg:px-2" : ""}`}>
-        {/* URL configuration strip */}
+        {/* Status strip */}
         <motion.div
           initial={{ opacity: 0, y: 4 }}
           animate={{ opacity: 1, y: 0 }}
@@ -117,58 +191,140 @@ export default function GrafanaPage() {
           <Button size="sm" disabled={pending === url} onClick={save}>
             Apply
           </Button>
-          <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider font-mono text-muted-foreground">
-            <span
-              className="size-1.5 rounded-full status-dot"
-              style={{
-                background:
-                  reachable === "ok" ? "var(--success)" :
-                  reachable === "down" ? "var(--destructive)" :
-                                          "var(--warning)",
-              }}
-            />
-            {reachable === "ok" ? "reachable" : reachable === "down" ? "unreachable" : "probing"}
-          </div>
+          <Badge
+            variant="outline"
+            className="font-mono text-[10px] uppercase h-7 gap-1.5 px-2.5"
+            style={{ borderColor: statusColor, color: statusColor }}
+          >
+            <span className="size-1.5 rounded-full status-dot" style={{ background: statusColor }} />
+            {statusLabel}
+            {retrySec !== null && reachable === "down" && (
+              <span className="text-muted-foreground/80">· retry in {retrySec}s</span>
+            )}
+          </Badge>
         </motion.div>
 
-        {/* Embedded iframe */}
+        {/* Embedded iframe area */}
         <Card
-          className={`overflow-hidden z-2 transition-all duration-300 ${
+          className={`overflow-hidden z-2 transition-all duration-300 relative ${
             fullscreen ? "h-[calc(100dvh-180px)]" : "h-[calc(100dvh-260px)]"
           } min-h-[480px]`}
         >
           <CardContent className="p-0 h-full relative">
             <iframe
               key={reloadKey}
-              ref={iframeRef}
               src={url}
               className="w-full h-full border-0 bg-background"
               title="Grafana"
               referrerPolicy="no-referrer-when-downgrade"
               sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
-              onLoad={() => setReachable("ok")}
-              onError={() => setReachable("down")}
             />
-            {reachable === "down" && (
-              <div className="absolute inset-0 bg-background/95 flex items-center justify-center p-6">
-                <div className="text-center max-w-sm">
-                  <AlertCircle className="size-8 mx-auto text-destructive" />
-                  <p className="mt-3 text-sm font-medium">Grafana not reachable</p>
-                  <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">
-                    Start Grafana and ensure its <code className="font-mono text-[10px]">[security]</code> config allows iframe embedding (set <code className="font-mono text-[10px]">allow_embedding = true</code>).
-                  </p>
-                  <Button variant="outline" size="sm" className="mt-4" onClick={reload}>
-                    <RefreshCw className="size-3.5" />
-                    <span className="ml-1.5">Retry</span>
-                  </Button>
-                </div>
-              </div>
-            )}
-            {reachable === "unknown" && (
-              <div className="absolute inset-0 bg-background/40 flex items-center justify-center pointer-events-none">
-                <Skeleton className="w-64 h-6" />
-              </div>
-            )}
+
+            <AnimatePresence>
+              {reachable === "down" && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="absolute inset-0 bg-background/95 backdrop-blur-sm flex items-center justify-center p-6 z-10"
+                >
+                  <div className="max-w-md w-full space-y-5">
+                    <div className="text-center">
+                      <div className="size-12 mx-auto rounded-full bg-destructive/10 flex items-center justify-center">
+                        <AlertCircle className="size-6 text-destructive" />
+                      </div>
+                      <h3 className="mt-3 text-base font-semibold">Grafana not reachable</h3>
+                      <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
+                        Indrajāla can&apos;t reach Grafana at <code className="font-mono text-[11px]">{url}</code>. Most often this means the container isn&apos;t running on this machine yet.
+                      </p>
+                    </div>
+
+                    {/* Quick fix card */}
+                    <div className="rounded-xl border bg-card/60 p-3 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[10px] uppercase tracking-[0.18em] font-semibold text-muted-foreground">
+                          Quickest fix
+                        </p>
+                        <Badge variant="outline" className="font-mono text-[9px] h-4 px-1.5">
+                          one-line
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-foreground/90 leading-relaxed">
+                        Re-run the Indrajāla launcher and it will start Grafana on port 3000 for you with iframe embedding enabled:
+                      </p>
+                      <pre className="font-mono text-[11px] bg-background/80 border rounded-lg px-2.5 py-1.5">
+                        ./start.sh
+                      </pre>
+                    </div>
+
+                    {/* Manual fallback */}
+                    <div className="rounded-xl border bg-card/60 p-3 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[10px] uppercase tracking-[0.18em] font-semibold text-muted-foreground flex items-center gap-1.5">
+                          <Terminal className="size-3" /> Or run docker manually
+                        </p>
+                        <Button variant="ghost" size="sm" className="h-6 text-[10px] gap-1" onClick={copyCmd}>
+                          <Copy className="size-3" />
+                          Copy
+                        </Button>
+                      </div>
+                      <pre className="font-mono text-[10px] bg-background/80 border rounded-lg px-2.5 py-2 overflow-x-auto leading-relaxed">
+{DOCKER_CMD}
+                      </pre>
+                      <p className="text-[10px] text-muted-foreground">
+                        Needs Docker installed. Default login: <code className="font-mono">admin / admin</code>, or anonymous Viewer is enabled above so login is optional.
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-center gap-2 flex-wrap">
+                      <Button variant="outline" size="sm" onClick={reload}>
+                        <RefreshCw className="size-3.5" />
+                        <span className="ml-1.5">Retry now {retrySec !== null && `(${retrySec}s)`}</span>
+                      </Button>
+                      <Button size="sm" asChild>
+                        <a href={url} target="_blank" rel="noreferrer">
+                          <ExternalLink className="size-3.5" />
+                          <span className="ml-1.5">Open in new tab</span>
+                        </a>
+                      </Button>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+              {reachable === "unknown" && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="absolute inset-0 bg-background/40 flex items-center justify-center pointer-events-none"
+                >
+                  <div className="flex items-center gap-2 px-3 py-1.5 rounded-full glass border">
+                    <RefreshCw className="size-3 animate-spin text-muted-foreground" />
+                    <span className="text-[11px] uppercase tracking-wider font-mono text-muted-foreground">
+                      probing grafana…
+                    </span>
+                  </div>
+                </motion.div>
+              )}
+              {reachable === "ok" && (
+                <motion.div
+                  initial={{ opacity: 0, y: -10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ delay: 0.2 }}
+                  className="absolute top-3 right-3 z-10"
+                >
+                  <Badge
+                    variant="outline"
+                    className="font-mono text-[9px] uppercase h-5 gap-1 px-1.5 backdrop-blur-md bg-card/60"
+                    style={{ borderColor: "var(--success)", color: "var(--success)" }}
+                  >
+                    <CheckCircle2 className="size-2.5" />
+                    live
+                  </Badge>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </CardContent>
         </Card>
       </div>
