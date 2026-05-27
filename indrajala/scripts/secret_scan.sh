@@ -12,7 +12,8 @@ ROOT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 violations="$(mktemp)"
 filtered="$(mktemp)"
 compose_defaults="$(mktemp)"
-trap 'rm -f "$violations" "$filtered" "$compose_defaults"' EXIT
+basic_candidates="$(mktemp)"
+trap 'rm -f "$violations" "$filtered" "$compose_defaults" "$basic_candidates"' EXIT
 
 secret_assignment_pattern='(?i)(password|passwd|pwd|token|secret|api[_-]?key)\s*[:=]\s*['"'"'"]?[A-Za-z0-9_./+=-]{16,}'
 
@@ -65,63 +66,38 @@ if rg -n '\$\{(POSTGRES_PASSWORD|QDRANT_API_KEY|MINIO_ROOT_PASSWORD):-' "$ROOT/d
   exit 1
 fi
 
-python3 - "$ROOT" <<'PY'
+rg -n --pcre2 '["'\'']Basic\s+[A-Za-z0-9+/]{16,}={0,2}["'\'']' "$ROOT" \
+  --glob '!target/**' \
+  --glob '!**/target/**' \
+  --glob '!third-party/**' \
+  --glob '!**/third-party/**' \
+  --glob '!ui/**/node_modules/**' \
+  --glob '!ui/aether-server/bin/**' \
+  --glob '!**/*.lock' \
+  --glob '!**/*.log' \
+  --glob '!observability/grafana/**' \
+  >"$basic_candidates" || true
+
+python3 - "$basic_candidates" <<'PY'
 import base64
-import os
 import re
 import sys
 
-root = sys.argv[1]
+candidate_path = sys.argv[1]
 basic_auth = re.compile(r"""['"]Basic\s+([A-Za-z0-9+/]{16,}={0,2})['"]""")
-skip_dirs = {
-    ".git",
-    "target",
-    "node_modules",
-    "third-party",
-    "__pycache__",
-}
-skip_prefixes = ("observability/grafana", "ui/aether-server/bin")
-skip_ext = {".lock", ".log"}
 violations = []
 
-def skipped(path: str) -> bool:
-    rel = os.path.relpath(path, root)
-    if any(rel == prefix or rel.startswith(prefix + os.sep) for prefix in skip_prefixes):
-        return True
-    parts = set(rel.split(os.sep))
-    if parts.intersection(skip_dirs):
-        return True
-    _, ext = os.path.splitext(path)
-    return ext in skip_ext
-
-for current, dirs, files in os.walk(root):
-    dirs[:] = [
-        d for d in dirs
-        if d not in skip_dirs and not skipped(os.path.join(current, d))
-    ]
-    if skipped(current):
-        continue
-    for name in files:
-        path = os.path.join(current, name)
-        if skipped(path):
-            continue
-        try:
-            with open(path, "r", encoding="utf-8", errors="ignore") as handle:
-                for line_no, line in enumerate(handle, start=1):
-                    for match in basic_auth.finditer(line):
-                        raw = match.group(1)
-                        padded = raw + "=" * (-len(raw) % 4)
-                        try:
-                            decoded = base64.b64decode(padded).decode(
-                                "utf-8", errors="ignore"
-                            )
-                        except Exception:
-                            continue
-                        if ":" in decoded:
-                            rel = os.path.relpath(path, root)
-                            violations.append(f"{rel}:{line_no}: {match.group(0)}")
-        except OSError:
-            continue
+with open(candidate_path, "r", encoding="utf-8", errors="ignore") as handle:
+    for line in handle:
+        for match in basic_auth.finditer(line):
+            raw = match.group(1)
+            padded = raw + "=" * (-len(raw) % 4)
+            try:
+                decoded = base64.b64decode(padded).decode("utf-8", errors="ignore")
+            except Exception:
+                continue
+            if ":" in decoded:
+                violations.append(line.rstrip())
 
 if violations:
     print("Hardcoded Basic auth credentials found:", file=sys.stderr)
