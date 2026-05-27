@@ -1,0 +1,33 @@
+# Indrajāla auto-provisioned datasources for Grafana.
+# Mounted at /etc/grafana/provisioning/datasources/ inside the container.
+
+apiVersion: 1
+
+datasources:
+  # Prometheus — typical local default for the host metrics
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://host.docker.internal:9090
+    isDefault: true
+    editable: true
+    jsonData:
+      timeInterval: 15s
+      httpMethod: POST
+
+  # Loki — log aggregation, also assumed local
+  - name: Loki
+    type: loki
+    access: proxy
+    url: http://host.docker.internal:3100
+    editable: true
+
+  # Indrajāla Backend (JSON datasource via simpod-json-datasource if installed,
+  # falls back gracefully if the plugin isn't present)
+  - name: Indrajāla Backend
+    type: yesoreyeram-infinity-datasource
+    access: proxy
+    url: http://host.docker.internal:8443
+    editable: true
+    jsonData:
+      global_queries: []
