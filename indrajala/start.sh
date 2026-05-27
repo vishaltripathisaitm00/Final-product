@@ -109,16 +109,25 @@ ours() {
 # process command line — never targets system services. ─────────────────
 kill_stale_named() {
   step "Sweeping stale Indrajāla processes (name match)…"
+  # Patterns cover npm wrappers AND the real workers (tsx, node, uvicorn) they
+  # spawn. `npm run dev` exec→tsx exec→node, so killing only the npm parent
+  # orphans the node child and the port stays held.
   local patterns=(
-    "target/release/indrajala"             # Rust backend binary
-    "ui/aether-server.*npm run dev"        # BFF
-    "ui/aether.*next dev"                  # Next.js UI
-    "uvicorn braincore.app.main:app"       # BrainCore
+    "target/release/indrajala"                          # Rust backend
+    "ui/aether-server.*npm run dev"                     # BFF npm wrapper
+    "tsx.*aether-server"                                # BFF tsx watcher
+    "tsx.*src/index\\.ts"                               # BFF tsx generic
+    "node.*aether-server"                               # BFF node worker
+    "ui/aether.*npm run dev"                            # UI npm wrapper
+    "next dev.*--port"                                  # Next.js worker
+    "node.*aether/node_modules/next"                    # Next worker resolved
+    "uvicorn braincore.app.main:app"                    # BrainCore
+    "python.*braincore\\.app"                           # BrainCore alt invocation
   )
   local self="$$"
   local killed=0
+  local to_kill=()
   for pat in "${patterns[@]}"; do
-    # pgrep -f matches against full command line. -x is too strict here.
     local pids
     if command -v pgrep >/dev/null 2>&1; then
       pids="$(pgrep -f "$pat" 2>/dev/null || true)"
@@ -126,32 +135,47 @@ kill_stale_named() {
       pids="$(ps -eo pid=,args= 2>/dev/null | awk -v p="$pat" '$0 ~ p {print $1}')"
     fi
     for pid in $pids; do
-      # Don't kill our own shell, and don't kill PID 1
       [ "$pid" = "$self" ] && continue
       [ "$pid" = "1" ] && continue
-      # Safety: confirm the cmdline still matches (it could have recycled)
+      # Verify cmdline still matches and not already in to_kill
       local cmd; cmd="$(ps -p "$pid" -o args= 2>/dev/null || true)"
       [ -z "$cmd" ] && continue
-      case "$cmd" in
-        *$pat*) ;;
-        *) continue ;;
-      esac
-      kill -TERM "$pid" 2>/dev/null && killed=$((killed + 1))
-    done
-  done
-  if [ "$killed" -gt 0 ]; then
-    sleep 1
-    # Hard kill anything still alive matching the patterns
-    for pat in "${patterns[@]}"; do
+      to_kill+=("$pid")
+      # Also collect descendants (handles npm→tsx→node trees)
       if command -v pgrep >/dev/null 2>&1; then
-        local lingering; lingering="$(pgrep -f "$pat" 2>/dev/null || true)"
-        for pid in $lingering; do
-          [ "$pid" = "$self" ] && continue
-          [ "$pid" = "1" ] && continue
-          kill -KILL "$pid" 2>/dev/null || true
+        local descendants
+        descendants="$(pgrep -P "$pid" 2>/dev/null || true)"
+        for d in $descendants; do
+          [ "$d" = "$self" ] && continue
+          to_kill+=("$d")
+          # Two levels deep is enough for npm→tsx→node
+          local gd; gd="$(pgrep -P "$d" 2>/dev/null || true)"
+          for g in $gd; do
+            [ "$g" = "$self" ] && continue
+            to_kill+=("$g")
+          done
         done
       fi
     done
+  done
+  # De-dup the kill list
+  if [ "${#to_kill[@]}" -gt 0 ]; then
+    local unique
+    unique="$(printf '%s\n' "${to_kill[@]}" | sort -u)"
+    for pid in $unique; do
+      [ "$pid" = "$self" ] && continue
+      [ "$pid" = "1" ] && continue
+      kill -TERM "$pid" 2>/dev/null && killed=$((killed + 1))
+    done
+    sleep 1
+    # Hard kill any survivors
+    for pid in $unique; do
+      [ "$pid" = "$self" ] && continue
+      [ "$pid" = "1" ] && continue
+      kill -KILL "$pid" 2>/dev/null || true
+    done
+  fi
+  if [ "$killed" -gt 0 ]; then
     ok "Released $killed stale process(es) from prior runs"
   else
     ok "No stale Indrajāla processes found"
