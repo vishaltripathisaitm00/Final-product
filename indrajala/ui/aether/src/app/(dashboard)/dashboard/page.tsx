@@ -15,6 +15,7 @@ import {
 import { AetherConstellation } from "@/components/aether/constellation";
 import { TimeScrubber } from "@/components/aether/time-scrubber";
 import { KPICard } from "@/components/aether/kpi-card";
+import { Gauge } from "@/components/aether/gauge";
 import { SwarmActivityChart } from "@/components/aether/swarm-activity-chart";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
