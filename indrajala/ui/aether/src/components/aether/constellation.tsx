@@ -24,7 +24,13 @@ import {
   Cpu,
   BookOpen,
 } from "lucide-react";
-import { useAgents, useHealth } from "@/lib/api";
+import { useAgents, useHealth, useCards, useModels, useLearningPatterns } from "@/lib/api";
+import {
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+} from "@/components/ui/hover-card";
+import { Badge } from "@/components/ui/badge";
 
 interface Moon {
   id: string;
@@ -62,10 +68,47 @@ export function AetherConstellation() {
 
   const agents = useAgents();
   const health = useHealth();
+  const cards = useCards();
+  const models = useModels();
+  const patterns = useLearningPatterns();
   const isAlive = health.data?.status === "healthy";
 
   const activeCount = agents.data?.agents.filter((a) => a.status === "running").length ?? 0;
   const corePulse = isAlive ? (activeCount > 0 ? 0.6 : 0.3) : 0;
+
+  // Live counts per domain — supplied to each moon's hover popover
+  const liveStats: Record<string, { primary: string; secondary: string; status: string }> = {
+    cards: {
+      primary: `${cards.data?.cards.length ?? 0} cards`,
+      secondary: `${cards.data?.cards.filter((c) => c.status !== "closed").length ?? 0} open`,
+      status: (cards.data?.cards.filter((c) => c.severity === "critical").length ?? 0) > 0 ? "critical" : "ok",
+    },
+    agents: {
+      primary: `${agents.data?.agents.length ?? 0} agents`,
+      secondary: `${activeCount} running`,
+      status: activeCount > 0 ? "active" : "idle",
+    },
+    approvals: {
+      primary: `${cards.data?.cards.filter((c) => c.status === "awaiting_approval").length ?? 0} pending`,
+      secondary: "human-in-the-loop",
+      status: (cards.data?.cards.filter((c) => c.status === "awaiting_approval").length ?? 0) > 0 ? "needs review" : "clear",
+    },
+    sandbox: {
+      primary: `${cards.data?.cards.filter((c) => c.status === "sandbox_validation").length ?? 0} validating`,
+      secondary: "ephemeral envs",
+      status: "ready",
+    },
+    models: {
+      primary: `${models.data?.models.length ?? 0} models`,
+      secondary: `${models.data?.models.filter((m) => m.supports_tools).length ?? 0} agentic`,
+      status: "online",
+    },
+    knowledge: {
+      primary: `${patterns.data?.patterns.length ?? 0} patterns`,
+      secondary: "institutional memory",
+      status: "indexed",
+    },
+  };
 
   React.useEffect(() => {
     const onMove = (e: MouseEvent) => {
