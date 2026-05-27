@@ -82,6 +82,31 @@ const PROVIDERS_CATALOG = [
     placeholderKey: "gsk_...",
   },
   {
+    id: "cerebras",
+    name: "Cerebras",
+    description: "Wafer-scale inference — the fastest tokens-per-second tier on the market.",
+    models: [
+      { id: "llama-3.3-70b",    name: "Llama 3.3 70B (Frontier agentic, 8k ctx)" },
+      { id: "llama3.1-70b",     name: "Llama 3.1 70B (Reasoning workhorse)" },
+      { id: "llama3.1-8b",      name: "Llama 3.1 8B (Sub-second conversational)" },
+    ],
+    defaultUrl: "https://api.cerebras.ai/v1/chat/completions",
+    placeholderKey: "csk-...",
+  },
+  {
+    id: "sambanova",
+    name: "SambaNova",
+    description: "RDU-accelerated inference — 405B-class models at production latency.",
+    models: [
+      { id: "Meta-Llama-3.1-405B-Instruct", name: "Llama 3.1 405B (Frontier agentic)" },
+      { id: "Meta-Llama-3.1-70B-Instruct",  name: "Llama 3.1 70B (Tool-use SRE pilot)" },
+      { id: "Meta-Llama-3.1-8B-Instruct",   name: "Llama 3.1 8B (Fast conversational)" },
+      { id: "Meta-Llama-3.2-3B-Instruct",   name: "Llama 3.2 3B (Edge-class)" },
+    ],
+    defaultUrl: "https://api.sambanova.ai/v1/chat/completions",
+    placeholderKey: "<sambanova-api-key>",
+  },
+  {
     id: "ollama",
     name: "Ollama (Local LLM)",
     description: "Fully disconnected local inference hosting, 100% private.",
@@ -115,7 +140,9 @@ export default function SettingsPage() {
     "anthropic",
     "openai",
     "google",
+    "cerebras",
     "groq",
+    "sambanova",
     "ollama",
   ]);
 
