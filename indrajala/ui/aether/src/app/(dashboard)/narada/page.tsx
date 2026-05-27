@@ -266,9 +266,18 @@ export default function NaradaPage() {
       }
 
       const apiKey = vaultKeys[provider] || "";
-      const modelToUse = preferredProvider === provider && preferredModel 
-        ? preferredModel 
-        : (vaultModels[provider] || (provider === "openai" ? "gpt-4o" : provider === "anthropic" ? "claude-3-5-sonnet-latest" : "gemini-1.5-flash"));
+      const modelToUse =
+        preferredProvider === provider && preferredModel
+          ? preferredModel
+          : (vaultModels[provider] ||
+              (provider === "openai"   ? "gpt-4o"
+             : provider === "anthropic"? "claude-3-5-sonnet-latest"
+             : provider === "google"   ? "gemini-1.5-flash"
+             : provider === "groq"     ? "llama3-70b-8192"
+             : provider === "cerebras" ? "llama-3.3-70b"
+             : provider === "sambanova"? "Meta-Llama-3.1-70B-Instruct"
+             : provider === "ollama"   ? "llama3"
+             : "gpt-4o"));
       
       const customUrl = vaultUrls[provider];
 
@@ -793,6 +802,39 @@ export default function NaradaPage() {
                       {["llama3-70b-8192", "mixtral-8x7b-32768", "gemma2-9b-it"].map((m) => (
                         <DropdownMenuItem key={m} onClick={() => setSelectedModel(m)} className="gap-2">
                           <Cpu className="size-3.5 text-emerald-400" />
+                          <span className="text-xs font-mono">{m}</span>
+                        </DropdownMenuItem>
+                      ))}
+                    </>
+                  )}
+
+                  {/* Cerebras Catalog */}
+                  {vaultEnabled["cerebras"] && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Cerebras Wafer-Scale</DropdownMenuLabel>
+                      {["llama-3.3-70b", "llama3.1-70b", "llama3.1-8b"].map((m) => (
+                        <DropdownMenuItem key={m} onClick={() => setSelectedModel(m)} className="gap-2">
+                          <Cpu className="size-3.5 text-orange-400" />
+                          <span className="text-xs font-mono">{m}</span>
+                        </DropdownMenuItem>
+                      ))}
+                    </>
+                  )}
+
+                  {/* SambaNova Catalog */}
+                  {vaultEnabled["sambanova"] && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">SambaNova RDU</DropdownMenuLabel>
+                      {[
+                        "Meta-Llama-3.1-405B-Instruct",
+                        "Meta-Llama-3.1-70B-Instruct",
+                        "Meta-Llama-3.1-8B-Instruct",
+                        "Meta-Llama-3.2-3B-Instruct",
+                      ].map((m) => (
+                        <DropdownMenuItem key={m} onClick={() => setSelectedModel(m)} className="gap-2">
+                          <Cpu className="size-3.5 text-rose-400" />
                           <span className="text-xs font-mono">{m}</span>
                         </DropdownMenuItem>
                       ))}
