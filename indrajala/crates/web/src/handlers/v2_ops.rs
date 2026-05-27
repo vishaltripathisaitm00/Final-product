@@ -159,7 +159,10 @@ fn stable_id(prefix: &str, input: &str) -> String {
 }
 
 fn json_str<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
-    value.get(key).and_then(Value::as_str).filter(|s| !s.is_empty())
+    value
+        .get(key)
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
 }
 
 fn merge_json_objects(base: &Value, overlay: &Value) -> Value {

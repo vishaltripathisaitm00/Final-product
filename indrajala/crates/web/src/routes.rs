@@ -1256,6 +1256,83 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn v2_alertmanager_webhook_payload_correlates_alert_group() {
+        let router = build_routes(test_state());
+
+        let (status, accepted) = call(
+            router.clone(),
+            Method::POST,
+            "/api/v2/signals/ingest",
+            Some("admin-token"),
+            Some(json!({
+                "receiver": "indrajala",
+                "status": "firing",
+                "externalURL": "https://alertmanager.example.local",
+                "groupLabels": {
+                    "alertname": "HighErrorRate",
+                    "namespace": "payments"
+                },
+                "commonLabels": {
+                    "alertname": "HighErrorRate",
+                    "cluster": "prod",
+                    "namespace": "payments",
+                    "service": "payment-api",
+                    "severity": "critical"
+                },
+                "commonAnnotations": {
+                    "summary": "payment-api high error rate",
+                    "description": "5xx rate exceeded the SLO burn threshold"
+                },
+                "alerts": [
+                    {
+                        "status": "firing",
+                        "fingerprint": "am-fingerprint-a",
+                        "labels": {"pod": "payment-api-7c9f-a"},
+                        "annotations": {"runbook_url": "https://runbooks.example.local/payment-api"},
+                        "startsAt": "2026-05-27T01:00:00Z",
+                        "generatorURL": "https://prometheus.example.local/graph?g0.expr=errors"
+                    },
+                    {
+                        "status": "firing",
+                        "fingerprint": "am-fingerprint-b",
+                        "labels": {"pod": "payment-api-7c9f-b"},
+                        "startsAt": "2026-05-27T01:01:00Z",
+                        "generatorURL": "https://prometheus.example.local/graph?g0.expr=errors"
+                    }
+                ]
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+        assert_eq!(accepted["status"], "accepted");
+        assert_eq!(accepted["count"], 2);
+
+        let (status, cards) = call(
+            router.clone(),
+            Method::GET,
+            "/api/v2/cards?status=created&severity=critical",
+            Some("viewer-token"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(cards.as_array().map(Vec::len), Some(1));
+        assert_eq!(cards[0]["affected_service"], "payment-api");
+
+        let card_id = cards[0]["id"].as_str().expect("card id");
+        let (status, timeline) = call(
+            router,
+            Method::GET,
+            &format!("/api/v2/cards/{card_id}/timeline"),
+            Some("viewer-token"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(timeline["events"].as_array().map(Vec::len), Some(2));
+    }
+
+    #[tokio::test]
     async fn safety_routes_enforce_rbac_policy_and_redaction() {
         let router = build_routes(test_state());
 
