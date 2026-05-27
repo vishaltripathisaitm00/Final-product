@@ -17,6 +17,11 @@ import {
   Bell,
   Server,
   MessageSquare,
+  TrendingUp,
+  Users,
+  KeyRound,
+  Terminal as TerminalIcon,
+  Lock,
 } from "lucide-react";
 
 import { Logo } from "@/components/logo";
@@ -45,6 +50,7 @@ const navData = {
         { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
         { title: "Nārada AI", url: "/narada", icon: MessageSquare },
         { title: "Live Activity", url: "/activity", icon: Activity },
+        { title: "Insights", url: "/insights", icon: TrendingUp },
       ],
     },
     {
@@ -53,13 +59,14 @@ const navData = {
         { title: "Cards", url: "/cards", icon: Layers },
         { title: "Approvals", url: "/approvals", icon: ShieldCheck },
         { title: "Sandbox", url: "/sandbox", icon: Beaker },
+        { title: "Terminal", url: "/terminal", icon: TerminalIcon },
       ],
     },
     {
       label: "Infrastructure",
       items: [
         { title: "Platforms", url: "/platforms", icon: Server },
-        { title: "Grafana Controller", url: "http://localhost:3000", icon: LineChart },
+        { title: "Grafana Controller", url: "/grafana", icon: LineChart },
       ],
     },
     {
@@ -72,20 +79,18 @@ const navData = {
       ],
     },
     {
+      label: "Security",
+      items: [
+        { title: "Access Control", url: "/rbac", icon: Lock },
+        { title: "Sessions", url: "/sessions", icon: Users },
+        { title: "API Keys", url: "/keys", icon: KeyRound },
+      ],
+    },
+    {
       label: "System",
       items: [
         { title: "Notifications", url: "/notifications", icon: Bell },
-        {
-          title: "Settings",
-          url: "#",
-          icon: Settings,
-          items: [
-            { title: "User", url: "/settings" },
-            { title: "Appearance", url: "/settings#appearance" },
-            { title: "API", url: "/settings#api" },
-            { title: "Security", url: "/settings#security" },
-          ],
-        },
+        { title: "Settings", url: "/settings", icon: Settings },
       ],
     },
   ],
