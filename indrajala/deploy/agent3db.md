@@ -171,8 +171,8 @@ cat > /home/vistripa/Documents/product-development/indrajala/indrajala-ui/.env.l
 NEXT_PUBLIC_INDRAJALA_API_URL=http://127.0.0.1:8443
 
 # NextAuth
-AUTH_SECRET=indrajala-ui-dev-secret-change-in-production
-NEXTAUTH_SECRET=indrajala-ui-dev-secret-change-in-production
+AUTH_SECRET=$(openssl rand -hex 32)
+NEXTAUTH_SECRET=$(openssl rand -hex 32)
 NEXTAUTH_URL=http://localhost:3000
 ENVEOF
 echo "env written"
@@ -233,5 +233,4 @@ Terminal:
 
 
 ```
-
 
