@@ -409,7 +409,12 @@ export default function NaradaPage() {
       content: "",
       ts: Date.now(),
       streaming: true,
-      reasoning: "Swarm router analyzing telemetry and evaluating model options...",
+      reasoning: webSearch
+        ? `Web search enabled — issuing queries for "${text.slice(0, 60)}…"\nFetching top results and grounding the answer in retrieved sources.`
+        : "Swarm router analyzing telemetry and evaluating model options...",
+      toolCalls: webSearch
+        ? [{ name: "web_search", args: text, result: "indexing sources…" }]
+        : [],
     };
 
     let updated = convos.map((c) =>
@@ -559,6 +564,21 @@ export default function NaradaPage() {
 
     let cIndex = 0;
     const stepContent = () => {
+      if (abortRef.current.aborted) {
+        updated = updated.map((c) =>
+          c.id !== conv!.id
+            ? c
+            : {
+                ...c,
+                messages: c.messages.map((m) =>
+                  m.id === aiMsg.id ? { ...m, streaming: false } : m
+                ),
+              }
+        );
+        persist(updated);
+        setStreaming(false);
+        return;
+      }
       if (cIndex < fullResponse.length) {
         cIndex = Math.min(fullResponse.length, cIndex + 6 + Math.floor(Math.random() * 8));
         appendToken(fullResponse.slice(cIndex - 6 - Math.floor(Math.random() * 8), cIndex));
@@ -768,9 +788,19 @@ export default function NaradaPage() {
                   <EmptyState onPick={(p) => send(p)} />
                 ) : (
                   <div className="space-y-6">
-                    {active.messages.map((m) => (
-                      <Message key={m.id} message={m} />
-                    ))}
+                    {active.messages.map((m, i) => {
+                      const isLastAssistant =
+                        m.role === "assistant" &&
+                        i === active.messages.length - 1 &&
+                        !m.streaming;
+                      return (
+                        <Message
+                          key={m.id}
+                          message={m}
+                          onRegenerate={isLastAssistant ? regenerateLast : undefined}
+                        />
+                      );
+                    })}
                     <div aria-hidden className="h-1" />
                   </div>
                 )}
@@ -800,11 +830,19 @@ export default function NaradaPage() {
                 <Composer
                   value={input}
                   onChange={setInput}
-                  onSend={() => send(input)}
+                  onSend={() => {
+                    abortRef.current.aborted = false;
+                    send(input);
+                  }}
+                  onStop={stopGeneration}
                   streaming={streaming}
+                  webSearch={webSearch}
+                  onToggleWebSearch={() => setWebSearch((v) => !v)}
+                  attachments={attachments}
+                  onAttachmentsChange={setAttachments}
                 />
-                <p className="text-[10px] text-center text-muted-foreground mt-2 px-4 font-mono">
-                  🚀 nārada core: secure multi-node fallback network initialized in local browser sandbox.
+                <p className="text-[10px] text-center text-muted-foreground mt-2 px-4">
+                  Nārada may produce inaccurate intelligence. Verify before applying changes to production.
                 </p>
               </div>
             </div>
