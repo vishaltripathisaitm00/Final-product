@@ -650,28 +650,36 @@ export default function NaradaPage() {
                   </li>
                 ) : (
                   filtered.map((c) => (
-                    <li key={c.id}>
+                    <li
+                      key={c.id}
+                      className={cn(
+                        "rounded-lg px-2.5 py-2 group flex items-center gap-2 transition-colors cursor-pointer",
+                        activeId === c.id
+                          ? "bg-accent text-accent-foreground"
+                          : "hover:bg-accent/50"
+                      )}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setActiveId(c.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setActiveId(c.id);
+                        }
+                      }}
+                    >
+                      <MessageSquare className="size-3 text-muted-foreground shrink-0" />
+                      <span className="text-xs truncate flex-1">{c.title}</span>
                       <button
-                        onClick={() => setActiveId(c.id)}
-                        className={cn(
-                          "w-full text-left rounded-lg px-2.5 py-2 group flex items-center gap-2 transition-colors",
-                          activeId === c.id
-                            ? "bg-accent text-accent-foreground"
-                            : "hover:bg-accent/50"
-                        )}
+                        type="button"
+                        aria-label="Delete conversation"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          deleteConvo(c.id);
+                        }}
+                        className="opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-destructive"
                       >
-                        <MessageSquare className="size-3 text-muted-foreground shrink-0" />
-                        <span className="text-xs truncate flex-1">{c.title}</span>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            deleteConvo(c.id);
-                          }}
-                          className="opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-destructive animate-fade-in"
-                        >
-                          <Trash2 className="size-3" />
-                        </button>
+                        <Trash2 className="size-3" />
                       </button>
                     </li>
                   ))
