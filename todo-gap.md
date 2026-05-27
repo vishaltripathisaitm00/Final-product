@@ -4,6 +4,8 @@ Generated from first-party Markdown docs and live-code checks.
 
 Last corrected: 2026-05-27.
 
+Current gap-register completion: 52/62 items complete (**83.9% done**, **16.1% pending**).
+
 ## Status Key
 
 - `[x]` means verified in the current codebase.
