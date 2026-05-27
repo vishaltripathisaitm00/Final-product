@@ -606,11 +606,29 @@ start_grafana() {
     return 1
   fi
 
+  # Detect whether we can talk to docker without sudo
+  local DOCKER="docker"
+  if ! docker info >/dev/null 2>&1; then
+    if command -v sudo >/dev/null 2>&1 && sudo -n docker info >/dev/null 2>&1; then
+      warn "Grafana: docker socket permission denied — falling back to passwordless sudo"
+      DOCKER="sudo -n docker"
+    else
+      warn "Grafana skipped — docker socket permission denied (run: sudo usermod -aG docker \$USER && newgrp docker)"
+      warn "  ▸ or rerun start.sh with INDRAJALA_DOCKER_SUDO=1 to use 'sudo docker'"
+      if [ "${INDRAJALA_DOCKER_SUDO:-0}" = "1" ]; then
+        warn "  ▸ INDRAJALA_DOCKER_SUDO=1 set — will prompt for sudo password"
+        DOCKER="sudo docker"
+      else
+        return 1
+      fi
+    fi
+  fi
+
   # Reuse an existing container running our same image if present
   local existing_id existing_port
-  existing_id="$(docker ps --filter "name=^/${GRAFANA_CONTAINER}\$" --format '{{.ID}}' 2>/dev/null | head -1)"
+  existing_id="$($DOCKER ps --filter "name=^/${GRAFANA_CONTAINER}\$" --format '{{.ID}}' 2>/dev/null | head -1)"
   if [ -n "$existing_id" ]; then
-    existing_port="$(docker port "$existing_id" 3000/tcp 2>/dev/null | head -1 | awk -F: '{print $NF}')"
+    existing_port="$($DOCKER port "$existing_id" 3000/tcp 2>/dev/null | head -1 | awk -F: '{print $NF}')"
     if [ -n "$existing_port" ]; then
       GRAFANA_PORT="$existing_port"
       ok "Grafana already running on :$GRAFANA_PORT (container $existing_id)"
@@ -618,7 +636,7 @@ start_grafana() {
       return 0
     fi
     # Container exists but port mapping odd — clean it up and start fresh
-    docker rm -f "$GRAFANA_CONTAINER" >/dev/null 2>&1 || true
+    $DOCKER rm -f "$GRAFANA_CONTAINER" >/dev/null 2>&1 || true
   fi
 
   # If the desired port is held by a foreign process, slide one over.
@@ -643,7 +661,7 @@ start_grafana() {
   GRAFANA_PORT="$p"
 
   step "Starting Grafana on http://127.0.0.1:$GRAFANA_PORT (docker)…"
-  if ! docker run -d --rm \
+  if ! $DOCKER run -d --rm \
       --name "$GRAFANA_CONTAINER" \
       -p "$GRAFANA_PORT:3000" \
       -e GF_AUTH_ANONYMOUS_ENABLED=true \
@@ -676,9 +694,13 @@ start_grafana() {
 
 stop_grafana() {
   command -v docker >/dev/null 2>&1 || return 0
-  docker ps --filter "name=^/${GRAFANA_CONTAINER}\$" --format '{{.ID}}' 2>/dev/null \
+  local D="docker"
+  docker info >/dev/null 2>&1 || {
+    if sudo -n docker info >/dev/null 2>&1; then D="sudo -n docker"; else return 0; fi
+  }
+  $D ps --filter "name=^/${GRAFANA_CONTAINER}\$" --format '{{.ID}}' 2>/dev/null \
     | head -1 \
-    | xargs -r docker rm -f >/dev/null 2>&1 || true
+    | xargs -r $D rm -f >/dev/null 2>&1 || true
 }
 
 if [ "${INDRAJALA_SKIP_GRAFANA:-0}" = "1" ]; then
