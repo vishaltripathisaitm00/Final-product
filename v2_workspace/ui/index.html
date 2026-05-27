@@ -1264,6 +1264,36 @@
                     </div>
                 </div>
 
+                <!-- Panel 5: Response Latency Line Chart -->
+                <div class="dashboard-card">
+                    <div class="dashboard-spinner-overlay" id="spinner-latency">
+                        <div class="spinning-ring"></div>
+                        <span style="font-family: var(--font-display); font-size: 13px; color: var(--accent-blue)">Spinning latency probes...</span>
+                    </div>
+                    <div class="card-header-bar">
+                        <span class="card-title-text" id="label-latency-title"><i class="fa-solid fa-clock" style="color: var(--accent-blue)"></i> Response Latency (ms)</span>
+                        <span class="column-count" id="val-latency">12ms</span>
+                    </div>
+                    <div class="chart-box">
+                        <canvas id="chart-latency"></canvas>
+                    </div>
+                </div>
+
+                <!-- Panel 6: Activity / Exception Rate Chart -->
+                <div class="dashboard-card">
+                    <div class="dashboard-spinner-overlay" id="spinner-activity">
+                        <div class="spinning-ring"></div>
+                        <span style="font-family: var(--font-display); font-size: 13px; color: var(--accent-blue)">Spinning activity registers...</span>
+                    </div>
+                    <div class="card-header-bar">
+                        <span class="card-title-text" id="label-activity-title"><i class="fa-solid fa-chart-line" style="color: var(--accent-green)"></i> Activity Telemetry</span>
+                        <span class="column-count" id="val-activity">0 exceptions</span>
+                    </div>
+                    <div class="chart-box">
+                        <canvas id="chart-activity"></canvas>
+                    </div>
+                </div>
+
             </div>
 
         </div>
