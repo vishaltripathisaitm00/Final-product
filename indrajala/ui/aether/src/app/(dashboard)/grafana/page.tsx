@@ -24,7 +24,8 @@ import { Skeleton } from "@/components/ui/skeleton";
    Defaults to http://localhost:3000 ; user can override. */
 
 const STORAGE_KEY = "aether.grafana.url";
-const DEFAULT_URL = "http://localhost:3000";
+const DEFAULT_URL =
+  process.env.NEXT_PUBLIC_GRAFANA_URL ?? "http://localhost:3000";
 
 export default function GrafanaPage() {
   const [url, setUrl] = React.useState<string>(DEFAULT_URL);

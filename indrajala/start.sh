@@ -794,6 +794,7 @@ cleanup() {
       [ -n "$pid" ] && kill -KILL "$pid" 2>/dev/null || true
     done < "$PID_FILE"
   fi
+  stop_grafana
   ok "Stopped."
   exit 0
 }
