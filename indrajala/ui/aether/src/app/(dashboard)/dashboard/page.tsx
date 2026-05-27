@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -12,11 +13,18 @@ import {
   AlertTriangle,
 } from "lucide-react";
 
-import { AetherConstellation } from "@/components/aether/constellation";
+// Lazy-load heavy visuals so the dashboard paints in <100ms.
+const AetherConstellation = dynamic(
+  () => import("@/components/aether/constellation").then((m) => ({ default: m.AetherConstellation })),
+  { ssr: false, loading: () => <div className="w-full h-[560px] rounded-2xl border bg-card/40 animate-pulse" /> }
+);
+const SwarmActivityChart = dynamic(
+  () => import("@/components/aether/swarm-activity-chart").then((m) => ({ default: m.SwarmActivityChart })),
+  { ssr: false, loading: () => <div className="h-[220px] animate-pulse rounded-lg bg-muted/30" /> }
+);
 import { TimeScrubber } from "@/components/aether/time-scrubber";
 import { KPICard } from "@/components/aether/kpi-card";
 import { Gauge } from "@/components/aether/gauge";
-import { SwarmActivityChart } from "@/components/aether/swarm-activity-chart";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
