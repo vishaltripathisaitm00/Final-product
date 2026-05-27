@@ -508,19 +508,7 @@ export default function SettingsPage() {
             <Card>
               <CardHeader><CardTitle className="text-base">Notifications</CardTitle></CardHeader>
               <CardContent className="space-y-4 max-w-lg">
-                {[
-                  { label: "Critical incidents", desc: "Immediate email + browser push" },
-                  { label: "Approval requests", desc: "When the swarm needs HITL" },
-                  { label: "Daily digest", desc: "Summary of overnight activity" },
-                ].map((n) => (
-                  <div key={n.label} className="flex items-start justify-between gap-3">
-                    <div>
-                      <Label>{n.label}</Label>
-                      <p className="text-xs text-muted-foreground mt-0.5">{n.desc}</p>
-                    </div>
-                    <Switch defaultChecked />
-                  </div>
-                ))}
+                <NotificationToggleRows />
               </CardContent>
             </Card>
           </TabsContent>
@@ -542,7 +530,7 @@ export default function SettingsPage() {
           </TabsContent>
 
           {/* Security tab */}
-          <TabsContent value="security" className="mt-4">
+          <TabsContent value="security" className="mt-4" id="security-tab">
             <Card>
               <CardHeader><CardTitle className="text-base">Security</CardTitle></CardHeader>
               <CardContent className="space-y-3 max-w-lg">
@@ -554,5 +542,34 @@ export default function SettingsPage() {
         </Tabs>
       </div>
     </div>
+  );
+}
+
+function NotificationToggleRows() {
+  const NOTIFS = [
+    { id: "critical",  label: "Critical incidents", desc: "Immediate email + browser push" },
+    { id: "approvals", label: "Approval requests",  desc: "When the swarm needs HITL" },
+    { id: "digest",    label: "Daily digest",       desc: "Summary of overnight activity" },
+  ];
+  const [state, setState] = React.useState<Record<string, boolean>>({
+    critical: true,
+    approvals: true,
+    digest: true,
+  });
+  return (
+    <>
+      {NOTIFS.map((n) => (
+        <div key={n.id} className="flex items-start justify-between gap-3">
+          <div>
+            <Label>{n.label}</Label>
+            <p className="text-xs text-muted-foreground mt-0.5">{n.desc}</p>
+          </div>
+          <Switch
+            checked={!!state[n.id]}
+            onCheckedChange={(v) => setState((s) => ({ ...s, [n.id]: v }))}
+          />
+        </div>
+      ))}
+    </>
   );
 }
