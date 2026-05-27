@@ -175,11 +175,19 @@ export default function TerminalPage() {
           {/* Tab bar */}
           <div className="flex items-center gap-1 border-b bg-muted/30 px-2 py-1.5">
             {sessions.map((s) => (
-              <button
+              <div
                 key={s.id}
+                role="button"
+                tabIndex={0}
                 onClick={() => setActiveId(s.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setActiveId(s.id);
+                  }
+                }}
                 className={cn(
-                  "flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs transition-colors group",
+                  "flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs transition-colors group cursor-pointer select-none",
                   s.id === activeId
                     ? "bg-card text-foreground"
                     : "text-muted-foreground hover:bg-card/60"
@@ -188,8 +196,9 @@ export default function TerminalPage() {
                 <span className="size-1.5 rounded-full bg-success status-dot" />
                 <span>{s.name}</span>
                 {sessions.length > 1 && (
-                  <span
-                    role="button"
+                  <button
+                    type="button"
+                    aria-label={`Close ${s.name}`}
                     onClick={(e) => {
                       e.stopPropagation();
                       closeTab(s.id);
@@ -197,9 +206,9 @@ export default function TerminalPage() {
                     className="opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-destructive"
                   >
                     <X className="size-3" />
-                  </span>
+                  </button>
                 )}
-              </button>
+              </div>
             ))}
             <Button variant="ghost" size="icon" className="size-6" onClick={newTab} title="New tab">
               <Plus className="size-3" />
