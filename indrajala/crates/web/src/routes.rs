@@ -1205,6 +1205,142 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn v2_multiple_alerts_correlate_into_one_card() {
+        let router = build_routes(test_state());
+
+        for restart_count in [3, 4] {
+            let (status, accepted) = call(
+                router.clone(),
+                Method::POST,
+                "/api/v2/signals/ingest",
+                Some("admin-token"),
+                Some(json!({
+                    "source": "alertmanager",
+                    "signal_type": "alert",
+                    "severity": "high",
+                    "cluster_name": "prod",
+                    "namespace": "payments",
+                    "service_name": "payment-api",
+                    "title": "payment-api repeated restarts",
+                    "labels": {"alertname": "RestartLoop", "service": "payment-api"},
+                    "payload": {"restart_count": restart_count}
+                })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::ACCEPTED);
+            assert!(accepted["correlation_id"].as_str().is_some());
+        }
+
+        let (status, cards) = call(
+            router.clone(),
+            Method::GET,
+            "/api/v2/cards?status=created&severity=high",
+            Some("viewer-token"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(cards.as_array().map(Vec::len), Some(1));
+        let card_id = cards[0]["id"].as_str().expect("card id");
+
+        let (status, timeline) = call(
+            router,
+            Method::GET,
+            &format!("/api/v2/cards/{card_id}/timeline"),
+            Some("viewer-token"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(timeline["events"].as_array().map(Vec::len), Some(2));
+    }
+
+    #[tokio::test]
+    async fn safety_routes_enforce_rbac_policy_and_redaction() {
+        let router = build_routes(test_state());
+
+        let (status, denied) = call(
+            router.clone(),
+            Method::POST,
+            "/api/v1/safety/evaluate",
+            None,
+            Some(json!({
+                "action": "get-pods",
+                "environment": "prod",
+                "is_read_only": true,
+                "confidence": 1.0
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(denied["error"], "Authentication required");
+
+        let (status, forbidden) = call(
+            router.clone(),
+            Method::POST,
+            "/api/v1/safety/evaluate",
+            Some("viewer-token"),
+            Some(json!({
+                "action": "delete-namespace",
+                "environment": "prod",
+                "is_read_only": false,
+                "confidence": 1.0
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(forbidden["allowed"], false);
+        assert_eq!(forbidden["requires_approval"], true);
+        assert_eq!(forbidden["risk_level"], "L5-CriticalForbidden");
+
+        let (status, prod_change) = call(
+            router.clone(),
+            Method::POST,
+            "/api/v1/safety/classify",
+            Some("viewer-token"),
+            Some(json!({
+                "action": "rollout-restart deployment/payment-api",
+                "target_environment": "prod",
+                "is_read_only": false
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(prod_change["requires_approval"], true);
+
+        let (status, redacted) = call(
+            router.clone(),
+            Method::POST,
+            "/api/v1/safety/redact",
+            Some("viewer-token"),
+            Some(json!({
+                "text": "token=abc123 password=hunter2 visible=value"
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(!redacted["redacted_text"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("hunter2"));
+        assert!(!redacted["redacted_text"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("abc123"));
+
+        let (status, audit_denied) = call(
+            router,
+            Method::POST,
+            "/api/v1/safety/audit",
+            Some("viewer-token"),
+            Some(json!({"limit": 10})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(audit_denied["required_role"], "admin");
+    }
+
+    #[tokio::test]
     async fn v2_manual_card_create_and_patch_are_wired() {
         let router = build_routes(test_state());
 

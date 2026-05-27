@@ -22,12 +22,16 @@ datasources:
     url: http://host.docker.internal:3100
     editable: true
 
-  # Indrajāla Backend (JSON datasource via simpod-json-datasource if installed,
-  # falls back gracefully if the plugin isn't present)
+  # Indrajāla Backend (Infinity JSON datasource — auto-installed via
+  # GF_INSTALL_PLUGINS in the launcher).  This is what the auto-populated
+  # "Live Operations" dashboard reads from — no Prometheus required.
   - name: Indrajāla Backend
+    uid: indrajala-backend
     type: yesoreyeram-infinity-datasource
     access: proxy
     url: http://host.docker.internal:8443
+    isDefault: false
     editable: true
     jsonData:
+      allowed_urls: "http://host.docker.internal:8443"
       global_queries: []
