@@ -243,7 +243,7 @@ export default function SettingsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Settings"
-        description="Tune the Aether platform parameters, security, and AI model orchestration."
+        description="Tune INDRAJĀLA — security, integrations, AI vault, and operator preferences."
         icon={SettingsIcon}
       />
 

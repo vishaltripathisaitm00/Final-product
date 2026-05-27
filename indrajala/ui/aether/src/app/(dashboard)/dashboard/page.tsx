@@ -78,7 +78,7 @@ export default function DashboardPage() {
         <div className="flex items-center gap-2">
           <Badge variant="outline" className="font-mono text-xs">
             <span className="size-1.5 rounded-full bg-success mr-1.5 inline-block status-dot" />
-            v2.0 Aether
+            INDRAJĀLA
           </Badge>
         </div>
       </div>

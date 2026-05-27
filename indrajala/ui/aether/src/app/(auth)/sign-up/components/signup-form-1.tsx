@@ -57,7 +57,7 @@ export function SignupForm1({ className, ...props }: React.ComponentProps<"div">
               <Sparkles className="size-6 text-primary-foreground" />
             </div>
             <CardTitle className="text-2xl tracking-tight">Request Access</CardTitle>
-            <CardDescription>Join the Aether command center</CardDescription>
+            <CardDescription>Join the INDRAJĀLA command center</CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={onSubmit} className="space-y-3.5">
