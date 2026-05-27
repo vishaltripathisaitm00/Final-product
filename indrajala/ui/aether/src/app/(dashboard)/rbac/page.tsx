@@ -525,26 +525,33 @@ export default function RbacPage() {
         onClose={() => setPasswordTarget(null)}
         onSubmit={sendPasswordReset}
       />
-      <AlertDialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Remove this member?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {deleteTarget?.email} will lose all access immediately. Their audit history is preserved.
-              This action cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
+      <Dialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <div className="mx-auto size-11 rounded-full bg-destructive/10 flex items-center justify-center mb-2">
+              <AlertTriangle className="size-5 text-destructive" />
+            </div>
+            <DialogTitle className="text-center">Remove this member?</DialogTitle>
+            <DialogDescription className="text-center">
+              <span className="font-medium text-foreground">{deleteTarget?.email}</span> will lose all access immediately.
+              Their audit history is preserved. This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="sm:justify-center gap-2">
+            <Button variant="outline" onClick={() => setDeleteTarget(null)}>
+              Cancel
+            </Button>
+            <Button
               onClick={() => deleteTarget && remove(deleteTarget.id)}
-              className="bg-destructive hover:bg-destructive/90"
+              style={{ background: "var(--apple-red)", color: "#fff" }}
+              className="press"
             >
-              Remove
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+              <Trash2 className="size-3.5" />
+              <span className="ml-1.5">Remove member</span>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
