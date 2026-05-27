@@ -37,7 +37,7 @@ export default function TerminalPage() {
       id: "s1",
       name: "agentic-1",
       lines: [
-        { kind: "sys", text: "INDRAJĀLA agentic terminal · v2.0", ts: Date.now() },
+        { kind: "sys", text: "INDRAJĀLA agentic terminal", ts: Date.now() },
         { kind: "sys", text: "Type 'help' for commands. Outputs run through the sandbox engine.", ts: Date.now() },
       ],
     },

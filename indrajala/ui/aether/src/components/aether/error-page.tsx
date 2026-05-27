@@ -46,7 +46,7 @@ export function AetherErrorPage({
         className="relative z-10 text-center max-w-md"
       >
         <p className="text-[10px] uppercase tracking-[0.3em] font-mono text-muted-foreground">
-          Aether · {code}
+          INDRAJĀLA · {code}
         </p>
         <h1
           className="mt-3 text-7xl md:text-8xl font-semibold tracking-tighter optical"

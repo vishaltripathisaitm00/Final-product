@@ -303,7 +303,7 @@ export function CommandSearch({
             <div className="border-t px-3 py-2 flex items-center justify-between text-[10px] text-muted-foreground bg-muted/30">
               <span className="flex items-center gap-1.5">
                 <CommandIcon className="size-3" />
-                <span>Aether command palette</span>
+                <span>INDRAJĀLA command palette</span>
               </span>
               <span className="flex items-center gap-3">
                 <span className="flex items-center gap-1">
