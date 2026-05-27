@@ -270,6 +270,31 @@ html { scroll-behavior: smooth; }
    Dark mode  = cobalt twilight · luminous reflection.
    ───────────────────────────────────────────────────────────── */
 
+/* Drift animations — all on the compositor, no JS frames */
+@keyframes wallpaper-drift-a {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  33% { transform: translate3d(6%, 4%, 0) scale(1.04); }
+  66% { transform: translate3d(-4%, -2%, 0) scale(0.97); }
+}
+@keyframes wallpaper-drift-b {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  33% { transform: translate3d(-5%, -3%, 0) scale(1.06); }
+  66% { transform: translate3d(3%, 2%, 0) scale(0.96); }
+}
+@keyframes wallpaper-drift-c {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(12%, 16%, 0); }
+}
+
+.wallpaper-blob-primary { left: -15%; top: -20%; width: 78vw; height: 78vw; max-width: 1100px; max-height: 1100px; will-change: transform; }
+.wallpaper-blob-secondary { right: -20%; bottom: -25%; width: 82vw; height: 82vw; max-width: 1200px; max-height: 1200px; will-change: transform; }
+.wallpaper-highlight { left: 40%; top: 20%; width: 32vw; height: 32vw; max-width: 520px; max-height: 520px; border-radius: 9999px; will-change: transform; }
+.wallpaper-blob-primary, .wallpaper-blob-secondary { border-radius: 9999px; }
+
+.wallpaper-drift-1 { animation: wallpaper-drift-a 52s ease-in-out infinite; }
+.wallpaper-drift-2 { animation: wallpaper-drift-b 64s ease-in-out infinite; }
+.wallpaper-drift-3 { animation: wallpaper-drift-c 44s ease-in-out infinite; }
+
 /* Base canvas tone — never pure white or pure black */
 .wallpaper-base {
   background:
