@@ -461,13 +461,21 @@ export default function NaradaPage() {
     appendReasoning("Local key vault is empty or offline. Engaging Indrajāla database-aware api-server neural network...");
     
     try {
-      const response = await fetch("http://localhost:3000/neural/chat", {
+      const apiBase =
+        process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3000";
+      const token =
+        typeof window !== "undefined"
+          ? window.localStorage.getItem("aether.token") ??
+            "indrajala_secure_token_123"
+          : "indrajala_secure_token_123";
+      const response = await fetch(`${apiBase}/neural/chat`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": "Bearer indrajala_secure_token_123",
+          Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ prompt: text }),
+        // backend NeuralChatRequest expects `message`
+        body: JSON.stringify({ message: text }),
       });
 
       if (response.ok) {
