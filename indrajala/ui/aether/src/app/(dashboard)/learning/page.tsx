@@ -13,6 +13,14 @@ import { useLearningPatterns } from "@/lib/api";
 export default function LearningPage() {
   const patterns = useLearningPatterns();
 
+  // Compute auto-resolution gain from high-confidence patterns (>80%)
+  const patternList = patterns.data?.patterns ?? [];
+  const highConfCount = patternList.filter((p) => Number(p.confidence) > 0.8).length;
+  const autoResGain = patternList.length > 0
+    ? (highConfCount / patternList.length) * 25 // Each high-conf pattern contributes ~25% of max gain
+    : 0;
+  const autoResGainStr = autoResGain > 0 ? `+${autoResGain.toFixed(1)}%` : "—";
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -57,7 +65,8 @@ export default function LearningPage() {
                 Auto-resolution gain
               </p>
               <p className="text-2xl font-semibold tabular-nums mt-1 flex items-center gap-1.5">
-                <TrendingUp className="size-4 text-success" /> +18.2%
+                {autoResGain > 0 && <TrendingUp className="size-4 text-success" />}
+                {autoResGainStr}
               </p>
             </CardContent>
           </Card>
