@@ -640,3 +640,296 @@ button:focus-visible,
     scroll-behavior: auto !important;
   }
 }
+
+/* ═════════════════════════════════════════════════════════════════════
+   APPLE DESIGN LAYER
+   System colors · materials · springs · interactive feedback ·
+   continuous corners · multi-layer shadows · label hierarchy.
+   Implements Apple HIG: clarity, deference, depth, feedback.
+   ═════════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* ── System Colors (light) — semantic palette ─────────────────────── */
+  --apple-blue:   #007AFF;
+  --apple-green:  #34C759;
+  --apple-indigo: #5856D6;
+  --apple-orange: #FF9500;
+  --apple-pink:   #FF2D55;
+  --apple-purple: #AF52DE;
+  --apple-red:    #FF3B30;
+  --apple-teal:   #5AC8FA;
+  --apple-yellow: #FFCC00;
+  --apple-mint:   #00C7BE;
+  --apple-cyan:   #32ADE6;
+  --apple-brown:  #A2845E;
+
+  /* ── 6-step gray ramp (light) ─────────────────────────────────────── */
+  --apple-gray:   #8E8E93;
+  --apple-gray-2: #AEAEB2;
+  --apple-gray-3: #C7C7CC;
+  --apple-gray-4: #D1D1D6;
+  --apple-gray-5: #E5E5EA;
+  --apple-gray-6: #F2F2F7;
+
+  /* ── Content-aware label hierarchy (light) ────────────────────────── */
+  --label:             rgba(0, 0, 0, 0.85);
+  --secondary-label:   rgba(60, 60, 67, 0.6);
+  --tertiary-label:    rgba(60, 60, 67, 0.3);
+  --quaternary-label:  rgba(60, 60, 67, 0.18);
+  --separator:         rgba(60, 60, 67, 0.12);
+  --opaque-separator:  #C6C6C8;
+  --fill-1:            rgba(120, 120, 128, 0.20);
+  --fill-2:            rgba(120, 120, 128, 0.16);
+  --fill-3:            rgba(118, 118, 128, 0.12);
+  --fill-4:            rgba(116, 116, 128, 0.08);
+
+  /* ── Spring / easing tokens ───────────────────────────────────────── */
+  --ease-interactive: cubic-bezier(0.25, 0.10, 0.25, 1.00);
+  --ease-responsive:  cubic-bezier(0.20, 0.00, 0.20, 1.00);
+  --ease-smooth:      cubic-bezier(0.32, 0.72, 0.00, 1.00);
+  --ease-snappy:      cubic-bezier(0.30, 0.00, 0.10, 1.00);
+  --ease-bouncy:      cubic-bezier(0.34, 1.56, 0.64, 1.00);
+  --ease-emphasized:  cubic-bezier(0.20, 0.00, 0.00, 1.00);
+  --dur-quick:    140ms;
+  --dur-base:     260ms;
+  --dur-soft:     380ms;
+  --dur-spring:   480ms;
+
+  /* ── Corner radii (continuous-curve aesthetic) ───────────────────── */
+  --r-xs: 4px;
+  --r-sm: 8px;
+  --r-md: 10px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+  --r-2xl: 22px;
+  --r-full: 9999px;
+
+  /* ── 4-layer soft shadow composite ───────────────────────────────── */
+  --shadow-xs: 0 0 0 0.5px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-sm: 0 0 0 0.5px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.05), 0 2px 6px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.06), 0 6px 14px rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 2px 6px rgba(0, 0, 0, 0.08), 0 12px 32px rgba(0, 0, 0, 0.12);
+  --shadow-xl: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 4px 12px rgba(0, 0, 0, 0.10), 0 24px 56px rgba(0, 0, 0, 0.18);
+}
+
+.dark {
+  /* ── System Colors (dark) — brighter for OLED ─────────────────────── */
+  --apple-blue:   #0A84FF;
+  --apple-green:  #30D158;
+  --apple-indigo: #5E5CE6;
+  --apple-orange: #FF9F0A;
+  --apple-pink:   #FF375F;
+  --apple-purple: #BF5AF2;
+  --apple-red:    #FF453A;
+  --apple-teal:   #64D2FF;
+  --apple-yellow: #FFD60A;
+  --apple-mint:   #63E6E2;
+  --apple-cyan:   #5AC8F5;
+  --apple-brown:  #AC8E68;
+
+  /* ── 6-step gray ramp (dark) ──────────────────────────────────────── */
+  --apple-gray:   #8E8E93;
+  --apple-gray-2: #636366;
+  --apple-gray-3: #48484A;
+  --apple-gray-4: #3A3A3C;
+  --apple-gray-5: #2C2C2E;
+  --apple-gray-6: #1C1C1E;
+
+  /* ── Content-aware label hierarchy (dark) ─────────────────────────── */
+  --label:             rgba(255, 255, 255, 0.92);
+  --secondary-label:   rgba(235, 235, 245, 0.6);
+  --tertiary-label:    rgba(235, 235, 245, 0.3);
+  --quaternary-label:  rgba(235, 235, 245, 0.16);
+  --separator:         rgba(84, 84, 88, 0.65);
+  --opaque-separator:  #38383A;
+  --fill-1:            rgba(120, 120, 128, 0.36);
+  --fill-2:            rgba(120, 120, 128, 0.32);
+  --fill-3:            rgba(118, 118, 128, 0.24);
+  --fill-4:            rgba(118, 118, 128, 0.18);
+
+  /* Shadows lifted from black to slate so they read on dark surfaces */
+  --shadow-xs: 0 0 0 0.5px rgba(255, 255, 255, 0.04), 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-sm: 0 0 0 0.5px rgba(255, 255, 255, 0.05), 0 1px 3px rgba(0, 0, 0, 0.4), 0 3px 8px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 0 0 0.5px rgba(255, 255, 255, 0.06), 0 2px 4px rgba(0, 0, 0, 0.4), 0 8px 18px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 0 0 0.5px rgba(255, 255, 255, 0.07), 0 4px 10px rgba(0, 0, 0, 0.5), 0 16px 40px rgba(0, 0, 0, 0.55);
+  --shadow-xl: 0 0 0 0.5px rgba(255, 255, 255, 0.08), 0 6px 16px rgba(0, 0, 0, 0.55), 0 28px 64px rgba(0, 0, 0, 0.65);
+}
+
+/* ── Materials — vibrancy/blur surfaces ─────────────────────────────── */
+.material-ultrathin {
+  background: color-mix(in oklch, var(--card) 32%, transparent);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 0.5px solid var(--separator);
+}
+.material-thin {
+  background: color-mix(in oklch, var(--card) 55%, transparent);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 0.5px solid var(--separator);
+}
+.material-regular {
+  background: color-mix(in oklch, var(--card) 76%, transparent);
+  backdrop-filter: blur(36px) saturate(180%);
+  -webkit-backdrop-filter: blur(36px) saturate(180%);
+  border: 0.5px solid var(--separator);
+}
+.material-thick {
+  background: color-mix(in oklch, var(--card) 88%, transparent);
+  backdrop-filter: blur(44px) saturate(180%);
+  -webkit-backdrop-filter: blur(44px) saturate(180%);
+  border: 0.5px solid var(--separator);
+}
+.material-chrome {
+  background: color-mix(in oklch, var(--card) 96%, transparent);
+  backdrop-filter: blur(48px) saturate(200%);
+  -webkit-backdrop-filter: blur(48px) saturate(200%);
+  border: 0.5px solid var(--separator);
+  box-shadow: var(--shadow-md);
+}
+
+/* ── Press feedback — every interactive surface feels physical ──────── */
+.press {
+  transition:
+    transform var(--dur-quick) var(--ease-snappy),
+    box-shadow var(--dur-base) var(--ease-smooth),
+    background-color var(--dur-quick) var(--ease-smooth),
+    filter var(--dur-quick) var(--ease-smooth);
+  will-change: transform;
+}
+.press:hover { filter: brightness(1.02); }
+.press:active { transform: scale(0.97); transition-duration: 80ms; }
+
+/* ── Hover lift — surfaces float toward the cursor ──────────────────── */
+.hover-lift {
+  transition:
+    transform var(--dur-base) var(--ease-smooth),
+    box-shadow var(--dur-base) var(--ease-smooth),
+    border-color var(--dur-base) var(--ease-smooth);
+}
+.hover-lift:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+  border-color: color-mix(in oklch, var(--primary) 28%, var(--border));
+}
+.hover-lift:active { transform: translateY(0); box-shadow: var(--shadow-sm); }
+
+/* ── Tabular numerals for everything numeric by default ─────────────── */
+[data-num], .tabular,
+.kpi-value, .metric-value, .num,
+[class*="tabular-num"], .stat-value {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "cv11" 1;
+}
+
+/* ── Apple focus ring — 3px halo with system-tint glow ──────────────── */
+.focus-ring:focus-visible,
+button:focus-visible,
+[role="button"]:focus-visible,
+a:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 3px color-mix(in oklch, var(--apple-blue) 35%, transparent),
+    0 0 0 1px var(--apple-blue);
+  border-radius: var(--r-md);
+}
+
+/* ── Continuous-curve corner helpers ───────────────────────────────── */
+.corner-xs  { border-radius: var(--r-xs); }
+.corner-sm  { border-radius: var(--r-sm); }
+.corner-md  { border-radius: var(--r-md); }
+.corner-lg  { border-radius: var(--r-lg); }
+.corner-xl  { border-radius: var(--r-xl); }
+.corner-2xl { border-radius: var(--r-2xl); }
+
+/* ── Subtle Apple-style appearance for built-in shadcn cards ───────── */
+[data-slot="card"] {
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow var(--dur-base) var(--ease-smooth);
+}
+[data-slot="card"]:hover { box-shadow: var(--shadow-md); }
+
+/* ── Apple-style scrollbar (Mac toolbar look) ───────────────────────── */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--quaternary-label);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+  border-radius: var(--r-full);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--tertiary-label);
+  background-clip: padding-box;
+}
+
+/* ── Smooth scroll-snap for any row of cards ───────────────────────── */
+.snap-row {
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 1rem;
+}
+.snap-row > * { scroll-snap-align: start; }
+
+/* ── Apple-style separator hairline ────────────────────────────────── */
+.hairline {
+  background: var(--separator);
+  height: 0.5px;
+}
+.hairline-vertical {
+  background: var(--separator);
+  width: 0.5px;
+  height: 100%;
+}
+
+/* ── Sheet animation (modal slide-up with bounce) ──────────────────── */
+@keyframes sheet-in {
+  from { transform: translateY(16px) scale(0.985); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.sheet-in { animation: sheet-in var(--dur-spring) var(--ease-bouncy) both; }
+
+/* ── Apple-style segmented selection indicator ─────────────────────── */
+.segmented-track {
+  background: var(--fill-3);
+  padding: 2px;
+  border-radius: var(--r-md);
+  display: inline-flex;
+  gap: 2px;
+  position: relative;
+}
+.segmented-pill {
+  padding: 4px 10px;
+  border-radius: calc(var(--r-md) - 2px);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--secondary-label);
+  transition: color var(--dur-quick) var(--ease-smooth);
+  cursor: pointer;
+  position: relative;
+  z-index: 1;
+  user-select: none;
+}
+.segmented-pill[aria-selected="true"] { color: var(--label); }
+.segmented-thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  background: var(--card);
+  border-radius: calc(var(--r-md) - 2px);
+  box-shadow: var(--shadow-sm);
+  transition:
+    transform var(--dur-base) var(--ease-snappy),
+    width var(--dur-base) var(--ease-snappy);
+  z-index: 0;
+}
+
+/* ── Apple Switch animations (toggle component) ────────────────────── */
+.apple-switch-knob {
+  transition:
+    transform var(--dur-base) var(--ease-snappy),
+    box-shadow var(--dur-base) var(--ease-smooth);
+}
+.apple-switch-track {
+  transition: background-color var(--dur-base) var(--ease-smooth);
+}
