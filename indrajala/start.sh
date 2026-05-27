@@ -589,6 +589,104 @@ else
   start_braincore || true
 fi
 
+# ─── 1.7. Grafana (observability) ───────────────────────────────────────
+# Spun up as a docker container, mapped to ${GRAFANA_PORT} on the host, with
+# anonymous viewer access + iframe embedding enabled so /grafana inside the
+# UI can render it inline (not in a separate tab). Best-effort:
+#   • requires docker (or podman with docker shim)
+#   • skipped when INDRAJALA_SKIP_GRAFANA=1
+#   • idempotent: if a container named "indrajala-grafana" already runs on
+#     the chosen port, we reuse it; otherwise we start a fresh one.
+GRAFANA_PORT="$GRAFANA_PORT_PREF"
+GRAFANA_CONTAINER="indrajala-grafana"
+
+start_grafana() {
+  if ! command -v docker >/dev/null 2>&1; then
+    warn "Grafana skipped — docker not on PATH (install Docker to enable observability panel)"
+    return 1
+  fi
+
+  # Reuse an existing container running our same image if present
+  local existing_id existing_port
+  existing_id="$(docker ps --filter "name=^/${GRAFANA_CONTAINER}\$" --format '{{.ID}}' 2>/dev/null | head -1)"
+  if [ -n "$existing_id" ]; then
+    existing_port="$(docker port "$existing_id" 3000/tcp 2>/dev/null | head -1 | awk -F: '{print $NF}')"
+    if [ -n "$existing_port" ]; then
+      GRAFANA_PORT="$existing_port"
+      ok "Grafana already running on :$GRAFANA_PORT (container $existing_id)"
+      record_port grafana "$GRAFANA_PORT"
+      return 0
+    fi
+    # Container exists but port mapping odd — clean it up and start fresh
+    docker rm -f "$GRAFANA_CONTAINER" >/dev/null 2>&1 || true
+  fi
+
+  # If the desired port is held by a foreign process, slide one over.
+  local p="$GRAFANA_PORT_PREF"
+  for _ in $(seq 0 5); do
+    if ! port_in_use "$p"; then break; fi
+    # Try our cleanup first
+    local h; h="$(port_holders "$p")"
+    for pid in $h; do
+      [ "$pid" = "$$" ] && continue
+      [ "$pid" = "1" ] && continue
+      # Only kill our own Grafana container leftovers
+      local cmd; cmd="$(ps -p "$pid" -o args= 2>/dev/null || true)"
+      case "$cmd" in
+        *grafana-server*|*grafana*indrajala*) kill -TERM "$pid" 2>/dev/null || true ;;
+      esac
+    done
+    sleep 1
+    if ! port_in_use "$p"; then break; fi
+    p=$((p + 1))
+  done
+  GRAFANA_PORT="$p"
+
+  step "Starting Grafana on http://127.0.0.1:$GRAFANA_PORT (docker)…"
+  if ! docker run -d --rm \
+      --name "$GRAFANA_CONTAINER" \
+      -p "$GRAFANA_PORT:3000" \
+      -e GF_AUTH_ANONYMOUS_ENABLED=true \
+      -e GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer \
+      -e GF_SECURITY_ALLOW_EMBEDDING=true \
+      -e GF_SECURITY_COOKIE_SAMESITE=disabled \
+      -e GF_AUTH_DISABLE_LOGIN_FORM=false \
+      -e GF_USERS_DEFAULT_THEME=dark \
+      -e GF_FEATURE_TOGGLES_ENABLE=publicDashboards \
+      grafana/grafana:11.3.0 \
+      >>"$GRAFANA_LOG" 2>&1; then
+    warn "Grafana container failed to start — see $GRAFANA_LOG"
+    return 1
+  fi
+
+  local ready=0
+  for _ in $(seq 1 30); do
+    if curl -sf --max-time 2 "http://127.0.0.1:$GRAFANA_PORT/api/health" >/dev/null 2>&1; then
+      ready=1; break
+    fi
+    sleep 1
+  done
+  if [ "$ready" -ne 1 ]; then
+    warn "Grafana didn't become healthy in 30s — UI iframe will keep retrying"
+  else
+    ok "Grafana healthy on :$GRAFANA_PORT (anonymous Viewer enabled, iframe embedding allowed)"
+  fi
+  record_port grafana "$GRAFANA_PORT"
+}
+
+stop_grafana() {
+  command -v docker >/dev/null 2>&1 || return 0
+  docker ps --filter "name=^/${GRAFANA_CONTAINER}\$" --format '{{.ID}}' 2>/dev/null \
+    | head -1 \
+    | xargs -r docker rm -f >/dev/null 2>&1 || true
+}
+
+if [ "${INDRAJALA_SKIP_GRAFANA:-0}" = "1" ]; then
+  warn "Grafana skipped (INDRAJALA_SKIP_GRAFANA=1)"
+else
+  start_grafana || true
+fi
+
 # ─── 2 + 3. UI workspace deps ──────────────────────────────────────────
 UI_DIR="$REPO_ROOT/ui"
 # Install when node_modules is absent, or refresh when any package.json is
@@ -640,6 +738,7 @@ step "Starting AETHER UI on http://localhost:$UI_PORT…"
   cd "$UI_DIR/aether"
   NEXT_PUBLIC_API_BASE_URL="http://127.0.0.1:$BACKEND_PORT" \
   NEXT_PUBLIC_BFF_URL="http://127.0.0.1:$BFF_PORT" \
+  NEXT_PUBLIC_GRAFANA_URL="http://127.0.0.1:$GRAFANA_PORT" \
   npm run dev -- --hostname 0.0.0.0 --port "$UI_PORT"
 ) > "$UI_LOG" 2>&1 &
 UI_PID=$!
@@ -666,6 +765,7 @@ say "${GR}  ▸ UI        ${NC}http://localhost:$UI_PORT"
 say "${GR}  ▸ BFF       ${NC}http://127.0.0.1:$BFF_PORT     · $BFF_LOG"
 say "${GR}  ▸ Backend   ${NC}http://127.0.0.1:$BACKEND_PORT     · $BACKEND_LOG"
 [ -n "$BRAINCORE_PID" ] && say "${GR}  ▸ BrainCore ${NC}http://127.0.0.1:$BRAINCORE_PORT     · $BRAINCORE_LOG"
+say "${GR}  ▸ Grafana   ${NC}http://127.0.0.1:$GRAFANA_PORT     · $GRAFANA_LOG ${DI}(embedded at /grafana)${NC}"
 say "${GR}  ▸ UI log    ${NC}$UI_LOG"
 say "${GR}  ▸ Login     ${NC}admin / Admin!2026   ${DI}(superadmin / SuperAdmin!2026)${NC}"
 say "${GR}══════════════════════════════════════════════${NC}\n"
