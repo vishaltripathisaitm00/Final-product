@@ -97,6 +97,7 @@ import {
   testConnectedAiProvider,
 } from "../aiEngine.js";
 import { synthesizeVoice, ttsEngineStatus } from "../tts.js";
+import { webSearchTool } from "../webTools.js";
 
 export const api = Router();
 
@@ -1724,6 +1725,300 @@ function wrapInSneSchema(doc: import("../types.js").OracleQueryDoc) {
     wisdom: doc.wisdom,
   };
 }
+
+const chatStreamBody = z.object({
+  prompt: z.string(),
+  selectedModel: z.string(),
+  webSearch: z.boolean().optional(),
+  vaultKeys: z.record(z.string()).optional(),
+  vaultEnabled: z.record(z.boolean()).optional(),
+  vaultModels: z.record(z.string()).optional(),
+  vaultUrls: z.record(z.string()).optional(),
+  vaultChain: z.array(z.string()).optional(),
+});
+
+api.post("/ai/chat-stream", async (req, res, next) => {
+  try {
+    const {
+      prompt: rawPrompt,
+      selectedModel,
+      webSearch = false,
+      vaultKeys = {},
+      vaultEnabled = {},
+      vaultModels = {},
+      vaultUrls = {},
+      vaultChain = ["anthropic", "openai", "google", "cerebras", "groq", "sambanova", "ollama"],
+    } = chatStreamBody.parse(req.body);
+
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    res.flushHeaders();
+
+    let prompt = rawPrompt;
+
+    // 1. Web Search grounding check
+    if (webSearch) {
+      res.write(`data: ${JSON.stringify({ type: "reasoning", token: "Web search enabled. Executing query and retrieving top SRE reference sources..." })}\n\n`);
+      if (res.flush) res.flush();
+
+      try {
+        const searchResult = await webSearchTool({ query: rawPrompt, limit: 5 });
+        if (searchResult.ok && searchResult.results && searchResult.results.length > 0) {
+          const results = searchResult.results;
+          res.write(`data: ${JSON.stringify({
+            type: "tool_call",
+            name: "web_search",
+            args: rawPrompt,
+            result: results
+          })}\n\n`);
+          res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Retrieved ${results.length} live reference sources from ${searchResult.provider}. Grounding LLM context...` })}\n\n`);
+          if (res.flush) res.flush();
+
+          const formattedResults = results
+            .map((r, i) => `[Source ${i + 1}] Title: ${r.title}\nURL: ${r.url}\nSnippet: ${r.snippet}`)
+            .join("\n\n");
+          
+          prompt = `LIVE WEB SEARCH DATA RETRIEVED:\n\n${formattedResults}\n\n[End of Search Context]\n\nBased on the live web search data above, please answer the following SRE operational query:\n\n${rawPrompt}`;
+        } else {
+          const detail = !searchResult.ok ? (searchResult.detail || searchResult.error) : "No search results returned.";
+          res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Web search completed but returned no results (${detail}). Proceeding without search context...` })}\n\n`);
+          if (res.flush) res.flush();
+        }
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Web search failed to execute (${errMsg}). Proceeding without search context...` })}\n\n`);
+        if (res.flush) res.flush();
+      }
+    }
+
+    // 2. Prepend preferred model's provider to chain if specified
+    const chainToTry = [...vaultChain];
+    let preferredProvider: string | null = null;
+    let preferredModel: string | null = null;
+
+    if (selectedModel !== "auto") {
+      if (selectedModel.startsWith("gpt-") || selectedModel.startsWith("o1-")) {
+        preferredProvider = "openai";
+      } else if (selectedModel.startsWith("claude-")) {
+        preferredProvider = "anthropic";
+      } else if (selectedModel.startsWith("gemini-")) {
+        preferredProvider = "google";
+      } else if (selectedModel.startsWith("Meta-Llama-")) {
+        preferredProvider = "sambanova";
+      } else if (selectedModel.startsWith("llama-3.3") || /^llama3\.\d/.test(selectedModel)) {
+        preferredProvider = "cerebras";
+      } else if (selectedModel.includes("llama") || selectedModel.includes("mixtral") || selectedModel.includes("gemma")) {
+        preferredProvider = "groq";
+      } else {
+        preferredProvider = "ollama";
+      }
+      preferredModel = selectedModel;
+
+      const index = chainToTry.indexOf(preferredProvider);
+      if (index > -1) {
+        chainToTry.splice(index, 1);
+      }
+      chainToTry.unshift(preferredProvider);
+    }
+
+    let success = false;
+
+    // 3. Fallback sequential calling loop
+    for (const provider of chainToTry) {
+      if (!vaultEnabled[provider] && provider !== "ollama" && selectedModel === "auto") {
+        continue;
+      }
+
+      const apiKey = vaultKeys[provider] || "";
+      const modelToUse =
+        preferredProvider === provider && preferredModel
+          ? preferredModel
+          : (vaultModels[provider] ||
+              (provider === "openai"   ? "gpt-4o"
+             : provider === "anthropic"? "claude-3-5-sonnet-latest"
+             : provider === "google"   ? "gemini-1.5-flash"
+             : provider === "groq"     ? "llama3-70b-8192"
+             : provider === "cerebras" ? "llama-3.3-70b"
+             : provider === "sambanova"? "Meta-Llama-3.1-70B-Instruct"
+             : provider === "ollama"   ? "llama3"
+             : "gpt-4o"));
+
+      if (!apiKey && provider !== "ollama") {
+        continue;
+      }
+
+      res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Attempting connection to ${provider.toUpperCase()} using model ${modelToUse}...` })}\n\n`);
+      if (res.flush) res.flush();
+
+      let endpoint = vaultUrls[provider];
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      let body: Record<string, unknown> = {};
+
+      if (provider === "openai") {
+        endpoint = endpoint || "https://api.openai.com/v1/chat/completions";
+        headers["Authorization"] = `Bearer ${apiKey}`;
+        body = {
+          model: modelToUse,
+          messages: [{ role: "user", content: prompt }],
+          stream: true,
+        };
+      } else if (provider === "groq") {
+        endpoint = endpoint || "https://api.groq.com/openai/v1/chat/completions";
+        headers["Authorization"] = `Bearer ${apiKey}`;
+        body = {
+          model: modelToUse,
+          messages: [{ role: "user", content: prompt }],
+          stream: true,
+        };
+      } else if (provider === "cerebras") {
+        endpoint = endpoint || "https://api.cerebras.ai/v1/chat/completions";
+        headers["Authorization"] = `Bearer ${apiKey}`;
+        body = {
+          model: modelToUse,
+          messages: [{ role: "user", content: prompt }],
+          stream: true,
+          max_completion_tokens: 1024,
+        };
+      } else if (provider === "sambanova") {
+        endpoint = endpoint || "https://api.sambanova.ai/v1/chat/completions";
+        headers["Authorization"] = `Bearer ${apiKey}`;
+        body = {
+          model: modelToUse,
+          messages: [{ role: "user", content: prompt }],
+          stream: true,
+          max_tokens: 1024,
+        };
+      } else if (provider === "anthropic") {
+        endpoint = endpoint || "https://api.anthropic.com/v1/messages";
+        headers["x-api-key"] = apiKey;
+        headers["anthropic-version"] = "2023-06-01";
+        body = {
+          model: modelToUse,
+          messages: [{ role: "user", content: prompt }],
+          max_tokens: 1024,
+          stream: true,
+        };
+      } else if (provider === "google") {
+        endpoint = endpoint || `https://generativelanguage.googleapis.com/v1beta/models/${modelToUse}:streamGenerateContent?key=${apiKey}`;
+        body = {
+          contents: [{ parts: [{ text: prompt }] }]
+        };
+      } else if (provider === "ollama") {
+        endpoint = endpoint || "http://localhost:11434/v1/chat/completions";
+        body = {
+          model: modelToUse,
+          messages: [{ role: "user", content: prompt }],
+          stream: true,
+        };
+      }
+
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 15000); // 15s timeout per provider
+
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(body),
+          signal: controller.signal,
+        });
+
+        clearTimeout(timeoutId);
+
+        if (!response.ok || !response.body) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        res.write(`data: ${JSON.stringify({ type: "meta", provider, model: modelToUse })}\n\n`);
+        res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Connection established. Streaming response from ${provider.toUpperCase()}...` })}\n\n`);
+        if (res.flush) res.flush();
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+
+          for (const line of lines) {
+            const cleanLine = line.trim();
+            if (!cleanLine) continue;
+
+            if (
+              provider === "openai" ||
+              provider === "groq" ||
+              provider === "cerebras" ||
+              provider === "sambanova" ||
+              provider === "ollama"
+            ) {
+              if (cleanLine.startsWith("data: ")) {
+                const dataStr = cleanLine.slice(6);
+                if (dataStr === "[DONE]") continue;
+                try {
+                  const json = JSON.parse(dataStr);
+                  const token = json.choices?.[0]?.delta?.content || "";
+                  if (token) {
+                    res.write(`data: ${JSON.stringify({ type: "token", token })}\n\n`);
+                    if (res.flush) res.flush();
+                  }
+                } catch {}
+              }
+            } else if (provider === "anthropic") {
+              if (cleanLine.startsWith("data: ")) {
+                try {
+                  const json = JSON.parse(cleanLine.slice(6));
+                  if (json.type === "content_block_delta" && json.delta?.text) {
+                    const token = json.delta.text;
+                    res.write(`data: ${JSON.stringify({ type: "token", token })}\n\n`);
+                    if (res.flush) res.flush();
+                  }
+                } catch {}
+              }
+            } else if (provider === "google") {
+              let jsonStr = cleanLine;
+              if (jsonStr.startsWith("[")) jsonStr = jsonStr.slice(1);
+              if (jsonStr.startsWith(",")) jsonStr = jsonStr.slice(1);
+              if (jsonStr.endsWith("]")) jsonStr = jsonStr.slice(0, -1);
+              try {
+                const json = JSON.parse(jsonStr.trim());
+                const token = json.candidates?.[0]?.content?.parts?.[0]?.text || "";
+                if (token) {
+                  res.write(`data: ${JSON.stringify({ type: "token", token })}\n\n`);
+                  if (res.flush) res.flush();
+                }
+              } catch {}
+            }
+          }
+        }
+
+        success = true;
+        break; // Successfully streamed! Break out of provider chain.
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Connection check failed for ${provider.toUpperCase()} (${errMsg}).` })}\n\n`);
+        if (res.flush) res.flush();
+      }
+    }
+
+    if (!success) {
+      res.write(`data: ${JSON.stringify({ type: "error", detail: "All configured AI providers in the fallback chain failed to respond. Verify your credentials in Settings." })}\n\n`);
+      if (res.flush) res.flush();
+    }
+
+    res.end();
+  } catch (err) {
+    try {
+      res.write(`data: ${JSON.stringify({ type: "error", detail: err instanceof Error ? err.message : String(err) })}\n\n`);
+    } catch {}
+    next(err);
+  }
+});
 
 api.get("/security/scans", async (req, res, next) => {
   try { await ensureClusterPanelsFresh(bearer(req)); res.json({ items: await listSecurityScans() }); } catch (err) { next(err); }
