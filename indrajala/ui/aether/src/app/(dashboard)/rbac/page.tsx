@@ -63,7 +63,7 @@ type MemberStatus = "active" | "suspended" | "pending";
 interface Role {
   id: RoleId;
   name: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
   description: string;
   permissions: string[];
   accent: string;
