@@ -50,6 +50,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Logo } from "@/components/logo";
+import { MarkdownRenderer } from "@/components/aether/markdown-renderer";
 import { cn } from "@/lib/utils";
 
 interface ChatMessage {
