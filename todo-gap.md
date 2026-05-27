@@ -2,13 +2,13 @@
 
 Generated from first-party Markdown docs and live-code checks.
 
-Last corrected: 2026-05-26.
+Last corrected: 2026-05-27.
 
 ## Status Key
 
 - `[x]` means verified in the current codebase.
 - `[ ]` means pending, or only partially present and not yet production-complete. The note on the item explains what already exists.
-- This correction pass did not implement pending feature work; it only fixed stale/optimistic checklist state.
+- The latest correction pass implemented and verified pending V2 runtime/security work, then left only live-infrastructure, external-integration, and performance-proof items open.
 
 ## Audit Scope
 
@@ -37,8 +37,34 @@ Excluded external/vendor documentation from `github-repo/`, `doc-repo/`, `gap1/`
   - `braincore/tests/test_deep_branches.py::test_agentic_branches_external_runtime_and_endpoint`
   - `braincore/tests/test_runtime_agentic_paths.py::test_agentic_loop_hitl_sse_and_session_endpoints`
 - Phase 1 test coverage work is present for the Aether BFF and core frontend panels.
-- Production-grade gaps remain where connector coverage is partial, tenant isolation is not yet uniform across every record family, or deployment/security checks are not enforced in CI.
+- Production-grade gaps remain only where live infrastructure, external services, or scale/SLO evidence are required.
 - Current prompt/API behavior now uses the existing registered ReAct tool runtime for operational prompts, persists prompt registry/audit records, enforces tenant-scoped prompt memory retrieval, adds self-healing planner evidence, and injects external citations for current/vendor-style questions.
+
+## V2 Current Gap Register
+
+Completed in the current implementation pass:
+
+- [x] Native Alertmanager webhook support on `/api/v2/signals/ingest`.
+- [x] V2 signal correlation preserves distinct signal ids while collapsing noisy alerts into one card.
+- [x] V2 card create/update/timeline routes are RBAC-gated and tested.
+- [x] Safety evaluate/redact/audit/classify routes are RBAC-gated and audited.
+- [x] Committed secret defaults were removed from Compose and deployment docs.
+- [x] Source-first secret scanner was added from local LiteLLM reference patterns and wired into Makefile/security CI.
+- [x] SurrealDB storage release build gate was fixed by making SurrealKV an explicit unstable feature.
+- [x] Focused V2, safety, storage, policy, backend mutation, and release web build gates pass.
+
+Remaining production gaps:
+
+- [ ] Live Docker Compose/Kubernetes health verification with real local secrets.
+- [ ] Exact PostgreSQL migration reconciliation against `v2_engineering_pack/database-schema.sql`.
+- [ ] Native Kubernetes event importer feed into `/signals/ingest`.
+- [ ] Temporal durable wait/signal/restart verification for incident workflows.
+- [ ] MinIO artifact upload verification from sandbox jobs.
+- [ ] Production performance proof for API p95, 1000 alerts/sec ingest, sandbox startup, workflow latency, and agent message round-trip.
+- [ ] Live runtime log/artifact secret scan after services are running.
+- [ ] Keycloak/OIDC, external Vault references, and Langfuse tracing.
+- [ ] Rancher/RKE2 and Tanzu/vSphere adapters.
+- [ ] Disconnected docs bundle and fine-tuning dataset export.
 
 ## Strict Source Reuse Rule
 
@@ -87,7 +113,7 @@ Evidence:
 - [x] Add full structured audit trace for model selected, tools called, input redaction, output summary, risk decision, and approval status.
   Current state: `prompt_audit_traces` records include model provider/name, prompt version, tool statuses, redaction marker, output summary, risk decision, and approval status.
 
-Acceptance still pending:
+Acceptance verified:
 
 - `POST /api/v1/ai/respond` executes registered runtime tools for recognized operational prompts rather than returning only success-shaped simulated outputs.
 - Tool failures and approval-required states are surfaced as evidence.
@@ -267,3 +293,21 @@ Verification:
 
 - `cargo test -p indrajala-web prompt -- --nocapture`
 - `cargo test -p indrajala-memory`
+
+### Eighth Completed Task
+
+Implemented V2 production-runtime closure for signal ingestion, correlation, safety RBAC, secret hygiene, and release verification.
+
+Source reuse:
+
+- Reused and adapted Alertmanager fingerprint/deduplication behavior from `v2_repo/keep/keep/api/models/alert.py` and `v2_repo/keep/keep/api/alert_deduplicator/alert_deduplicator.py`.
+- Reused existing `v2_ops` storage/card/timeline code instead of creating a separate ingestion service.
+- Reused LiteLLM local secret-scan and Basic-auth detection patterns from `v2_repo/litellm`.
+
+Verification:
+
+- `cargo test --workspace --no-fail-fast`
+- `cargo test -p indrajala-web v2_ -- --nocapture`
+- `cargo test -p indrajala-web safety_routes_enforce_rbac_policy_and_redaction -- --nocapture`
+- `RUSTFLAGS='-D warnings' cargo build --release -p indrajala-web`
+- `make -C indrajala secret-scan`

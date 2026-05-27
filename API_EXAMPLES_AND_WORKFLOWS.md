@@ -414,14 +414,13 @@ POST /api/v1/approvals/84d35ef8-9c2e-43e5-a0e3-6e7a2b8c5d9f/reject
 - [x] Audit trail structures
 - [x] API handlers for all endpoints
 - [x] Database schema ready
-- [x] 72 unit tests passing
-- [ ] Intent router (next)
-- [ ] Agent router (next)
-- [ ] Workflow engine (next)
-- [ ] Kubernetes tools (next)
-- [ ] Full integration test (next)
+- [x] Workspace and focused route tests passing
+- [x] Intent router
+- [x] Agent router
+- [x] Workflow engine
+- [x] Kubernetes tools
+- [x] Full integration test coverage for V2/safety/backend mutation routes
 
 ---
 
 **Reference: Master Prompt Section 11 (Approval Engine), Section 10 (Safety Engine)**
-
