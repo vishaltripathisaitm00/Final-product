@@ -1,4 +1,4 @@
-.PHONY: test fmt clippy property verify-kani python-compile coverage-rust coverage-python ui-typecheck ui-build mcp-conformance mcp-local-conformance chaos-plan dspy-prompts release-local
+.PHONY: test fmt clippy property verify-kani python-compile coverage-rust coverage-python ui-typecheck ui-build mcp-conformance mcp-local-conformance chaos-plan dspy-prompts secret-scan release-local
 
 test:
 	cargo test --workspace --no-fail-fast
@@ -42,4 +42,7 @@ chaos-plan:
 dspy-prompts:
 	python braincore/dspy_pipeline.py
 
-release-local: fmt clippy test property verify-kani python-compile coverage-python ui-typecheck ui-build mcp-local-conformance chaos-plan
+secret-scan:
+	./scripts/secret_scan.sh
+
+release-local: fmt clippy test property verify-kani python-compile coverage-python ui-typecheck ui-build mcp-local-conformance chaos-plan secret-scan
