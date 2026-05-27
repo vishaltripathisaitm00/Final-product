@@ -39,6 +39,8 @@ if [[ -s "$violations" ]]; then
     -e 'env::var' \
     -e 'configured_token' \
     -e 'configured\.get' \
+    -e '= store\.' \
+    -e '= challenge_authorize\(' \
     -e 'input\.password' \
     -e 'platform\.api_key' \
     -e 'auth_token' \
