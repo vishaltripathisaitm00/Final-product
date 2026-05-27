@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { PageHeader } from "@/components/aether/page-header";
 import { KanbanBoard } from "@/components/aether/kanban-board";
+import { SegmentedControl } from "@/components/aether/segmented-control";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
