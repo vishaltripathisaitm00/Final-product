@@ -163,6 +163,7 @@ export function AetherConstellation() {
             delay={i * 0.15}
             parallaxX={parallaxX}
             parallaxY={parallaxY}
+            live={liveStats[moon.id]}
           />
         ))}
       </div>
@@ -246,11 +247,13 @@ function OrbitingMoon({
   delay,
   parallaxX,
   parallaxY,
+  live,
 }: {
   moon: Moon;
   delay: number;
   parallaxX: ReturnType<typeof useSpring>;
   parallaxY: ReturnType<typeof useSpring>;
+  live?: { primary: string; secondary: string; status: string };
 }) {
   const Icon = moon.icon;
   const rad = (moon.angle * Math.PI) / 180;
@@ -260,57 +263,89 @@ function OrbitingMoon({
   return (
     <motion.div
       className="absolute pointer-events-auto"
-      style={{
-        x: parallaxX,
-        y: parallaxY,
-      }}
+      style={{ x: parallaxX, y: parallaxY }}
       initial={{ opacity: 0, scale: 0.4 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ delay: 0.4 + delay, duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
     >
       <motion.div
         style={{ x, y }}
-        animate={{
-          rotate: 360,
-        }}
-        transition={{
-          duration: moon.period,
-          repeat: Infinity,
-          ease: "linear",
-        }}
+        animate={{ rotate: 360 }}
+        transition={{ duration: moon.period, repeat: Infinity, ease: "linear" }}
       >
-        {/* Counter-rotate inner content so it stays upright */}
         <motion.div
           style={{ x: -x, y: -y }}
           animate={{ rotate: -360 }}
           transition={{ duration: moon.period, repeat: Infinity, ease: "linear" }}
         >
           <motion.div style={{ x, y }}>
-            <Link href={moon.href}>
-              <motion.div
-                whileHover={{ scale: 1.18, y: -2 }}
-                whileTap={{ scale: 0.92 }}
-                transition={{ type: "spring", stiffness: 400, damping: 22 }}
-                className="group flex flex-col items-center gap-1.5"
-              >
-                <div
-                  className="relative size-11 rounded-full glass border flex items-center justify-center"
-                  style={{
-                    borderColor: `color-mix(in oklch, ${moon.accent} 30%, var(--border))`,
-                    boxShadow: `0 0 16px color-mix(in oklch, ${moon.accent} 18%, transparent)`,
-                  }}
-                >
-                  <Icon className="size-4 text-foreground/80 group-hover:text-foreground transition-colors" />
-                  <span
-                    className="absolute -bottom-0.5 -right-0.5 size-2 rounded-full status-dot"
-                    style={{ background: moon.accent }}
-                  />
+            <HoverCard openDelay={150} closeDelay={80}>
+              <HoverCardTrigger asChild>
+                <Link href={moon.href}>
+                  <motion.div
+                    whileHover={{ scale: 1.2, y: -3 }}
+                    whileTap={{ scale: 0.92 }}
+                    transition={{ type: "spring", stiffness: 400, damping: 22 }}
+                    className="group flex flex-col items-center gap-1.5"
+                  >
+                    <div
+                      className="relative size-11 rounded-full glass border flex items-center justify-center"
+                      style={{
+                        borderColor: `color-mix(in oklch, ${moon.accent} 30%, var(--border))`,
+                        boxShadow: `0 0 16px color-mix(in oklch, ${moon.accent} 18%, transparent)`,
+                      }}
+                    >
+                      <Icon className="size-4 text-foreground/80 group-hover:text-foreground transition-colors" />
+                      <span
+                        className="absolute -bottom-0.5 -right-0.5 size-2 rounded-full status-dot"
+                        style={{ background: moon.accent }}
+                      />
+                    </div>
+                    <span className="text-[10px] uppercase tracking-[0.16em] font-medium text-muted-foreground group-hover:text-foreground transition-colors">
+                      {moon.label}
+                    </span>
+                  </motion.div>
+                </Link>
+              </HoverCardTrigger>
+              <HoverCardContent className="w-60 z-3 p-3" side="top" align="center">
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2.5">
+                    <div
+                      className="size-8 rounded-lg flex items-center justify-center shrink-0"
+                      style={{
+                        background: `color-mix(in oklch, ${moon.accent} 14%, transparent)`,
+                        color: moon.accent,
+                      }}
+                    >
+                      <Icon className="size-3.5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold tracking-tight">{moon.label}</p>
+                      {live && (
+                        <p className="text-[10px] uppercase tracking-wider font-mono text-muted-foreground">
+                          {live.secondary}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  {live && (
+                    <div className="flex items-center justify-between pt-2 border-t">
+                      <span className="text-sm font-semibold tabular-nums">{live.primary}</span>
+                      <Badge
+                        variant="outline"
+                        className="text-[9px] font-mono uppercase h-4 px-1.5"
+                        style={{ borderColor: moon.accent, color: moon.accent }}
+                      >
+                        {live.status}
+                      </Badge>
+                    </div>
+                  )}
+                  <p className="text-[10px] text-muted-foreground/80 italic font-mono pt-1">
+                    Click to open →
+                  </p>
                 </div>
-                <span className="text-[10px] uppercase tracking-[0.16em] font-medium text-muted-foreground group-hover:text-foreground transition-colors">
-                  {moon.label}
-                </span>
-              </motion.div>
-            </Link>
+              </HoverCardContent>
+            </HoverCard>
           </motion.div>
         </motion.div>
       </motion.div>
