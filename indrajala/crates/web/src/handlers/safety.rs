@@ -106,8 +106,7 @@ pub async fn redact_secrets(
     let engine = RedactionEngine::new();
     let redacted = engine.redact(&body.text);
 
-    let secrets_found = body.text.len() - redacted.len();
-    let secrets_count = if secrets_found > 0 { 1 } else { 0 };
+    let secrets_count = usize::from(redacted != body.text);
 
     let response = RedactionResponse {
         original_length: body.text.len(),

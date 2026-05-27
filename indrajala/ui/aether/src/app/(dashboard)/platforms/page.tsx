@@ -18,6 +18,7 @@ import {
 import { toast } from "sonner";
 
 import { api } from "@/lib/api";
+import { spawnPlatformDashboard } from "@/lib/grafana";
 import { PageHeader } from "@/components/aether/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -636,6 +637,37 @@ export default function PlatformsPage() {
       persist(updated);
       toast.error("Connection saved locally; backend unreachable");
     }
+
+    // ── Auto-spawn a Grafana dashboard for this connection ─────────────
+    // Fire-and-forget; we don't gate the UI on it. Stores the dashboard URL
+    // on the connection so users can open it directly later.
+    (async () => {
+      try {
+        const dash = await spawnPlatformDashboard({
+          kindId: activeKind.id,
+          kindName: activeKind.name,
+          category: activeKind.category,
+          connectionId: connection.id,
+          connectionName: connection.name,
+        });
+        if (dash.ok && dash.url) {
+          const latest = loadConnections().length ? loadConnections() : connections;
+          const updated = latest.map((c) =>
+            c.id === connection.id ? { ...c, grafanaUrl: dash.url, grafanaUid: dash.uid } : c
+          );
+          persist(updated);
+          toast.success("Grafana dashboard auto-created", {
+            description: `${activeKind.name} → "${connection.name}"`,
+            action: { label: "Open", onClick: () => window.open(dash.url, "_blank", "noreferrer") },
+          });
+        } else if (dash.error) {
+          // Silently degrade — most likely Grafana isn't running on this box
+          console.warn("Grafana auto-provision failed:", dash.error);
+        }
+      } catch (e) {
+        console.warn("Grafana auto-provision threw:", e);
+      }
+    })();
   };
 
   const remove = (id: string) => {
