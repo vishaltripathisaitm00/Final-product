@@ -1851,7 +1851,7 @@ api.post("/ai/chat-stream", async (req, res, next) => {
       res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Attempting connection to ${provider.toUpperCase()} using model ${modelToUse}...` })}\n\n`);
       if (res.flush) res.flush();
 
-      let endpoint = vaultUrls[provider];
+      let endpoint: string = (vaultUrls[provider] || "") as string;
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       let body: Record<string, unknown> = {};
 
@@ -1911,6 +1911,8 @@ api.post("/ai/chat-stream", async (req, res, next) => {
           messages: [{ role: "user", content: prompt }],
           stream: true,
         };
+      } else {
+        endpoint = endpoint || "https://api.openai.com/v1/chat/completions";
       }
 
       try {
@@ -2140,3 +2142,18 @@ api.post("/sandbox/pipeline", requireApiPermission("agents_manage"), async (req,
     res.json(result);
   } catch (err) { next(err); }
 });
+
+api.post("/neural/:endpoint", async (req, res, next) => {
+  try {
+    const endpoint = req.params.endpoint;
+    const result = await forwardBackendJson(
+      `/api/v1/neural/${endpoint}`,
+      "POST",
+      req.body as Record<string, unknown>,
+      bearer(req),
+      true
+    );
+    res.json(result);
+  } catch (err) { next(err); }
+});
+
