@@ -235,7 +235,7 @@ export default function NaradaPage() {
         onReasoning(`Engaging Indrajāla Neural Engine [Phase ${sub.toUpperCase()}] to analyze operational target: "${prompt}"...`);
 
         // Prepare request body matching Rust handlers expectations
-        let body: Record<string, any> = {};
+        let body: Record<string, unknown> = {};
         if (sub === "react") {
           body = { query: prompt, namespace: "default", approved: true };
         } else if (sub === "reason") {
