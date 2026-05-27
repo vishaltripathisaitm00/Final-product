@@ -20,7 +20,7 @@ Source-first implementation rule followed for the latest closure work:
 - Secret scanning adapts the local LiteLLM no-hardcoded-secret and Basic-auth checks from `v2_repo/litellm`.
 
 Verified gates:
-- `cargo test --workspace --no-fail-fast` passed before the final Alertmanager compatibility patch.
+- `cargo test --workspace --no-fail-fast` passed after the final Alertmanager compatibility patch.
 - `cargo test -p indrajala-web v2_ -- --nocapture` passed after the patch, including native Alertmanager webhook ingestion.
 - `cargo test -p indrajala-web safety_routes_enforce_rbac_policy_and_redaction -- --nocapture` passed.
 - `RUSTFLAGS='-D warnings' cargo build --release -p indrajala-web` passed after the patch.
@@ -944,7 +944,7 @@ helm install indrajala ./charts/indrajala/ \
 
 ### Build Verification
 - [x] `cargo build --release` completes, 0 errors, 0 warnings - full workspace passed before final patch; `RUSTFLAGS='-D warnings' cargo build --release -p indrajala-web` passed after final patch
-- [x] `cargo test` passes, 100% success - full workspace passed before final patch; focused V2/safety tests passed after final patch
+- [x] `cargo test` passes, 100% success - full workspace passed after final patch; focused V2/safety tests also passed
 - [ ] Docker Compose services all healthy
 
 ### Functional Verification
