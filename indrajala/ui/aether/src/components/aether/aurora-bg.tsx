@@ -1,64 +1,12 @@
 "use client";
 
-/* AURORA BACKGROUND — fluid living wallpaper.
-   Drifting gradient orbs + grid mesh + film grain. Vivid enough to be
-   visible, restrained enough to never fight content. Theme-aware. */
+/* FLUID WALLPAPER — soft glass-style backdrop, theme-aware.
+   Apple-fluid feel: large soft gradient blobs, glass reflection, subtle drift.
+   Light mode: tinted sky-blue canvas (never harsh white).
+   Dark mode: deep cobalt → midnight with a luminous reflection. */
 
 import * as React from "react";
 import { motion } from "framer-motion";
-
-interface Orb {
-  size: number;
-  color: string;
-  initial: { x: string; y: string };
-  drift: { x: string[]; y: string[] };
-  duration: number;
-  delay: number;
-  blendMode?: React.CSSProperties["mixBlendMode"];
-}
-
-const ORBS: Orb[] = [
-  {
-    size: 760,
-    color: "color-mix(in oklch, var(--primary) 55%, transparent)",
-    initial: { x: "-20%", y: "-15%" },
-    drift:   { x: ["-20%", "8%", "-10%", "-20%"], y: ["-15%", "20%", "0%", "-15%"] },
-    duration: 34,
-    delay: 0,
-  },
-  {
-    size: 680,
-    color: "color-mix(in oklch, var(--info) 50%, transparent)",
-    initial: { x: "75%", y: "15%" },
-    drift:   { x: ["75%", "45%", "85%", "75%"], y: ["15%", "60%", "5%", "15%"] },
-    duration: 42,
-    delay: 3,
-  },
-  {
-    size: 600,
-    color: "color-mix(in oklch, var(--chart-4) 45%, transparent)",
-    initial: { x: "30%", y: "75%" },
-    drift:   { x: ["30%", "60%", "10%", "30%"], y: ["75%", "40%", "85%", "75%"] },
-    duration: 50,
-    delay: 7,
-  },
-  {
-    size: 640,
-    color: "color-mix(in oklch, var(--chart-5) 40%, transparent)",
-    initial: { x: "85%", y: "78%" },
-    drift:   { x: ["85%", "55%", "75%", "85%"], y: ["78%", "55%", "90%", "78%"] },
-    duration: 58,
-    delay: 11,
-  },
-  {
-    size: 520,
-    color: "color-mix(in oklch, var(--success) 35%, transparent)",
-    initial: { x: "10%", y: "45%" },
-    drift:   { x: ["10%", "35%", "0%", "10%"], y: ["45%", "60%", "30%", "45%"] },
-    duration: 64,
-    delay: 15,
-  },
-];
 
 export function AuroraBackground() {
   return (
@@ -67,83 +15,65 @@ export function AuroraBackground() {
       className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
       style={{ contain: "strict" }}
     >
-      {/* Base radial wash so orbs blend over a settled tone */}
-      <div
-        className="absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(ellipse 80% 60% at 50% -10%, color-mix(in oklch, var(--primary) 14%, transparent), transparent 60%)",
-        }}
-      />
+      {/* Base ambient tone — gives BOTH themes a tinted canvas. */}
+      <div className="absolute inset-0 wallpaper-base" />
 
-      {/* Conic wash slowly rotating (gives the canvas a "living sky" feel) */}
+      {/* Primary blob — top-left, drifts in a wide ellipse */}
       <motion.div
-        className="absolute inset-[-25%] opacity-[0.18]"
-        style={{
-          background:
-            "conic-gradient(from 0deg at 50% 50%, color-mix(in oklch, var(--primary) 30%, transparent), color-mix(in oklch, var(--info) 25%, transparent), color-mix(in oklch, var(--chart-4) 20%, transparent), color-mix(in oklch, var(--primary) 30%, transparent))",
-          filter: "blur(60px)",
+        className="absolute rounded-full wallpaper-blob-primary"
+        style={{ left: "-15%", top: "-20%", width: "78vw", height: "78vw" }}
+        animate={{
+          x: ["0%", "8%", "-4%", "0%"],
+          y: ["0%", "5%", "-3%", "0%"],
+          scale: [1, 1.05, 0.98, 1],
         }}
-        animate={{ rotate: 360 }}
-        transition={{ duration: 120, repeat: Infinity, ease: "linear" }}
+        transition={{ duration: 48, repeat: Infinity, ease: "easeInOut" }}
       />
 
-      {ORBS.map((o, i) => (
-        <motion.div
-          key={i}
-          className="absolute rounded-full"
-          style={{
-            width: o.size,
-            height: o.size,
-            background: `radial-gradient(circle at 30% 30%, ${o.color}, transparent 65%)`,
-            filter: "blur(70px)",
-            mixBlendMode: o.blendMode ?? "screen",
-            willChange: "transform",
-            x: o.initial.x,
-            y: o.initial.y,
-          }}
-          animate={{
-            x: o.drift.x,
-            y: o.drift.y,
-            scale: [1, 1.15, 0.95, 1],
-          }}
-          transition={{
-            duration: o.duration,
-            delay: o.delay,
-            repeat: Infinity,
-            ease: "easeInOut",
-            times: [0, 0.33, 0.66, 1],
-          }}
-        />
-      ))}
+      {/* Secondary blob — bottom-right counter-drift */}
+      <motion.div
+        className="absolute rounded-full wallpaper-blob-secondary"
+        style={{ right: "-20%", bottom: "-25%", width: "82vw", height: "82vw" }}
+        animate={{
+          x: ["0%", "-6%", "3%", "0%"],
+          y: ["0%", "-4%", "2%", "0%"],
+          scale: [1, 1.08, 0.96, 1],
+        }}
+        transition={{ duration: 56, repeat: Infinity, ease: "easeInOut" }}
+      />
 
-      {/* Subtle dot-grid mesh — gives premium tech vibe over the orbs */}
+      {/* Accent highlight — small bright kernel that wanders */}
+      <motion.div
+        className="absolute rounded-full wallpaper-highlight"
+        style={{ left: "40%", top: "20%", width: "32vw", height: "32vw" }}
+        animate={{
+          x: ["0%", "15%", "-10%", "0%"],
+          y: ["0%", "20%", "10%", "0%"],
+        }}
+        transition={{ duration: 38, repeat: Infinity, ease: "easeInOut" }}
+      />
+
+      {/* Glass reflection line — Apple-style horizontal sheen */}
+      <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-px wallpaper-sheen" />
+
+      {/* Soft dot grid (very subtle) */}
       <div
-        className="absolute inset-0 opacity-[0.045]"
+        className="absolute inset-0 wallpaper-grid"
         style={{
           backgroundImage:
             "radial-gradient(circle at 1px 1px, var(--foreground) 1px, transparent 0)",
-          backgroundSize: "32px 32px",
-          maskImage:
-            "radial-gradient(ellipse 80% 70% at 50% 50%, black 30%, transparent 80%)",
-          WebkitMaskImage:
-            "radial-gradient(ellipse 80% 70% at 50% 50%, black 30%, transparent 80%)",
+          backgroundSize: "44px 44px",
         }}
       />
 
-      {/* Film grain */}
+      {/* Film grain for premium texture */}
       <div
-        className="absolute inset-0 opacity-[0.035] mix-blend-overlay"
+        className="absolute inset-0 wallpaper-grain"
         style={{
           backgroundImage:
             "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>\")",
         }}
       />
-
-      {/* Light-mode adjustment so orbs don't wash out the background */}
-      <style>{`
-        :root:not(.dark) .aurora-veil { opacity: 0.45; }
-      `}</style>
     </div>
   );
 }
