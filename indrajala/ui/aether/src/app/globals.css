@@ -264,6 +264,119 @@ html { scroll-behavior: smooth; }
 }
 
 /* ─────────────────────────────────────────────────────────────
+   FLUID WALLPAPER — Apple-style glass background.
+   Light mode = airy sky-blue · porcelain tones.
+   Dark mode  = cobalt twilight · luminous reflection.
+   ───────────────────────────────────────────────────────────── */
+
+/* Base canvas tone — never pure white or pure black */
+.wallpaper-base {
+  background:
+    radial-gradient(ellipse 120% 80% at 50% 0%,   color-mix(in oklch, var(--chart-5) 22%, transparent), transparent 70%),
+    radial-gradient(ellipse 110% 80% at 50% 100%, color-mix(in oklch, var(--primary) 18%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in oklch, var(--background) 86%, var(--primary) 14%) 0%, var(--background) 50%, color-mix(in oklch, var(--background) 88%, var(--chart-5) 12%) 100%);
+}
+:root:not(.dark) .wallpaper-base {
+  background:
+    /* soft sky wash up top */
+    radial-gradient(ellipse 130% 70% at 50% -10%,  oklch(0.92 0.07 240),  transparent 70%),
+    /* gentle indigo bloom centre */
+    radial-gradient(ellipse 80% 50% at 50% 50%,    oklch(0.96 0.05 250),  transparent 65%),
+    /* warm porcelain footer reflection */
+    radial-gradient(ellipse 130% 70% at 50% 110%,  oklch(0.95 0.04 220),  transparent 70%),
+    linear-gradient(180deg, oklch(0.96 0.04 240) 0%, oklch(0.985 0.012 240) 50%, oklch(0.95 0.035 230) 100%);
+}
+
+/* Primary blob — large soft fill */
+.wallpaper-blob-primary {
+  background: radial-gradient(circle at 30% 30%,
+    color-mix(in oklch, var(--primary) 75%, transparent),
+    transparent 60%
+  );
+  filter: blur(80px);
+  mix-blend-mode: screen;
+  opacity: 0.85;
+}
+:root:not(.dark) .wallpaper-blob-primary {
+  background: radial-gradient(circle at 30% 30%,
+    color-mix(in oklch, oklch(0.7 0.18 235) 60%, transparent),
+    transparent 65%
+  );
+  filter: blur(90px);
+  mix-blend-mode: multiply;
+  opacity: 0.55;
+}
+
+/* Secondary blob — counter-drift */
+.wallpaper-blob-secondary {
+  background: radial-gradient(circle at 60% 60%,
+    color-mix(in oklch, var(--info) 65%, transparent),
+    transparent 60%
+  );
+  filter: blur(85px);
+  mix-blend-mode: screen;
+  opacity: 0.75;
+}
+:root:not(.dark) .wallpaper-blob-secondary {
+  background: radial-gradient(circle at 60% 60%,
+    color-mix(in oklch, oklch(0.7 0.15 250) 50%, transparent),
+    transparent 65%
+  );
+  filter: blur(95px);
+  mix-blend-mode: multiply;
+  opacity: 0.45;
+}
+
+/* Bright highlight kernel — gives the canvas a luminous spot */
+.wallpaper-highlight {
+  background: radial-gradient(circle at 50% 50%,
+    color-mix(in oklch, var(--primary-foreground) 80%, transparent),
+    transparent 55%
+  );
+  filter: blur(60px);
+  mix-blend-mode: overlay;
+  opacity: 0.35;
+}
+:root:not(.dark) .wallpaper-highlight {
+  background: radial-gradient(circle at 50% 50%,
+    oklch(0.99 0 0),
+    transparent 60%
+  );
+  filter: blur(80px);
+  mix-blend-mode: soft-light;
+  opacity: 0.7;
+}
+
+/* Glass reflection sheen — horizontal line across viewport middle */
+.wallpaper-sheen {
+  background: linear-gradient(90deg,
+    transparent 0%,
+    color-mix(in oklch, var(--foreground) 14%, transparent) 30%,
+    color-mix(in oklch, var(--foreground) 20%, transparent) 50%,
+    color-mix(in oklch, var(--foreground) 14%, transparent) 70%,
+    transparent 100%
+  );
+  filter: blur(0.5px);
+  opacity: 0.18;
+}
+:root:not(.dark) .wallpaper-sheen { opacity: 0.12; }
+
+/* Dot-grid mesh — very subtle, masked to centre */
+.wallpaper-grid {
+  opacity: 0.04;
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, black 30%, transparent 80%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, black 30%, transparent 80%);
+}
+:root:not(.dark) .wallpaper-grid { opacity: 0.05; }
+
+/* Premium film grain texture */
+.wallpaper-grain {
+  opacity: 0.035;
+  mix-blend-mode: overlay;
+}
+:root:not(.dark) .wallpaper-grain { opacity: 0.025; }
+
+/* ─────────────────────────────────────────────────────────────
    Apple-fluid polish layer — subtle motion, premium feel.
    ───────────────────────────────────────────────────────────── */
 
