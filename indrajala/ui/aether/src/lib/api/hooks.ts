@@ -9,10 +9,12 @@ import type * as S from "./schemas";
    Provides cache, refetch, optimistic updates, real-time polling.
    ───────────────────────────────────────────────────────────── */
 
+// Polling cadences. Kept conservative — every active page mounts ~5 of these
+// queries, so aggressive intervals visibly slow the GUI down.
 const RT = {
-  fast: 3_000,
-  normal: 10_000,
-  slow: 30_000,
+  fast: 8_000,
+  normal: 20_000,
+  slow: 60_000,
 };
 
 // ── Health ────────────────────────────────────────────────────
