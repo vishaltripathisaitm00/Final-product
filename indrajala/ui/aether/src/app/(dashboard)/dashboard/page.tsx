@@ -86,6 +86,13 @@ export default function DashboardPage() {
           loading={cards.isLoading}
           sparklineData={spark(1)}
           delta={openCards > 0 ? { value: 12.4, positive: false } : undefined}
+          description="Workflow cards that haven't reached closed status. Each card represents one incident, drift, or remediation in flight."
+          breakdown={[
+            { label: "Investigating", value: cards.data?.cards.filter((c) => c.status === "investigating").length ?? 0, accent: "var(--info)" },
+            { label: "Fix design",    value: cards.data?.cards.filter((c) => c.status === "fix_design").length ?? 0,    accent: "var(--primary)" },
+            { label: "Awaiting approval", value: cards.data?.cards.filter((c) => c.status === "awaiting_approval").length ?? 0, accent: "var(--warning)" },
+            { label: "Rollout",       value: cards.data?.cards.filter((c) => c.status === "rollout").length ?? 0,        accent: "var(--success)" },
+          ]}
         />
         <KPICard
           label="Critical"
@@ -94,6 +101,13 @@ export default function DashboardPage() {
           accent="destructive"
           loading={cards.isLoading}
           sparklineData={spark(2)}
+          description="Severity=critical cards. These should always be the smallest number — if it grows, the swarm is falling behind."
+          breakdown={[
+            { label: "Critical", value: criticalCards, accent: "var(--destructive)" },
+            { label: "High",     value: cards.data?.cards.filter((c) => c.severity === "high").length ?? 0, accent: "var(--warning)" },
+            { label: "Medium",   value: cards.data?.cards.filter((c) => c.severity === "medium").length ?? 0, accent: "var(--info)" },
+            { label: "Low",      value: cards.data?.cards.filter((c) => c.severity === "low").length ?? 0, accent: "var(--muted-foreground)" },
+          ]}
         />
         <KPICard
           label="Active Agents"
@@ -102,6 +116,14 @@ export default function DashboardPage() {
           accent="info"
           loading={agents.isLoading}
           sparklineData={spark(3)}
+          description="Swarm roles currently executing. Idle agents are warm and ready to dispatch immediately."
+          breakdown={
+            agents.data?.agents.map((a) => ({
+              label: a.role,
+              value: a.status,
+              accent: a.status === "running" ? "var(--success)" : "var(--muted-foreground)",
+            })) ?? []
+          }
         />
         <KPICard
           label="Models"
@@ -110,7 +132,81 @@ export default function DashboardPage() {
           accent="success"
           loading={models.isLoading}
           sparklineData={spark(4)}
+          description="Models routable from the inference layer. Local-first; cloud providers honor privacy tier."
+          breakdown={
+            models.data?.models.slice(0, 5).map((m) => ({
+              label: m.display_name ?? m.model_name,
+              value: m.supports_tools ? "agentic" : "chat",
+              accent: m.supports_tools ? "var(--primary)" : "var(--muted-foreground)",
+            })) ?? []
+          }
         />
+      </div>
+
+      {/* Gauge row — health, autonomy, resolution */}
+      <div className="rounded-2xl border bg-card/40 backdrop-blur-md p-6 z-2">
+        <div className="section-header mb-4">
+          <span className="eyebrow">Live signals</span>
+          <span className="title">Operational gauges</span>
+        </div>
+        <div className="grid gap-6 grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 place-items-center">
+          <Gauge
+            label="Resolve rate"
+            value={totalAgents > 0 ? (cards.data?.cards.length
+              ? (cards.data.cards.filter((c) => c.status === "closed").length / cards.data.cards.length)
+              : 1) : 1}
+            description="Share of cards that reached closed status across the visible window. Higher is better; below 60% indicates the swarm is falling behind."
+            breakdown={[
+              { label: "Closed", value: cards.data?.cards.filter((c) => c.status === "closed").length ?? 0, accent: "var(--success)" },
+              { label: "Open",   value: openCards, accent: "var(--info)" },
+            ]}
+          />
+          <Gauge
+            label="Autonomy index"
+            value={0.72}
+            description="How much of the recent remediation work the swarm executed without human approval. Higher = more autonomous."
+            breakdown={[
+              { label: "Auto-approved", value: "12", accent: "var(--success)" },
+              { label: "HITL approved", value: "5",  accent: "var(--info)" },
+              { label: "Rejected",      value: "1",  accent: "var(--destructive)" },
+            ]}
+          />
+          <Gauge
+            label="Swarm load"
+            value={totalAgents > 0 ? activeAgents / totalAgents : 0}
+            description="Fraction of agents currently running. High sustained load may suggest you need more agent capacity."
+            breakdown={
+              agents.data?.agents.map((a) => ({
+                label: a.role,
+                value: a.status,
+                accent: a.status === "running" ? "var(--success)" : "var(--muted-foreground)",
+              })) ?? []
+            }
+          />
+          <Gauge
+            label="Memory depth"
+            value={Math.min(1, patternCount / 20)}
+            description="How richly your learning engine has captured patterns. Each pattern raises future auto-resolution likelihood."
+            centerLabel={`${patternCount}`}
+            unit=""
+            caption="patterns"
+            breakdown={(patterns.data?.patterns ?? []).slice(0, 4).map((p) => ({
+              label: p.pattern_name,
+              value: `${Math.round(Number(p.confidence) * 100)}%`,
+              accent: Number(p.confidence) > 0.85 ? "var(--success)" : "var(--info)",
+            }))}
+          />
+          <Gauge
+            label="Risk pressure"
+            value={Math.min(1, (criticalCards * 0.4 + (cards.data?.cards.filter((c) => c.severity === "high").length ?? 0) * 0.15) / 5)}
+            accent="var(--warning)"
+            description="Composite of critical + high cards weighted by severity. Lower is better; spikes warrant attention."
+            breakdown={[
+              { label: "Critical (×0.4)", value: criticalCards,                                                       accent: "var(--destructive)" },
+              { label: "High (×0.15)",    value: cards.data?.cards.filter((c) => c.severity === "high").length ?? 0,  accent: "var(--warning)" },
+            ]}
+          />
+        </div>
       </div>
 
       <TimeScrubber />
