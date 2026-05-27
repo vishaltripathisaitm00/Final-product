@@ -1,8 +1,8 @@
 # Indrajāla V2 Engineering Pack - Complete Implementation Guide
 
 **Generated**: 2026-05-26  
-**Status**: Phase 0 foundation in progress: V2 docs analyzed, runtime schema projection and local infra compose implemented  
-**Next Phase**: Reconcile exact PostgreSQL V2 schema with existing migrations, then wire Kanban/signal APIs  
+**Status**: Core V2 runtime surfaces implemented and verified in the existing Indrajāla architecture; live deployment/performance gates remain  
+**Next Phase**: Run live Docker Compose/Kubernetes health checks and production-scale performance/SLO tests  
 
 ---
 
@@ -11,6 +11,20 @@
 The v2_engineering_pack folder contains 14 comprehensive engineering documents totaling **~5,678 lines** that define the complete Indrajāla V2 platform architecture, design, schema, APIs, workflows, and deployment.
 
 This document consolidates all requirements and provides the implementation checklist.
+
+### Current Verification Snapshot (2026-05-27)
+
+Source-first implementation rule followed for the latest closure work:
+- Alert/card correlation adapts local production reference patterns from `v2_repo/keep/keep/api/models/alert.py` and `v2_repo/keep/keep/api/alert_deduplicator/alert_deduplicator.py`.
+- Board/card modeling adapts the local Plane reference model shape without copying AGPL code.
+- Secret scanning adapts the local LiteLLM no-hardcoded-secret and Basic-auth checks from `v2_repo/litellm`.
+
+Verified gates:
+- `cargo test --workspace --no-fail-fast` passed before the final Alertmanager compatibility patch.
+- `cargo test -p indrajala-web v2_ -- --nocapture` passed after the patch, including native Alertmanager webhook ingestion.
+- `cargo test -p indrajala-web safety_routes_enforce_rbac_policy_and_redaction -- --nocapture` passed.
+- `RUSTFLAGS='-D warnings' cargo build --release -p indrajala-web` passed after the patch.
+- Docker Compose config validates with required secret environment variables, and `make -C indrajala secret-scan` passes.
 
 ---
 
@@ -1000,5 +1014,4 @@ helm install indrajala ./charts/indrajala/ \
 **Status**: ✅ ALL FILES ANALYZED & REQUIREMENTS EXTRACTED
 
 **Next Phase**: Begin Phase 0 Foundation implementation
-
 
