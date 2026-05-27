@@ -2,16 +2,18 @@
 //!
 //! `crates/storage` already ships hot KV (heed) and relational (rusqlite);
 //! `SurrealStore` adds SurrealDB's SQL + document + graph + vector model. It
-//! runs **fully embedded** — in-memory for tests and ephemeral caches,
-//! SurrealKV-backed on disk for persistence — so INDRAJĀLA stays air-gapped
-//! with zero external database services.
+//! runs fully embedded in memory for tests and ephemeral caches. The on-disk
+//! SurrealKV backend is intentionally behind the `surrealkv` crate feature
+//! because SurrealDB 1.5 requires the upstream `surrealdb_unstable` cfg for it.
 
 use std::path::Path;
 
 use anyhow::{Context, Result};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
-use surrealdb::engine::local::{Db, Mem, SurrealKV};
+use surrealdb::engine::local::{Db, Mem};
+#[cfg(feature = "surrealkv")]
+use surrealdb::engine::local::SurrealKV;
 use surrealdb::Surreal;
 
 const NS: &str = "indrajala";
@@ -33,12 +35,24 @@ impl SurrealStore {
     }
 
     /// Persistent on-disk store backed by SurrealKV at `path`.
+    #[cfg(feature = "surrealkv")]
     pub async fn persistent(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref().to_string_lossy().into_owned();
         let db = Surreal::new::<SurrealKV>(path)
             .await
             .context("surreal: on-disk engine init")?;
         Self::finish(db).await
+    }
+
+    /// Persistent SurrealKV is unstable in SurrealDB 1.5, so default builds
+    /// fail fast with a clear message instead of pulling unstable cfgs into
+    /// every release build.
+    #[cfg(not(feature = "surrealkv"))]
+    pub async fn persistent(path: impl AsRef<Path>) -> Result<Self> {
+        let path = path.as_ref().display().to_string();
+        anyhow::bail!(
+            "surreal persistent store at {path} requires the indrajala-storage `surrealkv` feature and SurrealDB's `surrealdb_unstable` cfg"
+        );
     }
 
     async fn finish(db: Surreal<Db>) -> Result<Self> {

@@ -9,6 +9,7 @@ description = "INDRAJĀLA Storage – LMDB, SQLite, TimescaleDB"
 [features]
 default = ["timescale"]
 timescale = ["dep:sqlx"]
+surrealkv = ["surrealdb/kv-surrealkv"]
 
 [dependencies]
 heed.workspace       = true
@@ -22,7 +23,7 @@ chrono.workspace     = true
 uuid.workspace       = true
 tokio.workspace      = true
 sqlx = { workspace = true, optional = true }
-surrealdb = { workspace = true, features = ["kv-mem", "kv-surrealkv"] }
+surrealdb = { workspace = true, features = ["kv-mem"] }
 indrajala-distributed = { path = "../distributed" }
 
 [dev-dependencies]
