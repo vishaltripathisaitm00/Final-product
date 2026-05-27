@@ -65,34 +65,36 @@
   --sigil-sky-soft: rgba(14, 165, 233, 0.3);
   --sigil-violet-soft: rgba(139, 92, 246, 0.25);
 
-  /* Apple-style light mode — warm off-whites, hairline borders, vibrant primary */
-  --background: oklch(0.985 0.002 264);
-  --foreground: oklch(0.18 0.01 264);
+  /* ─── INDRAJĀLA Light Palette — warm porcelain canvas, vibrant indigo
+     primary, distinct chart spectrum tuned to feel premium on bright screens. */
+  --background: oklch(0.985 0.003 270);
+  --foreground: oklch(0.18 0.018 270);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.18 0.01 264);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.18 0.01 264);
-  --primary: oklch(0.58 0.21 264);
+  --card-foreground: oklch(0.18 0.018 270);
+  --popover: oklch(0.99 0.002 270);
+  --popover-foreground: oklch(0.18 0.018 270);
+  --primary: oklch(0.58 0.23 268);
   --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.965 0.004 264);
-  --secondary-foreground: oklch(0.22 0.01 264);
-  --muted: oklch(0.96 0.004 264);
-  --muted-foreground: oklch(0.52 0.012 264);
-  --accent: oklch(0.96 0.025 264);
-  --accent-foreground: oklch(0.22 0.01 264);
-  --destructive: oklch(0.6 0.23 27);
-  --success: oklch(0.68 0.18 145);
-  --warning: oklch(0.76 0.17 70);
-  --info: oklch(0.66 0.18 230);
-  --border: oklch(0.91 0.003 264);
-  --input: oklch(0.92 0.003 264);
-  --ring: oklch(0.58 0.21 264);
+  --secondary: oklch(0.965 0.006 270);
+  --secondary-foreground: oklch(0.22 0.018 270);
+  --muted: oklch(0.96 0.006 270);
+  --muted-foreground: oklch(0.5 0.018 270);
+  --accent: oklch(0.95 0.035 280);
+  --accent-foreground: oklch(0.22 0.018 270);
+  --destructive: oklch(0.6 0.245 25);
+  --success: oklch(0.66 0.19 148);
+  --warning: oklch(0.76 0.18 72);
+  --info: oklch(0.64 0.19 232);
+  --border: oklch(0.905 0.005 270);
+  --input: oklch(0.92 0.005 270);
+  --ring: oklch(0.58 0.23 268);
 
-  --chart-1: oklch(0.55 0.22 264);
-  --chart-2: oklch(0.7 0.18 145);
-  --chart-3: oklch(0.78 0.17 70);
-  --chart-4: oklch(0.62 0.24 27);
-  --chart-5: oklch(0.66 0.18 230);
+  /* Vibrant 5-channel chart spectrum (indigo · emerald · amber · rose · teal) */
+  --chart-1: oklch(0.58 0.23 268);
+  --chart-2: oklch(0.66 0.19 148);
+  --chart-3: oklch(0.76 0.18 72);
+  --chart-4: oklch(0.62 0.245 14);
+  --chart-5: oklch(0.66 0.17 200);
 
   --sidebar: oklch(0.978 0.003 264);
   --sidebar-foreground: oklch(0.22 0.01 264);
