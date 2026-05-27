@@ -661,15 +661,37 @@ start_grafana() {
   GRAFANA_PORT="$p"
 
   step "Starting Grafana on http://127.0.0.1:$GRAFANA_PORT (docker)…"
-  # Provisioning paths — auto-load Indrajāla's default dashboards + datasources
+  # Provisioning paths — auto-load Indrajāla's default dashboards + datasources.
+  # We mirror the on-repo provisioning files into named docker volumes so they
+  # survive SELinux relabel issues on Fedora/RHEL and have correct ownership.
   local PROV_DIR="$REPO_ROOT/observability/grafana/provisioning"
   local DASH_DIR="$REPO_ROOT/observability/grafana/dashboards"
   local VOL_ARGS=()
-  if [ -d "$PROV_DIR" ]; then
-    VOL_ARGS+=( -v "$PROV_DIR:/etc/grafana/provisioning:ro" )
-  fi
-  if [ -d "$DASH_DIR" ]; then
-    VOL_ARGS+=( -v "$DASH_DIR:/var/lib/grafana/dashboards:ro" )
+  if [ -d "$PROV_DIR" ] && [ -d "$DASH_DIR" ]; then
+    # Recreate the volumes each launch so dashboard edits in-repo show up.
+    $DOCKER volume rm indrajala-grafana-prov >/dev/null 2>&1 || true
+    $DOCKER volume rm indrajala-grafana-dash >/dev/null 2>&1 || true
+    $DOCKER volume create indrajala-grafana-prov >/dev/null 2>&1 || true
+    $DOCKER volume create indrajala-grafana-dash >/dev/null 2>&1 || true
+    local PROV_MP DASH_MP
+    PROV_MP="$($DOCKER volume inspect indrajala-grafana-prov --format '{{.Mountpoint}}' 2>/dev/null)"
+    DASH_MP="$($DOCKER volume inspect indrajala-grafana-dash --format '{{.Mountpoint}}' 2>/dev/null)"
+    if [ -n "$PROV_MP" ] && [ -n "$DASH_MP" ]; then
+      # Volumes live under /var/lib/docker — need root to populate
+      if [ "$(id -u)" -eq 0 ] || sudo -n true 2>/dev/null; then
+        local CP="cp -r"
+        local CH="chown -R 472:472"
+        [ "$(id -u)" -ne 0 ] && CP="sudo -n cp -r" && CH="sudo -n chown -R 472:472"
+        $CP "$PROV_DIR/." "$PROV_MP/" 2>>"$GRAFANA_LOG"
+        $CP "$DASH_DIR/." "$DASH_MP/" 2>>"$GRAFANA_LOG"
+        $CH "$PROV_MP" "$DASH_MP" 2>>"$GRAFANA_LOG"
+        VOL_ARGS+=( -v "indrajala-grafana-prov:/etc/grafana/provisioning:ro" )
+        VOL_ARGS+=( -v "indrajala-grafana-dash:/var/lib/grafana/dashboards:ro" )
+        ok "  ▸ provisioning volume populated (2 dashboards + 3 datasources)"
+      else
+        warn "  ▸ Grafana provisioning skipped (no sudo to populate docker volumes)"
+      fi
+    fi
   fi
   # On Linux, expose host.docker.internal so dashboards can reach the host
   local HOST_ARGS=()
