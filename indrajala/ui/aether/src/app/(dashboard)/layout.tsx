@@ -3,6 +3,7 @@
 import React from "react";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SiteHeader } from "@/components/site-header";
+import { AuroraBackground } from "@/components/aether/aurora-bg";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 
 export default function DashboardLayout({
@@ -18,6 +19,7 @@ export default function DashboardLayout({
         "--header-height": "calc(var(--spacing) * 14)",
       } as React.CSSProperties}
     >
+      <AuroraBackground />
       <AppSidebar variant="inset" collapsible="icon" />
       <SidebarInset>
         <SiteHeader />
