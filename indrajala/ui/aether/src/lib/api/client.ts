@@ -3,11 +3,17 @@ import * as S from "./schemas";
 
 /* ─────────────────────────────────────────────────────────────
    Indrajāla V2 API client — typed, Zod-validated, error-safe.
-   Tightly coupled to the api-server crate (25 routes).
+   • 8s default timeout (AbortController)
+   • Automatic retry on network/5xx (exponential backoff, 2 tries)
+   • In-flight request dedup so 5 mounted hooks don't make 5 calls
+   • Loose Zod parsing (logs in dev, never crashes the UI)
    ───────────────────────────────────────────────────────────── */
 
 export const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3000";
+
+const DEFAULT_TIMEOUT_MS = 8_000;
+const MAX_RETRIES = 2;
 
 class ApiError extends Error {
   status: number;
@@ -20,12 +26,33 @@ class ApiError extends Error {
   }
 }
 
+/* In-flight dedup: identical GET requests share the same promise.
+   Keyed by method+url+body. Cleared as soon as the promise settles. */
+const inflight = new Map<string, Promise<unknown>>();
+
+function backoff(attempt: number): number {
+  // 0 → 0ms, 1 → 250ms, 2 → 750ms (jittered)
+  return attempt === 0 ? 0 : attempt * 250 + Math.random() * 200;
+}
+
+async function rawFetch(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { ...init, signal: ac.signal });
+    return res;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function request<T>(
   path: string,
   schema: z.ZodType<T>,
-  init?: RequestInit & { token?: string }
+  init?: RequestInit & { token?: string; timeoutMs?: number; retry?: boolean }
 ): Promise<T> {
   const url = `${API_BASE}${path}`;
+  const method = init?.method ?? "GET";
   const headers = new Headers(init?.headers);
   headers.set("Content-Type", "application/json");
   if (typeof window !== "undefined") {
@@ -34,35 +61,72 @@ async function request<T>(
   }
   if (init?.token) headers.set("Authorization", `Bearer ${init.token}`);
 
-  const res = await fetch(url, { ...init, headers, cache: "no-store" });
-  const text = await res.text();
-  let json: unknown = null;
-  if (text) {
-    try { json = JSON.parse(text); } catch { /* not JSON */ }
+  const timeoutMs = init?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const allowRetry = init?.retry !== false && (method === "GET" || method === "HEAD");
+
+  // Dedup key — only meaningful for GETs (no body); ignore for mutations
+  const dedupKey = method === "GET" ? `${method} ${url}` : null;
+  if (dedupKey && inflight.has(dedupKey)) {
+    return inflight.get(dedupKey)! as Promise<T>;
   }
 
-  if (!res.ok) {
-    const errDetail =
-      json && typeof json === "object" && "error" in json
-        ? String((json as { error: unknown }).error)
-        : res.statusText;
-    throw new ApiError(`API ${res.status}`, res.status, errDetail);
-  }
+  const exec = async (): Promise<T> => {
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt <= (allowRetry ? MAX_RETRIES : 0); attempt++) {
+      if (attempt > 0) await new Promise((r) => setTimeout(r, backoff(attempt)));
+      try {
+        const res = await rawFetch(url, { ...init, headers, cache: "no-store" }, timeoutMs);
+        const text = await res.text();
+        let json: unknown = null;
+        if (text) {
+          try { json = JSON.parse(text); } catch { /* non-JSON response */ }
+        }
 
-  const parsed = schema.safeParse(json);
-  if (!parsed.success) {
-    // Allow loose parsing for unknown shapes — log but don't crash
-    if (process.env.NODE_ENV !== "production") {
-      console.warn(`[api] ${path} schema mismatch`, parsed.error.issues);
+        if (!res.ok) {
+          // Retry only on transient errors (5xx, 408, 429)
+          const retriable = res.status >= 500 || res.status === 408 || res.status === 429;
+          const errDetail =
+            json && typeof json === "object" && "error" in json
+              ? String((json as { error: unknown }).error)
+              : res.statusText;
+          const err = new ApiError(`API ${res.status}`, res.status, errDetail);
+          if (allowRetry && retriable && attempt < MAX_RETRIES) {
+            lastErr = err;
+            continue;
+          }
+          throw err;
+        }
+
+        const parsed = schema.safeParse(json);
+        if (!parsed.success) {
+          if (process.env.NODE_ENV !== "production") {
+            console.warn(`[api] ${path} schema mismatch`, parsed.error.issues);
+          }
+          return json as T;
+        }
+        return parsed.data;
+      } catch (e) {
+        lastErr = e;
+        // AbortError from timeout — retry if allowed
+        const isAbort = e instanceof DOMException && e.name === "AbortError";
+        const isNet = e instanceof TypeError; // network errors throw TypeError in fetch
+        if (allowRetry && (isAbort || isNet) && attempt < MAX_RETRIES) continue;
+        throw e;
+      }
     }
-    return json as T;
-  }
-  return parsed.data;
+    throw lastErr ?? new Error("request failed");
+  };
+
+  const promise = exec().finally(() => {
+    if (dedupKey) inflight.delete(dedupKey);
+  });
+  if (dedupKey) inflight.set(dedupKey, promise);
+  return promise;
 }
 
 /* ── Health (public) ──────────────────────────────────────── */
 export const api = {
-  health: () => request("/health", S.HealthResponse),
+  health: () => request("/health", S.HealthResponse, { timeoutMs: 3000 }),
 
   /* ── Signals (public) ─────────────────────────────────── */
   ingestSignal: (payload: S.SignalIngestRequest) =>
