@@ -114,34 +114,36 @@
   --sigil-sky-soft: rgba(56, 189, 248, 0.35);
   --sigil-violet-soft: rgba(167, 139, 250, 0.3);
 
-  /* Apple-style dark mode — deep blue-black, vibrant primary, hairline borders */
-  --background: oklch(0.135 0.008 264);
-  --foreground: oklch(0.975 0.003 264);
-  --card: oklch(0.175 0.01 264);
-  --card-foreground: oklch(0.975 0.003 264);
-  --popover: oklch(0.16 0.01 264);
-  --popover-foreground: oklch(0.975 0.003 264);
-  --primary: oklch(0.745 0.2 264);
-  --primary-foreground: oklch(0.13 0.008 264);
-  --secondary: oklch(0.225 0.012 264);
-  --secondary-foreground: oklch(0.975 0.003 264);
-  --muted: oklch(0.215 0.012 264);
-  --muted-foreground: oklch(0.7 0.012 264);
-  --accent: oklch(0.285 0.04 264);
-  --accent-foreground: oklch(0.975 0.003 264);
-  --destructive: oklch(0.7 0.22 22);
-  --success: oklch(0.76 0.18 145);
-  --warning: oklch(0.82 0.17 70);
-  --info: oklch(0.74 0.17 230);
-  --border: oklch(1 0 0 / 0.07);
-  --input: oklch(1 0 0 / 0.11);
-  --ring: oklch(0.745 0.2 264);
+  /* ─── INDRAJĀLA Dark Palette — twilight cobalt canvas, electric indigo
+     primary, charts saturated for OLED clarity. */
+  --background: oklch(0.13 0.012 268);
+  --foreground: oklch(0.975 0.005 270);
+  --card: oklch(0.175 0.014 268);
+  --card-foreground: oklch(0.975 0.005 270);
+  --popover: oklch(0.16 0.014 268);
+  --popover-foreground: oklch(0.975 0.005 270);
+  --primary: oklch(0.78 0.21 268);
+  --primary-foreground: oklch(0.13 0.012 268);
+  --secondary: oklch(0.225 0.016 268);
+  --secondary-foreground: oklch(0.975 0.005 270);
+  --muted: oklch(0.21 0.014 268);
+  --muted-foreground: oklch(0.72 0.014 268);
+  --accent: oklch(0.3 0.05 270);
+  --accent-foreground: oklch(0.975 0.005 270);
+  --destructive: oklch(0.72 0.235 22);
+  --success: oklch(0.78 0.19 148);
+  --warning: oklch(0.84 0.18 72);
+  --info: oklch(0.76 0.18 232);
+  --border: oklch(1 0 0 / 0.08);
+  --input: oklch(1 0 0 / 0.12);
+  --ring: oklch(0.78 0.21 268);
 
-  --chart-1: oklch(0.72 0.2 264);
-  --chart-2: oklch(0.76 0.18 145);
-  --chart-3: oklch(0.82 0.17 70);
-  --chart-4: oklch(0.7 0.22 22);
-  --chart-5: oklch(0.72 0.18 230);
+  /* Brighter, more saturated chart channels for dark UI legibility */
+  --chart-1: oklch(0.78 0.21 268);
+  --chart-2: oklch(0.78 0.19 148);
+  --chart-3: oklch(0.84 0.18 72);
+  --chart-4: oklch(0.74 0.235 14);
+  --chart-5: oklch(0.78 0.16 200);
 
   --sidebar: oklch(0.155 0.01 264);
   --sidebar-foreground: oklch(0.975 0.003 264);
