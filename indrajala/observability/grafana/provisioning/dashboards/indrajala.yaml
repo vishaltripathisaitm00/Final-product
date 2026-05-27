@@ -1,10 +1,10 @@
 # Tells Grafana to load every JSON dashboard found under
-# /var/lib/grafana/dashboards (which is mounted from the repo).
+# /var/lib/grafana/dashboards into a fixed "Indrajāla" folder.
 
 apiVersion: 1
 
 providers:
-  - name: Indrajāla
+  - name: Indrajala
     orgId: 1
     folder: Indrajāla
     folderUid: indrajala
@@ -15,4 +15,3 @@ providers:
     allowUiUpdates: true
     options:
       path: /var/lib/grafana/dashboards
-      foldersFromFilesStructure: true
