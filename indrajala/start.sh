@@ -103,6 +103,97 @@ ours() {
   grep -qx "$pid" "$PID_FILE"
 }
 
+# ─── Micro: kill stale Indrajāla processes by command-line match.
+# Catches leftovers from previous runs that aren't in the PID file
+# (e.g. crashed shell, killed terminal, system reboot). Matches the
+# process command line — never targets system services. ─────────────────
+kill_stale_named() {
+  step "Sweeping stale Indrajāla processes (name match)…"
+  local patterns=(
+    "target/release/indrajala"             # Rust backend binary
+    "ui/aether-server.*npm run dev"        # BFF
+    "ui/aether.*next dev"                  # Next.js UI
+    "uvicorn braincore.app.main:app"       # BrainCore
+  )
+  local self="$$"
+  local killed=0
+  for pat in "${patterns[@]}"; do
+    # pgrep -f matches against full command line. -x is too strict here.
+    local pids
+    if command -v pgrep >/dev/null 2>&1; then
+      pids="$(pgrep -f "$pat" 2>/dev/null || true)"
+    else
+      pids="$(ps -eo pid=,args= 2>/dev/null | awk -v p="$pat" '$0 ~ p {print $1}')"
+    fi
+    for pid in $pids; do
+      # Don't kill our own shell, and don't kill PID 1
+      [ "$pid" = "$self" ] && continue
+      [ "$pid" = "1" ] && continue
+      # Safety: confirm the cmdline still matches (it could have recycled)
+      local cmd; cmd="$(ps -p "$pid" -o args= 2>/dev/null || true)"
+      [ -z "$cmd" ] && continue
+      case "$cmd" in
+        *$pat*) ;;
+        *) continue ;;
+      esac
+      kill -TERM "$pid" 2>/dev/null && killed=$((killed + 1))
+    done
+  done
+  if [ "$killed" -gt 0 ]; then
+    sleep 1
+    # Hard kill anything still alive matching the patterns
+    for pat in "${patterns[@]}"; do
+      if command -v pgrep >/dev/null 2>&1; then
+        local lingering; lingering="$(pgrep -f "$pat" 2>/dev/null || true)"
+        for pid in $lingering; do
+          [ "$pid" = "$self" ] && continue
+          [ "$pid" = "1" ] && continue
+          kill -KILL "$pid" 2>/dev/null || true
+        done
+      fi
+    done
+    ok "Released $killed stale process(es) from prior runs"
+  else
+    ok "No stale Indrajāla processes found"
+  fi
+}
+
+# ─── Micro: free a port unconditionally — kills whoever holds it.
+# Use only for ports we *own* (those in $BACKEND_PORT_PREF, $BFF_PORT_PREF, $UI_PORT_PREF).
+# Caller is responsible for picking the right port. ─────────────────────
+free_port_force() {
+  local port="$1" name="$2"
+  port_in_use "$port" || return 0
+  local holders; holders="$(port_holders "$port")"
+  [ -z "$holders" ] && return 0
+  for pid in $holders; do
+    [ "$pid" = "$$" ] && continue
+    [ "$pid" = "1" ] && continue
+    local cmd; cmd="$(ps -p "$pid" -o args= 2>/dev/null || true)"
+    # Belt-and-braces: only kill if the command looks like one of ours
+    case "$cmd" in
+      *target/release/indrajala*|*npm*run*dev*|*next*dev*|*uvicorn*braincore*|*node*aether*)
+        warn "  Releasing $name port $port (PID $pid → $(echo "$cmd" | cut -c1-60))"
+        kill -TERM "$pid" 2>/dev/null || true
+        ;;
+      *)
+        warn "  Port $port held by foreign PID $pid ($(echo "$cmd" | cut -c1-50)) — leaving it alone"
+        ;;
+    esac
+  done
+  sleep 1
+  # Force-kill any indrajala holders that didn't go gracefully
+  for pid in $holders; do
+    [ "$pid" = "$$" ] && continue
+    [ "$pid" = "1" ] && continue
+    local cmd; cmd="$(ps -p "$pid" -o args= 2>/dev/null || true)"
+    case "$cmd" in
+      *target/release/indrajala*|*npm*run*dev*|*next*dev*|*uvicorn*braincore*|*node*aether*)
+        kill -KILL "$pid" 2>/dev/null || true ;;
+    esac
+  done
+}
+
 # ─── Micro: find a free port, starting at $1, never killing strangers ───
 pick_port() {
   local preferred="$1" name="$2"
@@ -278,6 +369,11 @@ say "${NC}${CY}  Autonomous Infrastructure Intelligence Platform${NC}\n"
 # ─── Pre-flight ────────────────────────────────────────────────────────
 preflight
 stop_previous_ours
+kill_stale_named
+# Aggressively free the preferred ports so we always land on them
+for _p in "$BACKEND_PORT_PREF" "$BFF_PORT_PREF" "$UI_PORT_PREF"; do
+  free_port_force "$_p" "preferred"
+done
 : > "$PORTS_FILE"
 
 # Auto-install runtime tools (kind, kubectl, trivy) — idempotent.
