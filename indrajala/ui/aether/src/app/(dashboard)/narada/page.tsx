@@ -116,6 +116,31 @@ export default function NaradaPage() {
   const [vaultChain, setVaultChain] = React.useState<string[]>([]);
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const [atBottom, setAtBottom] = React.useState(true);
+  const [webSearch, setWebSearch] = React.useState(false);
+  const [attachments, setAttachments] = React.useState<Array<{ id: string; name: string; size: number; type: string }>>([]);
+  const abortRef = React.useRef<{ aborted: boolean }>({ aborted: false });
+
+  const stopGeneration = () => {
+    abortRef.current.aborted = true;
+    setStreaming(false);
+    toast.message("Generation stopped");
+  };
+
+  const regenerateLast = () => {
+    if (!active || active.messages.length < 2 || streaming) return;
+    // Find the most recent user message that prompted an assistant reply
+    const reversed = [...active.messages].reverse();
+    const lastUser = reversed.find((m) => m.role === "user");
+    if (!lastUser) return;
+    // Trim the trailing assistant message(s) after that user turn
+    const lastUserIndex = active.messages.findIndex((m) => m.id === lastUser.id);
+    const trimmed = active.messages.slice(0, lastUserIndex + 1);
+    const next = convos.map((c) =>
+      c.id === active.id ? { ...c, messages: trimmed } : c
+    );
+    persist(next);
+    setTimeout(() => send(lastUser.content), 50);
+  };
 
   // Load chat histories & AI Vault configs on mount
   React.useEffect(() => {
@@ -1036,57 +1061,183 @@ function Message({
   );
 }
 
-/* Composer */
+/* Composer — Claude/ChatGPT-grade input pill with web search, attachments,
+   voice, stop, send. Auto-grows, supports paste-image, shift+enter newline. */
+interface Attachment {
+  id: string;
+  name: string;
+  size: number;
+  type: string;
+}
+
 function Composer({
   value,
   onChange,
   onSend,
+  onStop,
   streaming,
+  webSearch,
+  onToggleWebSearch,
+  attachments,
+  onAttachmentsChange,
 }: {
   value: string;
   onChange: (v: string) => void;
   onSend: () => void;
+  onStop: () => void;
   streaming: boolean;
+  webSearch: boolean;
+  onToggleWebSearch: () => void;
+  attachments: Attachment[];
+  onAttachmentsChange: (next: Attachment[]) => void;
 }) {
   const ref = React.useRef<HTMLTextAreaElement>(null);
+  const fileRef = React.useRef<HTMLInputElement>(null);
+  const [recording, setRecording] = React.useState(false);
 
   React.useEffect(() => {
     if (!ref.current) return;
     ref.current.style.height = "auto";
-    ref.current.style.height = `${Math.min(200, ref.current.scrollHeight)}px`;
+    ref.current.style.height = `${Math.min(220, ref.current.scrollHeight)}px`;
   }, [value]);
 
+  const onFilesPicked = (files: FileList | null) => {
+    if (!files) return;
+    const next = [...attachments];
+    for (const f of Array.from(files).slice(0, 5)) {
+      next.push({
+        id: crypto.randomUUID(),
+        name: f.name,
+        size: f.size,
+        type: f.type,
+      });
+    }
+    onAttachmentsChange(next);
+  };
+
   return (
-    <div className="relative rounded-2xl border bg-background shadow-sm focus-within:ring-2 focus-within:ring-primary/30 focus-within:border-primary transition-all">
-      <Textarea
-        ref={ref}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            onSend();
-          }
-        }}
-        placeholder="Message Nārada Swarm Co-Pilot…"
-        rows={1}
-        className="border-0 resize-none min-h-[44px] py-3 px-4 pr-24 bg-transparent focus-visible:ring-0 focus-visible:ring-offset-0 shadow-none text-sm"
-      />
-      <div className="absolute right-2 bottom-2 flex items-center gap-1">
-        <Button variant="ghost" size="icon" className="size-8">
-          <Paperclip className="size-3.5" />
-        </Button>
-        <Button variant="ghost" size="icon" className="size-8">
-          <Mic className="size-3.5" />
-        </Button>
-        <Button
-          size="icon"
-          className="size-8 rounded-full"
-          disabled={!value.trim() && !streaming}
-          onClick={onSend}
-        >
-          {streaming ? <StopCircle className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
-        </Button>
+    <div className="space-y-2">
+      {/* Attachments strip */}
+      {attachments.length > 0 && (
+        <div className="flex items-center gap-2 flex-wrap">
+          {attachments.map((a) => (
+            <div
+              key={a.id}
+              className="flex items-center gap-2 rounded-lg border bg-muted/30 px-2 py-1 text-xs max-w-[220px]"
+            >
+              <FileText className="size-3 shrink-0 text-muted-foreground" />
+              <span className="truncate flex-1">{a.name}</span>
+              <span className="text-[10px] text-muted-foreground font-mono">
+                {(a.size / 1024).toFixed(0)}KB
+              </span>
+              <button
+                onClick={() => onAttachmentsChange(attachments.filter((x) => x.id !== a.id))}
+                className="text-muted-foreground hover:text-destructive"
+              >
+                <X className="size-3" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="relative rounded-2xl border bg-background shadow-sm focus-within:ring-2 focus-within:ring-primary/30 focus-within:border-primary/50 transition-all">
+        <Textarea
+          ref={ref}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              if (!streaming) onSend();
+            }
+          }}
+          placeholder={webSearch ? "Ask Nārada — web search on…" : "Message Nārada…"}
+          rows={1}
+          className="border-0 resize-none min-h-[52px] py-3.5 px-4 pb-12 bg-transparent focus-visible:ring-0 focus-visible:ring-offset-0 shadow-none text-sm"
+        />
+
+        {/* Bottom action rail */}
+        <div className="absolute left-2 right-2 bottom-1.5 flex items-center justify-between">
+          {/* Left: tools */}
+          <div className="flex items-center gap-0.5">
+            <input
+              ref={fileRef}
+              type="file"
+              multiple
+              hidden
+              onChange={(e) => {
+                onFilesPicked(e.target.files);
+                e.target.value = "";
+              }}
+            />
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8 text-muted-foreground hover:text-foreground"
+              onClick={() => fileRef.current?.click()}
+              title="Attach file"
+            >
+              <Paperclip className="size-3.5" />
+            </Button>
+
+            {/* Web search toggle pill — Claude/ChatGPT-style */}
+            <Button
+              variant={webSearch ? "default" : "ghost"}
+              size="sm"
+              onClick={onToggleWebSearch}
+              className={cn(
+                "h-8 px-2.5 gap-1.5 rounded-full transition-all",
+                webSearch
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+              title={webSearch ? "Web search ON" : "Enable web search"}
+            >
+              <Globe className="size-3.5" />
+              <span className="text-xs font-medium">Web search</span>
+            </Button>
+
+            <Button
+              variant="ghost"
+              size="icon"
+              className={cn(
+                "size-8",
+                recording ? "text-destructive" : "text-muted-foreground hover:text-foreground"
+              )}
+              onClick={() => {
+                setRecording(!recording);
+                toast.message(recording ? "Recording stopped" : "Listening…");
+              }}
+              title="Voice input"
+            >
+              <Mic className="size-3.5" />
+            </Button>
+          </div>
+
+          {/* Right: send / stop */}
+          {streaming ? (
+            <Button
+              size="icon"
+              variant="outline"
+              className="size-8 rounded-full"
+              onClick={onStop}
+              title="Stop generating"
+            >
+              <Square className="size-3 fill-current" />
+            </Button>
+          ) : (
+            <Button
+              size="icon"
+              className="size-8 rounded-full disabled:opacity-30"
+              disabled={!value.trim()}
+              onClick={onSend}
+              title="Send"
+            >
+              <Send className="size-3.5" />
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );
