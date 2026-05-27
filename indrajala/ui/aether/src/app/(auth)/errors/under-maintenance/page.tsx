@@ -4,7 +4,7 @@ export default function UnderMaintenancePage() {
   return (
     <AetherErrorPage
       code="503"
-      title="Aether is recalibrating"
+      title="INDRAJĀLA is recalibrating"
       description="Scheduled maintenance is in progress. The command center will return shortly."
       accent="var(--warning)"
     />

@@ -32,7 +32,7 @@ export default function ForgotPasswordPage() {
           <div className="size-9 rounded-xl bg-gradient-to-br from-primary to-info flex items-center justify-center shadow-lg shadow-primary/20">
             <Sparkles className="size-4 text-primary-foreground" />
           </div>
-          <span className="font-semibold tracking-tight">INDRAJĀLA Aether</span>
+          <span className="font-semibold tracking-tight">INDRAJĀLA</span>
         </Link>
 
         <Card className="z-3 border-border/40">

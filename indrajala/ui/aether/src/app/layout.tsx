@@ -6,12 +6,12 @@ import { inter } from "@/lib/fonts";
 
 export const metadata: Metadata = {
   title: {
-    default: "INDRAJĀLA Aether",
-    template: "%s · INDRAJĀLA Aether",
+    default: "INDRAJĀLA",
+    template: "%s · INDRAJĀLA",
   },
   description:
     "Autonomous incident command, agentic remediation, and verifiable healing for cloud-native infrastructure.",
-  applicationName: "INDRAJĀLA Aether",
+  applicationName: "INDRAJĀLA",
   keywords: [
     "infrastructure",
     "autonomous",
