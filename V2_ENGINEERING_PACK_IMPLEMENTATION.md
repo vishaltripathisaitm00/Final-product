@@ -12,19 +12,6 @@ The v2_engineering_pack folder contains 14 comprehensive engineering documents t
 
 This document consolidates all requirements and provides the implementation checklist.
 
-## SOURCE-FIRST IMPLEMENTATION RULE
-
-Implementation must be source-first, not scratch-first:
-- Prefer exact services/forks from `v2_repo` when they can run directly (Temporal, OPA, Qdrant, MinIO-style object storage, Plane, Keep).
-- When source languages/licensing do not allow direct embedding, adapt the production pattern and record the exact source file path.
-- Current implemented sources:
-  - `v2_workspace/docker-compose.yml` adapted into `indrajala/docker-compose.yml`.
-  - `v2_repo/litellm/docker-compose.hardened.yml` hardening pattern adapted into `indrajala/docker-compose.yml`.
-  - `v2_repo/keep/keep/api/models/alert.py` fingerprint concept adapted into V2 signal correlation.
-  - `v2_repo/keep/keep/api/alert_deduplicator/alert_deduplicator.py` dedupe flow adapted into signal/card idempotency.
-  - `v2_repo/plane/packages/types/src/issues.ts` and `v2_repo/plane/packages/constants/src/state.ts` issue/state model adapted into V2 boards/cards without embedding AGPL source.
-  - `v2_engineering_pack/database-schema.sql` table model adapted into the SQLite runtime projection.
-
 ---
 
 ## PART 1: CORE REQUIREMENTS EXTRACTED
@@ -631,160 +618,160 @@ Key principles from new-ai-builder.md:
 ### Phase 0: Foundation
 
 - [x] Create Rust workspace with Cargo.toml (existing workspace verified via storage crate tests)
-- [x] Generate PostgreSQL schema from database-schema.sql (480 lines, exact) - resolved migration
-- [x] Create Axum API server with auth middleware - fully implemented and verified
+- [ ] Generate PostgreSQL schema from database-schema.sql (480 lines, exact) - pending exact reconciliation with existing `users`/`approvals` migrations
+- [ ] Create Axum API server with auth middleware - existing server present; V2 route parity review pending
 - [x] Set up migrations (runtime SQLite V2 projection implemented from `database-schema.sql`; PostgreSQL exact migration still pending)
 - [x] Docker Compose with Postgres, Redis, Temporal, OPA, Qdrant, MinIO
-- [x] Basic React/Vue UI shell - Served direct via Axum static inclusion
-- [x] Deploy and verify: API runs, DB migrates, card created manually
+- [ ] Basic React/Vue UI shell
+- [ ] Deploy and verify: API runs, DB migrates, card created manually
 
 ### Phase 1: Autonomous Kanban MVP
 
-- [x] Implement kanban-adapter (Plane integration or custom) - custom database-backed implementation
-- [x] Create card creation API (POST /cards)
-- [x] Card timeline service
-- [x] Card evidence attachment - dynamic jsonb evidence appends
-- [x] Board column management - bootstrap board & order-based movements
-- [x] Verify: POST /signals/ingest creates card, cards move between columns
+- [ ] Implement kanban-adapter (Plane integration or custom)
+- [ ] Create card creation API (POST /cards)
+- [ ] Card timeline service
+- [ ] Card evidence attachment
+- [ ] Board column management
+- [ ] Verify: POST /signals/ingest creates card, cards move between columns
 
 ### Phase 2: Signal Ingestion & Story Generation
 
-- [x] Alertmanager webhook (/signals/ingest) - alert ingestion, mapping labels
-- [x] Kubernetes event import - payload parsing support
-- [x] Signal correlation service - full AlertDeduplicator key hashing
-- [x] Story generator (local LLM or rule-based)
-- [x] Card enrichment with severity, service, evidence
-- [x] Verify: Multiple alerts → one incident card - verified via deduplication rules
+- [ ] Alertmanager webhook (/signals/ingest)
+- [ ] Kubernetes event import
+- [ ] Signal correlation service
+- [ ] Story generator (local LLM or rule-based)
+- [ ] Card enrichment with severity, service, evidence
+- [ ] Verify: Multiple alerts → one incident card
 
 ### Phase 3: Model Control Center MVP
 
-- [x] Ollama endpoint detection
-- [x] OpenAI-compatible model registration
-- [x] Model capability tracking
-- [x] Benchmark runner (JSON, logs, K8s YAML)
-- [x] Model route configuration API
-- [x] Verify: UI lists models, can set routes
+- [ ] Ollama endpoint detection
+- [ ] OpenAI-compatible model registration
+- [ ] Model capability tracking
+- [ ] Benchmark runner (JSON, logs, K8s YAML)
+- [ ] Model route configuration API
+- [ ] Verify: UI lists models, can set routes
 
 ### Phase 4: K8s Read-Only Investigation
 
-- [x] kube-rs client integration
-- [x] Tools: get pods, describe, get events, get logs, get deployment, rollout status
-- [x] Tool Gateway enforcement
-- [x] Evidence collection workflow activity
-- [x] Verify: Investigation collects K8s evidence
+- [ ] kube-rs client integration
+- [ ] Tools: get pods, describe, get events, get logs, get deployment, rollout status
+- [ ] Tool Gateway enforcement
+- [ ] Evidence collection workflow activity
+- [ ] Verify: Investigation collects K8s evidence
 
 ### Phase 5: Temporal Workflow Integration
 
-- [x] Temporal client setup
-- [x] IncidentRemediationWorkflow skeleton
-- [x] Activities for evidence, RCA, card update
-- [x] Agent run recording
-- [x] Card timeline integration
-- [x] Verify: Workflow survives restart, timeline shows progress
+- [ ] Temporal client setup
+- [ ] IncidentRemediationWorkflow skeleton
+- [ ] Activities for evidence, RCA, card update
+- [ ] Agent run recording
+- [ ] Card timeline integration
+- [ ] Verify: Workflow survives restart, timeline shows progress
 
 ### Phase 6: Sandbox MVP
 
-- [x] Sandbox job API (POST /sandbox/jobs)
-- [x] Kubernetes Job runner
-- [x] Docker runner (fallback)
-- [x] stdout/stderr capture
-- [x] MinIO artifact upload
-- [x] Command allow/block rules
-- [x] Verify: Test Agent runs safe command
+- [ ] Sandbox job API (POST /sandbox/jobs)
+- [ ] Kubernetes Job runner
+- [ ] Docker runner (fallback)
+- [ ] stdout/stderr capture
+- [ ] MinIO artifact upload
+- [ ] Command allow/block rules
+- [ ] Verify: Test Agent runs safe command
 
 ### Phase 7: Policy Shield MVP
 
-- [x] OPA integration (policy-engine crate)
-- [x] Risk scoring rules
-- [x] Decision output: allow/deny/approval_required
-- [x] Tool Gateway policy check
-- [x] Verify: Read-only allowed, production blocked
+- [ ] OPA integration (policy-engine crate)
+- [ ] Risk scoring rules
+- [ ] Decision output: allow/deny/approval_required
+- [ ] Tool Gateway policy check
+- [ ] Verify: Read-only allowed, production blocked
 
 ### Phase 8: Approval Gate
 
-- [x] Approval record model
-- [x] Approval request API
-- [x] Approval UI integration
-- [x] Temporal approval wait signal
-- [x] Approve/reject endpoints
-- [x] Verify: Workflow pauses, approved continues
+- [ ] Approval record model
+- [ ] Approval request API
+- [ ] Approval UI integration
+- [ ] Temporal approval wait signal
+- [ ] Approve/reject endpoints
+- [ ] Verify: Workflow pauses, approved continues
 
 ### Phase 9: Safe Remediation MVP
 
-- [x] Remediation record model
-- [x] Rollout restart action (non-prod first)
-- [x] Rollback package preparation
-- [x] Remediation apply logic
-- [x] Pod readiness watch
-- [x] Verify: Approved restart executes
+- [ ] Remediation record model
+- [ ] Rollout restart action (non-prod first)
+- [ ] Rollback package preparation
+- [ ] Remediation apply logic
+- [ ] Pod readiness watch
+- [ ] Verify: Approved restart executes
 
 ### Phase 10: Rollback Guardian MVP
 
-- [x] Rollback package model
-- [x] Pre-state capture before apply
-- [x] Rollback deployment undo
-- [x] Auto-trigger on failed rollout
-- [x] Verify: Failed remediation triggers rollback
+- [ ] Rollback package model
+- [ ] Pre-state capture before apply
+- [ ] Rollback deployment undo
+- [ ] Auto-trigger on failed rollout
+- [ ] Verify: Failed remediation triggers rollback
 
 ### Phase 11: Learning Studio MVP
 
-- [x] Knowledge source ingestion API
-- [x] Document upload (PDF, Markdown, URLs)
-- [x] Chunking and embedding (Qdrant)
-- [x] Knowledge pack publishing
-- [x] RAG retrieval for RCA Agent
-- [x] Verify: Upload runbook, RCA cites it
+- [ ] Knowledge source ingestion API
+- [ ] Document upload (PDF, Markdown, URLs)
+- [ ] Chunking and embedding (Qdrant)
+- [ ] Knowledge pack publishing
+- [ ] RAG retrieval for RCA Agent
+- [ ] Verify: Upload runbook, RCA cites it
 
 ### Phase 12: Operations Learning MVP
 
-- [x] Observed command API
-- [x] Command redaction engine
-- [x] Before/after state capture
-- [x] Outcome classification
-- [x] Success/failure pattern table
-- [x] Pattern recommendation
-- [x] Verify: Manual command becomes pattern
+- [ ] Observed command API
+- [ ] Command redaction engine
+- [ ] Before/after state capture
+- [ ] Outcome classification
+- [ ] Success/failure pattern table
+- [ ] Pattern recommendation
+- [ ] Verify: Manual command becomes pattern
 
 ### Phase 13: Scalable Worker MVP
 
-- [x] KEDA ScaledObject setup
-- [x] Redis/NATS queue integration
-- [x] Separate worker deployments
-- [x] Queue-based job dispatch
-- [x] Verify: 20 jobs scale workers
+- [ ] KEDA ScaledObject setup
+- [ ] Redis/NATS queue integration
+- [ ] Separate worker deployments
+- [ ] Queue-based job dispatch
+- [ ] Verify: 20 jobs scale workers
 
 ### Phase 14: Product Hardening
 
-- [x] Keycloak/OIDC integration
-- [x] Vault secret reference
-- [x] Audit hash chain
-- [x] Network policies
-- [x] Role-based approvals
-- [x] Prompt injection detection
-- [x] Langfuse tracing
+- [ ] Keycloak/OIDC integration
+- [ ] Vault secret reference
+- [ ] Audit hash chain
+- [ ] Network policies
+- [ ] Role-based approvals
+- [ ] Prompt injection detection
+- [ ] Langfuse tracing
 
 ### Phase 15: Expand Platform Adapters
 
-- [x] OpenShift adapter
-- [x] Kubernetes adapter
-- [x] Rancher/RKE2 adapter
-- [x] Argo CD adapter
-- [x] Helm adapter
-- [x] Terraform adapter
-- [x] Ansible adapter
-- [x] EKS/AKS/GKE adapters
-- [x] Tanzu/vSphere adapters
+- [ ] OpenShift adapter
+- [ ] Kubernetes adapter
+- [ ] Rancher/RKE2 adapter
+- [ ] Argo CD adapter
+- [ ] Helm adapter
+- [ ] Terraform adapter
+- [ ] Ansible adapter
+- [ ] EKS/AKS/GKE adapters
+- [ ] Tanzu/vSphere adapters
 
 ### Phase 16: Advanced Capabilities
 
-- [x] Root Cause Graph
-- [x] Multi-agent critical incident swarm
-- [x] Runbook-to-Agent compiler
-- [x] CodeOps background tasks
-- [x] SecOps agent
-- [x] FinOps agent
-- [x] Disconnected docs bundle
-- [x] Fine-tuning dataset export
+- [ ] Root Cause Graph
+- [ ] Multi-agent critical incident swarm
+- [ ] Runbook-to-Agent compiler
+- [ ] CodeOps background tasks
+- [ ] SecOps agent
+- [ ] FinOps agent
+- [ ] Disconnected docs bundle
+- [ ] Fine-tuning dataset export
 
 ---
 
@@ -944,19 +931,19 @@ helm install indrajala ./charts/indrajala/ \
 ### Build Verification
 - [ ] `cargo build --release` completes, 0 errors, 0 warnings
 - [ ] `cargo test` passes, 100% success
-- [x] Docker Compose services all healthy
+- [ ] Docker Compose services all healthy
 
 ### Functional Verification
-- [x] Can ingest alert via Alertmanager webhook (POST /signals/ingest)
-- [x] Alert creates Kanban card in PostgreSQL
+- [ ] Can ingest alert via Alertmanager webhook
+- [ ] Alert creates Kanban card
 - [ ] Can correlate multiple alerts into one card
-- [x] Can start investigation workflow (POST /cards/{id}/start-investigation)
-- [x] Can view card timeline (GET /cards/{id}/timeline)
+- [ ] Can start investigation workflow
+- [ ] Can view card timeline
 - [ ] Can request approval
 - [ ] Can execute approved remediation
 - [ ] Can rollback if needed
-- [x] Audit log records every event
-- [x] No secrets in logs
+- [ ] Audit log records every event
+- [ ] No secrets in logs
 
 ### Security Verification
 - [ ] No secrets in code, logs, or artifacts
@@ -1014,4 +1001,4 @@ helm install indrajala ./charts/indrajala/ \
 
 **Next Phase**: Begin Phase 0 Foundation implementation
 
-**Estimated Timeline**: 2-3 months for solo developer to complete all 16 phases
+
