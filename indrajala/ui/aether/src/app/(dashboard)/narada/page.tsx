@@ -32,6 +32,10 @@ import {
   Brain,
   Cpu,
   ShieldCheck,
+  Globe,
+  Square,
+  X,
+  FileText,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -842,16 +846,27 @@ function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {
 }
 
 /* Single message rendering */
-function Message({ message }: { message: ChatMessage }) {
-  const [reasoningOpen, setReasoningOpen] = React.useState(true);
+function Message({
+  message,
+  onRegenerate,
+}: {
+  message: ChatMessage;
+  onRegenerate?: () => void;
+}) {
+  const [reasoningOpen, setReasoningOpen] = React.useState(false);
   const isUser = message.role === "user";
+
+  // Compute reasoning duration label
+  const reasoningSecs = message.reasoning
+    ? Math.max(1, Math.round(message.reasoning.length / 80))
+    : 0;
 
   if (isUser) {
     return (
       <motion.div
         initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
-        className="flex justify-end"
+        className="flex justify-end group"
       >
         <div className="max-w-[80%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-primary text-primary-foreground shadow-sm">
           <p className="text-sm whitespace-pre-wrap leading-relaxed optical">{message.content}</p>
@@ -864,7 +879,7 @@ function Message({ message }: { message: ChatMessage }) {
     <motion.div
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
-      className="flex gap-3"
+      className="flex gap-3 group"
     >
       <Avatar className="size-7 shrink-0">
         <AvatarFallback className="bg-gradient-to-br from-primary to-info text-primary-foreground text-[10px]">
@@ -872,37 +887,49 @@ function Message({ message }: { message: ChatMessage }) {
         </AvatarFallback>
       </Avatar>
       <div className="flex-1 min-w-0 space-y-2">
-        
-        {/* Swarm reasoning details */}
+
+        {/* Claude-style "Thinking" reasoning block */}
         {message.reasoning && (
           <div className="space-y-1.5">
             <button
               onClick={() => setReasoningOpen(!reasoningOpen)}
-              className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-lg border bg-muted/30 hover:bg-muted/60 px-2.5 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors group/think"
             >
               <motion.span
                 animate={{ rotate: reasoningOpen ? 90 : 0 }}
                 transition={{ duration: 0.15 }}
+                className="inline-block"
               >
                 ▸
               </motion.span>
-              <Brain className="size-3 text-primary animate-pulse" />
-              <span>
-                {message.streaming && message.reasoning.length < 60
-                  ? "Swarm Reasoning…"
-                  : `Swarm thoughts · completed`}
-              </span>
+              {message.streaming && message.reasoning.length < 80 ? (
+                <>
+                  <Brain className="size-3 text-primary" />
+                  <span className="inline-flex items-center gap-1">
+                    Thinking
+                    <motion.span
+                      animate={{ opacity: [0.2, 1, 0.2] }}
+                      transition={{ duration: 1.2, repeat: Infinity }}
+                    >…</motion.span>
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Brain className="size-3" />
+                  <span>Thought for {reasoningSecs}s</span>
+                </>
+              )}
             </button>
-            <AnimatePresence initial={true}>
+            <AnimatePresence initial={false}>
               {reasoningOpen && message.reasoning && (
                 <motion.div
                   initial={{ height: 0, opacity: 0 }}
                   animate={{ height: "auto", opacity: 1 }}
                   exit={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.2 }}
+                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
                   className="overflow-hidden"
                 >
-                  <div className="rounded-lg border-l-2 border-primary/40 bg-muted/30 px-3 py-2 text-xs italic text-muted-foreground whitespace-pre-wrap leading-relaxed font-mono">
+                  <div className="rounded-lg border-l-2 border-primary/40 bg-muted/20 px-3.5 py-2.5 text-xs italic text-muted-foreground whitespace-pre-wrap leading-relaxed font-mono">
                     {message.reasoning}
                   </div>
                 </motion.div>
@@ -911,69 +938,97 @@ function Message({ message }: { message: ChatMessage }) {
           </div>
         )}
 
-        {/* Node context banner */}
-        {(message.providerUsed || message.modelUsed) && (
-          <div className="flex items-center gap-2 pt-0.5 pb-1">
-            <Badge variant="outline" className="text-[10px] font-mono h-5 bg-background/50 text-muted-foreground">
-              Node: {message.providerUsed}
-            </Badge>
-            <Badge variant="outline" className="text-[10px] font-mono h-5 bg-background/50 text-muted-foreground">
-              Model: {message.modelUsed}
+        {/* Web search citations chip (if any) */}
+        {message.toolCalls?.some((tc) => tc.name === "web_search") && (
+          <div className="flex items-center gap-2 flex-wrap text-[11px]">
+            <Badge variant="outline" className="h-5 gap-1 font-mono">
+              <Globe className="size-3" />
+              {message.toolCalls.filter((tc) => tc.name === "web_search").length} web source{message.toolCalls.filter((tc) => tc.name === "web_search").length > 1 ? "s" : ""}
             </Badge>
           </div>
         )}
 
-        {/* Tool calls */}
-        {message.toolCalls?.map((tc, i) => (
-          <div
-            key={i}
-            className="rounded-lg border bg-card/50 px-3 py-2 text-xs space-y-1"
-          >
-            <div className="flex items-center gap-1.5 text-muted-foreground font-mono uppercase tracking-wider text-[10px]">
-              <Cpu className="size-3" />
-              {tc.name}
+        {/* Tool calls (non web_search) */}
+        {message.toolCalls
+          ?.filter((tc) => tc.name !== "web_search")
+          .map((tc, i) => (
+            <div
+              key={i}
+              className="rounded-lg border bg-card/50 px-3 py-2 text-xs space-y-1"
+            >
+              <div className="flex items-center gap-1.5 text-muted-foreground font-mono uppercase tracking-wider text-[10px]">
+                <Cpu className="size-3" />
+                {tc.name}
+              </div>
+              <code className="block text-[11px] text-foreground/80">{tc.args}</code>
             </div>
-            <code className="block text-[11px] text-foreground/80">{tc.args}</code>
-          </div>
-        ))}
+          ))}
 
-        {/* Assistant Content response */}
-        <div className="prose prose-sm dark:prose-invert max-w-none">
-          <div className="text-sm whitespace-pre-wrap leading-relaxed optical text-foreground/95">
-            {message.content}
+        {/* Assistant content — full markdown rendering */}
+        {message.content ? (
+          <div className="relative">
+            <MarkdownRenderer content={message.content} />
             {message.streaming && (
               <motion.span
-                className="inline-block w-1.5 h-4 bg-primary ml-0.5 align-middle"
+                className="inline-block w-1.5 h-3.5 bg-primary ml-0.5 align-middle"
                 animate={{ opacity: [1, 0.2, 1] }}
                 transition={{ duration: 0.8, repeat: Infinity }}
               />
             )}
           </div>
-        </div>
+        ) : message.streaming ? (
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="size-1.5 rounded-full bg-primary animate-pulse" />
+            <span>Composing reply…</span>
+          </div>
+        ) : null}
 
-        {/* Action icons */}
-        {!message.streaming && (
-          <div className="flex items-center gap-0.5 pt-1.5">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-7"
-              onClick={() => {
-                navigator.clipboard.writeText(message.content);
-                toast.success("Copied to clipboard");
-              }}
-            >
-              <Copy className="size-3" />
-            </Button>
-            <Button variant="ghost" size="icon" className="size-7">
-              <RefreshCw className="size-3" />
-            </Button>
-            <Button variant="ghost" size="icon" className="size-7">
-              <ThumbsUp className="size-3" />
-            </Button>
-            <Button variant="ghost" size="icon" className="size-7">
-              <ThumbsDown className="size-3" />
-            </Button>
+        {/* Provenance + actions */}
+        {!message.streaming && message.content && (
+          <div className="flex items-center justify-between gap-2 pt-2 opacity-0 group-hover:opacity-100 transition-opacity">
+            <div className="flex items-center gap-1.5">
+              {message.modelUsed && (
+                <Badge variant="outline" className="text-[10px] font-mono h-5 px-1.5">
+                  {message.modelUsed}
+                </Badge>
+              )}
+              {message.providerUsed && (
+                <span className="text-[10px] text-muted-foreground font-mono">
+                  via {message.providerUsed}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-0.5">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-7"
+                onClick={() => {
+                  navigator.clipboard.writeText(message.content);
+                  toast.success("Copied");
+                }}
+                title="Copy"
+              >
+                <Copy className="size-3" />
+              </Button>
+              {onRegenerate && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-7"
+                  onClick={onRegenerate}
+                  title="Regenerate"
+                >
+                  <RefreshCw className="size-3" />
+                </Button>
+              )}
+              <Button variant="ghost" size="icon" className="size-7" title="Good response">
+                <ThumbsUp className="size-3" />
+              </Button>
+              <Button variant="ghost" size="icon" className="size-7" title="Bad response">
+                <ThumbsDown className="size-3" />
+              </Button>
+            </div>
           </div>
         )}
       </div>
