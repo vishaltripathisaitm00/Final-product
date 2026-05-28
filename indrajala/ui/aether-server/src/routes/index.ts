@@ -2210,12 +2210,23 @@ After </think>, give your actual answer directly and naturally. Do not mention t
         }
 
         res.write(`data: ${JSON.stringify({ type: "meta", provider, model: modelToUse })}\n\n`);
-        res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Connection established. Streaming response from ${provider.toUpperCase()}...` })}\n\n`);
         if (res.flush) res.flush();
 
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
+
+        // ThinkParser routes <think>...</think> blocks to reasoning events, rest to token events
+        const parser = new ThinkParser(
+          (text) => {
+            res.write(`data: ${JSON.stringify({ type: "reasoning", token: text })}\n\n`);
+            if (res.flush) res.flush();
+          },
+          (text) => {
+            res.write(`data: ${JSON.stringify({ type: "token", token: text })}\n\n`);
+            if (res.flush) res.flush();
+          },
+        );
 
         while (true) {
           const { value, done } = await reader.read();
@@ -2243,10 +2254,7 @@ After </think>, give your actual answer directly and naturally. Do not mention t
                 try {
                   const json = JSON.parse(dataStr);
                   const token = json.choices?.[0]?.delta?.content || "";
-                  if (token) {
-                    res.write(`data: ${JSON.stringify({ type: "token", token })}\n\n`);
-                    if (res.flush) res.flush();
-                  }
+                  if (token) parser.push(token);
                 } catch {}
               }
             } else if (provider === "anthropic") {
@@ -2254,9 +2262,7 @@ After </think>, give your actual answer directly and naturally. Do not mention t
                 try {
                   const json = JSON.parse(cleanLine.slice(6));
                   if (json.type === "content_block_delta" && json.delta?.text) {
-                    const token = json.delta.text;
-                    res.write(`data: ${JSON.stringify({ type: "token", token })}\n\n`);
-                    if (res.flush) res.flush();
+                    parser.push(json.delta.text);
                   }
                 } catch {}
               }
@@ -2268,15 +2274,13 @@ After </think>, give your actual answer directly and naturally. Do not mention t
               try {
                 const json = JSON.parse(jsonStr.trim());
                 const token = json.candidates?.[0]?.content?.parts?.[0]?.text || "";
-                if (token) {
-                  res.write(`data: ${JSON.stringify({ type: "token", token })}\n\n`);
-                  if (res.flush) res.flush();
-                }
+                if (token) parser.push(token);
               } catch {}
             }
           }
         }
 
+        parser.flush(); // Emit any remaining buffered content
         success = true;
         break; // Successfully streamed! Break out of provider chain.
       } catch (err) {
