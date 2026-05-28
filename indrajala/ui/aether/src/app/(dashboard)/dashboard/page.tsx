@@ -126,7 +126,7 @@ export default function DashboardPage() {
           sparklineData={spark(3)}
           description="Swarm roles currently executing. Idle agents are warm and ready to dispatch immediately."
           breakdown={
-            agents.data?.agents.map((a) => ({
+            agents.data?.agents?.map((a) => ({
               label: a.role,
               value: a.status,
               accent: a.status === "running" ? "var(--success)" : "var(--muted-foreground)",
@@ -142,7 +142,7 @@ export default function DashboardPage() {
           sparklineData={spark(4)}
           description="Models routable from the inference layer. Local-first; cloud providers honor privacy tier."
           breakdown={
-            models.data?.models.slice(0, 5).map((m) => ({
+            models.data?.models?.slice(0, 5).map((m) => ({
               label: m.display_name ?? m.model_name,
               value: m.supports_tools ? "agentic" : "chat",
               accent: m.supports_tools ? "var(--primary)" : "var(--muted-foreground)",
@@ -160,12 +160,12 @@ export default function DashboardPage() {
         <div className="grid gap-6 grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 place-items-center">
           <Gauge
             label="Resolve rate"
-            value={totalAgents > 0 ? (cards.data?.cards.length
-              ? (cards.data.cards.filter((c) => c.status === "closed").length / cards.data.cards.length)
+            value={totalAgents > 0 ? ((cards.data?.cards?.length ?? 0) > 0
+              ? ((cards.data?.cards?.filter((c) => c.status === "closed").length ?? 0) / (cards.data?.cards?.length ?? 1))
               : 1) : 1}
             description="Share of cards that reached closed status across the visible window. Higher is better; below 60% indicates the swarm is falling behind."
             breakdown={[
-              { label: "Closed", value: cards.data?.cards.filter((c) => c.status === "closed").length ?? 0, accent: "var(--success)" },
+              { label: "Closed", value: cards.data?.cards?.filter((c) => c.status === "closed").length ?? 0, accent: "var(--success)" },
               { label: "Open",   value: openCards, accent: "var(--info)" },
             ]}
           />
@@ -184,7 +184,7 @@ export default function DashboardPage() {
             value={totalAgents > 0 ? activeAgents / totalAgents : 0}
             description="Fraction of agents currently running. High sustained load may suggest you need more agent capacity."
             breakdown={
-              agents.data?.agents.map((a) => ({
+              agents.data?.agents?.map((a) => ({
                 label: a.role,
                 value: a.status,
                 accent: a.status === "running" ? "var(--success)" : "var(--muted-foreground)",
@@ -206,12 +206,12 @@ export default function DashboardPage() {
           />
           <Gauge
             label="Risk pressure"
-            value={Math.min(1, (criticalCards * 0.4 + (cards.data?.cards.filter((c) => c.severity === "high").length ?? 0) * 0.15) / 5)}
+            value={Math.min(1, (criticalCards * 0.4 + (cards.data?.cards?.filter((c) => c.severity === "high").length ?? 0) * 0.15) / 5)}
             accent="var(--warning)"
             description="Composite of critical + high cards weighted by severity. Lower is better; spikes warrant attention."
             breakdown={[
-              { label: "Critical (×0.4)", value: criticalCards,                                                       accent: "var(--destructive)" },
-              { label: "High (×0.15)",    value: cards.data?.cards.filter((c) => c.severity === "high").length ?? 0,  accent: "var(--warning)" },
+              { label: "Critical (×0.4)", value: criticalCards,                                                        accent: "var(--destructive)" },
+              { label: "High (×0.15)",    value: cards.data?.cards?.filter((c) => c.severity === "high").length ?? 0,  accent: "var(--warning)" },
             ]}
           />
         </div>
@@ -268,7 +268,7 @@ export default function DashboardPage() {
               </div>
             ) : (
               <ul className="space-y-1.5">
-                {agents.data?.agents.map((a, i) => (
+                {(agents.data?.agents ?? []).map((a, i) => (
                   <motion.li
                     key={a.role}
                     initial={{ opacity: 0, x: -8 }}
