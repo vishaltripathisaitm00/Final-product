@@ -43,12 +43,12 @@ export default function DashboardPage() {
   const models = useModels();
   const patterns = useLearningPatterns();
 
-  const openCards = cards.data?.cards.filter((c) => c.status !== "closed").length ?? 0;
-  const criticalCards = cards.data?.cards.filter((c) => c.severity === "critical").length ?? 0;
-  const activeAgents = agents.data?.agents.filter((a) => a.status === "running").length ?? 0;
-  const totalAgents = agents.data?.agents.length ?? 0;
-  const modelCount = models.data?.models.length ?? 0;
-  const patternCount = patterns.data?.patterns.length ?? 0;
+  const openCards = cards.data?.cards?.filter((c) => c.status !== "closed").length ?? 0;
+  const criticalCards = cards.data?.cards?.filter((c) => c.severity === "critical").length ?? 0;
+  const activeAgents = agents.data?.agents?.filter((a) => a.status === "running").length ?? 0;
+  const totalAgents = agents.data?.agents?.length ?? 0;
+  const modelCount = models.data?.models?.length ?? 0;
+  const patternCount = patterns.data?.patterns?.length ?? 0;
 
   const spark = (seed: number) =>
     Array.from({ length: 18 }, (_, i) =>

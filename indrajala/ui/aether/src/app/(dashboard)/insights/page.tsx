@@ -35,10 +35,10 @@ export default function InsightsPage() {
   const agents = useAgents();
   const patterns = useLearningPatterns();
 
-  const totalCards = cards.data?.cards.length ?? 0;
-  const closedCards = cards.data?.cards.filter((c) => c.status === "closed").length ?? 0;
+  const totalCards = cards.data?.cards?.length ?? 0;
+  const closedCards = cards.data?.cards?.filter((c) => c.status === "closed").length ?? 0;
   const resolveRate = totalCards > 0 ? Math.round((closedCards / totalCards) * 100) : 0;
-  const activeAgents = agents.data?.agents.filter((a) => a.status === "running").length ?? 0;
+  const activeAgents = agents.data?.agents?.filter((a) => a.status === "running").length ?? 0;
 
   // Severity breakdown for pie
   const sevCount = (cards.data?.cards ?? []).reduce<Record<string, number>>(
