@@ -297,7 +297,18 @@ export default function NaradaPage() {
         return true; 
       }
 
-      onReasoning("Routing request to BFF AI streaming engine...");
+      // Detect command prompts to enable tool-use in BFF
+      const TOOL_CMD_RE = /^\s*(kubectl|helm|k9s|bash|sh|docker|podman|curl|wget|git|terraform|ansible|python3?|node)\s+/i;
+      const isCommand = TOOL_CMD_RE.test(prompt);
+      if (isCommand) {
+        onReasoning(`Command detected — routing to agentic sandbox executor...`);
+      } else {
+        onReasoning("Routing request to BFF AI streaming engine...");
+      }
+
+      const storedSessionId = typeof window !== "undefined"
+        ? window.localStorage.getItem("aether.sandbox.session") ?? undefined
+        : undefined;
 
       const response = await fetch(`/api/v1/ai/chat-stream`, {
         method: "POST",
@@ -309,6 +320,8 @@ export default function NaradaPage() {
           prompt,
           selectedModel,
           webSearch,
+          toolUse: isCommand,
+          sessionId: storedSessionId,
           vaultKeys,
           vaultEnabled,
           vaultModels,
@@ -352,8 +365,18 @@ export default function NaradaPage() {
               } else if (data.type === "meta") {
                 onMeta(data.provider, data.model);
               } else if (data.type === "tool_call") {
-                // SRE tool call event
-                onReasoning(`Executing ground tool query: ${data.name} -> "${data.args}"...`);
+                onReasoning(`⚙ Tool: ${data.name}${data.args ? ` → ${String(data.args).slice(0, 120)}` : ""}`);
+              } else if (data.type === "tool_result") {
+                // Persist sandbox session so subsequent commands reuse it
+                if (data.session_id && typeof window !== "undefined") {
+                  window.localStorage.setItem("aether.sandbox.session", String(data.session_id));
+                }
+                if (data.error) {
+                  onReasoning(`⚠ Tool error: ${String(data.error)}`);
+                } else {
+                  const preview = String(data.stdout ?? "").slice(0, 300);
+                  onReasoning(`✓ Exit ${data.exit_code ?? 0}${preview ? `\n${preview}` : ""}`);
+                }
               } else if (data.type === "error") {
                 throw new Error(data.detail || "Server stream pipeline error.");
               }
