@@ -908,11 +908,9 @@ function Message({
       animate={{ opacity: 1, y: 0 }}
       className="flex gap-3 group"
     >
-      <Avatar className="size-7 shrink-0">
-        <AvatarFallback className="bg-gradient-to-br from-primary to-info text-primary-foreground text-[10px]">
-          <Sparkles className="size-3.5" />
-        </AvatarFallback>
-      </Avatar>
+      <div className="size-7 rounded-full bg-gradient-to-br from-primary/15 to-info/15 border border-primary/25 flex items-center justify-center overflow-hidden shrink-0 shadow-[0_0_8px_rgba(14,165,233,0.15)]">
+        <Logo size={18} />
+      </div>
       <div className="flex-1 min-w-0 space-y-2">
 
         {/* Claude-style "Thinking" reasoning block */}

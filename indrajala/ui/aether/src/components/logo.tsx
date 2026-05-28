@@ -81,69 +81,76 @@ export function Logo({
         </defs>
 
         <g transform="translate(50,50)">
-          {/* Outer rotating lattice */}
-          <g style={{ animation: "aurora-spin 120s linear infinite reverse" }}>
-            <circle r="44" fill="none" stroke={`url(#${linearGradId})`} strokeWidth="0.8" strokeDasharray="3 5" opacity={0.4} />
+          {/* Outer rotating guide mesh */}
+          <g style={{ animation: "aurora-spin 90s linear infinite" }}>
+            <circle r="42" fill="none" stroke={`url(#${linearGradId})`} strokeWidth="0.6" strokeDasharray="4 6" opacity={0.25} />
+            <circle r="32" fill="none" stroke={`url(#${linearGradId})`} strokeWidth="0.4" strokeDasharray="2 3" opacity={0.2} />
           </g>
-          {/* Glowing geometry rings */}
-          <g style={{ animation: "aurora-spin 80s linear infinite" }}>
-            <circle r="38" fill="none" stroke={`url(#${linearGradId})`} strokeWidth="1.2" opacity={0.6} filter={`url(#${filterGId})`} />
-            <circle r="38" fill="none" stroke={`url(#${linearGradId})`} strokeWidth="0.5" opacity={0.8} />
+
+          {/* Indra's Net: Connected lines / Network topology graph */}
+          <g style={{ animation: "aurora-spin 45s linear infinite" }} filter={`url(#${filterGId})`}>
+            {/* Outer Hexagon connections */}
+            <polygon points="32,0 16,27.71 -16,27.71 -32,0 -16,-27.71 16,-27.71" fill="none" stroke={`url(#${linearGradId})`} strokeWidth="1.2" opacity={0.6} />
+            
+            {/* Inner diagonal connections (Net lattice) */}
+            <line x1="32" y1="0" x2="-32" y2="0" stroke={`url(#${linearGradId})`} strokeWidth="0.8" opacity={0.4} />
+            <line x1="16" y1="27.71" x2="-16" y2="-27.71" stroke={`url(#${linearGradId})`} strokeWidth="0.8" opacity={0.4} />
+            <line x1="-16" y1="27.71" x2="16" y2="-27.71" stroke={`url(#${linearGradId})`} strokeWidth="0.8" opacity={0.4} />
+            <line x1="32" y1="0" x2="-16" y2="27.71" stroke={`url(#${linearGradId})`} strokeWidth="0.6" opacity={0.35} />
+            <line x1="-32" y1="0" x2="16" y2="-27.71" stroke={`url(#${linearGradId})`} strokeWidth="0.6" opacity={0.35} />
+            <line x1="16" y1="27.71" x2="-32" y2="0" stroke={`url(#${linearGradId})`} strokeWidth="0.6" opacity={0.35} />
+            <line x1="-16" y1="27.71" x2="32" y2="0" stroke={`url(#${linearGradId})`} strokeWidth="0.6" opacity={0.35} />
+            
+            {/* Star mesh connections */}
+            <polygon points="32,0 -16,27.71 -16,-27.71" fill="none" stroke={`url(#${linearGradId})`} strokeWidth="0.6" opacity={0.3} />
+            <polygon points="-32,0 16,27.71 16,-27.71" fill="none" stroke={`url(#${linearGradId})`} strokeWidth="0.6" opacity={0.3} />
+
+            {/* Glowing vertices / Node points */}
+            <circle cx="32" cy="0" r="2.5" fill="#fff" />
+            <circle cx="16" cy="27.71" r="2.5" fill="var(--sigil-mint)" />
+            <circle cx="-16" cy="27.71" r="2.5" fill="var(--sigil-sky)" />
+            <circle cx="-32" cy="0" r="2.5" fill="#fff" />
+            <circle cx="-16" cy="-27.71" r="2.5" fill="var(--sigil-violet)" />
+            <circle cx="16" cy="-27.71" r="2.5" fill="var(--sigil-sky)" />
           </g>
-          {/* Counter-rotating sacred diamonds */}
-          <g style={{ animation: "aurora-spin 60s linear infinite reverse" }}>
-            <rect x="-27" y="-27" width="54" height="54" rx="9" fill="none" stroke={`url(#${linearGradId})`} strokeWidth="1.5" opacity={0.75} />
-          </g>
-          <g style={{ animation: "aurora-spin 40s linear infinite" }}>
-            <rect x="-27" y="-27" width="54" height="54" rx="9" fill="none" stroke={`url(#${linearGradId})`} strokeWidth="0.8" opacity={0.4} transform="rotate(45)" />
-          </g>
-          {/* Internal hexagonal pulse */}
-          <g style={{ animation: "aurora-spin 30s linear infinite reverse" }}>
-            <polygon
-              points="0,-20 17.5,-10 17.5,10 0,20 -17.5,10 -17.5,-10"
-              fill="none"
-              stroke={`url(#${linearGradId})`}
-              strokeWidth="0.7"
-              opacity={0.5}
-            />
+
+          {/* Core Hub Ring */}
+          <g style={{ animation: "aurora-spin 25s linear infinite reverse" }}>
+            <circle r="12" fill="none" stroke={`url(#${linearGradId})`} strokeWidth="0.8" strokeDasharray="3 3" opacity={0.5} />
           </g>
         </g>
 
-        {/* Core breathing singularity */}
+        {/* Core breathing cluster singularity */}
         <g transform="translate(50,50)" filter={`url(#${filterG2Id})`}>
           <motion.circle
-            r={7.5}
+            r={6}
             fill={`url(#${radialGradId})`}
-            animate={{ r: [7.5, 9.5, 7.5], opacity: [0.8, 1, 0.8] }}
-            transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
+            animate={{ r: [6, 8, 6], opacity: [0.8, 1, 0.8] }}
+            transition={{ duration: 2.5, repeat: Infinity, ease: "easeInOut" }}
           />
         </g>
         <g transform="translate(50,50)">
           <motion.circle
-            r={3.5}
+            r={2.8}
             fill="#fff"
-            animate={{ scale: [1, 1.25, 1], opacity: [0.9, 1, 0.9] }}
-            transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut" }}
+            animate={{ scale: [1, 1.3, 1], opacity: [0.9, 1, 0.9] }}
+            transition={{ duration: 1.25, repeat: Infinity, ease: "easeInOut" }}
           />
         </g>
 
-        {/* Orbiting particles */}
+        {/* Pulsing sub-orbital node particles */}
         <g transform="translate(50,50)">
-          <g style={{ animation: "aurora-spin 16s linear infinite" }}>
-            <circle cx="41" cy="0" r="2.8" fill="var(--sigil-sky)" filter={`url(#${filterGId})`} />
-            <circle cx="41" cy="0" r="1" fill="#fff" />
+          <g style={{ animation: "aurora-spin 12s linear infinite" }}>
+            <circle cx="38" cy="0" r="2.2" fill="var(--sigil-sky)" filter={`url(#${filterGId})`} />
+            <circle cx="38" cy="0" r="0.8" fill="#fff" />
           </g>
-          <g style={{ animation: "aurora-spin 24s linear infinite reverse" }}>
-            <circle cx="0" cy="41" r="2.2" fill="var(--sigil-violet)" filter={`url(#${filterGId})`} />
-            <circle cx="0" cy="41" r="0.8" fill="#fff" />
+          <g style={{ animation: "aurora-spin 18s linear infinite reverse" }}>
+            <circle cx="0" cy="38" r="2.0" fill="var(--sigil-mint)" filter={`url(#${filterGId})`} />
+            <circle cx="0" cy="38" r="0.7" fill="#fff" />
           </g>
-          <g style={{ animation: "aurora-spin 19s linear infinite" }}>
-            <circle cx="-35" cy="0" r="1.8" fill="var(--sigil-mint)" filter={`url(#${filterGId})`} />
-            <circle cx="-35" cy="0" r="0.6" fill="#fff" />
-          </g>
-          <g style={{ animation: "aurora-spin 28s linear infinite reverse" }}>
-            <circle cx="0" cy="-35" r="1.6" fill="var(--sigil-violet)" filter={`url(#${filterGId})`} />
-            <circle cx="0" cy="-35" r="0.6" fill="#fff" />
+          <g style={{ animation: "aurora-spin 14s linear infinite" }}>
+            <circle cx="-38" cy="0" r="1.8" fill="var(--sigil-violet)" filter={`url(#${filterGId})`} />
+            <circle cx="-38" cy="0" r="0.6" fill="#fff" />
           </g>
         </g>
       </svg>
