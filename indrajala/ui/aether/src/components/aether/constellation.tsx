@@ -73,38 +73,43 @@ export function AetherConstellation() {
   const patterns = useLearningPatterns();
   const isAlive = health.data?.status === "healthy";
 
-  const activeCount = agents.data?.agents.filter((a) => a.status === "running").length ?? 0;
+  const agentList    = agents.data?.agents   ?? [];
+  const cardList     = cards.data?.cards     ?? [];
+  const modelList    = models.data?.models   ?? [];
+  const patternList  = patterns.data?.patterns ?? [];
+
+  const activeCount = agentList.filter((a) => a.status === "running").length;
   const corePulse = isAlive ? (activeCount > 0 ? 0.6 : 0.3) : 0;
 
   // Live counts per domain — supplied to each moon's hover popover
   const liveStats: Record<string, { primary: string; secondary: string; status: string }> = {
     cards: {
-      primary: `${cards.data?.cards.length ?? 0} cards`,
-      secondary: `${cards.data?.cards.filter((c) => c.status !== "closed").length ?? 0} open`,
-      status: (cards.data?.cards.filter((c) => c.severity === "critical").length ?? 0) > 0 ? "critical" : "ok",
+      primary: `${cardList.length} cards`,
+      secondary: `${cardList.filter((c) => c.status !== "closed").length} open`,
+      status: cardList.filter((c) => c.severity === "critical").length > 0 ? "critical" : "ok",
     },
     agents: {
-      primary: `${agents.data?.agents.length ?? 0} agents`,
+      primary: `${agentList.length} agents`,
       secondary: `${activeCount} running`,
       status: activeCount > 0 ? "active" : "idle",
     },
     approvals: {
-      primary: `${cards.data?.cards.filter((c) => c.status === "awaiting_approval").length ?? 0} pending`,
+      primary: `${cardList.filter((c) => c.status === "awaiting_approval").length} pending`,
       secondary: "human-in-the-loop",
-      status: (cards.data?.cards.filter((c) => c.status === "awaiting_approval").length ?? 0) > 0 ? "needs review" : "clear",
+      status: cardList.filter((c) => c.status === "awaiting_approval").length > 0 ? "needs review" : "clear",
     },
     sandbox: {
-      primary: `${cards.data?.cards.filter((c) => c.status === "sandbox_validation").length ?? 0} validating`,
+      primary: `${cardList.filter((c) => c.status === "sandbox_validation").length} validating`,
       secondary: "ephemeral envs",
       status: "ready",
     },
     models: {
-      primary: `${models.data?.models.length ?? 0} models`,
-      secondary: `${models.data?.models.filter((m) => m.supports_tools).length ?? 0} agentic`,
+      primary: `${modelList.length} models`,
+      secondary: `${modelList.filter((m) => m.supports_tools).length} agentic`,
       status: "online",
     },
     knowledge: {
-      primary: `${patterns.data?.patterns.length ?? 0} patterns`,
+      primary: `${patternList.length} patterns`,
       secondary: "institutional memory",
       status: "indexed",
     },
