@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { useQueryClient } from "@tanstack/react-query";
+
 import { api } from "@/lib/api";
 import { spawnPlatformDashboard } from "@/lib/grafana";
 import { PageHeader } from "@/components/aether/page-header";
@@ -581,6 +583,7 @@ function saveConnections(list: Connection[]) {
 }
 
 export default function PlatformsPage() {
+  const queryClient = useQueryClient();
   const [connections, setConnections] = React.useState<Connection[]>([]);
   const [open, setOpen] = React.useState(false);
   const [activeKind, setActiveKind] = React.useState<PlatformKind | null>(null);
@@ -629,6 +632,10 @@ export default function PlatformsPage() {
         c.id === connection.id ? { ...c, status: "healthy" as const } : c
       );
       persist(updated);
+      // Broadcast to all pages so they reload data for the newly connected platform
+      for (const key of ["cards", "events", "healings", "agents", "platforms", "metrics", "learning-patterns"]) {
+        queryClient.invalidateQueries({ queryKey: [key] });
+      }
     } catch {
       // Couldn't reach backend — leave as pending and inform user
       const updated = (loadConnections().length ? loadConnections() : connections).map((c) =>
