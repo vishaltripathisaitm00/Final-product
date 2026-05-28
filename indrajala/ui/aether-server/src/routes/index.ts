@@ -3225,11 +3225,14 @@ async function orchAiAnalyze(prompt: string): Promise<string> {
     const d = await r.json() as { choices?: Array<{ message?: { content?: string } }> };
     return (d.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
   };
-  // Try providers in order: SambaNova → Groq → Cerebras
+  // Load keys from stored credentials (same store as chat-stream) + env fallback
+  const creds = await getStoredProviderCredentials().catch(() => ({ keys: {} as Record<string, string> }));
+  const k = creds.keys as Record<string, string>;
   const providers = [
-    { key: process.env.SAMBANOVA_API_KEY ?? "", endpoint: "https://api.sambanova.ai/v1/chat/completions", model: "Meta-Llama-3.3-70B-Instruct" },
-    { key: process.env.GROQ_API_KEY ?? "",     endpoint: "https://api.groq.com/openai/v1/chat/completions", model: "llama-3.3-70b-versatile" },
-    { key: process.env.CEREBRAS_API_KEY ?? "", endpoint: "https://api.cerebras.ai/v1/chat/completions",  model: "llama-3.3-70b" },
+    { key: k["sambanova"] ?? process.env.SAMBANOVA_API_KEY ?? "", endpoint: "https://api.sambanova.ai/v1/chat/completions", model: "Meta-Llama-3.3-70B-Instruct" },
+    { key: k["groq"]      ?? process.env.GROQ_API_KEY      ?? "", endpoint: "https://api.groq.com/openai/v1/chat/completions", model: "llama-3.3-70b-versatile" },
+    { key: k["cerebras"]  ?? process.env.CEREBRAS_API_KEY  ?? "", endpoint: "https://api.cerebras.ai/v1/chat/completions",  model: "llama-3.3-70b" },
+    { key: k["openai"]    ?? process.env.OPENAI_API_KEY    ?? "", endpoint: "https://api.openai.com/v1/chat/completions",    model: "gpt-4o-mini" },
   ];
   for (const p of providers) {
     if (!p.key) continue;
