@@ -1811,6 +1811,8 @@ const chatStreamBody = z.object({
   prompt: z.string(),
   selectedModel: z.string(),
   webSearch: z.boolean().optional(),
+  toolUse: z.boolean().optional(),      // enable agentic tool execution
+  sessionId: z.string().optional(),     // reuse existing sandbox session
   vaultKeys: z.record(z.string()).optional(),
   vaultEnabled: z.record(z.boolean()).optional(),
   vaultModels: z.record(z.string()).optional(),
@@ -1818,12 +1820,63 @@ const chatStreamBody = z.object({
   vaultChain: z.array(z.string()).optional(),
 });
 
+// Patterns that indicate a direct command the agentic engine should execute
+const TOOL_CMD_RE = /^\s*(kubectl|helm|k9s|k|bash|sh|docker|podman|curl|wget|git|terraform|ansible|python3?|node)\s+/i;
+
+async function executeSandboxCommand(command: string, sessionId?: string): Promise<{ stdout: string; stderr: string; exit_code: number; session_id: string }> {
+  // Reuse or create a sandbox session
+  let sid = sessionId;
+  if (!sid) {
+    const s: SandboxSessionRecord = {
+      session_id: crypto.randomUUID(),
+      status: "active",
+      card_id: null,
+      created_at: new Date().toISOString(),
+    };
+    _sandboxSessions.set(s.session_id, s);
+    sid = s.session_id;
+  }
+
+  // Try the Rust backend sandbox pipeline first
+  try {
+    const result = await runBackendSandboxPipeline({ command, session_id: sid });
+    return {
+      stdout: String((result as Record<string, unknown>).stdout ?? ""),
+      stderr: String((result as Record<string, unknown>).stderr ?? ""),
+      exit_code: Number((result as Record<string, unknown>).exit_code ?? 0),
+      session_id: sid,
+    };
+  } catch {
+    // Fall through to local executor
+  }
+
+  // Local safe-list executor: only allow read-only / diagnostic commands
+  const SAFE = /^(kubectl\s+(?:get|describe|logs|top|explain|version|cluster-info)|helm\s+(?:list|status|history|get|version)|docker\s+(?:ps|images|version)|curl\s+|git\s+(?:log|status|diff|show)|terraform\s+(?:plan|validate|show))/i;
+  if (!SAFE.test(command.trim())) {
+    return { stdout: "", stderr: `Command not in safe-list for local execution: ${command}`, exit_code: 1, session_id: sid };
+  }
+
+  const parts = command.trim().split(/\s+/);
+  const { execFile } = await import("node:child_process");
+  const { promisify } = await import("node:util");
+  const execFileAsync = promisify(execFile);
+  try {
+    const { stdout, stderr } = await execFileAsync(parts[0]!, parts.slice(1), { timeout: 10_000, maxBuffer: 512 * 1024 });
+    return { stdout, stderr, exit_code: 0, session_id: sid };
+  } catch (e: unknown) {
+    const ce = e as { stdout?: string; stderr?: string; code?: number };
+    return { stdout: ce.stdout ?? "", stderr: ce.stderr ?? String(e), exit_code: ce.code ?? 1, session_id: sid };
+  }
+}
+
 api.post("/ai/chat-stream", async (req, res, next) => {
   try {
     const {
       prompt: rawPrompt,
       selectedModel,
       webSearch = false,
+      toolUse = false,
+      sessionId: incomingSessionId,
       vaultKeys = {},
       vaultEnabled = {},
       vaultModels = {},
@@ -1837,6 +1890,42 @@ api.post("/ai/chat-stream", async (req, res, next) => {
     res.flushHeaders();
 
     let prompt = rawPrompt;
+
+    // 0. Agentic tool-use: detect and execute shell commands before LLM call
+    if (toolUse || TOOL_CMD_RE.test(rawPrompt)) {
+      // Extract command — the entire prompt if it looks like a command, else content after first newline
+      const cmdMatch = rawPrompt.match(TOOL_CMD_RE);
+      if (cmdMatch) {
+        const command = rawPrompt.trim();
+        res.write(`data: ${JSON.stringify({ type: "tool_call", name: "execute_command", args: command, status: "running" })}\n\n`);
+        res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Executing command in sandbox: ${command}` })}\n\n`);
+        if (res.flush) res.flush();
+
+        try {
+          const result = await executeSandboxCommand(command, incomingSessionId);
+          res.write(`data: ${JSON.stringify({
+            type: "tool_result",
+            name: "execute_command",
+            session_id: result.session_id,
+            exit_code: result.exit_code,
+            stdout: result.stdout.slice(0, 8000),
+            stderr: result.stderr.slice(0, 2000),
+          })}\n\n`);
+          if (res.flush) res.flush();
+
+          // Inject command output as context for the LLM analysis step
+          const outputContext = result.exit_code === 0
+            ? `COMMAND: ${command}\nEXIT CODE: ${result.exit_code}\nOUTPUT:\n${result.stdout}`
+            : `COMMAND: ${command}\nEXIT CODE: ${result.exit_code}\nSTDERR:\n${result.stderr}`;
+          prompt = `${outputContext}\n\n---\nAnalyse the above command output for any issues, anomalies, or noteworthy observations. Be concise and actionable.`;
+        } catch (toolErr) {
+          const msg = toolErr instanceof Error ? toolErr.message : String(toolErr);
+          res.write(`data: ${JSON.stringify({ type: "tool_result", name: "execute_command", error: msg })}\n\n`);
+          if (res.flush) res.flush();
+          prompt = `The command '${rawPrompt.trim()}' could not be executed: ${msg}. Please explain what this command does and what the user should check.`;
+        }
+      }
+    }
 
     // 1. Web Search grounding check
     if (webSearch) {
