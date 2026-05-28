@@ -723,10 +723,10 @@ export async function getStoredProviderCredentials(): Promise<{
   const models: Record<string, string> = {};
   for (const provider of ORDER) {
     const k = apiKeyFor(config, provider);
-    if (k) keys[provider as string] = k;
-    enabled[provider as string] = enabledFor(config, provider);
-    const seeModel = config.providers?.[provider]?.models?.["see" as keyof typeof config.providers[typeof provider]["models"]];
-    if (seeModel) models[provider as string] = seeModel as string;
+    if (k) keys[provider] = k;
+    enabled[provider] = enabledFor(config, provider);
+    const seeModel = config.providers?.[provider]?.models?.see;
+    if (seeModel) models[provider] = seeModel;
   }
   return { keys, enabled, models };
 }

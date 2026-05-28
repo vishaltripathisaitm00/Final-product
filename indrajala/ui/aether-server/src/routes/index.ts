@@ -1892,7 +1892,7 @@ api.post("/ai/chat-stream", async (req, res, next) => {
 
     // Merge stored server-side provider credentials so the chat stream works
     // even when the frontend localStorage is empty or has sentinel placeholders.
-    const storedCreds = await getStoredProviderCredentials().catch(() => ({ keys: {}, enabled: {}, models: {} }));
+    const storedCreds = await getStoredProviderCredentials().catch(() => ({ keys: {}, enabled: {}, models: {} as Record<string, string> }));
     const mergedKeys: Record<string, string> = { ...storedCreds.keys };
     for (const [p, k] of Object.entries(vaultKeys)) {
       if (k && k !== "••••••••") mergedKeys[p] = k; // frontend key takes precedence if real
