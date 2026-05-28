@@ -2055,6 +2055,12 @@ api.get("/incidents", async (_req, res, next) => {
 api.get("/recovery/plans", async (_req, res, next) => {
   try { res.json({ items: await listRecoveryPlans() }); } catch (err) { next(err); }
 });
+api.get("/agents/active", async (_req, res, next) => {
+  try {
+    const all = await listAgentControls();
+    res.json({ items: all.filter((a) => a.status === "active" || a.status === "running") });
+  } catch (err) { next(err); }
+});
 api.get("/agents", async (_req, res, next) => {
   try { res.json({ items: await listAgentControls() }); } catch (err) { next(err); }
 });
