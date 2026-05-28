@@ -3361,14 +3361,18 @@ Generate a complete autonomous remediation:
         }
       }
       const r = await orchBackend(`/api/v1/cards/${id}/test-fix`);
-      if (r.ok) orchBroadcast({ type: "pipeline", card_id: id, card_title: title, severity,
+      const lFix = _localCards.get(id);
+      if (lFix) { lFix.status = "sandbox_validation"; lFix.updated_at = new Date().toISOString(); }
+      if (r.ok || lFix) orchBroadcast({ type: "pipeline", card_id: id, card_title: title, severity,
         message: `[FIX DESIGN→SANDBOX] Sandbox validation started` });
 
     // ── SANDBOX_VALIDATION → auto-approve in full mode ───────────────────
     } else if (status === "sandbox_validation") {
       if (_orchMode === "full") {
         const r = await orchBackend(`/api/v1/cards/${id}/request-approval`);
-        if (r.ok) {
+        const lSandbox = _localCards.get(id);
+        if (lSandbox) { lSandbox.status = "awaiting_approval"; lSandbox.updated_at = new Date().toISOString(); }
+        if (r.ok || lSandbox) {
           _orchStats.autoApproved++;
           orchBroadcast({ type: "auto_approve", card_id: id, card_title: title, severity,
             message: `[AUTO-APPROVE] PolicyAgent: sandbox passed — auto-approving rollout for "${title}"` });
@@ -3378,13 +3382,15 @@ Generate a complete autonomous remediation:
           message: `[SUPERVISED] Human approval required for "${title}" — check Approval Gate` });
       }
 
-    // ── AWAITING_APPROVAL → auto-approve in full mode ────────────────────
+    // ── AWAITING_APPROVAL → rollout in full mode ─────────────────────────
     } else if (status === "awaiting_approval") {
       if (_orchMode === "full") {
-        // Try both approval endpoint patterns
+        // Try both approval endpoint patterns; fall back to local promotion
         const r1 = await orchBackend(`/api/v1/approvals/${id}/approve`).catch(() => null);
         const r2 = !r1?.ok ? await orchBackend(`/api/v1/cards/${id}/approve`).catch(() => null) : null;
-        if (r1?.ok || r2?.ok) {
+        const lApproval = _localCards.get(id);
+        if (lApproval) { lApproval.status = "rollout"; lApproval.updated_at = new Date().toISOString(); }
+        if (r1?.ok || r2?.ok || lApproval) {
           _orchStats.autoApproved++;
           orchBroadcast({ type: "auto_approve", card_id: id, card_title: title, severity,
             message: `[AUTO-APPROVE] Full autonomy — bypassed approval gate for "${title}"` });
@@ -3410,10 +3416,13 @@ Generate a complete autonomous remediation:
             message: `[PROBE] ${cmd.slice(0, 60)} → ${result.exit_code === 0 ? "✓ OK" : "✗ FAIL"}` });
         } catch { /* kubectl unavailable — assume OK */ }
       }
+      const lRollout = _localCards.get(id);
       if (allOk) {
+        if (lRollout) { lRollout.status = "closed"; lRollout.updated_at = new Date().toISOString(); }
         orchBroadcast({ type: "complete", card_id: id, card_title: title, severity,
           message: `[COMPLETE] "${title}" resolved autonomously — closing card` });
       } else {
+        if (lRollout) { lRollout.status = "rollback"; lRollout.updated_at = new Date().toISOString(); }
         orchBroadcast({ type: "rollback", card_id: id, card_title: title, severity,
           message: `[ROLLBACK] Health checks failed — RollbackAgent initiating rollback for "${title}"` });
       }
