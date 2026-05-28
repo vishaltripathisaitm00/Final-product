@@ -36,6 +36,7 @@ import {
   useLearningPatterns,
   useModels,
 } from "@/lib/api";
+import { OrchestratorFeed } from "@/components/aether/orchestrator-feed";
 
 export default function DashboardPage() {
   const cards = useCards();
@@ -245,6 +246,9 @@ export default function DashboardPage() {
           <SwarmActivityChart />
         </CardContent>
       </Card>
+
+      {/* Live Autonomous Operations Feed */}
+      <OrchestratorFeed maxHeight="320px" showControls={true} />
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">

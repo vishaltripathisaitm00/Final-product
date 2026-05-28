@@ -42,6 +42,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import { useAgents, useCards, useModels, api } from "@/lib/api";
+import { OrchestratorFeed } from "@/components/aether/orchestrator-feed";
 import type { ConnectedAiProviderStatus } from "@/lib/api/schemas";
 
 /* ── Types ──────────────────────────────────────────────────────────── */
@@ -591,6 +592,9 @@ export default function ControlCenterPage() {
             </p>
           </CardContent>
         </Card>
+
+        {/* ── Autonomous Neural Orchestrator ─────────────────────────────── */}
+        <OrchestratorFeed maxHeight="420px" showControls={true} />
 
       </div>
     </div>
