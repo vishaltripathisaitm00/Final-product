@@ -2157,3 +2157,55 @@ api.post("/neural/:endpoint", async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// ── Notification read state ─────────────────────────────────────────────────
+// Stored in-memory for now; replace with backend persistence when the read
+// state surface ships on the Rust side. Frontend invalidates the list after
+// mutation so the next refresh reflects current state.
+const _notificationReadIds = new Set<string>();
+let _notificationsAllReadAt: string | null = null;
+
+api.post("/notifications/read-all", async (_req, res) => {
+  _notificationsAllReadAt = new Date().toISOString();
+  res.json({ ok: true, read_at: _notificationsAllReadAt });
+});
+
+api.post("/notifications/:id/read", async (req, res) => {
+  const id = String(req.params.id || "");
+  if (!id) {
+    res.status(400).json({ error: "missing notification id" });
+    return;
+  }
+  _notificationReadIds.add(id);
+  res.json({ ok: true, id, read_at: new Date().toISOString() });
+});
+
+// ── Grafana endpoint config ─────────────────────────────────────────────────
+// Persists the operator-chosen Grafana base URL so every operator session sees
+// the same dashboard target. In-memory for now; promote to a persisted row in
+// the platform config table when the schema lands.
+let _grafanaConfig: { url: string; enabled: boolean; updated_at: string } = {
+  url: process.env.GRAFANA_URL ?? "http://localhost:3001",
+  enabled: true,
+  updated_at: new Date().toISOString(),
+};
+const grafanaConfigBody = z.object({
+  url: z.string().url("Grafana URL must be a valid URL"),
+  enabled: z.boolean().optional(),
+});
+api.get("/config/grafana", (_req, res) => {
+  res.json(_grafanaConfig);
+});
+api.post("/config/grafana", requireApiPermission("settings_manage"), (req, res, next) => {
+  try {
+    const body = grafanaConfigBody.parse(req.body);
+    _grafanaConfig = {
+      url: body.url,
+      enabled: body.enabled ?? true,
+      updated_at: new Date().toISOString(),
+    };
+    res.json(_grafanaConfig);
+  } catch (err) {
+    next(err);
+  }
+});
+
