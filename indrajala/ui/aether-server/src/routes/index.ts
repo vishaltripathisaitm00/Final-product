@@ -2139,11 +2139,15 @@ api.get("/recovery/plans", async (_req, res, next) => {
 api.get("/agents/active", async (_req, res, next) => {
   try {
     const all = await listAgentControls();
-    res.json({ items: all.filter((a) => a.status === "online" || a.status === "guarded") });
+    const filtered = all.filter((a) => a.status === "online" || a.status === "guarded");
+    res.json({ agents: filtered, items: filtered });
   } catch (err) { next(err); }
 });
 api.get("/agents", async (_req, res, next) => {
-  try { res.json({ items: await listAgentControls() }); } catch (err) { next(err); }
+  try {
+    const all = await listAgentControls();
+    res.json({ agents: all, items: all });
+  } catch (err) { next(err); }
 });
 api.get("/portal/items", async (_req, res, next) => {
   try { res.json({ items: await listPortalItems() }); } catch (err) { next(err); }
