@@ -3369,32 +3369,29 @@ Generate a complete autonomous remediation:
     // ── SANDBOX_VALIDATION → auto-approve in full mode ───────────────────
     } else if (status === "sandbox_validation") {
       if (_orchMode === "full") {
-        const r = await orchBackend(`/api/v1/cards/${id}/request-approval`);
+        // In full mode: skip approval gate, promote directly to rollout
+        await orchBackend(`/api/v1/cards/${id}/request-approval`);
         const lSandbox = _localCards.get(id);
-        if (lSandbox) { lSandbox.status = "awaiting_approval"; lSandbox.updated_at = new Date().toISOString(); }
-        if (r.ok || lSandbox) {
-          _orchStats.autoApproved++;
-          orchBroadcast({ type: "auto_approve", card_id: id, card_title: title, severity,
-            message: `[AUTO-APPROVE] PolicyAgent: sandbox passed — auto-approving rollout for "${title}"` });
-        }
+        if (lSandbox) { lSandbox.status = "rollout"; lSandbox.updated_at = new Date().toISOString(); }
+        _orchStats.autoApproved++;
+        orchBroadcast({ type: "auto_approve", card_id: id, card_title: title, severity,
+          message: `[AUTO-APPROVE] PolicyAgent: sandbox passed — promoting to rollout for "${title}"` });
       } else {
+        const lSandboxS = _localCards.get(id);
+        if (lSandboxS) { lSandboxS.status = "awaiting_approval"; lSandboxS.updated_at = new Date().toISOString(); }
         orchBroadcast({ type: "pipeline", card_id: id, card_title: title, severity,
           message: `[SUPERVISED] Human approval required for "${title}" — check Approval Gate` });
       }
 
-    // ── AWAITING_APPROVAL → rollout in full mode ─────────────────────────
+    // ── AWAITING_APPROVAL → rollout (supervised mode — human approved) ───
     } else if (status === "awaiting_approval") {
       if (_orchMode === "full") {
-        // Try both approval endpoint patterns; fall back to local promotion
-        const r1 = await orchBackend(`/api/v1/approvals/${id}/approve`).catch(() => null);
-        const r2 = !r1?.ok ? await orchBackend(`/api/v1/cards/${id}/approve`).catch(() => null) : null;
+        // Shouldn't normally reach here in full mode, but handle it anyway
         const lApproval = _localCards.get(id);
         if (lApproval) { lApproval.status = "rollout"; lApproval.updated_at = new Date().toISOString(); }
-        if (r1?.ok || r2?.ok || lApproval) {
-          _orchStats.autoApproved++;
-          orchBroadcast({ type: "auto_approve", card_id: id, card_title: title, severity,
-            message: `[AUTO-APPROVE] Full autonomy — bypassed approval gate for "${title}"` });
-        }
+        _orchStats.autoApproved++;
+        orchBroadcast({ type: "auto_approve", card_id: id, card_title: title, severity,
+          message: `[AUTO-APPROVE] Full autonomy — bypassed approval gate for "${title}"` });
       }
 
     // ── ROLLOUT → verify health ───────────────────────────────────────────
