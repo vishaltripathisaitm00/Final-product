@@ -1979,7 +1979,7 @@ api.post("/ai/chat-stream", async (req, res, next) => {
 
     // 2. Build provider chain — use frontend order if provided, else auto-detect
     // from stored credentials, then fall back to the full default ordering.
-    const DEFAULT_PROVIDER_CHAIN = ["openrouter", "groq", "cerebras", "sambanova", "anthropic", "openai", "google", "ollama"];
+    const DEFAULT_PROVIDER_CHAIN = ["groq", "cerebras", "openrouter", "sambanova", "anthropic", "openai", "google", "ollama"];
     let baseChain: string[];
     if (vaultChain.length > 0) {
       baseChain = vaultChain;
@@ -2038,7 +2038,7 @@ api.post("/ai/chat-stream", async (req, res, next) => {
         groq:        "llama-3.3-70b-versatile",
         cerebras:    "llama-3.3-70b",
         sambanova:   "Meta-Llama-3.3-70B-Instruct",
-        openrouter:  "deepseek/deepseek-chat-v3-0324:free",
+        openrouter:  "deepseek/deepseek-r1:free",
         ollama:      "llama3",
       };
       const modelToUse =
@@ -2118,8 +2118,10 @@ api.post("/ai/chat-stream", async (req, res, next) => {
         headers["Authorization"] = `Bearer ${apiKey}`;
         headers["HTTP-Referer"] = "https://indrajala.ai";
         headers["X-Title"] = "Indrajala";
+        // Use the free tier unless the model already specifies a variant
+        const orModel = modelToUse.includes(":") ? modelToUse : `${modelToUse}:free`;
         body = {
-          model: modelToUse,
+          model: orModel,
           messages: [{ role: "user", content: prompt }],
           stream: true,
         };
