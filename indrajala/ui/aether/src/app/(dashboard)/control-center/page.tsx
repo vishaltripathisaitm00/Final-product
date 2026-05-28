@@ -458,7 +458,7 @@ export default function ControlCenterPage() {
                           variant="ghost"
                           className="h-6 w-6 p-0 ml-auto"
                           disabled={isToggling}
-                          onClick={() => toggleAgent(agent.id, agent.status)}
+                          onClick={() => toggleAgent(agent.role, agent.status)}
                           title={status === "running" ? "Stop agent" : "Start agent"}
                         >
                           {isToggling
