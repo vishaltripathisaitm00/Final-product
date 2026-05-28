@@ -37,12 +37,17 @@ import { useCards, useCreateCard } from "@/lib/api";
 import type { Card as CardT, CardSeverity } from "@/lib/api";
 
 const STATUS_GROUPS = [
-  { id: "all", label: "All" },
-  { id: "open", label: "Open" },
-  { id: "investigating", label: "Investigating" },
-  { id: "awaiting_approval", label: "Awaiting Approval" },
-  { id: "closed", label: "Closed" },
+  { id: "all",              label: "All" },
+  { id: "open",             label: "Active" },      // intake | triage | investigating | fix_design | sandbox | rollout
+  { id: "awaiting_approval", label: "Approval" },
+  { id: "investigating",    label: "Investigating" },
+  { id: "closed",           label: "Closed" },
 ] as const;
+
+const OPEN_STATUSES = new Set([
+  "intake", "triage", "investigating", "fix_design",
+  "sandbox_validation", "rollout", "in_progress",
+]);
 
 export default function CardsPage() {
   const cards = useCards();
@@ -55,10 +60,10 @@ export default function CardsPage() {
   const filtered = React.useMemo(() => {
     const list = cards.data?.cards ?? [];
     return list.filter((c) => {
-      if (tab === "open") return c.status !== "closed";
-      if (tab === "investigating") return c.status === "investigating";
+      if (tab === "open")              return OPEN_STATUSES.has(c.status);
+      if (tab === "investigating")     return c.status === "investigating";
       if (tab === "awaiting_approval") return c.status === "awaiting_approval";
-      if (tab === "closed") return c.status === "closed";
+      if (tab === "closed")            return c.status === "closed";
       return true;
     }).filter((c) =>
       q.trim() === ""
@@ -101,10 +106,19 @@ export default function CardsPage() {
                 onSubmit={async (payload) => {
                   try {
                     await createCard.mutateAsync(payload);
-                    toast.success("Card created");
+                    toast.success("Card created successfully");
                     setCreateOpen(false);
-                  } catch {
-                    toast.error("Failed to create card");
+                  } catch (err) {
+                    // Show specific error — detect 503 (backend offline) vs other failures
+                    const e = err as { status?: number; detail?: string; message?: string };
+                    const msg =
+                      e.status === 503
+                        ? "Backend offline — start the full stack via ./start.sh"
+                        : e.status === 401 || e.status === 403
+                        ? "Not authorised — please sign in again"
+                        : e.detail ?? e.message ?? "Failed to create card";
+                    toast.error(msg);
+                    // Dialog stays open so user can retry or adjust
                   }
                 }}
                 pending={createCard.isPending}
