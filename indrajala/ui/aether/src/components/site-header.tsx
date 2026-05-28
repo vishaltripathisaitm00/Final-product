@@ -19,6 +19,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useHealth, useNotifications, useCards } from "@/lib/api";
+import { OrchestratorStatusPill } from "@/components/aether/orchestrator-feed";
 
 // ─── Severity dot colour ────────────────────────────────────────────────────
 function sevColor(sev: string): string {
@@ -337,6 +338,10 @@ export function SiteHeader() {
                 </Badge>
               )}
             </motion.div>
+
+            <div className="hidden md:flex items-center">
+              <OrchestratorStatusPill />
+            </div>
 
             <Button variant="ghost" size="sm" className="hidden sm:flex" asChild>
               <Link href="/activity">
