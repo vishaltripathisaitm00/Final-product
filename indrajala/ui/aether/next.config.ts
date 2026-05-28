@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 
+const BFF_URL = process.env.NEXT_PUBLIC_BFF_URL ?? "http://localhost:4317";
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
 
@@ -17,6 +19,17 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "images.unsplash.com" },
     ],
     formats: ["image/webp", "image/avif"],
+  },
+
+  // Proxy /api/v1/* → BFF (aether-server) so the browser can call relative
+  // paths and the server-side Next.js router forwards them correctly.
+  async rewrites() {
+    return [
+      {
+        source: "/api/v1/:path*",
+        destination: `${BFF_URL}/api/v1/:path*`,
+      },
+    ];
   },
 
   async headers() {
