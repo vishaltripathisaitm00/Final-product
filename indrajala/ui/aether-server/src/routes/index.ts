@@ -2058,7 +2058,7 @@ api.get("/recovery/plans", async (_req, res, next) => {
 api.get("/agents/active", async (_req, res, next) => {
   try {
     const all = await listAgentControls();
-    res.json({ items: all.filter((a) => a.status === "active" || a.status === "running") });
+    res.json({ items: all.filter((a) => a.status === "online" || a.status === "guarded") });
   } catch (err) { next(err); }
 });
 api.get("/agents", async (_req, res, next) => {
