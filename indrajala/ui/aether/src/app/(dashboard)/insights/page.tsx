@@ -6,7 +6,6 @@ import * as React from "react";
 import { motion } from "framer-motion";
 import {
   TrendingUp,
-  TrendingDown,
   Brain,
   Clock,
   Activity,
@@ -14,8 +13,6 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import {
-  Area,
-  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
@@ -71,14 +68,7 @@ export default function InsightsPage() {
     };
   });
 
-  // Status distribution: real counts from the API
-  const statusCounts = allCards.reduce<Record<string, number>>((acc, c) => {
-    acc[c.status] = (acc[c.status] ?? 0) + 1;
-    return acc;
-  }, {});
-  const statusData = Object.entries(statusCounts).map(([status, count]) => ({ status, count }));
-
-  // Agent utilization: real count per agent role and their actual status
+  // Agent status: real count per agent role
   const agentUtil = (agents.data?.agents ?? []).map((a) => ({
     role: a.role.length > 14 ? a.role.slice(0, 14) : a.role,
     running: a.status === "running" ? 1 : 0,
@@ -132,43 +122,36 @@ export default function InsightsPage() {
           })}
         </div>
 
-        {/* Trend + severity mix */}
+        {/* Risk distribution + severity mix */}
         <div className="grid gap-4 lg:grid-cols-3">
           <Card className="z-2 lg:col-span-2">
             <CardHeader className="pb-2">
               <div className="section-header">
-                <span className="eyebrow">Last 7 days</span>
-                <span className="title">MTTR · Incident volume</span>
+                <span className="eyebrow">Current cards</span>
+                <span className="title">Risk score distribution</span>
               </div>
             </CardHeader>
             <CardContent>
-              <ResponsiveContainer width="100%" height={240}>
-                <AreaChart data={days} margin={{ top: 10, right: 8, bottom: 0, left: -28 }}>
-                  <defs>
-                    <linearGradient id="grad-mttr" x1="0" x2="0" y1="0" y2="1">
-                      <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.5} />
-                      <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
-                    </linearGradient>
-                    <linearGradient id="grad-inc" x1="0" x2="0" y1="0" y2="1">
-                      <stop offset="0%" stopColor="var(--chart-3)" stopOpacity={0.45} />
-                      <stop offset="100%" stopColor="var(--chart-3)" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid stroke="color-mix(in oklch, var(--border) 50%, transparent)" vertical={false} />
-                  <XAxis dataKey="day" stroke="var(--muted-foreground)" tickLine={false} axisLine={false} fontSize={10} />
-                  <YAxis stroke="var(--muted-foreground)" tickLine={false} axisLine={false} fontSize={10} />
-                  <Tooltip
-                    contentStyle={{
-                      background: "color-mix(in oklch, var(--popover) 92%, transparent)",
-                      border: "1px solid var(--border)",
-                      borderRadius: "10px",
-                      fontSize: "11px",
-                    }}
-                  />
-                  <Area type="monotone" dataKey="mttr" stroke="var(--chart-1)" strokeWidth={1.5} fill="url(#grad-mttr)" />
-                  <Area type="monotone" dataKey="incidents" stroke="var(--chart-3)" strokeWidth={1.5} fill="url(#grad-inc)" />
-                </AreaChart>
-              </ResponsiveContainer>
+              {allCards.length === 0 ? (
+                <p className="py-16 text-center text-xs text-muted-foreground">No cards yet.</p>
+              ) : (
+                <ResponsiveContainer width="100%" height={240}>
+                  <BarChart data={riskBuckets} margin={{ top: 10, right: 8, bottom: 0, left: -28 }}>
+                    <CartesianGrid stroke="color-mix(in oklch, var(--border) 50%, transparent)" vertical={false} />
+                    <XAxis dataKey="range" stroke="var(--muted-foreground)" tickLine={false} axisLine={false} fontSize={9} />
+                    <YAxis stroke="var(--muted-foreground)" tickLine={false} axisLine={false} fontSize={10} allowDecimals={false} />
+                    <Tooltip
+                      contentStyle={{
+                        background: "color-mix(in oklch, var(--popover) 92%, transparent)",
+                        border: "1px solid var(--border)",
+                        borderRadius: "10px",
+                        fontSize: "11px",
+                      }}
+                    />
+                    <Bar dataKey="count" fill="var(--chart-1)" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
             </CardContent>
           </Card>
 
@@ -223,24 +206,24 @@ export default function InsightsPage() {
           </Card>
         </div>
 
-        {/* Agent utilization + learning */}
+        {/* Agent status + learning */}
         <div className="grid gap-4 lg:grid-cols-3">
           <Card className="z-2 lg:col-span-2">
             <CardHeader className="pb-2">
               <div className="section-header">
-                <span className="eyebrow">Real-time</span>
-                <span className="title">Agent utilization</span>
+                <span className="eyebrow">Live agent status</span>
+                <span className="title">Agent roster</span>
               </div>
             </CardHeader>
             <CardContent>
               {agentUtil.length === 0 ? (
-                <p className="py-12 text-center text-xs text-muted-foreground">No agents.</p>
+                <p className="py-12 text-center text-xs text-muted-foreground">No agents registered.</p>
               ) : (
                 <ResponsiveContainer width="100%" height={240}>
                   <BarChart data={agentUtil} margin={{ top: 8, right: 8, bottom: 0, left: -28 }}>
                     <CartesianGrid stroke="color-mix(in oklch, var(--border) 50%, transparent)" vertical={false} />
-                    <XAxis dataKey="role" stroke="var(--muted-foreground)" tickLine={false} axisLine={false} fontSize={10} />
-                    <YAxis stroke="var(--muted-foreground)" tickLine={false} axisLine={false} fontSize={10} />
+                    <XAxis dataKey="role" stroke="var(--muted-foreground)" tickLine={false} axisLine={false} fontSize={9} />
+                    <YAxis stroke="var(--muted-foreground)" tickLine={false} axisLine={false} fontSize={10} allowDecimals={false} />
                     <Tooltip
                       contentStyle={{
                         background: "color-mix(in oklch, var(--popover) 92%, transparent)",
@@ -249,7 +232,9 @@ export default function InsightsPage() {
                         fontSize: "11px",
                       }}
                     />
-                    <Bar dataKey="busy" fill="var(--chart-2)" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="running" name="Running" stackId="s" fill="var(--success)" radius={[0, 0, 0, 0]} />
+                    <Bar dataKey="idle" name="Idle" stackId="s" fill="var(--chart-2)" radius={[0, 0, 0, 0]} />
+                    <Bar dataKey="error" name="Error" stackId="s" fill="var(--destructive)" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               )}
