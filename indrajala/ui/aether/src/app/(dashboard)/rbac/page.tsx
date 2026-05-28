@@ -867,10 +867,12 @@ function EditMemberDialog({
   member,
   onClose,
   onSubmit,
+  loading,
 }: {
   member: Member | null;
   onClose: () => void;
   onSubmit: (patch: Partial<Member>) => void;
+  loading?: boolean;
 }) {
   const [name, setName] = React.useState("");
   const [email, setEmail] = React.useState("");
@@ -942,10 +944,11 @@ function EditMemberDialog({
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button
             className="press"
+            disabled={loading}
             onClick={() => onSubmit({ name, email, roleId, status, twoFactor })}
           >
             <Check className="size-3.5" />
-            <span className="ml-1.5">Save changes</span>
+            <span className="ml-1.5">{loading ? "Saving…" : "Save changes"}</span>
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -959,10 +962,12 @@ function PasswordResetDialog({
   member,
   onClose,
   onSubmit,
+  loading,
 }: {
   member: Member | null;
   onClose: () => void;
-  onSubmit: (m: Member) => void;
+  onSubmit: (m: Member, opts: { mode: "send-link" | "set-manually"; newPassword?: string }) => void;
+  loading?: boolean;
 }) {
   const [mode, setMode] = React.useState<"send-link" | "set-manually">("send-link");
   const [password, setPassword] = React.useState("");
@@ -1051,23 +1056,23 @@ function PasswordResetDialog({
           {mode === "send-link" ? (
             <Button
               className="press"
-              onClick={() => member && onSubmit(member)}
+              disabled={loading}
+              onClick={() => member && onSubmit(member, { mode: "send-link" })}
             >
               <KeyRound className="size-3.5" />
-              <span className="ml-1.5">Send reset link</span>
+              <span className="ml-1.5">{loading ? "Sending…" : "Send reset link"}</span>
             </Button>
           ) : (
             <Button
               className="press"
-              disabled={!passwordOk}
+              disabled={!passwordOk || loading}
               onClick={() => {
                 if (!member || !passwordOk) return;
-                onSubmit(member);
-                toast.success(`Password set for ${member.email}`);
+                onSubmit(member, { mode: "set-manually", newPassword: password });
               }}
             >
               <Check className="size-3.5" />
-              <span className="ml-1.5">Set password</span>
+              <span className="ml-1.5">{loading ? "Setting…" : "Set password"}</span>
             </Button>
           )}
         </DialogFooter>
