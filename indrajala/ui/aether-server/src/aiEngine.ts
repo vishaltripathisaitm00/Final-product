@@ -710,6 +710,23 @@ export async function listConnectedAiProviders(): Promise<ConnectedAiProviderSta
   return ORDER.map((provider) => statusFor(config, provider));
 }
 
+/** Returns stored API keys + enabled flags for all providers, merged with env vars.
+ *  Used by the chat-stream handler so stored keys are always available. */
+export async function getStoredProviderCredentials(): Promise<{
+  keys: Record<string, string>;
+  enabled: Record<string, boolean>;
+}> {
+  const config = await readConfig();
+  const keys: Record<string, string> = {};
+  const enabled: Record<string, boolean> = {};
+  for (const provider of ORDER) {
+    const k = apiKeyFor(config, provider);
+    if (k) keys[provider as string] = k;
+    enabled[provider as string] = enabledFor(config, provider);
+  }
+  return { keys, enabled };
+}
+
 export async function setConnectedAiProviderKey(
   providerValue: string,
   apiKey: string,

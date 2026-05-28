@@ -95,6 +95,7 @@ import {
   setConnectedAiProviderKey,
   setConnectedAiProviderModel,
   testConnectedAiProvider,
+  getStoredProviderCredentials,
 } from "../aiEngine.js";
 import { synthesizeVoice, ttsEngineStatus } from "../tts.js";
 import { webSearchTool } from "../webTools.js";
@@ -1889,6 +1890,18 @@ api.post("/ai/chat-stream", async (req, res, next) => {
     res.setHeader("Connection", "keep-alive");
     res.flushHeaders();
 
+    // Merge stored server-side provider credentials so the chat stream works
+    // even when the frontend localStorage is empty or has sentinel placeholders.
+    const storedCreds = await getStoredProviderCredentials().catch(() => ({ keys: {}, enabled: {} }));
+    const mergedKeys: Record<string, string> = { ...storedCreds.keys };
+    for (const [p, k] of Object.entries(vaultKeys)) {
+      if (k && k !== "••••••••") mergedKeys[p] = k; // frontend key takes precedence if real
+    }
+    const mergedEnabled: Record<string, boolean> = { ...storedCreds.enabled, ...vaultEnabled };
+
+    const effectiveVaultKeys = mergedKeys;
+    const effectiveVaultEnabled = mergedEnabled;
+
     let prompt = rawPrompt;
 
     // 0. Agentic tool-use: detect and execute shell commands before LLM call
@@ -1994,13 +2007,13 @@ api.post("/ai/chat-stream", async (req, res, next) => {
 
     let success = false;
 
-    // 3. Fallback sequential calling loop
+    // 3. Fallback sequential calling loop (uses merged server+frontend credentials)
     for (const provider of chainToTry) {
-      if (!vaultEnabled[provider] && provider !== "ollama" && selectedModel === "auto") {
+      if (!effectiveVaultEnabled[provider] && provider !== "ollama" && selectedModel === "auto") {
         continue;
       }
 
-      const apiKey = vaultKeys[provider] || "";
+      const apiKey = effectiveVaultKeys[provider] || "";
       const modelToUse =
         preferredProvider === provider && preferredModel
           ? preferredModel
