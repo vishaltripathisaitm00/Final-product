@@ -2117,7 +2117,7 @@ api.post("/ai/chat-stream", async (req, res, next) => {
         endpoint = endpoint || "https://openrouter.ai/api/v1/chat/completions";
         headers["Authorization"] = `Bearer ${apiKey}`;
         headers["HTTP-Referer"] = "https://indrajala.ai";
-        headers["X-Title"] = "INDRAJĀLA";
+        headers["X-Title"] = "Indrajala";
         body = {
           model: modelToUse,
           messages: [{ role: "user", content: prompt }],
