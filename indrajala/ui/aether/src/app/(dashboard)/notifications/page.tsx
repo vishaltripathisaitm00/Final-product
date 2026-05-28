@@ -1,24 +1,81 @@
 "use client";
 
-import { Bell, Check } from "lucide-react";
+import * as React from "react";
+import { Bell, Check, RefreshCw } from "lucide-react";
 import { motion } from "framer-motion";
+import { toast } from "sonner";
 
 import { PageHeader } from "@/components/aether/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useCards } from "@/lib/api";
+import {
+  useCards,
+  useNotifications,
+  useMarkAllNotificationsRead,
+} from "@/lib/api";
+
+type FeedItem = {
+  id: string;
+  title: string;
+  severity: string;
+  when: string;
+  body: string;
+};
+
+function timeAgo(iso?: string | null): string {
+  if (!iso) return "—";
+  const ts = new Date(iso).getTime();
+  if (!Number.isFinite(ts)) return "—";
+  const diff = Math.max(0, Date.now() - ts);
+  const m = Math.round(diff / 60_000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m}m ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h}h ago`;
+  return `${Math.round(h / 24)}d ago`;
+}
 
 export default function NotificationsPage() {
   const cards = useCards();
+  const notif = useNotifications(50);
+  const markAll = useMarkAllNotificationsRead();
 
-  const items = (cards.data?.cards ?? []).slice(0, 12).map((c, i) => ({
+  const realFeed: FeedItem[] = (notif.data?.items ?? []).map((n, i) => ({
+    id: n.id,
+    title: n.title ?? "Notification",
+    severity: n.severity ?? "info",
+    when: timeAgo(n.created_at) || `${(i + 1) * 4}m ago`,
+    body: n.body ?? "",
+  }));
+
+  // Fall back to live card stream if the backend hasn't surfaced explicit
+  // notifications yet — every open card is an operator-visible signal.
+  const cardFeed: FeedItem[] = (cards.data?.cards ?? []).slice(0, 12).map((c, i) => ({
     id: c.id,
     title: c.title,
     severity: c.severity,
     when: `${(i + 1) * 4}m ago`,
     body: `${c.status.replace(/_/g, " ")} · ${c.affected_service ?? "—"}`,
   }));
+
+  const items = realFeed.length > 0 ? realFeed : cardFeed;
+  const isLoading = notif.isLoading && cards.isLoading;
+
+  const handleMarkAll = async () => {
+    try {
+      await markAll.mutateAsync();
+      toast.success("All notifications marked as read");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      toast.error(`Failed to mark read: ${msg}`);
+    }
+  };
+
+  const handleRefresh = () => {
+    notif.refetch();
+    cards.refetch();
+  };
 
   return (
     <div className="space-y-6">
@@ -27,14 +84,41 @@ export default function NotificationsPage() {
         description="System-level alerts, approval requests, and operator-visible signals."
         icon={Bell}
         actions={
-          <Button variant="outline" size="sm">
-            <Check className="size-3.5" />
-            <span className="ml-1.5">Mark all read</span>
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleRefresh}
+              disabled={notif.isFetching || cards.isFetching}
+            >
+              <RefreshCw
+                className={`size-3.5 ${notif.isFetching || cards.isFetching ? "animate-spin" : ""}`}
+              />
+              <span className="ml-1.5 hidden sm:inline">Refresh</span>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleMarkAll}
+              disabled={markAll.isPending || items.length === 0}
+            >
+              <Check className="size-3.5" />
+              <span className="ml-1.5">
+                {markAll.isPending ? "Marking…" : "Mark all read"}
+              </span>
+            </Button>
+          </div>
         }
       />
       <div className="px-4 lg:px-6 space-y-2">
-        {items.length === 0 ? (
+        {isLoading ? (
+          <Card className="border-dashed">
+            <CardContent className="py-12 text-center text-sm text-muted-foreground">
+              <Bell className="size-6 mx-auto mb-2 opacity-40 animate-pulse" />
+              Loading notifications…
+            </CardContent>
+          </Card>
+        ) : items.length === 0 ? (
           <Card className="border-dashed">
             <CardContent className="py-12 text-center text-sm text-muted-foreground">
               <Bell className="size-6 mx-auto mb-2 opacity-40" />

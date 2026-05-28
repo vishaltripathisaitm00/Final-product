@@ -913,7 +913,7 @@ export default function ProvidersPage() {
               <CardContent className="space-y-4">
                 <div className="space-y-3 bg-muted/30 p-4 rounded-lg border border-border/50">
                   <div className="flex items-start gap-3">
-                    <Lock className="size-5 text-green-600 mt-0.5" />
+                    <LockKeyhole className="size-5 text-green-600 mt-0.5" />
                     <div>
                       <p className="font-semibold text-sm">
                         End-to-End Encryption

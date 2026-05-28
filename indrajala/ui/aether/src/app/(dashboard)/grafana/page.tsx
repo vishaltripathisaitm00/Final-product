@@ -22,14 +22,13 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
+import { useGrafanaConfig, useSetGrafanaConfig } from "@/lib/api";
 
 /* Grafana Controller — embeds Grafana inside the GUI (no second tab).
-   Reads endpoint from NEXT_PUBLIC_GRAFANA_URL (set by start.sh) and falls
-   back to localhost:3000. Probes reachability proactively. */
+   Persists endpoint to the BFF so every operator shares one Grafana target,
+   with a local fallback to NEXT_PUBLIC_GRAFANA_URL (set by start.sh). */
 
-const STORAGE_KEY = "aether.grafana.url";
 const DEFAULT_URL =
   process.env.NEXT_PUBLIC_GRAFANA_URL ?? "http://localhost:3000";
 
@@ -51,15 +50,18 @@ export default function GrafanaPage() {
   const [reloadKey, setReloadKey] = React.useState(0);
   const [retrySec, setRetrySec] = React.useState<number | null>(null);
 
+  const cfg = useGrafanaConfig();
+  const setCfg = useSetGrafanaConfig();
+
+  // Hydrate from backend; the BFF is the source of truth so every operator
+  // sees the same Grafana endpoint.
   React.useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        setUrl(saved);
-        setPending(saved);
-      }
-    } catch {}
-  }, []);
+    const remote = cfg.data?.url;
+    if (remote && typeof remote === "string") {
+      setUrl(remote);
+      setPending(remote);
+    }
+  }, [cfg.data?.url]);
 
   // Active probe — also catches CORS-blocked HEAD with a fallback img-pixel trick
   React.useEffect(() => {
@@ -123,9 +125,15 @@ export default function GrafanaPage() {
     return () => clearInterval(i);
   }, [reachable]);
 
-  const save = () => {
-    setUrl(pending);
-    try { localStorage.setItem(STORAGE_KEY, pending); } catch {}
+  const save = async () => {
+    try {
+      await setCfg.mutateAsync({ url: pending, enabled: true });
+      setUrl(pending);
+      toast.success("Grafana endpoint saved");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      toast.error(`Failed to save: ${msg}`);
+    }
   };
 
   const reload = () => setReloadKey((k) => k + 1);
@@ -188,8 +196,12 @@ export default function GrafanaPage() {
               className="font-mono text-xs"
             />
           </div>
-          <Button size="sm" disabled={pending === url} onClick={save}>
-            Apply
+          <Button
+            size="sm"
+            disabled={pending === url || setCfg.isPending}
+            onClick={save}
+          >
+            {setCfg.isPending ? "Saving…" : "Apply"}
           </Button>
           <Badge
             variant="outline"
