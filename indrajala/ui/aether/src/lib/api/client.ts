@@ -264,7 +264,7 @@ export const api = {
   listRbacRoles: () => request("/rbac/roles", z.any()),
 
   /* ── AI Engine Providers ──────────────────────────────── */
-  listAiProviders: () => request("/ai-engine/providers", S.AiProvidersResponse),
+  listAiProviders: () => request("/ai-engine/providers", S.ConnectedAiProvidersResponse),
   setAiProviderKey: (provider: string, payload: z.infer<typeof S.SetAiProviderKeyRequest>) =>
     request(`/ai-engine/providers/${provider}/key`, z.any(), {
       method: "POST",
