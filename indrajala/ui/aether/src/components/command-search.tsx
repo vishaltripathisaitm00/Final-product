@@ -252,9 +252,9 @@ export function CommandSearch({
               </CommandGroup>
 
               {/* Cards (live from backend) */}
-              {(cards.data?.cards.length ?? 0) > 0 && (
-                <CommandGroup heading={`Cards (${cards.data?.cards.length})`}>
-                  {cards.data?.cards.slice(0, 8).map((c) => (
+              {(cards.data?.cards?.length ?? 0) > 0 && (
+                <CommandGroup heading={`Cards (${cards.data?.cards?.length ?? 0})`}>
+                  {(cards.data?.cards ?? []).slice(0, 8).map((c) => (
                     <CommandItem
                       key={c.id}
                       onSelect={() => go(`/cards/${c.id}`)}
@@ -280,9 +280,9 @@ export function CommandSearch({
               )}
 
               {/* Agents */}
-              {(agents.data?.agents.length ?? 0) > 0 && (
+              {(agents.data?.agents?.length ?? 0) > 0 && (
                 <CommandGroup heading="Agents">
-                  {agents.data?.agents.map((a) => (
+                  {(agents.data?.agents ?? []).map((a) => (
                     <CommandItem
                       key={a.role}
                       onSelect={() => go("/agents")}

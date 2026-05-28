@@ -38,8 +38,8 @@ function makeBuckets(seed: number, cards: number, agents: number, approvals: num
 export function SwarmActivityChart() {
   const cards = useCards();
   const agents = useAgents();
-  const cardCount = cards.data?.cards.length ?? 6;
-  const agentCount = agents.data?.agents.length ?? 4;
+  const cardCount = cards.data?.cards?.length ?? 6;
+  const agentCount = agents.data?.agents?.length ?? 4;
 
   const data = React.useMemo(
     () => makeBuckets(7, cardCount, agentCount, Math.max(1, Math.floor(cardCount * 0.3))),
