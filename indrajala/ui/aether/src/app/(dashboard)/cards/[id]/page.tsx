@@ -249,14 +249,14 @@ export default function CardDetailPage() {
                   <Skeleton key={i} className="h-12 w-full" />
                 ))}
               </div>
-            ) : (timeline.data?.events.length ?? 0) === 0 ? (
+            ) : (timeline.data?.events?.length ?? 0) === 0 ? (
               <p className="text-xs text-muted-foreground py-6 text-center">
                 Awaiting first event.
               </p>
             ) : (
               <ScrollArea className="h-[420px] pr-3">
                 <ol className="relative space-y-3 pl-5 before:absolute before:left-1.5 before:top-1 before:bottom-1 before:w-px before:bg-border">
-                  {timeline.data?.events.map((ev, i) => (
+                  {(timeline.data?.events ?? []).map((ev, i) => (
                     <motion.li
                       key={i}
                       initial={{ opacity: 0, x: -6 }}
