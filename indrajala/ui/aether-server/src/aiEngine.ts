@@ -715,16 +715,20 @@ export async function listConnectedAiProviders(): Promise<ConnectedAiProviderSta
 export async function getStoredProviderCredentials(): Promise<{
   keys: Record<string, string>;
   enabled: Record<string, boolean>;
+  models: Record<string, string>;
 }> {
   const config = await readConfig();
   const keys: Record<string, string> = {};
   const enabled: Record<string, boolean> = {};
+  const models: Record<string, string> = {};
   for (const provider of ORDER) {
     const k = apiKeyFor(config, provider);
     if (k) keys[provider as string] = k;
     enabled[provider as string] = enabledFor(config, provider);
+    const seeModel = config.providers?.[provider]?.models?.["see" as keyof typeof config.providers[typeof provider]["models"]];
+    if (seeModel) models[provider as string] = seeModel as string;
   }
-  return { keys, enabled };
+  return { keys, enabled, models };
 }
 
 export async function setConnectedAiProviderKey(

@@ -1892,12 +1892,14 @@ api.post("/ai/chat-stream", async (req, res, next) => {
 
     // Merge stored server-side provider credentials so the chat stream works
     // even when the frontend localStorage is empty or has sentinel placeholders.
-    const storedCreds = await getStoredProviderCredentials().catch(() => ({ keys: {}, enabled: {} }));
+    const storedCreds = await getStoredProviderCredentials().catch(() => ({ keys: {}, enabled: {}, models: {} }));
     const mergedKeys: Record<string, string> = { ...storedCreds.keys };
     for (const [p, k] of Object.entries(vaultKeys)) {
       if (k && k !== "••••••••") mergedKeys[p] = k; // frontend key takes precedence if real
     }
     const mergedEnabled: Record<string, boolean> = { ...storedCreds.enabled, ...vaultEnabled };
+    // Stored models (from ai-engine.json) — used as fallback when frontend doesn't specify
+    const storedModels: Record<string, string> = storedCreds.models ?? {};
 
     const effectiveVaultKeys = mergedKeys;
     const effectiveVaultEnabled = mergedEnabled;
@@ -1977,7 +1979,7 @@ api.post("/ai/chat-stream", async (req, res, next) => {
 
     // 2. Build provider chain — use frontend order if provided, else auto-detect
     // from stored credentials, then fall back to the full default ordering.
-    const DEFAULT_PROVIDER_CHAIN = ["groq", "cerebras", "sambanova", "anthropic", "openai", "google", "ollama"];
+    const DEFAULT_PROVIDER_CHAIN = ["openrouter", "groq", "cerebras", "sambanova", "anthropic", "openai", "google", "ollama"];
     let baseChain: string[];
     if (vaultChain.length > 0) {
       baseChain = vaultChain;
@@ -2029,18 +2031,20 @@ api.post("/ai/chat-stream", async (req, res, next) => {
       }
 
       const apiKey = effectiveVaultKeys[provider] || "";
+      const PROVIDER_DEFAULTS: Record<string, string> = {
+        openai:      "gpt-4o",
+        anthropic:   "claude-3-5-sonnet-latest",
+        google:      "gemini-1.5-flash",
+        groq:        "llama-3.3-70b-versatile",
+        cerebras:    "llama-3.3-70b",
+        sambanova:   "Meta-Llama-3.3-70B-Instruct",
+        openrouter:  "deepseek/deepseek-chat-v3-0324:free",
+        ollama:      "llama3",
+      };
       const modelToUse =
         preferredProvider === provider && preferredModel
           ? preferredModel
-          : (vaultModels[provider] ||
-              (provider === "openai"   ? "gpt-4o"
-             : provider === "anthropic"? "claude-3-5-sonnet-latest"
-             : provider === "google"   ? "gemini-1.5-flash"
-             : provider === "groq"     ? "llama3-70b-8192"
-             : provider === "cerebras" ? "llama-3.3-70b"
-             : provider === "sambanova"? "Meta-Llama-3.1-70B-Instruct"
-             : provider === "ollama"   ? "llama3"
-             : "gpt-4o"));
+          : (vaultModels[provider] || storedModels[provider] || PROVIDER_DEFAULTS[provider] || "gpt-4o");
 
       if (!apiKey && provider !== "ollama") {
         continue;
