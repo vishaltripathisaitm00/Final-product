@@ -2108,7 +2108,7 @@ api.post("/ai/chat-stream", async (req, res, next) => {
 
       const words = reply.split(" ");
       for (const word of words) {
-        res.write(`data: ${JSON.stringify({ type: "token", token: word + " " })}\\n\\n`);
+        res.write(`data: ${JSON.stringify({ type: "token", token: word + " " })}\n\n`);
         if (res.flush) res.flush();
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
