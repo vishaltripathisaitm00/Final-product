@@ -52,7 +52,7 @@ export default function TerminalPage() {
 
   React.useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
-  }, [active?.lines.length]);
+  }, [active?.lines?.length]);
 
   const append = (sid: string, line: TerminalLine) => {
     setSessions((prev) => prev.map((s) => (s.id === sid ? { ...s, lines: [...s.lines, line] } : s)));
@@ -226,7 +226,7 @@ export default function TerminalPage() {
             className="flex-1 overflow-y-auto px-4 py-3 bg-[#06090f] text-[#e5e7eb]"
             style={{ fontFamily: "var(--font-mono), 'JetBrains Mono', ui-monospace, monospace" }}
           >
-            {active?.lines.map((l, i) => (
+            {(active?.lines ?? []).map((l, i) => (
               <motion.div
                 key={i}
                 initial={{ opacity: 0 }}

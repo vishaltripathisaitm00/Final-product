@@ -278,7 +278,7 @@ export default function InsightsPage() {
                     </motion.li>
                   );
                 })}
-                {(patterns.data?.patterns.length ?? 0) === 0 && (
+                {(patterns.data?.patterns?.length ?? 0) === 0 && (
                   <li className="py-6 text-center text-xs text-muted-foreground">
                     <Brain className="size-5 mx-auto opacity-40 mb-1" />
                     No patterns captured yet.

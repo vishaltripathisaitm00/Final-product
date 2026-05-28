@@ -97,7 +97,7 @@ export default function ModelsPage() {
               </div>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2">
-                {endpoints.data?.endpoints.map((e, i) => {
+                {(endpoints.data?.endpoints ?? []).map((e, i) => {
                   const privColor =
                     e.privacy_level === "private" || e.privacy_level === "local"
                       ? "var(--success)"
