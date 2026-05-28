@@ -147,9 +147,10 @@ export default function SettingsPage() {
     "ollama",
   ]);
 
-  // Load vault configurations from localStorage on mount
+  // Load vault configurations from localStorage + backend on mount
   React.useEffect(() => {
     if (typeof window === "undefined") return;
+    // 1. Restore from localStorage first (immediate)
     try {
       const enabled = localStorage.getItem("aether.providers.enabled");
       const keys = localStorage.getItem("aether.providers.keys");
@@ -167,6 +168,23 @@ export default function SettingsPage() {
     } catch (e) {
       console.warn("Could not load vault config:", e);
     }
+    // 2. Merge backend state — mark providers that already have keys stored in
+    //    the BFF vault (the actual key is never returned, so we use a sentinel).
+    api.listAiProviders().then((list) => {
+      setEnabledProviders((prev) => {
+        const next = { ...prev };
+        list.forEach((p) => { if (p.api_key_set) next[p.provider] = p.enabled; });
+        return next;
+      });
+      setApiKeys((prev) => {
+        const next = { ...prev };
+        list.forEach((p) => {
+          // Only set sentinel if no key is already stored locally for this provider
+          if (p.api_key_set && !prev[p.provider]) next[p.provider] = "••••••••";
+        });
+        return next;
+      });
+    }).catch(() => { /* BFF may be offline — local cache is fine */ });
   }, []);
 
   const saveVaultSettings = async () => {
@@ -190,7 +208,7 @@ export default function SettingsPage() {
       for (const id of eligibleProviders) {
         const key = apiKeys[id]?.trim() ?? "";
         const enabled = !!enabledProviders[id];
-        if (!key) continue;
+        if (!key || key === "••••••••") continue; // skip empty or sentinel placeholder
         try {
           await api.setAiProviderKey(id, { api_key: key, enabled });
           const model = selectedModels[id]?.trim();
@@ -260,7 +278,12 @@ export default function SettingsPage() {
           });
           return;
         }
-        await api.setAiProviderKey(id, { api_key: key, enabled: true });
+        // Only push the key to BFF if it's a real key (not the sentinel placeholder
+        // shown when a key is already stored server-side but not locally).
+        const isSentinel = key === "••••••••";
+        if (!isSentinel) {
+          await api.setAiProviderKey(id, { api_key: key, enabled: true });
+        }
         const result = (await api.testAiProvider(id, "see")) as Record<string, unknown>;
         const ok = result.ok ?? result.connected ?? result.success;
         if (ok === false) {

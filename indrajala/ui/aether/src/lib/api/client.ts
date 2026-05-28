@@ -10,7 +10,7 @@ import * as S from "./schemas";
    ───────────────────────────────────────────────────────────── */
 
 export const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3000";
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1";
 
 const DEFAULT_TIMEOUT_MS = 8_000;
 const MAX_RETRIES = 2;
