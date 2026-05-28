@@ -1195,6 +1195,189 @@ function Message({
   );
 }
 
+/* Inline agentic action card — shows a command proposal with risk classification,
+   approve/execute controls, and streaming output. Self-contained local state. */
+function AgentActionCard({ proposal }: { proposal: ActionProposal }) {
+  const [status, setStatus] = React.useState<ActionProposal["status"]>(proposal.status);
+  const [output, setOutput] = React.useState("");
+  const [dismissed, setDismissed] = React.useState(false);
+
+  if (dismissed) return null;
+
+  const RISK_CONFIG = {
+    safe:     { color: "var(--success, #22c55e)",      label: "SAFE",      Icon: CheckCircle2 },
+    moderate: { color: "var(--warning, #f59e0b)",      label: "MODERATE",  Icon: AlertTriangle },
+    high:     { color: "var(--destructive, #ef4444)",  label: "HIGH RISK", Icon: ShieldAlert  },
+  } as const;
+  const rc = RISK_CONFIG[proposal.risk];
+  const Icon = rc.Icon;
+
+  const callBff = async (path: string, method = "POST") => {
+    const tok = typeof window !== "undefined" ? (window.localStorage.getItem("aether.token") ?? "") : "";
+    return fetch(path, { method, headers: tok ? { Authorization: `Bearer ${tok}` } : {} });
+  };
+
+  const approve = async () => {
+    try {
+      const r = await callBff(`/api/v1/ai/actions/${proposal.id}/approve`);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      setStatus("approved");
+      toast.success("Action approved — click Execute to run");
+    } catch (e) {
+      toast.error(`Approve failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  const execute = async () => {
+    setStatus("running");
+    setOutput("");
+    try {
+      const r = await callBff(`/api/v1/ai/actions/${proposal.id}/execute`);
+      if (!r.body) throw new Error("No stream body");
+      const reader = r.body.getReader();
+      const dec = new TextDecoder();
+      let buf = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split("\n");
+        buf = lines.pop() ?? "";
+        for (const line of lines) {
+          const clean = line.trim();
+          if (!clean.startsWith("data: ")) continue;
+          try {
+            const d = JSON.parse(clean.slice(6));
+            if (d.type === "output") setOutput((p) => p + d.line + "\n");
+            else if (d.type === "done") setStatus((d.status ?? (d.exit_code === 0 ? "completed" : "failed")) as ActionProposal["status"]);
+          } catch { /* skip malformed lines */ }
+        }
+      }
+    } catch (e) {
+      toast.error(`Execute failed: ${e instanceof Error ? e.message : String(e)}`);
+      setStatus("failed");
+    }
+  };
+
+  const isTerminal = status === "completed" || status === "failed";
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="rounded-xl border bg-card/80 overflow-hidden text-xs"
+    >
+      {/* Header row */}
+      <div className="flex items-center justify-between gap-2 px-3 py-2 border-b bg-muted/20">
+        <div className="flex items-center gap-2 min-w-0">
+          <Terminal className="size-3.5 text-muted-foreground shrink-0" />
+          <span className="font-mono uppercase tracking-wider text-[10px] text-muted-foreground">
+            Command Proposal
+          </span>
+          <span
+            className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px]"
+            style={{ borderColor: rc.color, color: rc.color }}
+          >
+            <Icon className="size-2.5" />
+            {rc.label}
+          </span>
+          {status === "running" && (
+            <Loader2 className="size-3 animate-spin text-primary ml-1" />
+          )}
+          {status === "completed" && (
+            <CheckCircle2 className="size-3 text-success ml-1" />
+          )}
+          {status === "failed" && (
+            <XCircle className="size-3 text-destructive ml-1" />
+          )}
+        </div>
+        {!isTerminal && (
+          <button
+            type="button"
+            onClick={() => setDismissed(true)}
+            className="text-muted-foreground hover:text-foreground shrink-0"
+            aria-label="Dismiss"
+          >
+            <X className="size-3.5" />
+          </button>
+        )}
+      </div>
+
+      {/* Command body */}
+      <pre className="px-3 py-2.5 font-mono text-[11px] text-foreground/90 bg-background/30 overflow-x-auto whitespace-pre-wrap break-words">
+        {proposal.command}
+      </pre>
+
+      {/* Context hint */}
+      {proposal.context && (
+        <p className="px-3 pb-1 text-[10px] text-muted-foreground font-mono truncate border-t border-dashed">
+          {proposal.context}
+        </p>
+      )}
+
+      {/* Streaming output terminal */}
+      {output && (
+        <div className="border-t bg-black/60 max-h-[200px] overflow-y-auto">
+          <pre className="px-3 py-2.5 text-[11px] font-mono text-emerald-400 whitespace-pre-wrap leading-relaxed">
+            {output}
+          </pre>
+        </div>
+      )}
+
+      {/* Action footer */}
+      <div className="flex items-center gap-2 px-3 py-2 border-t">
+        {isTerminal ? (
+          status === "completed" ? (
+            <span className="flex items-center gap-1 text-[11px] text-success font-mono">
+              <CheckCircle2 className="size-3" /> Completed successfully
+            </span>
+          ) : (
+            <span className="flex items-center gap-1 text-[11px] text-destructive font-mono">
+              <XCircle className="size-3" /> Execution failed
+            </span>
+          )
+        ) : status === "pending_approval" ? (
+          <>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 text-xs gap-1.5"
+              onClick={approve}
+            >
+              <CheckCircle2 className="size-3" />
+              Approve
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7 text-xs gap-1.5 text-destructive hover:text-destructive"
+              onClick={() => setDismissed(true)}
+            >
+              <XCircle className="size-3" />
+              Reject
+            </Button>
+          </>
+        ) : (
+          <Button
+            size="sm"
+            variant="default"
+            className="h-7 text-xs gap-1.5"
+            onClick={execute}
+            disabled={status === "running"}
+          >
+            {status === "running" ? (
+              <Loader2 className="size-3 animate-spin" />
+            ) : (
+              <Play className="size-3" />
+            )}
+            {status === "running" ? "Running…" : "Execute"}
+          </Button>
+        )}
+      </div>
+    </motion.div>
+  );
+}
+
 /* Composer — Claude/ChatGPT-grade input pill with web search, attachments,
    voice, stop, send. Auto-grows, supports paste-image, shift+enter newline. */
 interface Attachment {
