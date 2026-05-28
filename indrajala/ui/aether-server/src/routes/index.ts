@@ -2113,6 +2113,16 @@ api.post("/ai/chat-stream", async (req, res, next) => {
           messages: [{ role: "user", content: prompt }],
           stream: true,
         };
+      } else if (provider === "openrouter") {
+        endpoint = endpoint || "https://openrouter.ai/api/v1/chat/completions";
+        headers["Authorization"] = `Bearer ${apiKey}`;
+        headers["HTTP-Referer"] = "https://indrajala.ai";
+        headers["X-Title"] = "INDRAJĀLA";
+        body = {
+          model: modelToUse,
+          messages: [{ role: "user", content: prompt }],
+          stream: true,
+        };
       } else {
         endpoint = endpoint || "https://api.openai.com/v1/chat/completions";
       }
@@ -2159,7 +2169,8 @@ api.post("/ai/chat-stream", async (req, res, next) => {
               provider === "groq" ||
               provider === "cerebras" ||
               provider === "sambanova" ||
-              provider === "ollama"
+              provider === "ollama" ||
+              provider === "openrouter"
             ) {
               if (cleanLine.startsWith("data: ")) {
                 const dataStr = cleanLine.slice(6);
