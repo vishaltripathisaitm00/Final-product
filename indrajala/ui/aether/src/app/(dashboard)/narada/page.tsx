@@ -224,7 +224,14 @@ export default function NaradaPage() {
     onMeta: (provider: string, model: string) => void
   ): Promise<boolean> => {
     try {
-      const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3000";
+      let apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3000";
+      if (apiBase.endsWith("/")) apiBase = apiBase.slice(0, -1);
+      
+      // Ensure we only have a single /api/v1 prefix in the URL
+      const cleanApiBase = apiBase.endsWith("/api/v1") 
+        ? apiBase.slice(0, -"/api/v1".length) 
+        : apiBase;
+
       const token = typeof window !== "undefined"
         ? window.localStorage.getItem("aether.token") ?? ""
         : "";
@@ -246,7 +253,7 @@ export default function NaradaPage() {
           body = { anomaly_id: crypto.randomUUID(), service_name: "payment-api", description: prompt, platform_type: "kubernetes" };
         }
 
-        const response = await fetch(`${apiBase}/api/v1/neural/${sub}`, {
+        const response = await fetch(`${cleanApiBase}/api/v1/neural/${sub}`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -293,7 +300,7 @@ export default function NaradaPage() {
 
       onReasoning("Routing request to BFF AI streaming engine...");
 
-      const response = await fetch(`${apiBase}/api/v1/ai/chat-stream`, {
+      const response = await fetch(`${cleanApiBase}/api/v1/ai/chat-stream`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
