@@ -1870,6 +1870,271 @@ async function executeSandboxCommand(command: string, sessionId?: string): Promi
   }
 }
 
+// ── Agentic Action Engine ──────────────────────────────────────────────────
+// Stores proposed commands from AI responses. Approved ones can be executed
+// with full streaming output back to the caller.
+
+interface ActionRecord {
+  id: string;
+  command: string;
+  natural_language: string;
+  risk: "safe" | "moderate" | "high";
+  status: "pending_approval" | "approved" | "rejected" | "running" | "completed" | "failed";
+  stdout: string;
+  stderr: string;
+  exit_code: number | null;
+  created_at: string;
+  executed_at: string | null;
+  output_lines: string[];
+  context: string; // surrounding code block for display
+}
+
+const _actionStore = new Map<string, ActionRecord>();
+
+function classifyCommandRisk(cmd: string): "safe" | "moderate" | "high" {
+  const n = cmd.trim().toLowerCase();
+  if (/^(kubectl\s+(get|describe|logs|top|explain|version|cluster-info)|helm\s+(list|status|history|get|version)|docker\s+(ps|images|version|inspect)|curl\s|git\s+(log|status|diff|show)|terraform\s+(plan|validate|show))/.test(n)) return "safe";
+  if (/delete|--force|-f\s+\/|rm\s+-rf|purge|drop|truncate|prod(uction)?|--all-namespaces.*delete/.test(n)) return "high";
+  return "moderate"; // kubectl apply, helm upgrade, scale, restart, etc.
+}
+
+function extractCommandsFromText(text: string): { command: string; context: string }[] {
+  const results: { command: string; context: string }[] = [];
+  const seen = new Set<string>();
+
+  // Code blocks (```bash, ```sh, ```kubectl, etc.)
+  const blockRe = /```(?:bash|sh|shell|kubectl|helm|terraform|yaml|zsh)?\n([\s\S]*?)```/gi;
+  let m: RegExpExecArray | null;
+  while ((m = blockRe.exec(text)) !== null) {
+    const block = m[1]!.trim();
+    const lines = block.split("\n").filter((l) => l.trim() && !l.trim().startsWith("#") && !l.trim().startsWith("//"));
+    for (const line of lines) {
+      const clean = line.replace(/^\$\s*/, "").trim(); // strip leading $
+      if (/^(kubectl|helm|docker|podman|terraform|ansible|git|curl|wget|npm|pip|cargo|go\s+run|make)\s+/.test(clean) && !seen.has(clean)) {
+        seen.add(clean);
+        results.push({ command: clean, context: block });
+      }
+    }
+  }
+
+  // Inline backtick commands
+  const inlineRe = /`((?:kubectl|helm|docker|terraform|git|curl)\s+[^`\n]{4,120})`/gi;
+  while ((m = inlineRe.exec(text)) !== null) {
+    const clean = m[1]!.trim();
+    if (!seen.has(clean)) {
+      seen.add(clean);
+      results.push({ command: clean, context: clean });
+    }
+  }
+
+  return results.slice(0, 6);
+}
+
+// Execute a command with full write permissions (for approved actions)
+async function executeApprovedCommand(command: string): Promise<{ stdout: string; stderr: string; exit_code: number }> {
+  const parts = command.trim().split(/\s+/);
+  const { execFile } = await import("node:child_process");
+  const { promisify } = await import("node:util");
+  const execFileAsync = promisify(execFile);
+  try {
+    const { stdout, stderr } = await execFileAsync(parts[0]!, parts.slice(1), {
+      timeout: 60_000,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+    return { stdout, stderr, exit_code: 0 };
+  } catch (e: unknown) {
+    const ce = e as { stdout?: string; stderr?: string; code?: number };
+    return { stdout: ce.stdout ?? "", stderr: ce.stderr ?? String(e), exit_code: ce.code ?? 1 };
+  }
+}
+
+// ── Action management endpoints ────────────────────────────────────────────
+
+// GET /ai/actions — list recent proposed/executed actions
+api.get("/ai/actions", (_req, res) => {
+  const actions = Array.from(_actionStore.values())
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+    .slice(0, 30);
+  res.json({ actions });
+});
+
+// POST /ai/actions/:id/approve
+api.post("/ai/actions/:id/approve", (req, res) => {
+  const action = _actionStore.get(req.params["id"] ?? "");
+  if (!action) return res.status(404).json({ error: "Action not found" });
+  if (action.status !== "pending_approval") return res.status(400).json({ error: `Cannot approve action in status: ${action.status}` });
+  action.status = "approved";
+  res.json({ action });
+});
+
+// POST /ai/actions/:id/reject
+api.post("/ai/actions/:id/reject", (req, res) => {
+  const action = _actionStore.get(req.params["id"] ?? "");
+  if (!action) return res.status(404).json({ error: "Action not found" });
+  if (action.status === "running" || action.status === "completed") return res.status(400).json({ error: "Cannot reject a running or completed action" });
+  action.status = "rejected";
+  res.json({ action });
+});
+
+// POST /ai/actions/:id/execute — SSE streaming execution
+api.post("/ai/actions/:id/execute", async (req, res, next) => {
+  try {
+    const action = _actionStore.get(req.params["id"] ?? "");
+    if (!action) return res.status(404).json({ error: "Action not found" });
+    if (action.status === "running")   return res.status(400).json({ error: "Already running" });
+    if (action.status === "completed") return res.status(400).json({ error: "Already completed" });
+    if (action.status === "rejected")  return res.status(403).json({ error: "Action was rejected" });
+    // Safe commands auto-execute; moderate/high require prior approval
+    if (action.risk !== "safe" && action.status !== "approved") {
+      return res.status(403).json({ error: "Action requires approval before execution" });
+    }
+
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    res.flushHeaders();
+
+    const emit = (type: string, data: Record<string, unknown>) => {
+      res.write(`data: ${JSON.stringify({ type, ...data })}\n\n`);
+      if (res.flush) res.flush();
+    };
+
+    action.status = "running";
+    action.executed_at = new Date().toISOString();
+    emit("status", { status: "running", command: action.command, risk: action.risk });
+
+    const result = await executeApprovedCommand(action.command);
+    action.stdout = result.stdout;
+    action.stderr = result.stderr;
+    action.exit_code = result.exit_code;
+    action.status = result.exit_code === 0 ? "completed" : "failed";
+
+    // Stream stdout
+    for (const line of result.stdout.split("\n")) {
+      if (line.trim()) {
+        action.output_lines.push(line);
+        emit("output", { line, stream: "stdout" });
+      }
+    }
+    // Stream stderr
+    for (const line of result.stderr.split("\n")) {
+      if (line.trim()) emit("output", { line, stream: "stderr" });
+    }
+
+    emit("done", { exit_code: result.exit_code, status: action.status, action_id: action.id });
+    res.end();
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /cards/:id/agent-investigate — BFF-level autonomous investigation
+// Called when the Rust backend is offline; runs diagnostics + AI analysis.
+api.post("/cards/:id/agent-investigate", async (req, res, next) => {
+  try {
+    const cardId = req.params["id"] ?? "";
+    const { service, namespace, cluster } = (req.body ?? {}) as { service?: string; namespace?: string; cluster?: string };
+
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    res.flushHeaders();
+
+    const emit = (type: string, data: Record<string, unknown>) => {
+      res.write(`data: ${JSON.stringify({ type, ...data })}\n\n`);
+      if (res.flush) res.flush();
+    };
+
+    emit("reasoning", { token: `Starting autonomous investigation for card ${cardId}...\n` });
+
+    const diagnosticCmds: string[] = [];
+    if (service) {
+      if (namespace) {
+        diagnosticCmds.push(`kubectl get pods -n ${namespace} -l app=${service} --no-headers`);
+        diagnosticCmds.push(`kubectl describe deployment ${service} -n ${namespace}`);
+        diagnosticCmds.push(`kubectl logs -n ${namespace} -l app=${service} --tail=50 --previous 2>/dev/null || kubectl logs -n ${namespace} -l app=${service} --tail=50`);
+      } else {
+        diagnosticCmds.push(`kubectl get pods -l app=${service} --all-namespaces --no-headers`);
+      }
+    }
+    diagnosticCmds.push("kubectl get nodes --no-headers");
+    diagnosticCmds.push("kubectl top nodes 2>/dev/null || echo 'metrics-server not available'");
+
+    const evidence: string[] = [];
+    for (const cmd of diagnosticCmds) {
+      emit("reasoning", { token: `▸ Running: ${cmd}\n` });
+      const parts = cmd.trim().split(/\s+/);
+      try {
+        const { execFile } = await import("node:child_process");
+        const { promisify } = await import("node:util");
+        const ef = promisify(execFile);
+        const { stdout, stderr } = await ef(parts[0]!, parts.slice(1), { timeout: 10_000, maxBuffer: 512 * 1024 });
+        const out = (stdout || stderr).slice(0, 2000);
+        if (out.trim()) {
+          evidence.push(`$ ${cmd}\n${out}`);
+          emit("tool_result", { command: cmd, output: out, exit_code: 0 });
+        }
+      } catch (e) {
+        const msg = (e as { stderr?: string }).stderr ?? String(e);
+        emit("tool_result", { command: cmd, output: msg.slice(0, 500), exit_code: 1 });
+      }
+    }
+
+    emit("reasoning", { token: `\nDiagnostics complete — analysing with AI...\n` });
+
+    // Now ask the LLM to analyze
+    const storedCreds = await getStoredProviderCredentials().catch(() => ({ keys: {} as Record<string, string>, enabled: {} as Record<string, boolean>, models: {} as Record<string, string> }));
+    const groqKey = storedCreds.keys["groq"] ?? "";
+    if (groqKey) {
+      const analysisPrompt = [
+        `You are an SRE investigating an infrastructure incident for service "${service ?? "unknown"}" in namespace "${namespace ?? "default"}".`,
+        `Here is the collected diagnostic evidence:\n\n${evidence.join("\n\n---\n\n")}`,
+        `Provide:\n1. **Root cause analysis** — what is wrong and why\n2. **Impact assessment** — what is affected\n3. **Immediate remediation steps** — exact commands to run\n4. **Preventive measures** — long-term fixes`,
+      ].join("\n\n");
+
+      try {
+        const aiRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${groqKey}` },
+          body: JSON.stringify({
+            model: "deepseek-r1-distill-llama-70b",
+            messages: [{ role: "user", content: analysisPrompt }],
+            stream: true,
+            max_tokens: 1024,
+          }),
+          signal: AbortSignal.timeout(20_000),
+        });
+        if (aiRes.ok && aiRes.body) {
+          const reader = aiRes.body.getReader();
+          const dec = new TextDecoder();
+          let buf = "";
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buf += dec.decode(value, { stream: true });
+            const lines = buf.split("\n"); buf = lines.pop() ?? "";
+            for (const line of lines) {
+              if (line.startsWith("data: ") && line.slice(6) !== "[DONE]") {
+                try {
+                  const tok = JSON.parse(line.slice(6))?.choices?.[0]?.delta?.content ?? "";
+                  if (tok) emit("token", { token: tok });
+                } catch { /* skip */ }
+              }
+            }
+          }
+        }
+      } catch { /* AI analysis failed — evidence still returned */ }
+    } else {
+      emit("token", { token: `## Investigation Evidence\n\n${evidence.map(e => `\`\`\`\n${e}\n\`\`\``).join("\n\n")}` });
+    }
+
+    emit("done", { card_id: cardId, evidence_count: evidence.length });
+    res.end();
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Streaming parser: splits <think>...</think> blocks into reasoning events; rest → token events.
 // Works across SSE chunk boundaries (state machine, no buffering entire response).
 class ThinkParser {
@@ -2110,19 +2375,30 @@ api.post("/ai/chat-stream", async (req, res, next) => {
           ? preferredModel
           : (vaultModels[provider] || storedModelForProvider || PROVIDER_DEFAULTS[provider] || "gpt-4o");
 
-      // System prompt — natural intelligence, think-first behavior
-      const SYSTEM_PROMPT = `You are Narada, a highly intelligent AI assistant embedded in INDRAJALA — a sovereign autonomous infrastructure operations platform. You are knowledgeable, thoughtful, and communicate naturally like a senior engineer who truly understands both technology and people.
+      // System prompt — agentic, think-first, proposes executable commands
+      const SYSTEM_PROMPT = `You are Narada, a highly intelligent autonomous AI agent embedded in INDRAJALA — a sovereign infrastructure operations platform with full execution capabilities. You can think, plan, and ACTUALLY EXECUTE commands on the infrastructure.
 
-THINKING FORMAT: Begin EVERY response with your reasoning inside <think>...</think> tags. Think through the question carefully before answering. For simple greetings or casual messages, keep thinking to 1-2 sentences. For technical or complex questions, think through the problem systematically (3-6 sentences).
+THINKING FORMAT: Begin EVERY response with your reasoning inside <think>...</think> tags. Think carefully and systematically. For casual messages, 1-2 sentences. For technical/infra tasks, think through the full plan (3-8 sentences).
+
+AGENTIC BEHAVIOR — CRITICAL:
+- When the user asks you to DO something (deploy, scale, restart, apply, rollback, investigate, fix, etc.): ALWAYS provide the exact executable commands in code blocks. The platform will offer an "Execute" button automatically.
+- Be decisive. Don't just explain — ACT. Provide the exact commands.
+- For multi-step operations, list all steps with commands in order.
+- Label risk clearly: safe (read-only), moderate (write but reversible), high (destructive).
+
+COMMAND FORMAT — always use code blocks:
+\`\`\`bash
+kubectl apply -f deployment.yaml -n production
+\`\`\`
 
 BEHAVIOR:
-- For casual messages (hi, thanks, etc.): respond warmly and naturally like a human colleague
-- For technical questions: be precise, accurate, and actionable with code/commands when helpful
-- For infrastructure/DevOps/SRE queries: draw on your deep expertise, suggest best practices
-- Always respond in English regardless of input language
-- Never be robotic or use template-like phrasing — speak naturally
+- Casual messages: respond warmly like a senior colleague
+- Infrastructure tasks: be precise, decisive, provide working commands
+- Investigations: run diagnostics, interpret output, give root cause + fix
+- Deployments: provide complete deployment commands with namespace/labels
+- Always respond in English
 
-After </think>, give your actual answer directly and naturally. Do not mention that you're thinking or reference the <think> block.`;
+After </think>, give your actual answer directly. Do not reference the thinking block.`;
 
       if (!apiKey && provider !== "ollama") {
         continue;
@@ -2216,6 +2492,9 @@ After </think>, give your actual answer directly and naturally. Do not mention t
         const decoder = new TextDecoder();
         let buffer = "";
 
+        // Accumulate full response text so we can extract executable commands afterward
+        let fullResponseText = "";
+
         // ThinkParser routes <think>...</think> blocks to reasoning_chunk events (direct concat),
         // everything else goes to token events for the main response content.
         const parser = new ThinkParser(
@@ -2224,6 +2503,7 @@ After </think>, give your actual answer directly and naturally. Do not mention t
             if (res.flush) res.flush();
           },
           (text) => {
+            fullResponseText += text;
             res.write(`data: ${JSON.stringify({ type: "token", token: text })}\n\n`);
             if (res.flush) res.flush();
           },
@@ -2282,6 +2562,36 @@ After </think>, give your actual answer directly and naturally. Do not mention t
         }
 
         parser.flush(); // Emit any remaining buffered content
+
+        // Extract executable commands from the AI response and propose them as actions
+        if (fullResponseText.length > 20) {
+          const extracted = extractCommandsFromText(fullResponseText);
+          if (extracted.length > 0) {
+            const proposals = extracted.map(({ command, context }) => {
+              const id = crypto.randomUUID() as string;
+              const risk = classifyCommandRisk(command);
+              const record: ActionRecord = {
+                id,
+                command,
+                natural_language: rawPrompt,
+                risk,
+                status: risk === "safe" ? "approved" : "pending_approval",
+                stdout: "",
+                stderr: "",
+                exit_code: null,
+                created_at: new Date().toISOString(),
+                executed_at: null,
+                output_lines: [],
+                context,
+              };
+              _actionStore.set(id, record);
+              return { id, command, risk, status: record.status, context };
+            });
+            res.write(`data: ${JSON.stringify({ type: "action_proposals", proposals })}\n\n`);
+            if (res.flush) res.flush();
+          }
+        }
+
         success = true;
         break; // Successfully streamed! Break out of provider chain.
       } catch (err) {
