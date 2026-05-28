@@ -444,8 +444,10 @@ say "${NC}${CY}  Autonomous Infrastructure Intelligence Platform${NC}\n"
 preflight
 stop_previous_ours
 kill_stale_named
-# Aggressively free the preferred ports so we always land on them
-for _p in "$BACKEND_PORT_PREF" "$BFF_PORT_PREF" "$UI_PORT_PREF"; do
+# Aggressively free the preferred ports so we always land on them.
+# Also always clear port 3000 (Next.js default) to prevent stale dev servers
+# from shadowing the UI port and serving stale code.
+for _p in "$BACKEND_PORT_PREF" "$BFF_PORT_PREF" "$UI_PORT_PREF" 3000; do
   free_port_force "$_p" "preferred"
 done
 : > "$PORTS_FILE"
