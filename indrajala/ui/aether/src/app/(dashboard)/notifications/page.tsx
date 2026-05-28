@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Bell, Check, RefreshCw } from "lucide-react";
+import { Bell, Check, RefreshCw, Info } from "lucide-react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
 
@@ -21,6 +21,7 @@ type FeedItem = {
   severity: string;
   when: string;
   body: string;
+  isCard?: boolean;
 };
 
 function timeAgo(iso?: string | null): string {
@@ -36,30 +37,38 @@ function timeAgo(iso?: string | null): string {
   return `${Math.round(h / 24)}d ago`;
 }
 
+function sevColor(sev: string): string {
+  if (sev === "critical") return "var(--destructive)";
+  if (sev === "high")     return "var(--warning)";
+  if (sev === "medium")   return "var(--info)";
+  return "var(--primary)";
+}
+
 export default function NotificationsPage() {
   const cards = useCards();
   const notif = useNotifications(50);
   const markAll = useMarkAllNotificationsRead();
 
-  const realFeed: FeedItem[] = (notif.data?.items ?? []).map((n, i) => ({
+  const realFeed: FeedItem[] = (notif.data?.items ?? []).map((n) => ({
     id: n.id,
     title: n.title ?? "Notification",
     severity: n.severity ?? "info",
-    when: timeAgo(n.created_at) || `${(i + 1) * 4}m ago`,
+    when: timeAgo(n.created_at),
     body: n.body ?? "",
+    isCard: false,
   }));
 
-  // Fall back to live card stream if the backend hasn't surfaced explicit
-  // notifications yet — every open card is an operator-visible signal.
-  const cardFeed: FeedItem[] = (cards.data?.cards ?? []).slice(0, 12).map((c, i) => ({
+  const cardFeed: FeedItem[] = (cards.data?.cards ?? []).slice(0, 20).map((c) => ({
     id: c.id,
     title: c.title,
     severity: c.severity,
-    when: `${(i + 1) * 4}m ago`,
+    when: timeAgo((c as Record<string, unknown>).created_at as string | undefined),
     body: `${c.status.replace(/_/g, " ")} · ${c.affected_service ?? "—"}`,
+    isCard: true,
   }));
 
-  const items = realFeed.length > 0 ? realFeed : cardFeed;
+  const usingFallback = realFeed.length === 0 && cardFeed.length > 0;
+  const items = usingFallback ? cardFeed : realFeed;
   const isLoading = notif.isLoading && cards.isLoading;
 
   const handleMarkAll = async () => {
@@ -110,7 +119,19 @@ export default function NotificationsPage() {
           </div>
         }
       />
-      <div className="px-4 lg:px-6 space-y-2">
+
+      <div className="px-4 lg:px-6 space-y-3">
+        {/* Fallback notice — shown when no real notifications exist yet */}
+        {usingFallback && (
+          <div className="flex items-start gap-2 rounded-lg border border-dashed bg-muted/20 px-3 py-2.5 text-sm text-muted-foreground">
+            <Info className="size-4 shrink-0 mt-0.5" />
+            <span>
+              Showing active cards as signals — no explicit notifications have been surfaced yet.
+              These update in real-time as the swarm acts on incidents.
+            </span>
+          </div>
+        )}
+
         {isLoading ? (
           <Card className="border-dashed">
             <CardContent className="py-12 text-center text-sm text-muted-foreground">
@@ -126,44 +147,46 @@ export default function NotificationsPage() {
             </CardContent>
           </Card>
         ) : (
-          items.map((n, i) => (
-            <motion.div
-              key={n.id}
-              initial={{ opacity: 0, x: -8 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: i * 0.03 }}
-            >
-              <Card className="lift">
-                <CardContent className="py-4 flex items-start gap-3">
-                  <span
-                    className="size-2 rounded-full mt-1.5 status-dot shrink-0"
-                    style={{
-                      background:
-                        n.severity === "critical"
-                          ? "var(--destructive)"
-                          : n.severity === "high"
-                          ? "var(--warning)"
-                          : "var(--primary)",
-                    }}
-                  />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="text-sm font-medium truncate">{n.title}</p>
-                      <Badge variant="outline" className="text-[10px] font-mono uppercase">
-                        {n.severity}
-                      </Badge>
+          <div className="space-y-2">
+            {items.map((n, i) => (
+              <motion.div
+                key={n.id}
+                initial={{ opacity: 0, x: -8 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: i * 0.02 }}
+              >
+                <Card className="lift">
+                  <CardContent className="py-4 flex items-start gap-3">
+                    <span
+                      className="size-2 rounded-full mt-1.5 shrink-0"
+                      style={{ background: sevColor(n.severity) }}
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-sm font-medium truncate">{n.title}</p>
+                        <Badge variant="outline" className="text-[10px] font-mono uppercase h-4 px-1.5">
+                          {n.severity}
+                        </Badge>
+                        {n.isCard && (
+                          <Badge variant="secondary" className="text-[10px] font-mono h-4 px-1.5">
+                            card
+                          </Badge>
+                        )}
+                      </div>
+                      {n.body && (
+                        <p className="text-[11px] text-muted-foreground font-mono mt-0.5 truncate">
+                          {n.body}
+                        </p>
+                      )}
                     </div>
-                    <p className="text-[11px] text-muted-foreground font-mono mt-0.5 truncate">
-                      {n.body}
-                    </p>
-                  </div>
-                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-mono">
-                    {n.when}
-                  </span>
-                </CardContent>
-              </Card>
-            </motion.div>
-          ))
+                    <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-mono shrink-0">
+                      {n.when}
+                    </span>
+                  </CardContent>
+                </Card>
+              </motion.div>
+            ))}
+          </div>
         )}
       </div>
     </div>

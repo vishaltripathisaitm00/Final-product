@@ -54,15 +54,31 @@ export default function CardDetailPage() {
     );
   }
   if (card.isError || !card.data) {
+    const err = card.error as { status?: number; detail?: string } | null;
+    const is404 = err?.status === 404;
+    const is503 = err?.status === 503;
+    const errMsg = is503
+      ? "Backend offline — start the full stack via ./start.sh"
+      : is404
+      ? "This card does not exist or has been deleted."
+      : err?.detail ?? "Failed to load card. Check your connection and try again.";
     return (
       <div className="px-4 lg:px-6">
         <Card className="border-destructive/30">
           <CardContent className="py-8 text-center">
             <AlertCircle className="size-6 mx-auto text-destructive" />
-            <p className="mt-2 text-sm">Card not found.</p>
-            <Button asChild variant="outline" size="sm" className="mt-4">
-              <Link href="/cards">← Back to cards</Link>
-            </Button>
+            <p className="mt-2 text-sm font-medium">{is404 ? "Card not found" : is503 ? "Service unavailable" : "Error loading card"}</p>
+            <p className="mt-1 text-xs text-muted-foreground max-w-sm mx-auto">{errMsg}</p>
+            <div className="flex items-center justify-center gap-2 mt-4">
+              {!is404 && (
+                <Button variant="outline" size="sm" onClick={() => card.refetch()}>
+                  Retry
+                </Button>
+              )}
+              <Button asChild variant="outline" size="sm">
+                <Link href="/cards">← Back to cards</Link>
+              </Button>
+            </div>
           </CardContent>
         </Card>
       </div>
