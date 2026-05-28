@@ -608,19 +608,56 @@ start_grafana() {
     return 1
   fi
 
-  # Detect whether we can talk to docker without elevated privileges
-  local DOCKER="docker"
-  if ! docker info >/dev/null 2>&1; then
-    warn "Grafana skipped — docker socket not accessible."
-    warn "  ▸ Fix: sudo usermod -aG docker \$USER && newgrp docker (then restart your session)"
-    return 1
+  # ── Resolve a working docker invocation for this session ─────────────────
+  # Priority: plain docker → sudo docker → sg docker (group just activated) →
+  # auto-fix (add user to group + sg) → skip with instructions.
+  _DOCKER_SG=0
+  _DOCKER_SUDO=0
+
+  _docker() {
+    if [ "$_DOCKER_SG" = "1" ]; then
+      local _args_str; _args_str="$(printf 'docker %q ' "$@")"
+      sg docker -c "$_args_str"
+    elif [ "$_DOCKER_SUDO" = "1" ]; then
+      sudo -n docker "$@"
+    else
+      docker "$@"
+    fi
+  }
+
+  if docker info >/dev/null 2>&1; then
+    : # plain docker works
+  elif sudo -n docker info >/dev/null 2>&1; then
+    _DOCKER_SUDO=1
+    warn "Docker accessible via sudo — Grafana starting (add $USER to 'docker' group for passwordless access)"
+  elif sg docker -c "docker info" >/dev/null 2>&1; then
+    # User is in docker group but session hasn't refreshed — sg activates it now
+    _DOCKER_SG=1
+    ok "Docker group activated via sg — Grafana starting without re-login"
+  else
+    # Attempt to auto-fix: add user to docker group, then re-check via sg
+    if sudo -n usermod -aG docker "$USER" >/dev/null 2>&1; then
+      ok "Added $USER to docker group — activating for this session via sg docker…"
+      if sg docker -c "docker info" >/dev/null 2>&1; then
+        _DOCKER_SG=1
+      else
+        warn "Grafana skipped — group added but sg docker still failed."
+        warn "  ▸ Run: newgrp docker  (or restart your terminal) then re-run start.sh"
+        return 1
+      fi
+    else
+      warn "Grafana skipped — docker socket not accessible and cannot auto-fix."
+      warn "  ▸ Run once: sudo usermod -aG docker \$USER"
+      warn "  ▸ Then activate: newgrp docker  (or restart your terminal)"
+      return 1
+    fi
   fi
 
   # Reuse an existing container running our same image if present
   local existing_id existing_port
-  existing_id="$($DOCKER ps --filter "name=^/${GRAFANA_CONTAINER}\$" --format '{{.ID}}' 2>/dev/null | head -1)"
+  existing_id="$(_docker ps --filter "name=^/${GRAFANA_CONTAINER}\$" --format '{{.ID}}' 2>/dev/null | head -1)"
   if [ -n "$existing_id" ]; then
-    existing_port="$($DOCKER port "$existing_id" 3000/tcp 2>/dev/null | head -1 | awk -F: '{print $NF}')"
+    existing_port="$(_docker port "$existing_id" 3000/tcp 2>/dev/null | head -1 | awk -F: '{print $NF}')"
     if [ -n "$existing_port" ]; then
       GRAFANA_PORT="$existing_port"
       ok "Grafana already running on :$GRAFANA_PORT (container $existing_id)"
@@ -628,19 +665,17 @@ start_grafana() {
       return 0
     fi
     # Container exists but port mapping odd — clean it up and start fresh
-    $DOCKER rm -f "$GRAFANA_CONTAINER" >/dev/null 2>&1 || true
+    _docker rm -f "$GRAFANA_CONTAINER" >/dev/null 2>&1 || true
   fi
 
   # If the desired port is held by a foreign process, slide one over.
   local p="$GRAFANA_PORT_PREF"
   for _ in $(seq 0 5); do
     if ! port_in_use "$p"; then break; fi
-    # Try our cleanup first
     local h; h="$(port_holders "$p")"
     for pid in $h; do
       [ "$pid" = "$$" ] && continue
       [ "$pid" = "1" ] && continue
-      # Only kill our own Grafana container leftovers
       local cmd; cmd="$(ps -p "$pid" -o args= 2>/dev/null || true)"
       case "$cmd" in
         *grafana-server*|*grafana*indrajala*) kill -TERM "$pid" 2>/dev/null || true ;;
@@ -653,23 +688,18 @@ start_grafana() {
   GRAFANA_PORT="$p"
 
   step "Starting Grafana on http://127.0.0.1:$GRAFANA_PORT (docker)…"
-  # Provisioning paths — auto-load Indrajāla's default dashboards + datasources.
-  # We mirror the on-repo provisioning files into named docker volumes so they
-  # survive SELinux relabel issues on Fedora/RHEL and have correct ownership.
   local PROV_DIR="$REPO_ROOT/observability/grafana/provisioning"
   local DASH_DIR="$REPO_ROOT/observability/grafana/dashboards"
   local VOL_ARGS=()
   if [ -d "$PROV_DIR" ] && [ -d "$DASH_DIR" ]; then
-    # Recreate the volumes each launch so dashboard edits in-repo show up.
-    $DOCKER volume rm indrajala-grafana-prov >/dev/null 2>&1 || true
-    $DOCKER volume rm indrajala-grafana-dash >/dev/null 2>&1 || true
-    $DOCKER volume create indrajala-grafana-prov >/dev/null 2>&1 || true
-    $DOCKER volume create indrajala-grafana-dash >/dev/null 2>&1 || true
+    _docker volume rm indrajala-grafana-prov >/dev/null 2>&1 || true
+    _docker volume rm indrajala-grafana-dash >/dev/null 2>&1 || true
+    _docker volume create indrajala-grafana-prov >/dev/null 2>&1 || true
+    _docker volume create indrajala-grafana-dash >/dev/null 2>&1 || true
     local PROV_MP DASH_MP
-    PROV_MP="$($DOCKER volume inspect indrajala-grafana-prov --format '{{.Mountpoint}}' 2>/dev/null)"
-    DASH_MP="$($DOCKER volume inspect indrajala-grafana-dash --format '{{.Mountpoint}}' 2>/dev/null)"
+    PROV_MP="$(_docker volume inspect indrajala-grafana-prov --format '{{.Mountpoint}}' 2>/dev/null)"
+    DASH_MP="$(_docker volume inspect indrajala-grafana-dash --format '{{.Mountpoint}}' 2>/dev/null)"
     if [ -n "$PROV_MP" ] && [ -n "$DASH_MP" ]; then
-      # Volumes live under /var/lib/docker — need root to populate
       if [ "$(id -u)" -eq 0 ] || sudo -n true 2>/dev/null; then
         local CP="cp -r"
         local CH="chown -R 472:472"
@@ -679,18 +709,17 @@ start_grafana() {
         $CH "$PROV_MP" "$DASH_MP" 2>>"$GRAFANA_LOG"
         VOL_ARGS+=( -v "indrajala-grafana-prov:/etc/grafana/provisioning:ro" )
         VOL_ARGS+=( -v "indrajala-grafana-dash:/var/lib/grafana/dashboards:ro" )
-        ok "  ▸ provisioning volume populated (2 dashboards + 3 datasources)"
+        ok "  ▸ provisioning volume populated"
       else
         warn "  ▸ Grafana provisioning skipped (no sudo to populate docker volumes)"
       fi
     fi
   fi
-  # On Linux, expose host.docker.internal so dashboards can reach the host
   local HOST_ARGS=()
   if [ "$(uname -s)" = "Linux" ]; then
     HOST_ARGS+=( --add-host=host.docker.internal:host-gateway )
   fi
-  if ! $DOCKER run -d --rm \
+  if ! _docker run -d --rm \
       --name "$GRAFANA_CONTAINER" \
       -p "$GRAFANA_PORT:3000" \
       "${HOST_ARGS[@]}" \
@@ -729,13 +758,23 @@ start_grafana() {
 
 stop_grafana() {
   command -v docker >/dev/null 2>&1 || return 0
-  local D="docker"
-  docker info >/dev/null 2>&1 || {
-    if sudo -n docker info >/dev/null 2>&1; then D="sudo -n docker"; else return 0; fi
-  }
-  $D ps --filter "name=^/${GRAFANA_CONTAINER}\$" --format '{{.ID}}' 2>/dev/null \
+  local _stop_docker="docker"
+  if ! docker info >/dev/null 2>&1; then
+    if sudo -n docker info >/dev/null 2>&1; then
+      _stop_docker="sudo -n docker"
+    elif sg docker -c "docker info" >/dev/null 2>&1; then
+      # run stop via sg
+      local cname="$GRAFANA_CONTAINER"
+      local cid; cid="$(sg docker -c "docker ps --filter 'name=^/${cname}\$' --format '{{.ID}}'" 2>/dev/null | head -1)"
+      [ -n "$cid" ] && sg docker -c "docker rm -f $cid" >/dev/null 2>&1 || true
+      return 0
+    else
+      return 0
+    fi
+  fi
+  $_stop_docker ps --filter "name=^/${GRAFANA_CONTAINER}\$" --format '{{.ID}}' 2>/dev/null \
     | head -1 \
-    | xargs -r $D rm -f >/dev/null 2>&1 || true
+    | xargs -r $_stop_docker rm -f >/dev/null 2>&1 || true
 }
 
 if [ "${INDRAJALA_SKIP_GRAFANA:-0}" = "1" ]; then
