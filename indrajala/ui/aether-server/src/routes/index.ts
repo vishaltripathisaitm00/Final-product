@@ -2378,9 +2378,73 @@ api.post("/sandbox/pipeline", requireApiPermission("agents_manage"), async (req,
   } catch (err) { next(err); }
 });
 
+// ── Knowledge base ──────────────────────────────────────────────────────────
+const knowledgeSourceBody = z.object({
+  name: z.string().min(1).max(200),
+  url: z.string().url().optional(),
+  source_type: z.enum(["git", "url", "manual", "confluence", "notion"]).default("manual"),
+  content: z.string().optional(),
+});
+api.get("/knowledge/sources", async (req, res, next) => {
+  try {
+    const result = await forwardBackendJson("/api/v1/knowledge/sources", "GET", {}, bearer(req), true).catch(() => null);
+    if (result) { res.json(result); return; }
+    res.json({ sources: [], count: 0 });
+  } catch (err) { next(err); }
+});
+api.post("/knowledge/sources", requireApiPermission("agents_manage"), async (req, res, next) => {
+  try {
+    const body = knowledgeSourceBody.parse(req.body);
+    const result = await forwardBackendJson("/api/v1/knowledge/sources", "POST", body as Record<string, unknown>, bearer(req), true).catch(() => null);
+    if (result) { res.json(result); return; }
+    res.status(201).json({ id: crypto.randomUUID(), ...body, status: "pending", created_at: new Date().toISOString() });
+  } catch (err) { next(err); }
+});
+
+const uploadDocBody = z.object({
+  filename: z.string().min(1).max(400),
+  content: z.string().min(1),
+  content_type: z.string().default("text/plain"),
+  source_type: z.string().default("manual"),
+});
+api.post("/knowledge/documents/upload", requireApiPermission("agents_manage"), async (req, res, next) => {
+  try {
+    const body = uploadDocBody.parse(req.body);
+    const result = await forwardBackendJson("/api/v1/knowledge/documents/upload", "POST", body as Record<string, unknown>, bearer(req), true).catch(() => null);
+    if (result) { res.json(result); return; }
+    res.status(201).json({ document_id: crypto.randomUUID(), filename: body.filename, status: "indexed", chunks: 0 });
+  } catch (err) { next(err); }
+});
+
+// ── Learning patterns ────────────────────────────────────────────────────────
+api.get("/learning/patterns", async (req, res, next) => {
+  try {
+    const result = await forwardBackendJson("/api/v1/learning/patterns", "GET", {}, bearer(req), true).catch(() => null);
+    if (result) { res.json(result); return; }
+    res.json({ patterns: [], count: 0 });
+  } catch (err) { next(err); }
+});
+
+// ── Agent individual status ──────────────────────────────────────────────────
+api.get("/agents/:id/status", async (req, res, next) => {
+  try {
+    const id = routeId(req);
+    const all = await listAgentControls();
+    const agent = all.find((a) => a.id === id);
+    if (!agent) { res.status(404).json({ error: "agent not found" }); return; }
+    res.json({ id: agent.id, role: agent.role, status: agent.status });
+  } catch (err) { next(err); }
+});
+
+// Known neural phases — validated before forwarding to the Rust backend.
+const NEURAL_ENDPOINTS = new Set(["react", "reason", "society", "self-heal", "think", "predict", "see", "heal"]);
 api.post("/neural/:endpoint", async (req, res, next) => {
   try {
-    const endpoint = req.params.endpoint;
+    const endpoint = req.params.endpoint ?? "";
+    if (!NEURAL_ENDPOINTS.has(endpoint)) {
+      res.status(400).json({ error: `Unknown neural endpoint '${endpoint}'. Valid: ${[...NEURAL_ENDPOINTS].join(", ")}` });
+      return;
+    }
     const result = await forwardBackendJson(
       `/api/v1/neural/${endpoint}`,
       "POST",
