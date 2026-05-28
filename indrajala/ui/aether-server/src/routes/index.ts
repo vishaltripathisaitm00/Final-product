@@ -762,6 +762,78 @@ api.all("/braincore/*", async (req, res, next) => {
   }
 });
 
+// ── Transparent proxy: Cards, Approvals, Models → Rust backend ───────────────
+// The Rust backend owns these resources. When it is online the BFF forwards
+// the request verbatim. When it is offline a minimal empty-state payload is
+// returned so the Next.js pages render gracefully rather than 404ing.
+const RUST_PROXY_PATHS = [
+  ["cards",     "/api/v1/cards"],
+  ["approvals", "/api/v1/approvals"],
+  ["models",    "/api/v1/models"],
+] as const;
+
+for (const [prefix, backendBase] of RUST_PROXY_PATHS) {
+  api.all(`/${prefix}`, async (req, res, _next) => {
+    try {
+      const body = ["GET", "DELETE", "HEAD"].includes(req.method)
+        ? undefined
+        : (req.body ?? {}) as Record<string, unknown>;
+      const result = await forwardBackendJson(
+        backendBase,
+        req.method as "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
+        body,
+        bearer(req),
+        true,
+      );
+      if (result) { res.json(result); return; }
+    } catch { /* backend offline — fall through to empty state */ }
+    // Offline fallback
+    if (req.method === "GET") {
+      res.json({ items: [], total: 0, page: 1, per_page: 50 });
+    } else {
+      res.status(503).json({ error: "Rust backend offline — please start the full stack via start.sh" });
+    }
+  });
+
+  api.all(`/${prefix}/:id`, async (req, res, _next) => {
+    const id = req.params.id ?? "";
+    const tail = `/${id}`;
+    try {
+      const body = ["GET", "DELETE", "HEAD"].includes(req.method)
+        ? undefined
+        : (req.body ?? {}) as Record<string, unknown>;
+      const result = await forwardBackendJson(
+        `${backendBase}${tail}`,
+        req.method as "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
+        body,
+        bearer(req),
+        true,
+      );
+      if (result) { res.json(result); return; }
+    } catch { /* backend offline */ }
+    res.status(503).json({ error: "Rust backend offline — please start the full stack via start.sh" });
+  });
+
+  api.all(`/${prefix}/:id/:action`, async (req, res, _next) => {
+    const id = req.params.id ?? "";
+    const action = req.params.action ?? "";
+    try {
+      const body = ["GET", "DELETE", "HEAD"].includes(req.method)
+        ? undefined
+        : (req.body ?? {}) as Record<string, unknown>;
+      const result = await forwardBackendJson(
+        `${backendBase}/${id}/${action}`,
+        req.method as "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
+        body,
+        bearer(req),
+        true,
+      );
+      if (result) { res.json(result); return; }
+    } catch { /* backend offline */ }
+    res.status(503).json({ error: "Rust backend offline — please start the full stack via start.sh" });
+  });
+}
+
 const agenticApprovalBody = z.object({
   objective: z.string().min(1).max(2000),
   workflow_id: z.string().max(160).optional(),
@@ -771,6 +843,7 @@ const agenticApprovalBody = z.object({
   critic_report: z.record(z.string(), z.unknown()).optional(),
   workspace_id: z.string().max(120).optional(),
 });
+
 
 const agenticExecutionBody = z.object({
   objective: z.string().min(1).max(4000),
