@@ -23,6 +23,7 @@ import {
   Terminal as TerminalIcon,
   Lock,
   KanbanSquare,
+  SlidersHorizontal,
 } from "lucide-react";
 
 import { Logo } from "@/components/logo";
@@ -48,6 +49,7 @@ const navData = {
     {
       label: "Command Center",
       items: [
+        { title: "Control Center", url: "/control-center", icon: SlidersHorizontal },
         { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
         { title: "Nārada AI", url: "/narada", icon: MessageSquare },
         { title: "Live Activity", url: "/activity", icon: Activity },
