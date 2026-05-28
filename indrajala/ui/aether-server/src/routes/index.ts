@@ -2216,10 +2216,11 @@ After </think>, give your actual answer directly and naturally. Do not mention t
         const decoder = new TextDecoder();
         let buffer = "";
 
-        // ThinkParser routes <think>...</think> blocks to reasoning events, rest to token events
+        // ThinkParser routes <think>...</think> blocks to reasoning_chunk events (direct concat),
+        // everything else goes to token events for the main response content.
         const parser = new ThinkParser(
           (text) => {
-            res.write(`data: ${JSON.stringify({ type: "reasoning", token: text })}\n\n`);
+            res.write(`data: ${JSON.stringify({ type: "reasoning_chunk", token: text })}\n\n`);
             if (res.flush) res.flush();
           },
           (text) => {

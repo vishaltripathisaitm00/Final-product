@@ -221,6 +221,7 @@ export default function NaradaPage() {
     prompt: string,
     onToken: (token: string) => void,
     onReasoning: (token: string) => void,
+    onReasoningChunk: (token: string) => void,
     onMeta: (provider: string, model: string) => void,
     onWebSources: (sources: Array<{ title: string; url: string; snippet: string }>) => void
   ): Promise<boolean> => {
@@ -239,7 +240,7 @@ export default function NaradaPage() {
       if (selectedModel.startsWith("neural-")) {
         const sub = selectedModel.slice("neural-".length); // "react", "reason", "society", "self-heal"
         onMeta("Indrajāla Neural Engine", `Phase ${sub === "react" ? "2 ReAct Agent" : sub === "reason" ? "3 Reasoning Engine" : sub === "society" ? "4 Debate Society" : "5 Self-Healer"}`);
-        onReasoning(`Engaging Indrajāla Neural Engine [Phase ${sub.toUpperCase()}] to analyze operational target: "${prompt}"...`);
+        onReasoningChunk(`Engaging Indrajāla Neural Engine [Phase ${sub.toUpperCase()}] to analyze operational target: "${prompt}"...\n`);
 
         // Prepare request body matching Rust handlers expectations
         let body: Record<string, unknown> = {};
@@ -363,6 +364,8 @@ export default function NaradaPage() {
                 onToken(data.token);
               } else if (data.type === "reasoning") {
                 onReasoning(data.token);
+              } else if (data.type === "reasoning_chunk") {
+                onReasoningChunk(data.token);
               } else if (data.type === "meta") {
                 onMeta(data.provider, data.model);
               } else if (data.type === "tool_call") {
