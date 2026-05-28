@@ -51,109 +51,123 @@
 }
 
 /* ─────────────────────────────────────────────────────────────
-   INDRAJĀLA AETHER — Premium Enterprise Design Tokens
-   Dark-first, OKLCH palette inspired by Linear / Vercel / Stripe
+   INDRAJĀLA AETHER — Stitch-grade Design Tokens
+   Vibrant fluid mesh · iridescent glass · saturated OKLCH
    ───────────────────────────────────────────────────────────── */
 
 :root {
-  --radius: 0.625rem;
+  --radius: 0.75rem;
 
-  /* INDRAJĀLA Sigil — theme-aware accents */
-  --sigil-sky: #0ea5e9;
-  --sigil-violet: #8b5cf6;
-  --sigil-mint: #10b981;
-  --sigil-sky-soft: rgba(14, 165, 233, 0.3);
-  --sigil-violet-soft: rgba(139, 92, 246, 0.25);
+  /* ── Stitch Sigil palette ─────────────────────────────────────── */
+  --sigil-coral:  oklch(0.74 0.18 24);
+  --sigil-sky:    oklch(0.76 0.16 224);
+  --sigil-violet: oklch(0.68 0.20 295);
+  --sigil-mint:   oklch(0.76 0.16 158);
+  --sigil-amber:  oklch(0.84 0.16 80);
+  --sigil-rose:   oklch(0.72 0.18 345);
 
-  /* ─── INDRAJĀLA Lumen Light Palette — ported from the previous GUI:
-     soft blue-tinted canvas (#EEF1F8/F5F7FC/E8ECF7), deep navy ink,
-     indigo→violet→lavender accent (#6366F1 → #8B5CF6 → #A78BFA). */
-  --background: #EEF1F8;
-  --foreground: #0D0F1A;
-  --card: #FFFFFF;
-  --card-foreground: #0D0F1A;
-  --popover: #FFFFFF;
-  --popover-foreground: #0D0F1A;
-  --primary: #6366F1;             /* indigo */
-  --primary-foreground: #FFFFFF;
-  --secondary: #E8ECF7;
-  --secondary-foreground: #0D0F1A;
-  --muted: #E8ECF7;
-  --muted-foreground: #5A627A;
-  --accent: #DEE3F0;
-  --accent-foreground: #0D0F1A;
-  --destructive: #DC2626;
-  --success: #059669;
-  --warning: #D97706;
-  --info: #2563EB;
-  --border: rgba(13, 15, 26, 0.12);
-  --input: rgba(13, 15, 26, 0.16);
-  --ring: #6366F1;
+  /* Soft tint versions for fills / alphas */
+  --sigil-coral-soft:  oklch(0.74 0.18 24 / 0.20);
+  --sigil-sky-soft:    oklch(0.76 0.16 224 / 0.18);
+  --sigil-violet-soft: oklch(0.68 0.20 295 / 0.18);
+  --sigil-mint-soft:   oklch(0.76 0.16 158 / 0.16);
+  --sigil-amber-soft:  oklch(0.84 0.16 80 / 0.15);
+  --sigil-rose-soft:   oklch(0.72 0.18 345 / 0.18);
 
-  /* Chart spectrum — indigo · violet · emerald · amber · rose */
-  --chart-1: #6366F1;
-  --chart-2: #8B5CF6;
-  --chart-3: #059669;
-  --chart-4: #D97706;
-  --chart-5: #E11D48;
+  /* ─── LIGHT MODE — warm lavender-white canvas, vivid blobs shine through glass ── */
+  --background: oklch(0.984 0.010 285);
+  --foreground: oklch(0.14 0.024 268);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.14 0.024 268);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.14 0.024 268);
+  --primary: oklch(0.58 0.22 295);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.955 0.018 285);
+  --secondary-foreground: oklch(0.14 0.024 268);
+  --muted: oklch(0.955 0.014 285);
+  --muted-foreground: oklch(0.50 0.022 270);
+  --accent: oklch(0.945 0.022 285);
+  --accent-foreground: oklch(0.14 0.024 268);
+  --destructive: oklch(0.60 0.22 25);
+  --success: oklch(0.58 0.20 155);
+  --warning: oklch(0.68 0.18 72);
+  --info: oklch(0.58 0.20 232);
+  --border: oklch(0.14 0.024 268 / 0.10);
+  --input: oklch(0.14 0.024 268 / 0.14);
+  --ring: oklch(0.58 0.22 295);
 
-  --sidebar: #F5F7FC;
-  --sidebar-foreground: #0D0F1A;
-  --sidebar-primary: #6366F1;
-  --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #DEE3F0;
-  --sidebar-accent-foreground: #0D0F1A;
-  --sidebar-border: rgba(13, 15, 26, 0.1);
-  --sidebar-ring: #6366F1;
+  /* Chart — coral · sky · mint · amber · rose */
+  --chart-1: oklch(0.62 0.22 295);
+  --chart-2: oklch(0.64 0.20 224);
+  --chart-3: oklch(0.60 0.20 155);
+  --chart-4: oklch(0.68 0.18 72);
+  --chart-5: oklch(0.64 0.22 24);
+
+  --sidebar: oklch(0.978 0.012 285);
+  --sidebar-foreground: oklch(0.14 0.024 268);
+  --sidebar-primary: oklch(0.58 0.22 295);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.945 0.022 285);
+  --sidebar-accent-foreground: oklch(0.14 0.024 268);
+  --sidebar-border: oklch(0.14 0.024 268 / 0.08);
+  --sidebar-ring: oklch(0.58 0.22 295);
 }
 
 .dark {
-  /* Brighter Sigil tones in dark mode */
-  --sigil-sky: #38bdf8;
-  --sigil-violet: #a78bfa;
-  --sigil-mint: #34d399;
-  --sigil-sky-soft: rgba(56, 189, 248, 0.35);
-  --sigil-violet-soft: rgba(167, 139, 250, 0.3);
+  /* ── Stitch neon sigil tones for dark mode ───────────────────── */
+  --sigil-coral:  oklch(0.80 0.22 24);
+  --sigil-sky:    oklch(0.82 0.20 224);
+  --sigil-violet: oklch(0.78 0.24 295);
+  --sigil-mint:   oklch(0.82 0.22 158);
+  --sigil-amber:  oklch(0.88 0.20 80);
+  --sigil-rose:   oklch(0.80 0.22 345);
 
-  /* ─── INDRAJĀLA Dark Palette — twilight cobalt canvas, electric indigo
-     primary, charts saturated for OLED clarity. */
-  --background: oklch(0.13 0.012 268);
-  --foreground: oklch(0.975 0.005 270);
-  --card: oklch(0.175 0.014 268);
-  --card-foreground: oklch(0.975 0.005 270);
-  --popover: oklch(0.16 0.014 268);
-  --popover-foreground: oklch(0.975 0.005 270);
-  --primary: oklch(0.78 0.21 268);
-  --primary-foreground: oklch(0.13 0.012 268);
-  --secondary: oklch(0.225 0.016 268);
-  --secondary-foreground: oklch(0.975 0.005 270);
-  --muted: oklch(0.21 0.014 268);
-  --muted-foreground: oklch(0.72 0.014 268);
-  --accent: oklch(0.3 0.05 270);
-  --accent-foreground: oklch(0.975 0.005 270);
-  --destructive: oklch(0.72 0.235 22);
-  --success: oklch(0.78 0.19 148);
-  --warning: oklch(0.84 0.18 72);
-  --info: oklch(0.76 0.18 232);
-  --border: oklch(1 0 0 / 0.08);
+  --sigil-coral-soft:  oklch(0.80 0.22 24 / 0.28);
+  --sigil-sky-soft:    oklch(0.82 0.20 224 / 0.28);
+  --sigil-violet-soft: oklch(0.78 0.24 295 / 0.28);
+  --sigil-mint-soft:   oklch(0.82 0.22 158 / 0.25);
+  --sigil-amber-soft:  oklch(0.88 0.20 80 / 0.22);
+  --sigil-rose-soft:   oklch(0.80 0.22 345 / 0.25);
+
+  /* ─── DARK MODE — deep midnight, electric neon aurora ─────────── */
+  --background: oklch(0.108 0.018 268);
+  --foreground: oklch(0.975 0.006 270);
+  --card: oklch(0.155 0.020 268);
+  --card-foreground: oklch(0.975 0.006 270);
+  --popover: oklch(0.148 0.020 268);
+  --popover-foreground: oklch(0.975 0.006 270);
+  --primary: oklch(0.80 0.24 295);
+  --primary-foreground: oklch(0.108 0.018 268);
+  --secondary: oklch(0.210 0.020 268);
+  --secondary-foreground: oklch(0.975 0.006 270);
+  --muted: oklch(0.200 0.018 268);
+  --muted-foreground: oklch(0.68 0.016 268);
+  --accent: oklch(0.280 0.055 280);
+  --accent-foreground: oklch(0.975 0.006 270);
+  --destructive: oklch(0.74 0.24 22);
+  --success: oklch(0.80 0.24 148);
+  --warning: oklch(0.86 0.22 72);
+  --info: oklch(0.78 0.22 224);
+  --border: oklch(1 0 0 / 0.085);
   --input: oklch(1 0 0 / 0.12);
-  --ring: oklch(0.78 0.21 268);
+  --ring: oklch(0.80 0.24 295);
 
-  /* Brighter, more saturated chart channels for dark UI legibility */
-  --chart-1: oklch(0.78 0.21 268);
-  --chart-2: oklch(0.78 0.19 148);
-  --chart-3: oklch(0.84 0.18 72);
-  --chart-4: oklch(0.74 0.235 14);
-  --chart-5: oklch(0.78 0.16 200);
+  /* Chart — vivid neon for OLED */
+  --chart-1: oklch(0.80 0.24 295);
+  --chart-2: oklch(0.80 0.24 148);
+  --chart-3: oklch(0.86 0.22 72);
+  --chart-4: oklch(0.76 0.28 14);
+  --chart-5: oklch(0.80 0.22 200);
 
-  --sidebar: oklch(0.155 0.01 264);
-  --sidebar-foreground: oklch(0.975 0.003 264);
-  --sidebar-primary: oklch(0.745 0.2 264);
-  --sidebar-primary-foreground: oklch(0.13 0.008 264);
-  --sidebar-accent: oklch(0.225 0.018 264);
-  --sidebar-accent-foreground: oklch(0.975 0.003 264);
-  --sidebar-border: oklch(1 0 0 / 0.06);
-  --sidebar-ring: oklch(0.745 0.2 264);
+  --sidebar: oklch(0.140 0.016 264);
+  --sidebar-foreground: oklch(0.975 0.004 264);
+  --sidebar-primary: oklch(0.78 0.22 295);
+  --sidebar-primary-foreground: oklch(0.108 0.018 268);
+  --sidebar-accent: oklch(0.210 0.022 268);
+  --sidebar-accent-foreground: oklch(0.975 0.004 264);
+  --sidebar-border: oklch(1 0 0 / 0.065);
+  --sidebar-ring: oklch(0.78 0.22 295);
 }
 
 @layer base {
