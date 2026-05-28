@@ -28,6 +28,7 @@ import { Label } from "@/components/ui/label";
 import { AppleSwitch as Switch } from "@/components/aether/apple-switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useTheme } from "next-themes";
+import { api } from "@/lib/api";
 
 // 1. Define AI Providers Catalog with the latest agentic & conversational models
 const PROVIDERS_CATALOG = [
@@ -168,8 +169,10 @@ export default function SettingsPage() {
     }
   }, []);
 
-  const saveVaultSettings = () => {
+  const saveVaultSettings = async () => {
     try {
+      // Persist locally so the Nārada client can read keys without a round-trip
+      // (the BFF still needs the raw key in the body of /ai/chat-stream).
       localStorage.setItem("aether.providers.enabled", JSON.stringify(enabledProviders));
       localStorage.setItem("aether.providers.keys", JSON.stringify(apiKeys));
       localStorage.setItem("aether.providers.models", JSON.stringify(selectedModels));
@@ -177,9 +180,42 @@ export default function SettingsPage() {
       localStorage.setItem("aether.providers.chain", JSON.stringify(fallbackChain));
       localStorage.setItem("aether.providers.urls", JSON.stringify(customUrls));
 
-      toast.success("AI Vault settings saved securely!", {
-        description: "Narada co-pilot was successfully re-wired with your latest credentials and models catalog.",
-      });
+      // Mirror credentials and selected model to the BFF / Rust connected-AI
+      // vault so other operator sessions and headless agents share the same
+      // configuration. Best-effort: a backend that's offline shouldn't block
+      // the local-only mirror.
+      const eligibleProviders = ["groq", "cerebras", "sambanova"] as const;
+      const mirrored: string[] = [];
+      const failed: string[] = [];
+      for (const id of eligibleProviders) {
+        const key = apiKeys[id]?.trim() ?? "";
+        const enabled = !!enabledProviders[id];
+        if (!key) continue;
+        try {
+          await api.setAiProviderKey(id, { api_key: key, enabled });
+          const model = selectedModels[id]?.trim();
+          if (model) {
+            await api.setAiProviderModel(id, "see", model);
+          }
+          mirrored.push(id);
+        } catch (e) {
+          failed.push(`${id}: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
+
+      if (failed.length > 0) {
+        toast.warning("Saved locally — backend mirror partially failed", {
+          description: failed.join(" · "),
+        });
+      } else if (mirrored.length > 0) {
+        toast.success("AI Vault saved & mirrored to backend", {
+          description: `Synced credentials for ${mirrored.join(", ")}.`,
+        });
+      } else {
+        toast.success("AI Vault settings saved", {
+          description: "Nārada will use these credentials on the next request.",
+        });
+      }
     } catch {
       toast.error("Failed to write to LocalStorage vault.");
     }
@@ -207,21 +243,72 @@ export default function SettingsPage() {
 
   const testProviderConnection = async (id: string) => {
     setTestingStatus((prev) => ({ ...prev, [id]: "loading" }));
+    const providerName = PROVIDERS_CATALOG.find((p) => p.id === id)?.name ?? id;
+    const key = apiKeys[id]?.trim() ?? "";
 
-    // Simulate key checking verification
-    await new Promise((resolve) => setTimeout(resolve, 1400));
+    // For backend-managed providers, push the key first and ask the BFF to
+    // run a real connectivity check. For the rest, fall back to a heuristic
+    // since browser-side CORS would block direct provider hits anyway.
+    const backendManaged = new Set(["groq", "cerebras", "sambanova"]);
 
-    const key = apiKeys[id] || "";
-    if (id === "ollama" || key.length > 5) {
-      setTestingStatus((prev) => ({ ...prev, [id]: "success" }));
-      toast.success(`${PROVIDERS_CATALOG.find((p) => p.id === id)?.name} Connection Verified!`, {
-        description: "API handshake succeeded and token validation checks completed.",
-      });
-    } else {
+    try {
+      if (backendManaged.has(id)) {
+        if (!key) {
+          setTestingStatus((prev) => ({ ...prev, [id]: "error" }));
+          toast.error(`Connection check failed for ${providerName}`, {
+            description: "Paste an API key before testing.",
+          });
+          return;
+        }
+        await api.setAiProviderKey(id, { api_key: key, enabled: true });
+        const result = (await api.testAiProvider(id, "see")) as Record<string, unknown>;
+        const ok = result.ok ?? result.connected ?? result.success;
+        if (ok === false) {
+          throw new Error(String(result.error ?? result.detail ?? "Connection failed"));
+        }
+        setTestingStatus((prev) => ({ ...prev, [id]: "success" }));
+        toast.success(`${providerName} connected`, {
+          description: result.model ? `Verified with model ${result.model}.` : "Backend handshake successful.",
+        });
+      } else if (id === "ollama") {
+        // Best-effort local probe; Ollama runs on the operator's machine.
+        try {
+          const probeUrl =
+            (customUrls[id]?.trim() || "http://localhost:11434") + "/api/tags";
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 2000);
+          const resp = await fetch(probeUrl, { signal: ctrl.signal });
+          clearTimeout(t);
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          setTestingStatus((prev) => ({ ...prev, [id]: "success" }));
+          toast.success(`${providerName} reachable`, {
+            description: "Local Ollama daemon responded.",
+          });
+        } catch (e) {
+          throw new Error(e instanceof Error ? e.message : "unreachable");
+        }
+      } else {
+        // Browser cannot directly call OpenAI / Anthropic / Google due to CORS.
+        // Validate the shape of the key as a quick sanity check and rely on the
+        // BFF's real-time chain fallback during a Nārada request to surface
+        // genuine auth errors.
+        const looksValid =
+          (id === "openai" && /^sk-[A-Za-z0-9_-]{20,}$/.test(key)) ||
+          (id === "anthropic" && /^sk-ant-[A-Za-z0-9_-]{20,}$/.test(key)) ||
+          (id === "google" && /^[A-Za-z0-9_-]{20,}$/.test(key)) ||
+          (key.length >= 16);
+        if (!looksValid) {
+          throw new Error("API key shape does not match the expected prefix");
+        }
+        setTestingStatus((prev) => ({ ...prev, [id]: "success" }));
+        toast.success(`${providerName} key accepted`, {
+          description: "Browser cannot CORS-test this provider directly — Nārada will validate live on first chat request.",
+        });
+      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
       setTestingStatus((prev) => ({ ...prev, [id]: "error" }));
-      toast.error(`Connection check failed for ${PROVIDERS_CATALOG.find((p) => p.id === id)?.name}`, {
-        description: "The pasted API key appears invalid or expired. Check your vault credentials.",
-      });
+      toast.error(`Connection check failed for ${providerName}`, { description: msg });
     }
   };
 

@@ -257,8 +257,8 @@ export default function ProvidersPage() {
     },
   });
 
-  // Fetch usage statistics
-  const { data: _usageStats } = useQuery({
+  // Fetch usage statistics (reserved for future use in detailed analytics view)
+  useQuery({
     queryKey: ["provider-usage", selectedProvider],
     queryFn: async () => {
       if (!selectedProvider) return null;
