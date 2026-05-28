@@ -3073,6 +3073,24 @@ function orchBroadcast(ev: Omit<OrchestratorEvent, "id" | "ts">) {
   }
 }
 
+// ── Local card store (offline fallback) ────────────────────────────────────
+// When the Rust backend is unreachable, cards are stored here so the
+// orchestrator can process them and the BFF can serve them back to the UI.
+interface LocalCard {
+  id: string; status: string; title: string; severity: string;
+  risk_score: number; card_type: string;
+  affected_service?: string | null;
+  affected_namespace?: string | null;
+  affected_cluster?: string | null;
+  description?: string | null;
+  suggested_fix?: string | null;
+  root_cause_hypothesis?: string | null;
+  rollback_plan?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+const _localCards = new Map<string, LocalCard>();
+
 async function orchGetCards(): Promise<Array<{
   id: string; status: string; title: string; severity: string;
   risk_score: number; affected_service?: string | null;
@@ -3084,10 +3102,13 @@ async function orchGetCards(): Promise<Array<{
     const r = await fetch(`${BACKEND}/api/v1/cards?limit=50`, {
       signal: AbortSignal.timeout(6000),
     });
-    if (!r.ok) return [];
-    const body = await r.json() as { cards?: unknown[] };
-    return (body.cards ?? []) as ReturnType<typeof orchGetCards> extends Promise<infer T> ? T : never;
-  } catch { return []; }
+    if (r.ok) {
+      const body = await r.json() as { cards?: unknown[] };
+      return (body.cards ?? []) as ReturnType<typeof orchGetCards> extends Promise<infer T> ? T : never;
+    }
+  } catch { /* backend offline — use local store */ }
+  // Fallback: return local cards
+  return Array.from(_localCards.values());
 }
 
 async function orchBackend(path: string, method = "POST", body?: Record<string, unknown>) {
@@ -3101,26 +3122,39 @@ async function orchBackend(path: string, method = "POST", body?: Record<string, 
 }
 
 async function orchAiAnalyze(prompt: string): Promise<string> {
-  const key = process.env.GROQ_API_KEY ?? "";
-  if (!key) return "";
-  try {
-    const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+  const SYS = "You are Narada, an autonomous SRE AI agent embedded in INDRAJALA. Be concise and decisive. Provide exact kubectl/helm commands in bash code blocks. Strip any internal reasoning from your reply.";
+  const body = (model: string) => JSON.stringify({
+    model, max_tokens: 1200,
+    messages: [
+      { role: "system", content: SYS },
+      { role: "user", content: prompt },
+    ],
+  });
+  const openAiCall = async (endpoint: string, key: string, model: string) => {
+    const r = await fetch(endpoint, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "deepseek-r1-distill-llama-70b",
-        max_tokens: 1200,
-        messages: [
-          { role: "system", content: "You are Narada, an autonomous SRE AI agent. Be concise and decisive. Provide exact kubectl/helm commands in bash code blocks." },
-          { role: "user", content: prompt },
-        ],
-      }),
+      body: body(model),
       signal: AbortSignal.timeout(30_000),
     });
-    if (!r.ok) return "";
+    if (!r.ok) { const t = await r.text().catch(() => ""); throw new Error(`HTTP ${r.status}: ${t.slice(0, 100)}`); }
     const d = await r.json() as { choices?: Array<{ message?: { content?: string } }> };
     return (d.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
-  } catch { return ""; }
+  };
+  // Try providers in order: SambaNova → Groq → Cerebras
+  const providers = [
+    { key: process.env.SAMBANOVA_API_KEY ?? "", endpoint: "https://api.sambanova.ai/v1/chat/completions", model: "Meta-Llama-3.3-70B-Instruct" },
+    { key: process.env.GROQ_API_KEY ?? "",     endpoint: "https://api.groq.com/openai/v1/chat/completions", model: "llama-3.3-70b-versatile" },
+    { key: process.env.CEREBRAS_API_KEY ?? "", endpoint: "https://api.cerebras.ai/v1/chat/completions",  model: "llama-3.3-70b" },
+  ];
+  for (const p of providers) {
+    if (!p.key) continue;
+    try {
+      const result = await openAiCall(p.endpoint, p.key, p.model);
+      if (result) return result;
+    } catch { /* try next */ }
+  }
+  return "";
 }
 
 async function orchAdvanceCard(card: {
