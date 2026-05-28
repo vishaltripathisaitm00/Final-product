@@ -1233,23 +1233,9 @@ a:focus-visible {
   box-shadow: var(--shadow-md);
 }
 
-/* ── Refined dark-mode vibrancy: brighter primary surfaces for OLED ── */
+/* ── Dark mode final overrides — OLED-vivid ──────────────────────── */
 .dark {
-  --background: oklch(0.115 0.014 268);            /* deeper, more cobalt */
-  --card: oklch(0.158 0.018 268);                   /* lifts off background */
-  --popover: oklch(0.15 0.018 268);
-  --muted: oklch(0.20 0.018 268);
-  --primary: oklch(0.78 0.235 268);                 /* extra chroma */
-  --info: oklch(0.78 0.21 232);
-  --success: oklch(0.80 0.23 148);
-  --warning: oklch(0.85 0.22 72);
-
-  /* Chart channels — saturated for OLED clarity */
-  --chart-1: oklch(0.78 0.235 268);
-  --chart-2: oklch(0.80 0.23 148);
-  --chart-3: oklch(0.85 0.22 72);
-  --chart-4: oklch(0.76 0.27 14);
-  --chart-5: oklch(0.80 0.20 200);
+  /* already set above in .dark block — these are legacy overrides kept for compat */
 }
 
 /* ── Sidebar refinement — slight glass shimmer ───────────────────── */
