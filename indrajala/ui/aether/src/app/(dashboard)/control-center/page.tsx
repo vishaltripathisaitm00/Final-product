@@ -181,11 +181,11 @@ export default function ControlCenterPage() {
   };
 
   /* ── Toggle agent ─────────────────────────────────────────────────── */
-  const toggleAgent = async (agentId: string, currentStatus: string) => {
-    setTogglingAgent(agentId);
+  const toggleAgent = async (agentRole: string, currentStatus: string) => {
+    setTogglingAgent(agentRole);
     try {
       const target = currentStatus === "running" ? "idle" : "running";
-      await api.updateAgentControl(agentId, { status: target });
+      await api.updateAgentControl(agentRole, { status: target });
       await agents.refetch();
       toast.success(`Agent ${target === "running" ? "started" : "stopped"}`);
     } catch (e) {
@@ -412,9 +412,9 @@ export default function ControlCenterPage() {
           <CardContent>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {Object.entries(AGENT_META).map(([agentKey, meta], i) => {
-                const agent = agentList.find(a => a.id === agentKey || a.name?.toLowerCase().includes(agentKey.replace("neural-", "")));
+                const agent = agentList.find(a => a.role?.toLowerCase().includes(agentKey.replace("neural-", "")));
                 const status = agent?.status ?? "offline";
-                const isToggling = togglingAgent === (agent?.id ?? agentKey);
+                const isToggling = togglingAgent === (agent?.role ?? agentKey);
 
                 return (
                   <motion.div

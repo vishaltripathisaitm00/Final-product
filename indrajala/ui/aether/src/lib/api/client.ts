@@ -194,6 +194,11 @@ export const api = {
   listActiveAgents: () => request("/agents/active", S.AgentListResponse),
   getAgentStatus: (id: string) =>
     request(`/agents/${id}/status`, S.AgentStatusResponse),
+  updateAgentControl: (id: string, patch: { status?: string; mode?: string }) =>
+    request(`/agents/${id}`, z.any(), {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    }),
 
   /* ── Sandbox ──────────────────────────────────────────── */
   createSandboxSession: (cardId?: string) =>
