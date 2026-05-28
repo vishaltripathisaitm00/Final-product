@@ -323,7 +323,7 @@ export default function DashboardPage() {
             ) : (
               <ScrollArea className="h-[260px] pr-3">
                 <ul className="space-y-2">
-                  {patterns.data?.patterns.map((p, i) => (
+                  {(patterns.data?.patterns ?? []).map((p, i) => (
                     <motion.li
                       key={p.pattern_name + i}
                       initial={{ opacity: 0, y: 6 }}
@@ -376,14 +376,14 @@ export default function DashboardPage() {
                 <Skeleton key={i} className="h-24 w-full" />
               ))}
             </div>
-          ) : (cards.data?.cards.length ?? 0) === 0 ? (
+          ) : (cards.data?.cards?.length ?? 0) === 0 ? (
             <div className="py-12 text-center text-sm text-muted-foreground">
               <Activity className="size-6 mx-auto mb-2 opacity-40" />
               No cards yet. New signals will arrive here.
             </div>
           ) : (
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {cards.data?.cards.slice(0, 6).map((c, i) => (
+              {(cards.data?.cards ?? []).slice(0, 6).map((c, i) => (
                 <Link key={c.id} href={`/cards/${c.id}`} className="block">
                 <motion.div
                   initial={{ opacity: 0, y: 6 }}
