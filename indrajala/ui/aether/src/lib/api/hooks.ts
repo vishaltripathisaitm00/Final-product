@@ -194,7 +194,7 @@ export const useLearningPatterns = () =>
   useQuery({
     queryKey: ["learning", "patterns"],
     queryFn: api.listLearningPatterns,
-    refetchInterval: RT.slow,
+    ...RT.slow,
   });
 
 // ── Keys ──────────────────────────────────────────────────────
@@ -202,7 +202,7 @@ export const useKeys = () =>
   useQuery({
     queryKey: ["keys"],
     queryFn: api.listKeys,
-    refetchInterval: RT.slow,
+    ...RT.slow,
   });
 
 export const useCreateKey = () => {
@@ -234,7 +234,7 @@ export const useRbacUsers = () =>
   useQuery({
     queryKey: ["rbac", "users"],
     queryFn: api.listRbacUsers,
-    refetchInterval: RT.slow,
+    ...RT.slow,
   });
 
 export const useCreateRbacUser = () => {
@@ -263,17 +263,17 @@ export const useDeleteRbacUser = () => {
 };
 
 export const useRbacAudit = () =>
-  useQuery({ queryKey: ["rbac", "audit"], queryFn: api.listRbacAudit, refetchInterval: RT.slow });
+  useQuery({ queryKey: ["rbac", "audit"], queryFn: api.listRbacAudit, ...RT.slow });
 
 export const useRbacRoles = () =>
-  useQuery({ queryKey: ["rbac", "roles"], queryFn: api.listRbacRoles, refetchInterval: RT.slow });
+  useQuery({ queryKey: ["rbac", "roles"], queryFn: api.listRbacRoles, ...RT.slow });
 
 // ── AI Engine Providers ───────────────────────────────────────
 export const useAiProviders = () =>
   useQuery({
     queryKey: ["ai", "providers"],
     queryFn: api.listAiProviders,
-    refetchInterval: RT.slow,
+    ...RT.slow,
   });
 
 export const useSetAiProviderKey = () => {
@@ -296,7 +296,7 @@ export const useNotifications = (limit?: number) =>
   useQuery({
     queryKey: ["notifications", limit ?? 50],
     queryFn: () => api.listNotifications(limit),
-    refetchInterval: RT.fast,
+    ...RT.fast,
   });
 
 export const useMarkAllNotificationsRead = () => {
@@ -312,7 +312,7 @@ export const useGrafanaConfig = () =>
   useQuery({
     queryKey: ["config", "grafana"],
     queryFn: api.getGrafanaConfig,
-    refetchInterval: RT.slow,
+    ...RT.slow,
   });
 
 export const useSetGrafanaConfig = () => {
@@ -328,7 +328,7 @@ export const useSessions = () =>
   useQuery({
     queryKey: ["sessions"],
     queryFn: api.listSessions,
-    refetchInterval: RT.normal,
+    ...RT.normal,
   });
 
 export const useRevokeSession = () => {
@@ -344,7 +344,7 @@ export const usePlatforms = () =>
   useQuery({
     queryKey: ["platforms"],
     queryFn: api.listPlatforms,
-    refetchInterval: RT.normal,
+    ...RT.normal,
   });
 
 export const useConnectPlatform = () => {
