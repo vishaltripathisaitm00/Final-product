@@ -304,8 +304,6 @@ export default function NaradaPage() {
       const isCommand = TOOL_CMD_RE.test(prompt);
       if (isCommand) {
         onReasoning(`Command detected — routing to agentic sandbox executor...`);
-      } else {
-        onReasoning("Routing request to BFF AI streaming engine...");
       }
 
       const storedSessionId = typeof window !== "undefined"
@@ -423,9 +421,7 @@ export default function NaradaPage() {
       content: "",
       ts: Date.now(),
       streaming: true,
-      reasoning: webSearch
-        ? `Web search enabled — issuing queries for "${text.slice(0, 60)}…"\nFetching top results and grounding the answer in retrieved sources.`
-        : "Swarm router analyzing telemetry and evaluating model options...",
+      reasoning: "",
       toolCalls: webSearch
         ? [{ name: "web_search", args: text, result: "indexing sources…" }]
         : [],
@@ -458,8 +454,25 @@ export default function NaradaPage() {
       persist(updated);
     };
 
+    // BFF status messages — separated by newlines so they read as distinct lines
     const appendReasoning = (token: string) => {
       accumulatedReasoning += (accumulatedReasoning ? "\n" : "") + token;
+      updated = updated.map((c) =>
+        c.id !== conv!.id
+          ? c
+          : {
+              ...c,
+              messages: c.messages.map((m) =>
+                m.id === aiMsg.id ? { ...m, reasoning: accumulatedReasoning } : m
+              ),
+            }
+      );
+      persist(updated);
+    };
+
+    // Raw think-block chunks — direct concatenation (no separator) for smooth streaming
+    const appendReasoningChunk = (token: string) => {
+      accumulatedReasoning += token;
       updated = updated.map((c) =>
         c.id !== conv!.id
           ? c
@@ -510,7 +523,7 @@ export default function NaradaPage() {
     };
 
     // 1. Attempt Vault SSE Streaming via BFF Proxy
-    const bffSuccess = await executeChatRequest(text, appendToken, appendReasoning, setMeta, setWebSources);
+    const bffSuccess = await executeChatRequest(text, appendToken, appendReasoning, appendReasoningChunk, setMeta, setWebSources);
 
     if (bffSuccess) {
       updated = updated.map((c) =>
@@ -933,7 +946,11 @@ function Message({
   message: ChatMessage;
   onRegenerate?: () => void;
 }) {
-  const [reasoningOpen, setReasoningOpen] = React.useState(false);
+  // Auto-open while streaming (like Claude), collapse after done
+  const [reasoningOpen, setReasoningOpen] = React.useState(message.streaming ?? false);
+  React.useEffect(() => {
+    if (!message.streaming) setReasoningOpen(false);
+  }, [message.streaming]);
   const isUser = message.role === "user";
 
   // Compute reasoning duration label
