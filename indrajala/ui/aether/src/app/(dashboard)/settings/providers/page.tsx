@@ -184,91 +184,122 @@ export default function ProvidersPage() {
 
   const queryClient = useQueryClient();
 
-  // Fetch provider configuration
+  // Fetch provider configuration from BFF
   const { data: providerState, isLoading } = useQuery({
     queryKey: ["providers"],
     queryFn: async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/settings/providers`, {
-          credentials: "include",
+        const token = typeof window !== "undefined" ? window.localStorage.getItem("aether.token") ?? "" : "";
+        const response = await fetch("/api/v1/ai-engine/providers", {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
-        if (!response.ok) {
-          return getDefaultProviderState();
-        }
-        return response.json() as Promise<ProviderState>;
+        if (!response.ok) return getDefaultProviderState();
+        // BFF returns array of ConnectedAiProviderStatus — convert to ProviderState shape
+        const list = await response.json() as Array<{ provider: string; enabled: boolean; api_key_set: boolean; masked_key: string | null; see_model: string; predict_model: string; heal_model: string }>;
+        const providers: Record<string, ProviderConfig> = {};
+        list.forEach((p) => {
+          providers[p.provider] = {
+            ...getDefaultProviderConfig(p.provider),
+            enabled: p.enabled,
+            apiKey: "", // never expose real key from server
+          };
+        });
+        const defaultState = getDefaultProviderState();
+        return { ...defaultState, providers: { ...defaultState.providers, ...providers } } as ProviderState;
       } catch {
         return getDefaultProviderState();
       }
     },
   });
 
-  // Save provider configuration
+  // Save provider configuration — persist each key individually to BFF
   const saveProvidersMutation = useMutation({
     mutationFn: async (state: ProviderState) => {
-      const response = await fetch(`${API_BASE_URL}/api/settings/providers`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify(state),
-      });
-      if (!response.ok) throw new Error("Failed to save providers");
-      return response.json();
+      const token = typeof window !== "undefined" ? window.localStorage.getItem("aether.token") ?? "" : "";
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      // Persist each provider key that was set
+      const saves = Object.entries(state.providers)
+        .filter(([, cfg]) => cfg.apiKey && cfg.apiKey.trim().length > 0)
+        .map(([id, cfg]) =>
+          fetch(`/api/v1/ai-engine/providers/${id}/key`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ api_key: cfg.apiKey.trim(), enabled: cfg.enabled }),
+          })
+        );
+      const results = await Promise.allSettled(saves);
+      const failed = results.filter((r) => r.status === "rejected" || (r.status === "fulfilled" && !r.value.ok));
+      if (failed.length > 0) throw new Error("One or more provider keys failed to save");
+      return true;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["providers"] });
       toast.success("Provider configuration saved", {
-        description: "All settings have been securely stored.",
+        description: "All API keys have been securely stored in the BFF vault.",
       });
     },
-    onError: () => {
+    onError: (err) => {
       toast.error("Failed to save configuration", {
-        description: "Please try again or contact support.",
+        description: err instanceof Error ? err.message : "Please try again.",
       });
     },
   });
 
-  // Test provider connectivity
+  // Test provider connectivity via BFF
   const testProviderMutation = useMutation({
     mutationFn: async (providerId: string) => {
       setTestingStatus((prev) => ({ ...prev, [providerId]: "loading" }));
+      const token = typeof window !== "undefined" ? window.localStorage.getItem("aether.token") ?? "" : "";
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
       try {
-        const response = await fetch(
-          `${API_BASE_URL}/api/settings/providers/${providerId}/test`,
-          {
+        // Step 1: save the API key to BFF store first (needed before test)
+        const apiKey = providerState?.providers[providerId]?.apiKey;
+        if (apiKey && apiKey.trim().length > 0) {
+          const saveRes = await fetch(`/api/v1/ai-engine/providers/${providerId}/key`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
-            body: JSON.stringify({
-              apiKey: providerState?.providers[providerId]?.apiKey,
-            }),
+            headers,
+            body: JSON.stringify({ api_key: apiKey.trim(), enabled: true }),
+          });
+          if (!saveRes.ok) {
+            const errBody = await saveRes.json().catch(() => ({})) as Record<string, unknown>;
+            throw new Error(String(errBody.error ?? `HTTP ${saveRes.status} saving key`));
           }
-        );
-        if (response.ok) {
+        }
+        // Step 2: test the live connection
+        const testRes = await fetch(`/api/v1/ai-engine/providers/${providerId}/test`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ phase: "see" }),
+        });
+        if (testRes.ok) {
           setTestingStatus((prev) => ({ ...prev, [providerId]: "success" }));
           return true;
         } else {
-          setTestingStatus((prev) => ({ ...prev, [providerId]: "error" }));
-          return false;
+          const errBody = await testRes.json().catch(() => ({})) as Record<string, unknown>;
+          throw new Error(String(errBody.error ?? `HTTP ${testRes.status}`));
         }
-      } catch {
+      } catch (err) {
         setTestingStatus((prev) => ({ ...prev, [providerId]: "error" }));
-        return false;
+        throw err;
       }
     },
   });
 
-  // Fetch usage statistics (reserved for future use in detailed analytics view)
+  // Fetch usage statistics — uses BFF ai-engine status endpoint
   useQuery({
     queryKey: ["provider-usage", selectedProvider],
     queryFn: async () => {
       if (!selectedProvider) return null;
       try {
-        const response = await fetch(
-          `${API_BASE_URL}/api/settings/providers/${selectedProvider}/usage`,
-          { credentials: "include" }
-        );
+        const token = typeof window !== "undefined" ? window.localStorage.getItem("aether.token") ?? "" : "";
+        const response = await fetch("/api/v1/ai-engine/providers", {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
         if (!response.ok) return null;
-        return response.json();
+        const list = await response.json() as Array<{ provider: string }>;
+        return list.find((p) => p.provider === selectedProvider) ?? null;
       } catch {
         return null;
       }
