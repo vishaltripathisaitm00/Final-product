@@ -771,13 +771,24 @@ function AddMemberDialog({
   open,
   onOpenChange,
   onSubmit,
+  loading,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
-  onSubmit: (m: { email: string; name: string; roleId: RoleId; status: MemberStatus; twoFactor: boolean }) => void;
+  onSubmit: (m: {
+    email: string;
+    name: string;
+    username: string;
+    password: string;
+    roleId: RoleId;
+    twoFactor: boolean;
+  }) => Promise<void>;
+  loading?: boolean;
 }) {
   const [email, setEmail] = React.useState("");
   const [name, setName] = React.useState("");
+  const [username, setUsername] = React.useState("");
+  const [password, setPassword] = React.useState("");
   const [roleId, setRoleId] = React.useState<RoleId>("viewer");
   const [twoFactor, setTwoFactor] = React.useState(true);
 
@@ -785,10 +796,20 @@ function AddMemberDialog({
     if (!open) {
       setEmail("");
       setName("");
+      setUsername("");
+      setPassword("");
       setRoleId("viewer");
       setTwoFactor(true);
     }
   }, [open]);
+
+  const passwordOk = password.length >= 8;
+  const ready =
+    email.includes("@") &&
+    name.length >= 2 &&
+    username.length >= 1 &&
+    passwordOk &&
+    !loading;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -796,10 +817,28 @@ function AddMemberDialog({
         <DialogHeader>
           <DialogTitle>Add member</DialogTitle>
           <DialogDescription>
-            They&apos;ll receive a sign-in link with their assigned role. Pending until first login.
+            They&apos;ll sign in with this username and password. Distribute the credentials securely.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>Username</Label>
+              <Input
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="riya.sharma"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Display name</Label>
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Riya Sharma"
+              />
+            </div>
+          </div>
           <div className="space-y-1.5">
             <Label>Email</Label>
             <Input
@@ -810,12 +849,16 @@ function AddMemberDialog({
             />
           </div>
           <div className="space-y-1.5">
-            <Label>Display name</Label>
+            <Label>Initial password</Label>
             <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Riya Sharma"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="At least 8 characters"
             />
+            <p className="text-[10px] text-muted-foreground">
+              Share securely. The operator should rotate this on first sign-in.
+            </p>
           </div>
           <div className="space-y-1.5">
             <Label>Role</Label>
@@ -840,20 +883,14 @@ function AddMemberDialog({
         </div>
         <DialogFooter>
           <Button
-            disabled={!email.includes("@") || name.length < 2}
+            disabled={!ready}
             className="press"
             onClick={() =>
-              onSubmit({
-                email,
-                name,
-                roleId,
-                status: "pending",
-                twoFactor,
-              })
+              onSubmit({ email, name, username, password, roleId, twoFactor })
             }
           >
             <Check className="size-3.5" />
-            <span className="ml-1.5">Send invitation</span>
+            <span className="ml-1.5">{loading ? "Creating…" : "Create member"}</span>
           </Button>
         </DialogFooter>
       </DialogContent>
