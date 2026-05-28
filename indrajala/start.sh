@@ -778,6 +778,7 @@ step "Starting AETHER BFF on http://127.0.0.1:$BFF_PORT…"
   cd "$UI_DIR/aether-server"
   INDRAJALA_BACKEND_URL="http://127.0.0.1:$BACKEND_PORT" \
   PORT="$BFF_PORT" \
+  CORS_ORIGIN="http://localhost:$UI_PORT,http://127.0.0.1:$UI_PORT,http://localhost:3000,http://127.0.0.1:3000" \
   npm run dev
 ) > "$BFF_LOG" 2>&1 &
 BFF_PID=$!

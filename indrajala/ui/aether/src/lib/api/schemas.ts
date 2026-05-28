@@ -335,6 +335,23 @@ export const UpdateRbacUserRequest = z.object({
 export type UpdateRbacUserRequest = z.infer<typeof UpdateRbacUserRequest>;
 
 // ── AI Engine Providers ───────────────────────────────────────
+// Matches ConnectedAiProviderStatus returned by BFF listConnectedAiProviders()
+export const ConnectedAiProviderStatus = z.object({
+  provider: z.string(),
+  label: z.string().optional(),
+  enabled: z.boolean(),
+  api_key_set: z.boolean(),
+  masked_key: z.string().nullable().optional(),
+  see_model: z.string().optional(),
+  predict_model: z.string().optional(),
+  heal_model: z.string().optional(),
+}).passthrough();
+export type ConnectedAiProviderStatus = z.infer<typeof ConnectedAiProviderStatus>;
+
+export const ConnectedAiProvidersResponse = z.array(ConnectedAiProviderStatus);
+export type ConnectedAiProvidersResponse = z.infer<typeof ConnectedAiProvidersResponse>;
+
+// Legacy shape (kept for compatibility)
 export const AiProvider = z.object({
   id: z.string(),
   name: z.string().optional(),
@@ -344,12 +361,6 @@ export const AiProvider = z.object({
   last_test: z.string().optional(),
 }).passthrough();
 export type AiProvider = z.infer<typeof AiProvider>;
-
-export const AiProvidersResponse = z.object({
-  providers: z.array(AiProvider).optional(),
-  items: z.array(AiProvider).optional(),
-}).passthrough();
-export type AiProvidersResponse = z.infer<typeof AiProvidersResponse>;
 
 export const SetAiProviderKeyRequest = z.object({
   api_key: z.string(),
