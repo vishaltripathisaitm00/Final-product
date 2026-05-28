@@ -278,143 +278,257 @@ html { scroll-behavior: smooth; }
   to { transform: rotate(360deg); }
 }
 
-/* ─────────────────────────────────────────────────────────────
-   FLUID WALLPAPER — Apple-style glass background.
-   Light mode = airy sky-blue · porcelain tones.
-   Dark mode  = cobalt twilight · luminous reflection.
-   ───────────────────────────────────────────────────────────── */
+/* ═══════════════════════════════════════════════════════════════════
+   STITCH-GRADE FLUID WALLPAPER
+   6 vivid organic blobs create a living colour-mesh backdrop.
+   Glass panels catch the colour through backdrop-filter blur.
+   Light: coral · sky · violet · mint · amber · rose on warm white.
+   Dark:  electric neon aurora on OLED-deep midnight.
+   ═══════════════════════════════════════════════════════════════════ */
 
-/* Drift animations — all on the compositor, no JS frames */
+/* ── Drift keyframes — GPU composited, no reflow ──────────────────── */
 @keyframes wallpaper-drift-a {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-  33% { transform: translate3d(6%, 4%, 0) scale(1.04); }
-  66% { transform: translate3d(-4%, -2%, 0) scale(0.97); }
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1.00); }
+  25%  { transform: translate3d(7%, 5%, 0) scale(1.05); }
+  60%  { transform: translate3d(-5%, -3%, 0) scale(0.96); }
+  80%  { transform: translate3d(3%, 8%, 0) scale(1.02); }
 }
 @keyframes wallpaper-drift-b {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-  33% { transform: translate3d(-5%, -3%, 0) scale(1.06); }
-  66% { transform: translate3d(3%, 2%, 0) scale(0.96); }
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1.00); }
+  30%  { transform: translate3d(-8%, -4%, 0) scale(1.06); }
+  65%  { transform: translate3d(5%, 3%, 0) scale(0.95); }
 }
 @keyframes wallpaper-drift-c {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(12%, 16%, 0); }
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1.00); }
+  50%  { transform: translate3d(12%, 14%, 0) scale(1.04); }
+}
+@keyframes wallpaper-drift-d {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1.00); }
+  35%  { transform: translate3d(-6%, 8%, 0) scale(1.05); }
+  70%  { transform: translate3d(4%, -5%, 0) scale(0.97); }
+}
+@keyframes wallpaper-drift-e {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1.00); }
+  40%  { transform: translate3d(9%, -6%, 0) scale(1.03); }
+  75%  { transform: translate3d(-3%, 4%, 0) scale(0.98); }
+}
+@keyframes wallpaper-drift-f {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1.00); }
+  45%  { transform: translate3d(-10%, 7%, 0) scale(1.06); }
+  80%  { transform: translate3d(6%, -4%, 0) scale(0.95); }
 }
 
-.wallpaper-blob-primary { left: -15%; top: -20%; width: 78vw; height: 78vw; max-width: 1100px; max-height: 1100px; will-change: transform; }
-.wallpaper-blob-secondary { right: -20%; bottom: -25%; width: 82vw; height: 82vw; max-width: 1200px; max-height: 1200px; will-change: transform; }
-.wallpaper-highlight { left: 40%; top: 20%; width: 32vw; height: 32vw; max-width: 520px; max-height: 520px; border-radius: 9999px; will-change: transform; }
-.wallpaper-blob-primary, .wallpaper-blob-secondary { border-radius: 9999px; }
+/* ── Drift timing assignments ─────────────────────────────────────── */
+.wallpaper-drift-a { animation: wallpaper-drift-a 58s ease-in-out infinite; }
+.wallpaper-drift-b { animation: wallpaper-drift-b 68s ease-in-out infinite; }
+.wallpaper-drift-c { animation: wallpaper-drift-c 48s ease-in-out infinite; }
+.wallpaper-drift-d { animation: wallpaper-drift-d 54s ease-in-out infinite; }
+.wallpaper-drift-e { animation: wallpaper-drift-e 72s ease-in-out infinite; }
+.wallpaper-drift-f { animation: wallpaper-drift-f 44s ease-in-out infinite; }
 
-.wallpaper-drift-1 { animation: wallpaper-drift-a 52s ease-in-out infinite; }
-.wallpaper-drift-2 { animation: wallpaper-drift-b 64s ease-in-out infinite; }
-.wallpaper-drift-3 { animation: wallpaper-drift-c 44s ease-in-out infinite; }
+/* ── Blob positioning & shape ─────────────────────────────────────── */
+.wallpaper-blob-coral,
+.wallpaper-blob-sky,
+.wallpaper-blob-violet,
+.wallpaper-blob-mint,
+.wallpaper-blob-amber,
+.wallpaper-blob-rose,
+.wallpaper-blob-primary,
+.wallpaper-blob-secondary {
+  border-radius: 9999px;
+  will-change: transform;
+  position: absolute;
+}
+.wallpaper-blob-coral   { left: -10%; top: -15%;  width: 72vw; height: 72vw; max-width: 960px;  max-height: 960px; }
+.wallpaper-blob-sky     { right: -12%; top: -10%; width: 64vw; height: 64vw; max-width: 880px;  max-height: 880px; }
+.wallpaper-blob-violet  { left: 10%;  top: 22%;   width: 52vw; height: 52vw; max-width: 720px;  max-height: 720px; }
+.wallpaper-blob-mint    { right: 2%;  bottom: 0%; width: 58vw; height: 58vw; max-width: 800px;  max-height: 800px; }
+.wallpaper-blob-amber   { left: 22%;  bottom: -8%;width: 46vw; height: 46vw; max-width: 640px;  max-height: 640px; }
+.wallpaper-blob-rose    { right: 25%; top: 30%;   width: 40vw; height: 40vw; max-width: 560px;  max-height: 560px; }
+.wallpaper-blob-primary { left: -15%; top: -20%;  width: 78vw; height: 78vw; max-width: 1100px; max-height: 1100px; }
+.wallpaper-blob-secondary{ right: -20%;bottom: -25%;width: 82vw;height: 82vw;max-width: 1200px;max-height: 1200px; }
+.wallpaper-highlight    { left: 38%;  top: 18%;   width: 34vw; height: 34vw; max-width: 540px;  max-height: 540px; border-radius: 9999px; will-change: transform; }
 
-/* Base canvas tone — never pure white or pure black */
+/* ── BASE CANVAS ─────────────────────────────────────────────────── */
 .wallpaper-base {
   background:
-    radial-gradient(ellipse 120% 80% at 50% 0%,   color-mix(in oklch, var(--chart-5) 22%, transparent), transparent 70%),
-    radial-gradient(ellipse 110% 80% at 50% 100%, color-mix(in oklch, var(--primary) 18%, transparent), transparent 70%),
-    linear-gradient(180deg, color-mix(in oklch, var(--background) 86%, var(--primary) 14%) 0%, var(--background) 50%, color-mix(in oklch, var(--background) 88%, var(--chart-5) 12%) 100%);
+    radial-gradient(ellipse 110% 70% at 50% 0%,  var(--sigil-violet-soft), transparent 70%),
+    radial-gradient(ellipse 90%  60% at 50% 100%,var(--sigil-sky-soft),    transparent 70%),
+    linear-gradient(180deg,
+      oklch(0.108 0.022 275) 0%,
+      oklch(0.108 0.018 268) 50%,
+      oklch(0.112 0.022 258) 100%
+    );
 }
 :root:not(.dark) .wallpaper-base {
   background:
-    /* soft sky wash up top */
-    radial-gradient(ellipse 130% 70% at 50% -10%,  oklch(0.92 0.07 240),  transparent 70%),
-    /* gentle indigo bloom centre */
-    radial-gradient(ellipse 80% 50% at 50% 50%,    oklch(0.96 0.05 250),  transparent 65%),
-    /* warm porcelain footer reflection */
-    radial-gradient(ellipse 130% 70% at 50% 110%,  oklch(0.95 0.04 220),  transparent 70%),
-    linear-gradient(180deg, oklch(0.96 0.04 240) 0%, oklch(0.985 0.012 240) 50%, oklch(0.95 0.035 230) 100%);
+    radial-gradient(ellipse 140% 60% at 50% -5%, oklch(0.94 0.040 285), transparent 65%),
+    radial-gradient(ellipse 100% 55% at 15% 40%, oklch(0.96 0.035 24),  transparent 60%),
+    radial-gradient(ellipse 100% 55% at 85% 55%, oklch(0.96 0.030 224), transparent 60%),
+    radial-gradient(ellipse 120% 60% at 50% 108%,oklch(0.95 0.032 158), transparent 65%),
+    linear-gradient(160deg,
+      oklch(0.990 0.008 290) 0%,
+      oklch(0.988 0.006 270) 45%,
+      oklch(0.986 0.008 260) 100%
+    );
 }
 
-/* Primary blob — large soft fill */
-.wallpaper-blob-primary {
-  background: radial-gradient(circle at 30% 30%,
-    color-mix(in oklch, var(--primary) 75%, transparent),
-    transparent 60%
-  );
+/* ── BLOB COLOURS — DARK MODE (screen blend, neon glow) ─────────── */
+.wallpaper-blob-coral {
+  background: radial-gradient(circle at 38% 38%, oklch(0.68 0.26 24 / 0.90), transparent 62%);
+  filter: blur(88px);
+  mix-blend-mode: screen;
+  opacity: 0.80;
+}
+.wallpaper-blob-sky {
+  background: radial-gradient(circle at 62% 35%, oklch(0.70 0.24 224 / 0.88), transparent 62%);
+  filter: blur(96px);
+  mix-blend-mode: screen;
+  opacity: 0.72;
+}
+.wallpaper-blob-violet {
+  background: radial-gradient(circle at 50% 50%, oklch(0.62 0.28 295 / 0.92), transparent 58%);
   filter: blur(80px);
   mix-blend-mode: screen;
-  opacity: 0.85;
+  opacity: 0.78;
 }
-:root:not(.dark) .wallpaper-blob-primary {
-  background: radial-gradient(circle at 30% 30%,
-    color-mix(in oklch, oklch(0.7 0.18 235) 60%, transparent),
-    transparent 65%
-  );
+.wallpaper-blob-mint {
+  background: radial-gradient(circle at 42% 58%, oklch(0.68 0.26 158 / 0.85), transparent 60%);
   filter: blur(90px);
+  mix-blend-mode: screen;
+  opacity: 0.68;
+}
+.wallpaper-blob-amber {
+  background: radial-gradient(circle at 52% 48%, oklch(0.80 0.22 80 / 0.78), transparent 58%);
+  filter: blur(100px);
+  mix-blend-mode: screen;
+  opacity: 0.60;
+}
+.wallpaper-blob-rose {
+  background: radial-gradient(circle at 46% 54%, oklch(0.68 0.26 345 / 0.82), transparent 60%);
+  filter: blur(84px);
+  mix-blend-mode: screen;
+  opacity: 0.65;
+}
+.wallpaper-blob-primary {
+  background: radial-gradient(circle at 30% 30%, oklch(0.70 0.28 295 / 0.80), transparent 58%);
+  filter: blur(80px);
+  mix-blend-mode: screen;
+  opacity: 0.70;
+}
+.wallpaper-blob-secondary {
+  background: radial-gradient(circle at 60% 62%, oklch(0.70 0.24 224 / 0.75), transparent 60%);
+  filter: blur(86px);
+  mix-blend-mode: screen;
+  opacity: 0.65;
+}
+.wallpaper-highlight {
+  background: radial-gradient(circle at 50% 50%, oklch(0.78 0.24 295 / 0.55), transparent 55%);
+  filter: blur(60px);
+  mix-blend-mode: screen;
+  opacity: 0.50;
+}
+
+/* ── BLOB COLOURS — LIGHT MODE (multiply blend, watercolour) ──────── */
+:root:not(.dark) .wallpaper-blob-coral {
+  background: radial-gradient(circle at 38% 38%, oklch(0.82 0.18 24 / 0.80), transparent 62%);
+  filter: blur(110px);
+  mix-blend-mode: multiply;
+  opacity: 0.65;
+}
+:root:not(.dark) .wallpaper-blob-sky {
+  background: radial-gradient(circle at 62% 35%, oklch(0.82 0.16 224 / 0.75), transparent 62%);
+  filter: blur(120px);
+  mix-blend-mode: multiply;
+  opacity: 0.58;
+}
+:root:not(.dark) .wallpaper-blob-violet {
+  background: radial-gradient(circle at 50% 50%, oklch(0.76 0.18 295 / 0.72), transparent 58%);
+  filter: blur(100px);
   mix-blend-mode: multiply;
   opacity: 0.55;
 }
-
-/* Secondary blob — counter-drift */
-.wallpaper-blob-secondary {
-  background: radial-gradient(circle at 60% 60%,
-    color-mix(in oklch, var(--info) 65%, transparent),
-    transparent 60%
-  );
-  filter: blur(85px);
-  mix-blend-mode: screen;
-  opacity: 0.75;
+:root:not(.dark) .wallpaper-blob-mint {
+  background: radial-gradient(circle at 42% 58%, oklch(0.82 0.16 158 / 0.68), transparent 60%);
+  filter: blur(115px);
+  mix-blend-mode: multiply;
+  opacity: 0.50;
 }
-:root:not(.dark) .wallpaper-blob-secondary {
-  background: radial-gradient(circle at 60% 60%,
-    color-mix(in oklch, oklch(0.7 0.15 250) 50%, transparent),
-    transparent 65%
-  );
-  filter: blur(95px);
+:root:not(.dark) .wallpaper-blob-amber {
+  background: radial-gradient(circle at 52% 48%, oklch(0.88 0.14 80 / 0.65), transparent 58%);
+  filter: blur(125px);
   mix-blend-mode: multiply;
   opacity: 0.45;
 }
-
-/* Bright highlight kernel — gives the canvas a luminous spot */
-.wallpaper-highlight {
-  background: radial-gradient(circle at 50% 50%,
-    color-mix(in oklch, var(--primary-foreground) 80%, transparent),
-    transparent 55%
-  );
-  filter: blur(60px);
-  mix-blend-mode: overlay;
-  opacity: 0.35;
+:root:not(.dark) .wallpaper-blob-rose {
+  background: radial-gradient(circle at 46% 54%, oklch(0.80 0.16 345 / 0.68), transparent 60%);
+  filter: blur(105px);
+  mix-blend-mode: multiply;
+  opacity: 0.48;
+}
+:root:not(.dark) .wallpaper-blob-primary {
+  background: radial-gradient(circle at 30% 30%, oklch(0.76 0.18 295 / 0.65), transparent 58%);
+  filter: blur(110px);
+  mix-blend-mode: multiply;
+  opacity: 0.52;
+}
+:root:not(.dark) .wallpaper-blob-secondary {
+  background: radial-gradient(circle at 60% 62%, oklch(0.80 0.16 224 / 0.60), transparent 60%);
+  filter: blur(120px);
+  mix-blend-mode: multiply;
+  opacity: 0.45;
 }
 :root:not(.dark) .wallpaper-highlight {
-  background: radial-gradient(circle at 50% 50%,
-    oklch(0.99 0 0),
-    transparent 60%
-  );
-  filter: blur(80px);
+  background: radial-gradient(circle at 50% 50%, oklch(0.99 0.00 0 / 0.85), transparent 55%);
+  filter: blur(90px);
   mix-blend-mode: soft-light;
-  opacity: 0.7;
+  opacity: 0.75;
 }
 
-/* Glass reflection sheen — horizontal line across viewport middle */
+/* ── Glass reflection sheen ──────────────────────────────────────── */
 .wallpaper-sheen {
   background: linear-gradient(90deg,
     transparent 0%,
-    color-mix(in oklch, var(--foreground) 14%, transparent) 30%,
-    color-mix(in oklch, var(--foreground) 20%, transparent) 50%,
-    color-mix(in oklch, var(--foreground) 14%, transparent) 70%,
+    oklch(1 0 0 / 0.14) 30%,
+    oklch(1 0 0 / 0.22) 50%,
+    oklch(1 0 0 / 0.14) 70%,
     transparent 100%
   );
   filter: blur(0.5px);
-  opacity: 0.18;
+  opacity: 0.20;
 }
-:root:not(.dark) .wallpaper-sheen { opacity: 0.12; }
+:root:not(.dark) .wallpaper-sheen {
+  background: linear-gradient(90deg,
+    transparent 0%,
+    oklch(0.50 0.05 270 / 0.08) 30%,
+    oklch(0.50 0.05 270 / 0.12) 50%,
+    oklch(0.50 0.05 270 / 0.08) 70%,
+    transparent 100%
+  );
+  opacity: 0.15;
+}
 
-/* Dot-grid mesh — very subtle, masked to centre */
+/* ── Dot-grid mesh ───────────────────────────────────────────────── */
 .wallpaper-grid {
-  opacity: 0.04;
-  mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, black 30%, transparent 80%);
-  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, black 30%, transparent 80%);
+  background-image: radial-gradient(circle, oklch(0.78 0.10 270 / 0.55) 1px, transparent 1px);
+  background-size: 28px 28px;
+  opacity: 0.06;
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, black 25%, transparent 80%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, black 25%, transparent 80%);
 }
-:root:not(.dark) .wallpaper-grid { opacity: 0.05; }
+:root:not(.dark) .wallpaper-grid {
+  background-image: radial-gradient(circle, oklch(0.40 0.08 270 / 0.50) 1px, transparent 1px);
+  opacity: 0.07;
+}
 
-/* Premium film grain texture */
+/* ── Film grain ──────────────────────────────────────────────────── */
 .wallpaper-grain {
-  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+  background-size: 192px 192px;
+  opacity: 0.038;
   mix-blend-mode: overlay;
 }
-:root:not(.dark) .wallpaper-grain { opacity: 0.025; }
+:root:not(.dark) .wallpaper-grain { opacity: 0.028; }
 
 /* ─────────────────────────────────────────────────────────────
    Apple-fluid polish layer — subtle motion, premium feel.
@@ -528,44 +642,75 @@ button:focus-visible,
    depth shadows, optical alignment, and fluid rhythm.
    ───────────────────────────────────────────────────────────── */
 
-/* Z-depth layers — each panel occupies a defined plane.
-   .z-1 sits closest to canvas; .z-4 is the highest floating element. */
+/* ── STITCH GLASS DEPTH LAYERS ────────────────────────────────────
+   Each z-level is progressively more transparent + more blurred,
+   so the vivid background colour-mesh bleeds through beautifully. */
 .z-1 {
-  background: color-mix(in oklch, var(--card) 92%, transparent);
-  border: 1px solid color-mix(in oklch, var(--border) 65%, transparent);
+  background: color-mix(in oklch, var(--card) 88%, transparent);
+  border: 1px solid oklch(1 0 0 / 0.14);
   box-shadow:
-    0 1px 2px -1px oklch(0 0 0 / 0.06),
-    0 1px 1px oklch(0 0 0 / 0.04);
+    0 1px 3px -1px oklch(0 0 0 / 0.08),
+    inset 0 1px 0 oklch(1 0 0 / 0.08);
+}
+:root:not(.dark) .z-1 {
+  border: 1px solid oklch(0.60 0.06 270 / 0.10);
+  box-shadow:
+    0 1px 3px -1px oklch(0 0 0 / 0.06),
+    inset 0 1px 0 oklch(1 0 0 / 0.50);
 }
 .z-2 {
-  background: color-mix(in oklch, var(--card) 86%, transparent);
-  border: 1px solid color-mix(in oklch, var(--border) 60%, transparent);
-  backdrop-filter: blur(8px) saturate(120%);
-  -webkit-backdrop-filter: blur(8px) saturate(120%);
-  box-shadow:
-    0 4px 12px -6px oklch(0 0 0 / 0.12),
-    0 2px 4px -2px oklch(0 0 0 / 0.08),
-    inset 0 1px 0 oklch(1 0 0 / 0.04);
-}
-.z-3 {
-  background: color-mix(in oklch, var(--card) 80%, transparent);
-  border: 1px solid color-mix(in oklch, var(--border) 55%, transparent);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
-  box-shadow:
-    0 16px 40px -16px oklch(0 0 0 / 0.28),
-    0 6px 12px -4px oklch(0 0 0 / 0.12),
-    inset 0 1px 0 oklch(1 0 0 / 0.06);
-}
-.z-4 {
   background: color-mix(in oklch, var(--card) 70%, transparent);
-  border: 1px solid color-mix(in oklch, var(--border) 50%, transparent);
+  border: 1px solid oklch(1 0 0 / 0.12);
   backdrop-filter: blur(32px) saturate(180%);
   -webkit-backdrop-filter: blur(32px) saturate(180%);
   box-shadow:
-    0 32px 80px -24px oklch(0 0 0 / 0.4),
-    0 12px 24px -8px oklch(0 0 0 / 0.18),
-    inset 0 1px 0 oklch(1 0 0 / 0.08);
+    0 4px 16px -6px oklch(0 0 0 / 0.20),
+    0 1px 4px -2px oklch(0 0 0 / 0.10),
+    inset 0 1px 0 oklch(1 0 0 / 0.10);
+}
+:root:not(.dark) .z-2 {
+  background: color-mix(in oklch, var(--card) 68%, transparent);
+  border: 1px solid oklch(0.60 0.06 270 / 0.10);
+  box-shadow:
+    0 4px 20px -6px oklch(0.40 0.08 270 / 0.12),
+    0 1px 4px -2px oklch(0 0 0 / 0.06),
+    inset 0 1px 0 oklch(1 0 0 / 0.55);
+}
+.z-3 {
+  background: color-mix(in oklch, var(--card) 58%, transparent);
+  border: 1px solid oklch(1 0 0 / 0.10);
+  backdrop-filter: blur(48px) saturate(220%);
+  -webkit-backdrop-filter: blur(48px) saturate(220%);
+  box-shadow:
+    0 16px 48px -16px oklch(0 0 0 / 0.36),
+    0 6px 16px -4px oklch(0 0 0 / 0.16),
+    inset 0 1px 0 oklch(1 0 0 / 0.12);
+}
+:root:not(.dark) .z-3 {
+  background: color-mix(in oklch, var(--card) 55%, transparent);
+  border: 1px solid oklch(0.60 0.06 270 / 0.08);
+  box-shadow:
+    0 12px 40px -12px oklch(0.40 0.10 270 / 0.16),
+    0 4px 12px -4px oklch(0 0 0 / 0.06),
+    inset 0 1px 0 oklch(1 0 0 / 0.60);
+}
+.z-4 {
+  background: color-mix(in oklch, var(--card) 45%, transparent);
+  border: 1px solid oklch(1 0 0 / 0.09);
+  backdrop-filter: blur(60px) saturate(240%);
+  -webkit-backdrop-filter: blur(60px) saturate(240%);
+  box-shadow:
+    0 32px 88px -24px oklch(0 0 0 / 0.50),
+    0 12px 28px -8px oklch(0 0 0 / 0.22),
+    inset 0 1px 0 oklch(1 0 0 / 0.14);
+}
+:root:not(.dark) .z-4 {
+  background: color-mix(in oklch, var(--card) 44%, transparent);
+  border: 1px solid oklch(0.60 0.06 270 / 0.08);
+  box-shadow:
+    0 24px 64px -20px oklch(0.40 0.10 270 / 0.18),
+    0 8px 20px -6px oklch(0 0 0 / 0.06),
+    inset 0 1px 0 oklch(1 0 0 / 0.65);
 }
 
 /* Spatial canvas grouping container — guarantees consistent rhythm */
@@ -605,19 +750,44 @@ button:focus-visible,
   letter-spacing: -0.01em;
 }
 
-/* Floating panel — combines z-3 with hover micro-lift */
+/* Floating panel — Stitch-grade glass with iridescent border on hover */
 .float-panel {
   position: relative;
-  border-radius: 1rem;
+  border-radius: 1.125rem;
   padding: 1.25rem;
+  background: color-mix(in oklch, var(--card) 68%, transparent);
+  border: 1px solid oklch(1 0 0 / 0.11);
+  backdrop-filter: blur(36px) saturate(200%);
+  -webkit-backdrop-filter: blur(36px) saturate(200%);
+  box-shadow:
+    0 4px 20px -6px oklch(0 0 0 / 0.18),
+    inset 0 1px 0 oklch(1 0 0 / 0.12);
   transition:
     transform 320ms cubic-bezier(0.16, 1, 0.3, 1),
     box-shadow 320ms cubic-bezier(0.16, 1, 0.3, 1),
     border-color 320ms cubic-bezier(0.16, 1, 0.3, 1);
 }
+:root:not(.dark) .float-panel {
+  background: color-mix(in oklch, var(--card) 62%, transparent);
+  border: 1px solid oklch(0.60 0.08 270 / 0.09);
+  box-shadow:
+    0 4px 24px -6px oklch(0.40 0.10 270 / 0.12),
+    inset 0 1px 0 oklch(1 0 0 / 0.58);
+}
 .float-panel:hover {
   transform: translateY(-2px);
-  border-color: color-mix(in oklch, var(--primary) 22%, var(--border));
+  box-shadow:
+    0 12px 40px -12px oklch(0.55 0.22 295 / 0.28),
+    0 4px 12px -4px oklch(0 0 0 / 0.12),
+    inset 0 1px 0 oklch(1 0 0 / 0.14);
+  border-color: oklch(0.72 0.18 295 / 0.30);
+}
+:root:not(.dark) .float-panel:hover {
+  box-shadow:
+    0 10px 36px -10px oklch(0.58 0.22 295 / 0.22),
+    0 3px 10px -3px oklch(0 0 0 / 0.07),
+    inset 0 1px 0 oklch(1 0 0 / 0.65);
+  border-color: oklch(0.62 0.16 295 / 0.22);
 }
 
 /* Optical text rendering — kerning + ligatures for premium feel */
