@@ -9,12 +9,13 @@ import type * as S from "./schemas";
    Provides cache, refetch, optimistic updates, real-time polling.
    ───────────────────────────────────────────────────────────── */
 
-// Polling cadences. Kept conservative — every active page mounts ~5 of these
-// queries, so aggressive intervals visibly slow the GUI down.
+// Polling cadences (refetchInterval) and stale times.
+// staleTime = how long cached data is considered fresh → navigation returns
+// instantly from cache, no loading flash, network only happens in background.
 const RT = {
-  fast: 8_000,
-  normal: 20_000,
-  slow: 60_000,
+  fast:   { refetchInterval: 8_000,  staleTime: 5_000  },
+  normal: { refetchInterval: 20_000, staleTime: 15_000 },
+  slow:   { refetchInterval: 60_000, staleTime: 50_000 },
 };
 
 // ── Health ────────────────────────────────────────────────────
@@ -22,7 +23,7 @@ export const useHealth = () =>
   useQuery({
     queryKey: ["health"],
     queryFn: api.health,
-    refetchInterval: RT.normal,
+    ...RT.normal,
   });
 
 // ── Cards ─────────────────────────────────────────────────────
@@ -30,7 +31,7 @@ export const useCards = () =>
   useQuery({
     queryKey: ["cards"],
     queryFn: api.listCards,
-    refetchInterval: RT.normal,
+    ...RT.normal,
   });
 
 export const useCard = (id: string | undefined) =>
@@ -38,7 +39,7 @@ export const useCard = (id: string | undefined) =>
     queryKey: ["card", id],
     queryFn: () => api.getCard(id!),
     enabled: !!id,
-    refetchInterval: RT.normal,
+    ...RT.normal,
   });
 
 export const useCardTimeline = (id: string | undefined) =>
@@ -46,7 +47,7 @@ export const useCardTimeline = (id: string | undefined) =>
     queryKey: ["card", id, "timeline"],
     queryFn: () => api.getCardTimeline(id!),
     enabled: !!id,
-    refetchInterval: RT.fast,
+    ...RT.fast,
   });
 
 export const useCreateCard = () => {
@@ -127,7 +128,7 @@ export const useAgents = () =>
   useQuery({
     queryKey: ["agents", "active"],
     queryFn: api.listActiveAgents,
-    refetchInterval: RT.fast,
+    ...RT.fast,
   });
 
 export const useAgentStatus = (id: string | undefined) =>
@@ -135,7 +136,7 @@ export const useAgentStatus = (id: string | undefined) =>
     queryKey: ["agent", id],
     queryFn: () => api.getAgentStatus(id!),
     enabled: !!id,
-    refetchInterval: RT.fast,
+    ...RT.fast,
   });
 
 // ── Sandbox ───────────────────────────────────────────────────
@@ -144,7 +145,7 @@ export const useSandboxJob = (jobId: string | undefined) =>
     queryKey: ["sandbox", "job", jobId],
     queryFn: () => api.getSandboxJob(jobId!),
     enabled: !!jobId,
-    refetchInterval: RT.fast,
+    ...RT.fast,
   });
 
 export const useCreateSandboxSession = () =>
@@ -163,14 +164,14 @@ export const useModels = () =>
   useQuery({
     queryKey: ["models", "available"],
     queryFn: api.listAvailableModels,
-    refetchInterval: RT.slow,
+    ...RT.slow,
   });
 
 export const useModelEndpoints = () =>
   useQuery({
     queryKey: ["models", "endpoints"],
     queryFn: api.listModelEndpoints,
-    refetchInterval: RT.slow,
+    ...RT.slow,
   });
 
 export const useSetModelRoute = () => {

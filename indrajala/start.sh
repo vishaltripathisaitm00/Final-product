@@ -795,7 +795,7 @@ step "Starting AETHER UI on http://localhost:$UI_PORT…"
   NEXT_PUBLIC_API_BASE_URL="http://127.0.0.1:$BFF_PORT/api/v1" \
   NEXT_PUBLIC_BFF_URL="http://127.0.0.1:$BFF_PORT" \
   NEXT_PUBLIC_GRAFANA_URL="http://127.0.0.1:$GRAFANA_PORT" \
-  npm run dev -- --hostname 0.0.0.0 --port "$UI_PORT"
+  npm run dev -- --turbopack --hostname 0.0.0.0 --port "$UI_PORT"
 ) > "$UI_LOG" 2>&1 &
 UI_PID=$!
 record_pid "$UI_PID"
