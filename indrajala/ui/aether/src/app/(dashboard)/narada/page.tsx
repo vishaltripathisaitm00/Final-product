@@ -36,6 +36,13 @@ import {
   Square,
   X,
   FileText,
+  Play,
+  Terminal,
+  AlertTriangle,
+  CheckCircle2,
+  XCircle,
+  Loader2,
+  ShieldAlert,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -57,6 +64,14 @@ import { Logo } from "@/components/logo";
 import { MarkdownRenderer } from "@/components/aether/markdown-renderer";
 import { cn } from "@/lib/utils";
 
+interface ActionProposal {
+  id: string;
+  command: string;
+  risk: "safe" | "moderate" | "high";
+  status: "pending_approval" | "approved" | "rejected" | "running" | "completed" | "failed";
+  context?: string;
+}
+
 interface ChatMessage {
   id: string;
   role: "user" | "assistant";
@@ -67,6 +82,7 @@ interface ChatMessage {
   providerUsed?: string;
   modelUsed?: string;
   toolCalls?: { name: string; args: string; result?: string }[];
+  actionProposals?: ActionProposal[];
 }
 
 interface Conversation {
@@ -223,7 +239,8 @@ export default function NaradaPage() {
     onReasoning: (token: string) => void,
     onReasoningChunk: (token: string) => void,
     onMeta: (provider: string, model: string) => void,
-    onWebSources: (sources: Array<{ title: string; url: string; snippet: string }>) => void
+    onWebSources: (sources: Array<{ title: string; url: string; snippet: string }>) => void,
+    onActionProposals: (proposals: ActionProposal[]) => void
   ): Promise<boolean> => {
     try {
       // Always use relative paths so Next.js rewrites() proxy the request
