@@ -221,7 +221,8 @@ export default function NaradaPage() {
     prompt: string,
     onToken: (token: string) => void,
     onReasoning: (token: string) => void,
-    onMeta: (provider: string, model: string) => void
+    onMeta: (provider: string, model: string) => void,
+    onWebSources: (sources: Array<{ title: string; url: string; snippet: string }>) => void
   ): Promise<boolean> => {
     try {
       // Always use relative paths so Next.js rewrites() proxy the request
@@ -365,7 +366,11 @@ export default function NaradaPage() {
               } else if (data.type === "meta") {
                 onMeta(data.provider, data.model);
               } else if (data.type === "tool_call") {
-                onReasoning(`⚙ Tool: ${data.name}${data.args ? ` → ${String(data.args).slice(0, 120)}` : ""}`);
+                if (data.name === "web_search" && Array.isArray(data.result)) {
+                  onWebSources(data.result as Array<{ title: string; url: string; snippet: string }>);
+                } else {
+                  onReasoning(`⚙ Tool: ${data.name}${data.args ? ` → ${String(data.args).slice(0, 120)}` : ""}`);
+                }
               } else if (data.type === "tool_result") {
                 // Persist sandbox session so subsequent commands reuse it
                 if (data.session_id && typeof window !== "undefined") {
@@ -479,8 +484,30 @@ export default function NaradaPage() {
       persist(updated);
     };
 
+    const setWebSources = (sources: Array<{ title: string; url: string; snippet: string }>) => {
+      updated = updated.map((c) =>
+        c.id !== conv!.id
+          ? c
+          : {
+              ...c,
+              messages: c.messages.map((m) =>
+                m.id === aiMsg.id
+                  ? {
+                      ...m,
+                      toolCalls: [
+                        { name: "web_search", args: text, result: JSON.stringify(sources) },
+                        ...(m.toolCalls ?? []).filter((tc) => tc.name !== "web_search"),
+                      ],
+                    }
+                  : m
+              ),
+            }
+      );
+      persist(updated);
+    };
+
     // 1. Attempt Vault SSE Streaming via BFF Proxy
-    const bffSuccess = await executeChatRequest(text, appendToken, appendReasoning, setMeta);
+    const bffSuccess = await executeChatRequest(text, appendToken, appendReasoning, setMeta, setWebSources);
 
     if (bffSuccess) {
       updated = updated.map((c) =>
@@ -986,15 +1013,37 @@ function Message({
           </div>
         )}
 
-        {/* Web search citations chip (if any) */}
-        {message.toolCalls?.some((tc) => tc.name === "web_search") && (
-          <div className="flex items-center gap-2 flex-wrap text-[11px]">
-            <Badge variant="outline" className="h-5 gap-1 font-mono">
-              <Globe className="size-3" />
-              {message.toolCalls.filter((tc) => tc.name === "web_search").length} web source{message.toolCalls.filter((tc) => tc.name === "web_search").length > 1 ? "s" : ""}
-            </Badge>
-          </div>
-        )}
+        {/* Web search citations */}
+        {message.toolCalls?.some((tc) => tc.name === "web_search") && (() => {
+          const webTc = message.toolCalls!.find((tc) => tc.name === "web_search");
+          let sources: Array<{ title: string; url: string }> = [];
+          try { sources = webTc?.result ? JSON.parse(webTc.result) : []; } catch { /* raw string */ }
+          return (
+            <div className="flex flex-col gap-1.5">
+              {sources.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {sources.slice(0, 4).map((s, i) => (
+                    <a
+                      key={i}
+                      href={s.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-full border bg-muted/30 hover:bg-muted/60 px-2 py-0.5 text-[10px] text-muted-foreground hover:text-foreground transition-colors max-w-[200px]"
+                    >
+                      <Globe className="size-2.5 shrink-0" />
+                      <span className="truncate">{s.title || s.url}</span>
+                    </a>
+                  ))}
+                </div>
+              ) : (
+                <Badge variant="outline" className="h-5 gap-1 font-mono w-fit">
+                  <Globe className="size-3" />
+                  {message.streaming ? "Searching…" : "Web grounded"}
+                </Badge>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Tool calls (non web_search) */}
         {message.toolCalls
