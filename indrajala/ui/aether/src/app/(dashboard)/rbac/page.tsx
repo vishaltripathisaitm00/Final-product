@@ -22,8 +22,15 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { api } from "@/lib/api";
+import {
+  api,
+  useRbacUsers,
+  useCreateRbacUser,
+  useUpdateRbacUser,
+  useDeleteRbacUser,
+} from "@/lib/api";
 import { PageHeader } from "@/components/aether/page-header";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -126,33 +133,54 @@ interface Member {
   joined: string;
   lastSeen: string;
   twoFactor: boolean;
+  // Backend username — needed for some mutation payloads
+  username?: string;
 }
 
-/* ── Bootstrap: auto-detect current operator from stored auth ──── */
-function bootstrapMembers(): Member[] {
-  const email = (typeof window !== "undefined"
-    ? window.localStorage.getItem("aether.user.email")
-    : null) ?? "operator@indrajala.dev";
-  const name = (typeof window !== "undefined"
-    ? window.localStorage.getItem("aether.user.name")
-    : null) ?? "Operator";
-  return [
-    {
-      id: "self",
-      email,
-      name,
-      roleId: "owner",
-      status: "active",
-      joined: new Date().toISOString().slice(0, 10),
-      lastSeen: "now",
-      twoFactor: true,
-    },
-  ];
+// Map UI's compact 4-role taxonomy onto the backend's 9-role enum.
+// The backend is the source of truth; the UI presents a simplified
+// taxonomy for human selection.
+const BACKEND_ROLE_BY_UI: Record<RoleId, string> = {
+  owner: "super_admin",
+  admin: "admin",
+  operator: "operator",
+  viewer: "viewer",
+};
+const UI_ROLE_BY_BACKEND: Record<string, RoleId> = {
+  super_admin: "owner",
+  admin: "admin",
+  security_admin: "admin",
+  infra_admin: "admin",
+  devops_admin: "admin",
+  operator: "operator",
+  viewer: "viewer",
+  auditor: "viewer",
+  custom: "viewer",
+};
+
+function memberFromBackend(u: Record<string, unknown>): Member {
+  const id = String(u.id ?? "");
+  const username = u.username ? String(u.username) : "";
+  const email = u.email ? String(u.email) : (username || "—");
+  const name = u.display_name ? String(u.display_name) : (username || email);
+  const role = u.role ? String(u.role) : "viewer";
+  const status: MemberStatus = u.active === false ? "suspended" : "active";
+  const joined = u.created_at ? String(u.created_at).slice(0, 10) : "—";
+  const lastSeen = u.last_login ? String(u.last_login).slice(0, 16).replace("T", " ") : "—";
+  return {
+    id,
+    email,
+    name,
+    roleId: UI_ROLE_BY_BACKEND[role] ?? "viewer",
+    status,
+    joined,
+    lastSeen,
+    twoFactor: Boolean(u.two_factor ?? false),
+    username,
+  };
 }
 
-const STORAGE_KEY = "aether.rbac.members";
-
-/* ── Emit RBAC change signal to backend (fire-and-forget) ──────── */
+/* ── Emit RBAC change signal to backend (fire-and-forget audit trail) ──── */
 function emitRbacSignal(title: string, body: string, payload: Record<string, unknown>) {
   api.ingestSignal({
     source: "indrajala-ui",

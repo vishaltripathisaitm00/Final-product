@@ -13,6 +13,8 @@ import {
   Trash2,
   Calendar,
   Check,
+  RefreshCw,
+  RotateCw,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -38,69 +40,151 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  useKeys,
+  useCreateKey,
+  useRevokeKey,
+  useRotateKey,
+} from "@/lib/api";
 
-interface ApiKey {
+interface DisplayKey {
   id: string;
   name: string;
   prefix: string;
-  full: string;
-  scope: "read" | "write" | "admin";
+  full?: string;
+  scope: string;
   createdAt: string;
   expiresAt: string;
   lastUsed: string;
+  status: string;
 }
 
-const STORAGE_KEY = "aether.api.keys";
+const FRESH_KEY_STORAGE = "aether.api.keys.fresh";
 
-function genKey(): string {
-  const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-  let out = "ija_";
-  for (let i = 0; i < 40; i++) out += chars[Math.floor(Math.random() * chars.length)];
-  return out;
+function loadFreshKeys(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(FRESH_KEY_STORAGE);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveFreshKey(id: string, full: string) {
+  if (typeof window === "undefined") return;
+  try {
+    const cur = loadFreshKeys();
+    cur[id] = full;
+    window.localStorage.setItem(FRESH_KEY_STORAGE, JSON.stringify(cur));
+  } catch {}
+}
+
+function dropFreshKey(id: string) {
+  if (typeof window === "undefined") return;
+  try {
+    const cur = loadFreshKeys();
+    delete cur[id];
+    window.localStorage.setItem(FRESH_KEY_STORAGE, JSON.stringify(cur));
+  } catch {}
+}
+
+function normalize(rawKey: Record<string, unknown>, freshFull?: string): DisplayKey {
+  const id = String(rawKey.id ?? rawKey.key_id ?? rawKey.prefix ?? "");
+  const prefix = String(rawKey.prefix ?? rawKey.preview ?? id.slice(0, 12) ?? "ija_");
+  const scopeArr = Array.isArray(rawKey.scope) ? rawKey.scope.map(String) : [];
+  const scope = scopeArr[0] ?? String(rawKey.scope ?? "read");
+  const createdRaw = rawKey.createdAt ?? rawKey.created_at;
+  const expiresRaw = rawKey.expiresAt ?? rawKey.expires_at;
+  const lastUsedRaw = rawKey.lastUsed ?? rawKey.last_used;
+  return {
+    id,
+    name: String(rawKey.owner ?? rawKey.name ?? "untitled"),
+    prefix,
+    full: freshFull,
+    scope,
+    createdAt: createdRaw ? String(createdRaw).slice(0, 10) : "—",
+    expiresAt: expiresRaw ? String(expiresRaw).slice(0, 10) : "never",
+    lastUsed: lastUsedRaw ? String(lastUsedRaw) : "never",
+    status: String(rawKey.status ?? "active"),
+  };
 }
 
 export default function KeysPage() {
-  const [keys, setKeys] = React.useState<ApiKey[]>([]);
+  const keysQuery = useKeys();
+  const createKey = useCreateKey();
+  const revokeKey = useRevokeKey();
+  const rotateKey = useRotateKey();
+
   const [open, setOpen] = React.useState(false);
   const [reveal, setReveal] = React.useState<Record<string, boolean>>({});
+  const [fresh, setFresh] = React.useState<Record<string, string>>({});
 
   React.useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) setKeys(JSON.parse(raw));
-    } catch {}
+    setFresh(loadFreshKeys());
   }, []);
 
-  const persist = (next: ApiKey[]) => {
-    setKeys(next);
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch {}
+  const rawKeys = (() => {
+    const data = keysQuery.data as { items?: unknown[]; keys?: unknown[] } | undefined;
+    const arr = data?.items ?? data?.keys ?? [];
+    return Array.isArray(arr) ? (arr as Record<string, unknown>[]) : [];
+  })();
+  const keys: DisplayKey[] = rawKeys.map((k) => normalize(k, fresh[String(k.id ?? k.key_id ?? k.prefix ?? "")]));
+
+  const create = async (owner: string, scope: "read" | "write" | "admin") => {
+    try {
+      const result = (await createKey.mutateAsync({ scope: [scope], owner })) as Record<string, unknown>;
+      const id = String(result.id ?? result.key_id ?? "");
+      const full = String(result.token ?? result.key ?? result.api_key ?? result.full ?? "");
+      if (id && full) {
+        saveFreshKey(id, full);
+        setFresh((prev) => ({ ...prev, [id]: full }));
+        setReveal((prev) => ({ ...prev, [id]: true }));
+      }
+      setOpen(false);
+      toast.success("Key issued — copy it now, you won't see it again");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      toast.error(`Failed to issue key: ${msg}`);
+    }
   };
 
-  const create = (name: string, scope: "read" | "write" | "admin", days: number) => {
-    const full = genKey();
-    const created: ApiKey = {
-      id: crypto.randomUUID(),
-      name,
-      prefix: full.slice(0, 12),
-      full,
-      scope,
-      createdAt: new Date().toISOString().slice(0, 10),
-      expiresAt: new Date(Date.now() + days * 86400_000).toISOString().slice(0, 10),
-      lastUsed: "never",
-    };
-    persist([created, ...keys]);
-    setOpen(false);
-    setReveal({ [created.id]: true });
-    toast.success("Key issued — copy it now, you won't see it again");
+  const revoke = async (id: string) => {
+    try {
+      await revokeKey.mutateAsync(id);
+      dropFreshKey(id);
+      setFresh((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      toast.success("Key revoked");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      toast.error(`Failed to revoke: ${msg}`);
+    }
   };
 
-  const revoke = (id: string) => {
-    persist(keys.filter((k) => k.id !== id));
-    toast.success("Key revoked");
+  const rotate = async (id: string) => {
+    try {
+      const result = (await rotateKey.mutateAsync(id)) as Record<string, unknown>;
+      const full = String(result.token ?? result.key ?? result.api_key ?? result.full ?? "");
+      if (full) {
+        saveFreshKey(id, full);
+        setFresh((prev) => ({ ...prev, [id]: full }));
+        setReveal((prev) => ({ ...prev, [id]: true }));
+      }
+      toast.success("Key rotated — copy the new value now");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      toast.error(`Failed to rotate: ${msg}`);
+    }
   };
 
-  const copy = (k: ApiKey) => {
-    navigator.clipboard.writeText(k.full);
+  const copy = (k: DisplayKey) => {
+    const txt = k.full ?? k.prefix;
+    navigator.clipboard.writeText(txt);
     toast.success("Copied to clipboard");
   };
 
@@ -111,20 +195,52 @@ export default function KeysPage() {
         description="Issue keys for programmatic access. Scope every grant, expire by default, audit always."
         icon={KeyRound}
         actions={
-          <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>
-              <Button size="sm">
-                <Plus className="size-3.5" />
-                <span className="ml-1.5">New key</span>
-              </Button>
-            </DialogTrigger>
-            <CreateKeyDialog onSubmit={create} />
-          </Dialog>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => keysQuery.refetch()}
+              disabled={keysQuery.isFetching}
+            >
+              <RefreshCw className={`size-3.5 ${keysQuery.isFetching ? "animate-spin" : ""}`} />
+              <span className="ml-1.5 hidden sm:inline">Refresh</span>
+            </Button>
+            <Dialog open={open} onOpenChange={setOpen}>
+              <DialogTrigger asChild>
+                <Button size="sm">
+                  <Plus className="size-3.5" />
+                  <span className="ml-1.5">New key</span>
+                </Button>
+              </DialogTrigger>
+              <CreateKeyDialog onSubmit={create} loading={createKey.isPending} />
+            </Dialog>
+          </div>
         }
       />
 
       <div className="px-4 lg:px-6">
-        {keys.length === 0 ? (
+        {keysQuery.isLoading ? (
+          <Card className="z-1">
+            <CardContent className="py-4 space-y-3">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <Skeleton key={i} className="h-16 w-full" />
+              ))}
+            </CardContent>
+          </Card>
+        ) : keysQuery.isError ? (
+          <Card className="border-destructive/40 bg-destructive/5 z-1">
+            <CardContent className="py-10 text-center text-sm">
+              <p className="font-medium text-destructive">Failed to load keys</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                {keysQuery.error instanceof Error ? keysQuery.error.message : "unknown error"}
+              </p>
+              <Button variant="outline" size="sm" className="mt-4" onClick={() => keysQuery.refetch()}>
+                <RefreshCw className="size-3.5" />
+                <span className="ml-1.5">Retry</span>
+              </Button>
+            </CardContent>
+          </Card>
+        ) : keys.length === 0 ? (
           <Card className="border-dashed z-1">
             <CardContent className="py-16 text-center">
               <KeyRound className="size-8 mx-auto text-muted-foreground/40" />
@@ -141,7 +257,7 @@ export default function KeysPage() {
               <div className="divide-y">
                 {keys.map((k, i) => (
                   <motion.div
-                    key={k.id}
+                    key={k.id || `${k.prefix}-${i}`}
                     initial={{ opacity: 0, y: 4 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: i * 0.04 }}
@@ -167,19 +283,29 @@ export default function KeysPage() {
                           >
                             {k.scope}
                           </Badge>
+                          {k.status !== "active" && (
+                            <Badge variant="outline" className="text-[9px] font-mono uppercase h-4 px-1.5">
+                              {k.status}
+                            </Badge>
+                          )}
                         </div>
                         <div className="flex items-center gap-2 mt-2 max-w-full">
                           <code className="rounded-md bg-muted px-2 py-1 text-[11px] font-mono truncate border border-border/60">
-                            {reveal[k.id] ? k.full : `${k.prefix}${"•".repeat(28)}`}
+                            {k.full && reveal[k.id]
+                              ? k.full
+                              : `${k.prefix}${"•".repeat(28)}`}
                           </code>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="size-7 shrink-0"
-                            onClick={() => setReveal({ ...reveal, [k.id]: !reveal[k.id] })}
-                          >
-                            {reveal[k.id] ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
-                          </Button>
+                          {k.full && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="size-7 shrink-0"
+                              onClick={() => setReveal({ ...reveal, [k.id]: !reveal[k.id] })}
+                              title="Toggle reveal"
+                            >
+                              {reveal[k.id] ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
+                            </Button>
+                          )}
                           <Button variant="ghost" size="icon" className="size-7 shrink-0" onClick={() => copy(k)}>
                             <Copy className="size-3" />
                           </Button>
@@ -194,14 +320,28 @@ export default function KeysPage() {
                           <span>last used {k.lastUsed}</span>
                         </div>
                       </div>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-8 text-muted-foreground hover:text-destructive shrink-0"
-                        onClick={() => revoke(k.id)}
-                      >
-                        <Trash2 className="size-3.5" />
-                      </Button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-8 text-muted-foreground hover:text-foreground"
+                          onClick={() => rotate(k.id)}
+                          disabled={rotateKey.isPending}
+                          title="Rotate key"
+                        >
+                          <RotateCw className={`size-3.5 ${rotateKey.isPending ? "animate-spin" : ""}`} />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-8 text-muted-foreground hover:text-destructive"
+                          onClick={() => revoke(k.id)}
+                          disabled={revokeKey.isPending}
+                          title="Revoke key"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
                     </div>
                   </motion.div>
                 ))}
@@ -216,12 +356,13 @@ export default function KeysPage() {
 
 function CreateKeyDialog({
   onSubmit,
+  loading,
 }: {
-  onSubmit: (name: string, scope: "read" | "write" | "admin", days: number) => void;
+  onSubmit: (name: string, scope: "read" | "write" | "admin") => Promise<void>;
+  loading?: boolean;
 }) {
   const [name, setName] = React.useState("");
   const [scope, setScope] = React.useState<"read" | "write" | "admin">("read");
-  const [days, setDays] = React.useState("90");
   return (
     <DialogContent className="sm:max-w-md">
       <DialogHeader>
@@ -232,40 +373,29 @@ function CreateKeyDialog({
       </DialogHeader>
       <div className="space-y-3">
         <div className="space-y-1.5">
-          <Label>Label</Label>
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="ci-deploy-bot" />
+          <Label>Owner / label</Label>
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="ci-deploy-bot"
+          />
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <Label>Scope</Label>
-            <Select value={scope} onValueChange={(v) => setScope(v as "read" | "write" | "admin")}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="read">Read</SelectItem>
-                <SelectItem value="write">Write</SelectItem>
-                <SelectItem value="admin">Admin</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label>Expires in</Label>
-            <Select value={days} onValueChange={setDays}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="7">7 days</SelectItem>
-                <SelectItem value="30">30 days</SelectItem>
-                <SelectItem value="90">90 days</SelectItem>
-                <SelectItem value="180">180 days</SelectItem>
-                <SelectItem value="365">365 days</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+        <div className="space-y-1.5">
+          <Label>Scope</Label>
+          <Select value={scope} onValueChange={(v) => setScope(v as "read" | "write" | "admin")}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="read">Read</SelectItem>
+              <SelectItem value="write">Write</SelectItem>
+              <SelectItem value="admin">Admin</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
       </div>
       <DialogFooter>
-        <Button disabled={name.length < 3} onClick={() => onSubmit(name, scope, parseInt(days))}>
+        <Button disabled={name.length < 3 || loading} onClick={() => onSubmit(name, scope)}>
           <Check className="size-3.5" />
-          <span className="ml-1.5">Issue key</span>
+          <span className="ml-1.5">{loading ? "Issuing…" : "Issue key"}</span>
         </Button>
       </DialogFooter>
     </DialogContent>
