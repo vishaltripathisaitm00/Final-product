@@ -14,23 +14,39 @@ import { cn } from "@/lib/utils";
 
 export function LoginForm1({ className, ...props }: React.ComponentProps<"div">) {
   const router = useRouter();
-  const [email, setEmail] = React.useState("operator@indrajala.dev");
+  const [username, setUsername] = React.useState("superadmin");
   const [password, setPassword] = React.useState("");
   const [pending, setPending] = React.useState(false);
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email || password.length < 4) {
-      toast.error("Email and password required");
+    if (!username || password.length < 4) {
+      toast.error("Username and password required");
       return;
     }
     setPending(true);
-    // Store a placeholder token — wire to real /auth endpoint when available.
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem("aether.token", "operator-dev-token");
+    try {
+      const res = await fetch("/api/v1/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: username.trim(), password }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({})) as Record<string, unknown>;
+        toast.error(String(body.message ?? body.error ?? "Invalid credentials"));
+        return;
+      }
+      const data = await res.json() as { token?: string };
+      if (data.token && typeof window !== "undefined") {
+        window.localStorage.setItem("aether.token", data.token);
+      }
+      toast.success("Welcome back");
+      router.push("/dashboard");
+    } catch {
+      toast.error("Could not reach the server — is the BFF running?");
+    } finally {
+      setPending(false);
     }
-    toast.success("Welcome back");
-    setTimeout(() => router.push("/dashboard"), 300);
   };
 
   return (
@@ -51,14 +67,14 @@ export function LoginForm1({ className, ...props }: React.ComponentProps<"div">)
           <CardContent>
             <form onSubmit={onSubmit} className="space-y-4">
               <div className="space-y-1.5">
-                <Label htmlFor="email">Email</Label>
+                <Label htmlFor="username">Username</Label>
                 <Input
-                  id="email"
-                  type="email"
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="operator@indrajala.dev"
+                  id="username"
+                  type="text"
+                  autoComplete="username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="superadmin"
                   required
                 />
               </div>

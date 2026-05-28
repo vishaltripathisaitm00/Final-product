@@ -9,8 +9,9 @@ import * as S from "./schemas";
    • Loose Zod parsing (logs in dev, never crashes the UI)
    ───────────────────────────────────────────────────────────── */
 
-export const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1";
+// Always route through the Next.js proxy (/api/v1 rewrites to BFF).
+// Never embed the BFF host in client code — that would break CORS and HTTPS.
+export const API_BASE = "/api/v1";
 
 const DEFAULT_TIMEOUT_MS = 8_000;
 const MAX_RETRIES = 2;
