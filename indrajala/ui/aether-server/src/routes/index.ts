@@ -776,22 +776,20 @@ function localCardToResponse(c: LocalCard) {
   return { ...c };
 }
 
+// Helper: returns true only when the backend responded with real data
+const isOk = (r: Record<string, unknown> | null) =>
+  r !== null && !("error" in r);
+
 api.get("/cards", async (req, res, _next) => {
-  try {
-    const result = await forwardBackendJson("/api/v1/cards", "GET", undefined, bearer(req), true);
-    if (result) { res.json(result); return; }
-  } catch { /* offline */ }
-  // Merge local store
+  const result = await forwardBackendJson("/api/v1/cards", "GET", undefined, bearer(req), true).catch(() => null);
+  if (isOk(result)) { res.json(result); return; }
   const cards = Array.from(_localCards.values()).map(localCardToResponse);
   res.json({ cards, count: cards.length, total: cards.length, page: 1, per_page: 50 });
 });
 
 api.post("/cards", async (req, res, _next) => {
-  try {
-    const result = await forwardBackendJson("/api/v1/cards", "POST", req.body as Record<string, unknown>, bearer(req), true);
-    if (result) { res.json(result); return; }
-  } catch { /* offline */ }
-  // Create locally
+  const result = await forwardBackendJson("/api/v1/cards", "POST", req.body as Record<string, unknown>, bearer(req), true).catch(() => null);
+  if (isOk(result)) { res.json(result); return; }
   const b = (req.body ?? {}) as Record<string, unknown>;
   const id = crypto.randomUUID() as string;
   const now = new Date().toISOString();
@@ -799,39 +797,32 @@ api.post("/cards", async (req, res, _next) => {
     id,
     title: String(b.title ?? "Untitled"),
     description: b.description ? String(b.description) : null,
-    severity: String(b.severity ?? "medium") as "low" | "medium" | "high" | "critical",
+    severity: String(b.severity ?? "medium") as LocalCard["severity"],
     card_type: String(b.card_type ?? "incident"),
     status: "intake",
-    risk_score: b.risk_score as number ?? 50,
+    risk_score: typeof b.risk_score === "number" ? b.risk_score : 50,
     affected_service: b.affected_service ? String(b.affected_service) : null,
     affected_namespace: b.affected_namespace ? String(b.affected_namespace) : null,
     affected_cluster: b.affected_cluster ? String(b.affected_cluster) : null,
-    suggested_fix: null,
-    root_cause_hypothesis: null,
-    rollback_plan: null,
-    created_at: now,
-    updated_at: now,
+    suggested_fix: null, root_cause_hypothesis: null, rollback_plan: null,
+    created_at: now, updated_at: now,
   };
   _localCards.set(id, card);
   orchBroadcast({ type: "pipeline", card_id: id, card_title: card.title, severity: card.severity,
-    message: `[NEW CARD] "${card.title}" created locally — orchestrator will process automatically` });
-  // Trigger autonomous pipeline immediately
+    message: `[NEW CARD] "${card.title}" created — autonomous pipeline engaged` });
   setTimeout(() => orchAdvanceCard(card), 2000);
   res.status(201).json({ card });
 });
 
 api.get("/cards/:id", async (req, res, _next) => {
   const id = req.params.id ?? "";
-  try {
-    const result = await forwardBackendJson(`/api/v1/cards/${id}`, "GET", undefined, bearer(req), true);
-    if (result) { res.json(result); return; }
-  } catch { /* offline */ }
+  const result = await forwardBackendJson(`/api/v1/cards/${id}`, "GET", undefined, bearer(req), true).catch(() => null);
+  if (isOk(result)) { res.json(result); return; }
   const card = _localCards.get(id);
   if (card) { res.json({ card: localCardToResponse(card) }); return; }
   res.status(404).json({ error: "Card not found" });
 });
 
-// Card workflow actions — advance local card status when backend offline
 const CARD_STATUS_TRANSITIONS: Record<string, string> = {
   "start-investigation": "investigating",
   "generate-fix":        "fix_design",
@@ -842,11 +833,9 @@ const CARD_STATUS_TRANSITIONS: Record<string, string> = {
 api.post("/cards/:id/:action", async (req, res, _next) => {
   const id = req.params.id ?? "";
   const action = req.params.action ?? "";
-  try {
-    const result = await forwardBackendJson(`/api/v1/cards/${id}/${action}`, "POST", req.body as Record<string, unknown>, bearer(req), true);
-    if (result) { res.json(result); return; }
-  } catch { /* offline */ }
-  // Apply local transition
+  if (action === "agent-investigate") { _next(); return; } // let the specific handler below take over
+  const result = await forwardBackendJson(`/api/v1/cards/${id}/${action}`, "POST", req.body as Record<string, unknown>, bearer(req), true).catch(() => null);
+  if (isOk(result)) { res.json(result); return; }
   const card = _localCards.get(id);
   if (card) {
     const newStatus = CARD_STATUS_TRANSITIONS[action];
@@ -854,7 +843,7 @@ api.post("/cards/:id/:action", async (req, res, _next) => {
       card.status = newStatus;
       card.updated_at = new Date().toISOString();
       orchBroadcast({ type: "pipeline", card_id: id, card_title: card.title, severity: card.severity,
-        message: `[${action.toUpperCase()}] Local card status → ${newStatus}` });
+        message: `[${action.toUpperCase()}] Card status → ${newStatus}` });
     }
     res.json({ card: localCardToResponse(card), status: "ok" });
     return;
