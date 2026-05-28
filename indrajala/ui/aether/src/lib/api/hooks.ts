@@ -370,3 +370,39 @@ export const useDisconnectPlatform = () => {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["platforms"] }),
   });
 };
+
+// ── Autonomous Orchestrator ────────────────────────────────────────────────
+export const useOrchestratorStatus = () =>
+  useQuery({
+    queryKey: ["orchestrator", "status"],
+    queryFn: api.getOrchestratorStatus,
+    refetchInterval: 5_000,
+    staleTime: 3_000,
+  });
+
+export const usePauseOrchestrator = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.pauseOrchestrator,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["orchestrator"] }),
+  });
+};
+
+export const useResumeOrchestrator = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.resumeOrchestrator,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["orchestrator"] }),
+  });
+};
+
+export const useSetOrchestratorMode = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (mode: "full" | "supervised" | "manual") => api.setOrchestratorMode(mode),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["orchestrator"] }),
+  });
+};
+
+export const useTriggerCard = () =>
+  useMutation({ mutationFn: (card_id: string) => api.triggerCard(card_id) });
