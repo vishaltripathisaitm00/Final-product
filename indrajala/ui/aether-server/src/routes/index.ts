@@ -789,7 +789,15 @@ for (const [prefix, backendBase] of RUST_PROXY_PATHS) {
     } catch { /* backend offline — fall through to empty state */ }
     // Offline fallback
     if (req.method === "GET") {
-      res.json({ items: [], total: 0, page: 1, per_page: 50 });
+      if (prefix === "cards") {
+        res.json({ cards: [], count: 0, items: [], total: 0, page: 1, per_page: 50 });
+      } else if (prefix === "models") {
+        res.json({ models: [], items: [], total: 0, page: 1, per_page: 50 });
+      } else if (prefix === "approvals") {
+        res.json({ approvals: [], items: [], total: 0, page: 1, per_page: 50 });
+      } else {
+        res.json({ items: [], total: 0, page: 1, per_page: 50 });
+      }
     } else {
       res.status(503).json({ error: "Rust backend offline — please start the full stack via start.sh" });
     }
