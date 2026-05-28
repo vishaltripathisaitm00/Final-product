@@ -758,7 +758,7 @@ export default function NaradaPage() {
 
               <div className="flex items-center gap-2">
                 <span className="text-[10px] uppercase tracking-wider font-mono text-muted-foreground flex items-center gap-1.5">
-                  <ShieldCheck className="size-3 text-primary animate-pulse" /> Direct Vault Active
+                  <ShieldCheck className="size-3 text-success" /> AI Engine Online
                 </span>
               </div>
             </div>

@@ -2041,10 +2041,15 @@ api.post("/ai/chat-stream", async (req, res, next) => {
         openrouter:  "deepseek/deepseek-r1:free",
         ollama:      "llama3",
       };
+      // Only use stored models for OpenRouter (others have garbage placeholder values)
+      const storedModelForProvider = provider === "openrouter" ? storedModels[provider] : undefined;
       const modelToUse =
         preferredProvider === provider && preferredModel
           ? preferredModel
-          : (vaultModels[provider] || storedModels[provider] || PROVIDER_DEFAULTS[provider] || "gpt-4o");
+          : (vaultModels[provider] || storedModelForProvider || PROVIDER_DEFAULTS[provider] || "gpt-4o");
+
+      // System prompt — ensures English and correct persona for all providers
+      const SYSTEM_PROMPT = "You are Narada, an expert AI co-pilot for infrastructure operations, DevOps, and SRE. Always respond in English. Be concise, accurate, and actionable. You have access to INDRAJALA platform data and can help diagnose incidents, explain concepts, and guide remediation.";
 
       if (!apiKey && provider !== "ollama") {
         continue;
@@ -2057,62 +2062,47 @@ api.post("/ai/chat-stream", async (req, res, next) => {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       let body: Record<string, unknown> = {};
 
+      const chatMessages = [
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: prompt },
+      ];
+
       if (provider === "openai") {
         endpoint = endpoint || "https://api.openai.com/v1/chat/completions";
         headers["Authorization"] = `Bearer ${apiKey}`;
-        body = {
-          model: modelToUse,
-          messages: [{ role: "user", content: prompt }],
-          stream: true,
-        };
+        body = { model: modelToUse, messages: chatMessages, stream: true };
       } else if (provider === "groq") {
         endpoint = endpoint || "https://api.groq.com/openai/v1/chat/completions";
         headers["Authorization"] = `Bearer ${apiKey}`;
-        body = {
-          model: modelToUse,
-          messages: [{ role: "user", content: prompt }],
-          stream: true,
-        };
+        body = { model: modelToUse, messages: chatMessages, stream: true };
       } else if (provider === "cerebras") {
         endpoint = endpoint || "https://api.cerebras.ai/v1/chat/completions";
         headers["Authorization"] = `Bearer ${apiKey}`;
-        body = {
-          model: modelToUse,
-          messages: [{ role: "user", content: prompt }],
-          stream: true,
-          max_completion_tokens: 1024,
-        };
+        body = { model: modelToUse, messages: chatMessages, stream: true, max_completion_tokens: 2048 };
       } else if (provider === "sambanova") {
         endpoint = endpoint || "https://api.sambanova.ai/v1/chat/completions";
         headers["Authorization"] = `Bearer ${apiKey}`;
-        body = {
-          model: modelToUse,
-          messages: [{ role: "user", content: prompt }],
-          stream: true,
-          max_tokens: 1024,
-        };
+        body = { model: modelToUse, messages: chatMessages, stream: true, max_tokens: 2048 };
       } else if (provider === "anthropic") {
         endpoint = endpoint || "https://api.anthropic.com/v1/messages";
         headers["x-api-key"] = apiKey;
         headers["anthropic-version"] = "2023-06-01";
         body = {
           model: modelToUse,
+          system: SYSTEM_PROMPT,
           messages: [{ role: "user", content: prompt }],
-          max_tokens: 1024,
+          max_tokens: 2048,
           stream: true,
         };
       } else if (provider === "google") {
         endpoint = endpoint || `https://generativelanguage.googleapis.com/v1beta/models/${modelToUse}:streamGenerateContent?key=${apiKey}`;
         body = {
-          contents: [{ parts: [{ text: prompt }] }]
+          system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          contents: [{ parts: [{ text: prompt }] }],
         };
       } else if (provider === "ollama") {
         endpoint = endpoint || "http://localhost:11434/v1/chat/completions";
-        body = {
-          model: modelToUse,
-          messages: [{ role: "user", content: prompt }],
-          stream: true,
-        };
+        body = { model: modelToUse, messages: chatMessages, stream: true };
       } else if (provider === "openrouter") {
         endpoint = endpoint || "https://openrouter.ai/api/v1/chat/completions";
         headers["Authorization"] = `Bearer ${apiKey}`;
@@ -2122,7 +2112,7 @@ api.post("/ai/chat-stream", async (req, res, next) => {
         const orModel = modelToUse.includes(":") ? modelToUse : `${modelToUse}:free`;
         body = {
           model: orModel,
-          messages: [{ role: "user", content: prompt }],
+          messages: chatMessages,
           stream: true,
         };
       } else {
