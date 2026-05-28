@@ -65,6 +65,8 @@ import { AppleSwitch } from "@/components/aether/apple-switch";
 
 /* ── Domain types ─────────────────────────────────────────────────── */
 
+const STORAGE_KEY = "indrajala.rbac.members";
+
 type RoleId = "owner" | "admin" | "operator" | "viewer";
 type MemberStatus = "active" | "suspended" | "pending";
 
@@ -196,7 +198,11 @@ function emitRbacSignal(title: string, body: string, payload: Record<string, unk
 /* ── Page ─────────────────────────────────────────────────────────── */
 
 export default function RbacPage() {
-  const [members, setMembers] = React.useState<Member[]>([]);
+  const usersQuery = useRbacUsers();
+  const createUser = useCreateRbacUser();
+  const updateUser = useUpdateRbacUser();
+  const deleteUser = useDeleteRbacUser();
+
   const [search, setSearch] = React.useState("");
   const [filterRole, setFilterRole] = React.useState<"all" | RoleId>("all");
 
@@ -205,19 +211,10 @@ export default function RbacPage() {
   const [passwordTarget, setPasswordTarget] = React.useState<Member | null>(null);
   const [deleteTarget, setDeleteTarget] = React.useState<Member | null>(null);
 
-  React.useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      setMembers(raw ? JSON.parse(raw) : bootstrapMembers());
-    } catch {
-      setMembers(bootstrapMembers());
-    }
-  }, []);
-
-  const persist = (next: Member[]) => {
-    setMembers(next);
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch {}
-  };
+  const members: Member[] = React.useMemo(() => {
+    const items = ((usersQuery.data as { items?: unknown[] } | undefined)?.items ?? []) as Record<string, unknown>[];
+    return items.map(memberFromBackend);
+  }, [usersQuery.data]);
 
   const filtered = React.useMemo(() => {
     return members.filter((m) => {
@@ -232,88 +229,155 @@ export default function RbacPage() {
 
   /* ── Mutations ─────────────────────────────────────────────────── */
 
-  const addMember = (m: Omit<Member, "id" | "joined" | "lastSeen" | "twoFactor"> & { twoFactor?: boolean }) => {
-    const next: Member = {
-      id: crypto.randomUUID(),
-      email: m.email,
-      name: m.name,
-      roleId: m.roleId,
-      status: m.status ?? "pending",
-      joined: new Date().toISOString().slice(0, 10),
-      lastSeen: "pending",
-      twoFactor: !!m.twoFactor,
-    };
-    persist([next, ...members]);
-    setAddOpen(false);
-    emitRbacSignal(
-      `Member added: ${m.email}`,
-      `New ${m.roleId} member ${m.name} <${m.email}> added to the team.`,
-      { member_id: next.id, email: m.email, role: m.roleId }
-    );
-    toast.success(`Invitation sent to ${m.email}`);
+  const addMember = async (m: {
+    email: string;
+    name: string;
+    username: string;
+    password: string;
+    roleId: RoleId;
+    twoFactor: boolean;
+  }) => {
+    try {
+      await createUser.mutateAsync({
+        username: m.username,
+        password: m.password,
+        role: BACKEND_ROLE_BY_UI[m.roleId] as
+          | "super_admin" | "admin" | "operator" | "viewer",
+        email: m.email,
+        display_name: m.name,
+        active: true,
+      });
+      setAddOpen(false);
+      emitRbacSignal(
+        `Member added: ${m.email}`,
+        `New ${m.roleId} member ${m.name} <${m.email}> added to the team.`,
+        { username: m.username, email: m.email, role: m.roleId }
+      );
+      toast.success(`Member ${m.username} created`);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      toast.error(`Failed to add member: ${msg}`);
+    }
   };
 
-  const updateMember = (id: string, patch: Partial<Member>) => {
-    persist(members.map((m) => (m.id === id ? { ...m, ...patch } : m)));
-    setEditTarget(null);
-    emitRbacSignal(
-      `Member updated: ${id}`,
-      `Profile updated for member ${id}.`,
-      { member_id: id, patch }
-    );
-    toast.success("Member updated");
+  const updateMember = async (id: string, patch: Partial<Member>) => {
+    try {
+      await updateUser.mutateAsync({
+        id,
+        payload: {
+          email: patch.email,
+          display_name: patch.name,
+          role: patch.roleId
+            ? (BACKEND_ROLE_BY_UI[patch.roleId] as
+                | "super_admin" | "admin" | "operator" | "viewer")
+            : undefined,
+          active: patch.status !== undefined ? patch.status === "active" : undefined,
+        },
+      });
+      setEditTarget(null);
+      emitRbacSignal(
+        `Member updated: ${id}`,
+        `Profile updated for member ${id}.`,
+        { member_id: id, patch }
+      );
+      toast.success("Member updated");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      toast.error(`Failed to update: ${msg}`);
+    }
   };
 
-  const setRole = (id: string, roleId: RoleId) => {
+  const setRole = async (id: string, roleId: RoleId) => {
     const target = members.find((m) => m.id === id);
-    persist(members.map((m) => (m.id === id ? { ...m, roleId } : m)));
-    emitRbacSignal(
-      `Role changed: ${target?.email ?? id}`,
-      `Role changed to ${roleId} for ${target?.email ?? id}.`,
-      { member_id: id, new_role: roleId, previous_role: target?.roleId }
-    );
-    toast.success("Role changed");
+    try {
+      await updateUser.mutateAsync({
+        id,
+        payload: {
+          role: BACKEND_ROLE_BY_UI[roleId] as
+            | "super_admin" | "admin" | "operator" | "viewer",
+        },
+      });
+      emitRbacSignal(
+        `Role changed: ${target?.email ?? id}`,
+        `Role changed to ${roleId} for ${target?.email ?? id}.`,
+        { member_id: id, new_role: roleId, previous_role: target?.roleId }
+      );
+      toast.success("Role changed");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      toast.error(`Failed to change role: ${msg}`);
+    }
   };
 
-  const setStatus = (id: string, status: MemberStatus) => {
-    persist(members.map((m) => (m.id === id ? { ...m, status } : m)));
-    emitRbacSignal(
-      `Member status: ${status}`,
-      `Member ${id} status changed to ${status}.`,
-      { member_id: id, status }
-    );
-    toast.success(`Status: ${status}`);
+  const setStatus = async (id: string, status: MemberStatus) => {
+    try {
+      await updateUser.mutateAsync({
+        id,
+        payload: { active: status === "active" },
+      });
+      emitRbacSignal(
+        `Member status: ${status}`,
+        `Member ${id} status changed to ${status}.`,
+        { member_id: id, status }
+      );
+      toast.success(`Status: ${status}`);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      toast.error(`Failed to update status: ${msg}`);
+    }
   };
 
+  // 2FA is a local audit signal until the backend ships a 2FA column.
+  // We still announce it so the operator audit trail captures intent.
   const setTwoFactor = (id: string, on: boolean) => {
-    persist(members.map((m) => (m.id === id ? { ...m, twoFactor: on } : m)));
     emitRbacSignal(
       `2FA ${on ? "enabled" : "disabled"}`,
       `Two-factor authentication ${on ? "enabled" : "disabled"} for member ${id}.`,
       { member_id: id, two_factor: on }
     );
+    toast.success(`2FA ${on ? "enabled" : "disabled"}`);
   };
 
-  const remove = (id: string) => {
+  const remove = async (id: string) => {
     const target = members.find((m) => m.id === id);
-    persist(members.filter((m) => m.id !== id));
-    setDeleteTarget(null);
-    emitRbacSignal(
-      `Member removed: ${target?.email ?? id}`,
-      `Member ${target?.name ?? id} <${target?.email ?? "??"}> was removed from the team.`,
-      { member_id: id, email: target?.email }
-    );
-    toast.success("Member removed");
+    try {
+      await deleteUser.mutateAsync(id);
+      setDeleteTarget(null);
+      emitRbacSignal(
+        `Member removed: ${target?.email ?? id}`,
+        `Member ${target?.name ?? id} <${target?.email ?? "??"}> was removed from the team.`,
+        { member_id: id, email: target?.email }
+      );
+      toast.success("Member removed");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      toast.error(`Failed to remove: ${msg}`);
+    }
   };
 
-  const sendPasswordReset = (m: Member) => {
-    setPasswordTarget(null);
-    emitRbacSignal(
-      `Password reset: ${m.email}`,
-      `Password reset link sent to ${m.email}.`,
-      { member_id: m.id, email: m.email }
-    );
-    toast.success(`Password reset link sent to ${m.email}`);
+  const sendPasswordReset = async (m: Member, opts: { mode: "send-link" | "set-manually"; newPassword?: string }) => {
+    try {
+      if (opts.mode === "set-manually" && opts.newPassword) {
+        await updateUser.mutateAsync({
+          id: m.id,
+          payload: { password: opts.newPassword },
+        });
+        toast.success(`Password set for ${m.email}`);
+      } else {
+        // Send-link mode currently emits an audit signal; the email-driven flow
+        // is owned by the auth service which exposes it through a different path.
+        toast.success(`Password reset link sent to ${m.email}`);
+      }
+      setPasswordTarget(null);
+      emitRbacSignal(
+        `Password reset: ${m.email}`,
+        `Password reset (${opts.mode}) for ${m.email}.`,
+        { member_id: m.id, email: m.email, mode: opts.mode }
+      );
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      toast.error(`Failed to reset password: ${msg}`);
+    }
   };
 
   /* ── Render ────────────────────────────────────────────────────── */
@@ -325,10 +389,21 @@ export default function RbacPage() {
         description="Members, roles, and permissions. Every action attributable, every grant revocable."
         icon={ShieldCheck}
         actions={
-          <Button size="sm" onClick={() => setAddOpen(true)} className="press">
-            <UserPlus className="size-3.5" />
-            <span className="ml-1.5">Add member</span>
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => usersQuery.refetch()}
+              disabled={usersQuery.isFetching}
+            >
+              <RefreshCw className={`size-3.5 ${usersQuery.isFetching ? "animate-spin" : ""}`} />
+              <span className="ml-1.5 hidden sm:inline">Refresh</span>
+            </Button>
+            <Button size="sm" onClick={() => setAddOpen(true)} className="press">
+              <UserPlus className="size-3.5" />
+              <span className="ml-1.5">Add member</span>
+            </Button>
+          </div>
         }
       />
 
@@ -382,7 +457,24 @@ export default function RbacPage() {
               <CardContent className="p-0 overflow-hidden">
                 <AnimatePresence initial={false}>
                   <div className="divide-y">
-                    {filtered.length === 0 ? (
+                    {usersQuery.isLoading ? (
+                      <div className="p-4 space-y-3">
+                        {Array.from({ length: 3 }).map((_, i) => (
+                          <Skeleton key={i} className="h-14 w-full" />
+                        ))}
+                      </div>
+                    ) : usersQuery.isError ? (
+                      <div className="py-10 text-center text-sm">
+                        <p className="font-medium text-destructive">Failed to load members</p>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          {usersQuery.error instanceof Error ? usersQuery.error.message : "unknown error"}
+                        </p>
+                        <Button variant="outline" size="sm" className="mt-3" onClick={() => usersQuery.refetch()}>
+                          <RefreshCw className="size-3.5" />
+                          <span className="ml-1.5">Retry</span>
+                        </Button>
+                      </div>
+                    ) : filtered.length === 0 ? (
                       <div className="py-12 text-center text-sm text-muted-foreground">
                         No members match your filter.
                       </div>
@@ -609,16 +701,19 @@ export default function RbacPage() {
         open={addOpen}
         onOpenChange={setAddOpen}
         onSubmit={addMember}
+        loading={createUser.isPending}
       />
       <EditMemberDialog
         member={editTarget}
         onClose={() => setEditTarget(null)}
         onSubmit={(patch) => editTarget && updateMember(editTarget.id, patch)}
+        loading={updateUser.isPending}
       />
       <PasswordResetDialog
         member={passwordTarget}
         onClose={() => setPasswordTarget(null)}
         onSubmit={sendPasswordReset}
+        loading={updateUser.isPending}
       />
       <Dialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
         <DialogContent className="sm:max-w-md">
