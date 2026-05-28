@@ -1975,8 +1975,20 @@ api.post("/ai/chat-stream", async (req, res, next) => {
       }
     }
 
-    // 2. Prepend preferred model's provider to chain if specified
-    const chainToTry = [...vaultChain];
+    // 2. Build provider chain — use frontend order if provided, else auto-detect
+    // from stored credentials, then fall back to the full default ordering.
+    const DEFAULT_PROVIDER_CHAIN = ["groq", "cerebras", "sambanova", "anthropic", "openai", "google", "ollama"];
+    let baseChain: string[];
+    if (vaultChain.length > 0) {
+      baseChain = vaultChain;
+    } else {
+      // Auto-build from stored keys so Narada works without any localStorage setup
+      const storedProviders = DEFAULT_PROVIDER_CHAIN.filter(
+        (p) => effectiveVaultKeys[p] || p === "ollama"
+      );
+      baseChain = storedProviders.length > 0 ? storedProviders : DEFAULT_PROVIDER_CHAIN;
+    }
+    const chainToTry = [...baseChain];
     let preferredProvider: string | null = null;
     let preferredModel: string | null = null;
 
@@ -2009,7 +2021,10 @@ api.post("/ai/chat-stream", async (req, res, next) => {
 
     // 3. Fallback sequential calling loop (uses merged server+frontend credentials)
     for (const provider of chainToTry) {
-      if (!effectiveVaultEnabled[provider] && provider !== "ollama" && selectedModel === "auto") {
+      // Skip if: explicitly disabled, no key, and not ollama (which needs no key)
+      const hasKey = !!(effectiveVaultKeys[provider]);
+      const isEnabled = effectiveVaultEnabled[provider] ?? hasKey;
+      if (!isEnabled && !hasKey && provider !== "ollama" && selectedModel === "auto") {
         continue;
       }
 

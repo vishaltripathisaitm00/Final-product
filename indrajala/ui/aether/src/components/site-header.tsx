@@ -28,7 +28,8 @@ export function SiteHeader() {
     return () => document.removeEventListener("keydown", down);
   }, []);
 
-  const status = health.data?.status === "healthy" ? "online" : health.isError ? "offline" : "checking";
+  const isOnline = health.data?.status === "ok" || health.data?.status === "healthy";
+  const status = isOnline ? "online" : health.isError ? "offline" : "checking";
   const statusColor =
     status === "online" ? "bg-success" : status === "offline" ? "bg-destructive" : "bg-warning";
 
