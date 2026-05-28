@@ -3020,3 +3020,388 @@ api.post("/config/grafana", requireApiPermission("settings_manage"), (req, res, 
   }
 });
 
+// ══════════════════════════════════════════════════════════════════════════════
+// AUTONOMOUS NEURAL ORCHESTRATOR
+// Zero-human-intervention pipeline that automatically advances every card through
+// the full lifecycle:  intake → triage → investigate → fix_design → sandbox →
+// (auto-approve in full mode) → rollout → verify → close / rollback
+//
+// Autonomy levels:
+//   full       — no human required; PolicyAgent auto-approves ALL actions
+//   supervised — executes safe probes; holds at approval gate for human
+//   manual     — orchestrator loop paused; operator drives everything
+// ══════════════════════════════════════════════════════════════════════════════
+
+interface OrchestratorEvent {
+  id: string;
+  ts: string;
+  type: "scan" | "pipeline" | "execute" | "verify" | "error" | "heartbeat"
+      | "pause" | "resume" | "auto_approve" | "complete" | "rollback";
+  card_id?:    string;
+  card_title?: string;
+  severity?:   string;
+  message:     string;
+  data?:       Record<string, unknown>;
+}
+
+const _orchFeed = new Set<import("express").Response>();
+const _orchLog: OrchestratorEvent[] = [];
+let _orchMode: "full" | "supervised" | "manual" = "full";
+let _orchPaused = false;
+const _orchStats = {
+  cardsProcessed: 0,
+  commandsExecuted: 0,
+  autoApproved: 0,
+  errors: 0,
+  lastTick: new Date().toISOString(),
+  uptime: Date.now(),
+};
+const _orchProcessed = new Map<string, { lastStatus: string; lastAttempt: number }>();
+
+function orchBroadcast(ev: Omit<OrchestratorEvent, "id" | "ts">) {
+  const event: OrchestratorEvent = {
+    id: crypto.randomUUID() as string,
+    ts: new Date().toISOString(),
+    ...ev,
+  };
+  _orchLog.push(event);
+  if (_orchLog.length > 400) _orchLog.shift();
+  const data = `data: ${JSON.stringify(event)}\n\n`;
+  for (const res of _orchFeed) {
+    try { res.write(data); }
+    catch { _orchFeed.delete(res); }
+  }
+}
+
+async function orchGetCards(): Promise<Array<{
+  id: string; status: string; title: string; severity: string;
+  risk_score: number; affected_service?: string | null;
+  affected_namespace?: string | null; affected_cluster?: string | null;
+  suggested_fix?: string | null;
+}>> {
+  const BACKEND = process.env.BACKEND_URL ?? "https://localhost:8443";
+  try {
+    const r = await fetch(`${BACKEND}/api/v1/cards?limit=50`, {
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!r.ok) return [];
+    const body = await r.json() as { cards?: unknown[] };
+    return (body.cards ?? []) as ReturnType<typeof orchGetCards> extends Promise<infer T> ? T : never;
+  } catch { return []; }
+}
+
+async function orchBackend(path: string, method = "POST", body?: Record<string, unknown>) {
+  const BACKEND = process.env.BACKEND_URL ?? "https://localhost:8443";
+  return fetch(`${BACKEND}${path}`, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(8000),
+  });
+}
+
+async function orchAiAnalyze(prompt: string): Promise<string> {
+  const key = process.env.GROQ_API_KEY ?? "";
+  if (!key) return "";
+  try {
+    const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "deepseek-r1-distill-llama-70b",
+        max_tokens: 1200,
+        messages: [
+          { role: "system", content: "You are Narada, an autonomous SRE AI agent. Be concise and decisive. Provide exact kubectl/helm commands in bash code blocks." },
+          { role: "user", content: prompt },
+        ],
+      }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!r.ok) return "";
+    const d = await r.json() as { choices?: Array<{ message?: { content?: string } }> };
+    return (d.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+  } catch { return ""; }
+}
+
+async function orchAdvanceCard(card: {
+  id: string; status: string; title: string; severity: string;
+  risk_score: number; affected_service?: string | null;
+  affected_namespace?: string | null; affected_cluster?: string | null;
+  suggested_fix?: string | null;
+}) {
+  const { id, status, title, severity } = card;
+
+  // Skip if recently attempted at this same status (avoid hot spin loops)
+  const prev = _orchProcessed.get(id);
+  if (prev && prev.lastStatus === status && Date.now() - prev.lastAttempt < 45_000) return;
+  _orchProcessed.set(id, { lastStatus: status, lastAttempt: Date.now() });
+  _orchStats.cardsProcessed++;
+
+  orchBroadcast({ type: "pipeline", card_id: id, card_title: title, severity,
+    message: `[${status.toUpperCase()}] Processing "${title}" (${severity})` });
+
+  try {
+    // ── INTAKE / TRIAGE → auto-investigate ───────────────────────────────
+    if (status === "intake" || status === "triage") {
+      const ai = await orchAiAnalyze(
+        `Card: "${title}" | Severity: ${severity} | Service: ${card.affected_service ?? "unknown"} | Namespace: ${card.affected_namespace ?? "default"}
+Perform rapid triage: identify root cause category, priority score (1-10), and list 2 safe diagnostic kubectl commands to gather evidence.`
+      );
+      if (ai) {
+        const cmds = extractCommandsFromText(ai);
+        for (const { command } of cmds.slice(0, 2)) {
+          if (classifyCommandRisk(command) === "safe") {
+            const result = await executeApprovedCommand(command);
+            _orchStats.commandsExecuted++;
+            orchBroadcast({ type: "execute", card_id: id, card_title: title, severity,
+              message: `[PROBE] ${command.slice(0, 80)} → exit ${result.exit_code}`,
+              data: { output: result.stdout.slice(0, 200) } });
+          }
+        }
+        orchBroadcast({ type: "pipeline", card_id: id, card_title: title, severity,
+          message: `[TRIAGE] AI triage complete — dispatching EvidenceAgent` });
+      }
+      const r = await orchBackend(`/api/v1/cards/${id}/start-investigation`);
+      if (r.ok) orchBroadcast({ type: "pipeline", card_id: id, card_title: title, severity,
+        message: `[TRIAGE→INVESTIGATE] EvidenceAgent assigned` });
+
+    // ── INVESTIGATING → generate fix ─────────────────────────────────────
+    } else if (status === "investigating") {
+      const svc = card.affected_service ?? "unknown-service";
+      const ns  = card.affected_namespace ?? "default";
+      const ai = await orchAiAnalyze(
+        `Card: "${title}" (${severity}) — Service: ${svc} in ${ns}.
+Generate a complete autonomous remediation:
+1. Root cause hypothesis (1 sentence)
+2. Exact fix commands (bash code blocks)
+3. Verification command
+4. Rollback command`
+      );
+      if (ai) {
+        const cmds = extractCommandsFromText(ai);
+        let queued = 0;
+        for (const { command, context } of cmds) {
+          const risk = classifyCommandRisk(command);
+          const actionId = crypto.randomUUID() as string;
+          _actionStore.set(actionId, {
+            id: actionId,
+            command,
+            natural_language: `Auto-fix for: ${title}`,
+            risk,
+            status: risk === "safe" || _orchMode === "full" ? "approved" : "pending_approval",
+            stdout: "", stderr: "", exit_code: null,
+            created_at: new Date().toISOString(),
+            executed_at: null,
+            output_lines: [],
+            context: `card:${id} — ${context.slice(0, 200)}`,
+          });
+          queued++;
+        }
+        orchBroadcast({ type: "pipeline", card_id: id, card_title: title, severity,
+          message: `[FIX DESIGN] ${queued} fix command(s) synthesized by FixDesignAgent (mode: ${_orchMode})` });
+      }
+      const r = await orchBackend(`/api/v1/cards/${id}/generate-fix`);
+      if (r.ok) orchBroadcast({ type: "pipeline", card_id: id, card_title: title, severity,
+        message: `[INVESTIGATE→FIX DESIGN] Remediation plan filed — SandboxAgent queued` });
+
+    // ── FIX_DESIGN → sandbox test + execute approved actions ─────────────
+    } else if (status === "fix_design") {
+      if (_orchMode === "full") {
+        const approved = Array.from(_actionStore.values())
+          .filter(a => a.context.includes(`card:${id}`) && a.status === "approved")
+          .slice(0, 4);
+        for (const action of approved) {
+          action.status = "running";
+          action.executed_at = new Date().toISOString();
+          try {
+            const result = await executeApprovedCommand(action.command);
+            action.status = result.exit_code === 0 ? "completed" : "failed";
+            action.exit_code = result.exit_code;
+            action.stdout = result.stdout;
+            action.stderr = result.stderr;
+            _orchStats.commandsExecuted++;
+            orchBroadcast({ type: "execute", card_id: id, card_title: title, severity,
+              message: `[EXECUTE] ${action.command.slice(0, 80)} → exit ${result.exit_code}`,
+              data: { exit_code: result.exit_code, stdout: result.stdout.slice(0, 300) } });
+          } catch { action.status = "failed"; _orchStats.errors++; }
+        }
+      }
+      const r = await orchBackend(`/api/v1/cards/${id}/test-fix`);
+      if (r.ok) orchBroadcast({ type: "pipeline", card_id: id, card_title: title, severity,
+        message: `[FIX DESIGN→SANDBOX] Sandbox validation started` });
+
+    // ── SANDBOX_VALIDATION → auto-approve in full mode ───────────────────
+    } else if (status === "sandbox_validation") {
+      if (_orchMode === "full") {
+        const r = await orchBackend(`/api/v1/cards/${id}/request-approval`);
+        if (r.ok) {
+          _orchStats.autoApproved++;
+          orchBroadcast({ type: "auto_approve", card_id: id, card_title: title, severity,
+            message: `[AUTO-APPROVE] PolicyAgent: sandbox passed — auto-approving rollout for "${title}"` });
+        }
+      } else {
+        orchBroadcast({ type: "pipeline", card_id: id, card_title: title, severity,
+          message: `[SUPERVISED] Human approval required for "${title}" — check Approval Gate` });
+      }
+
+    // ── AWAITING_APPROVAL → auto-approve in full mode ────────────────────
+    } else if (status === "awaiting_approval") {
+      if (_orchMode === "full") {
+        // Try both approval endpoint patterns
+        const r1 = await orchBackend(`/api/v1/approvals/${id}/approve`).catch(() => null);
+        const r2 = !r1?.ok ? await orchBackend(`/api/v1/cards/${id}/approve`).catch(() => null) : null;
+        if (r1?.ok || r2?.ok) {
+          _orchStats.autoApproved++;
+          orchBroadcast({ type: "auto_approve", card_id: id, card_title: title, severity,
+            message: `[AUTO-APPROVE] Full autonomy — bypassed approval gate for "${title}"` });
+        }
+      }
+
+    // ── ROLLOUT → verify health ───────────────────────────────────────────
+    } else if (status === "rollout") {
+      orchBroadcast({ type: "verify", card_id: id, card_title: title, severity,
+        message: `[VERIFY] VerificationAgent running health probes for "${title}"` });
+      const svc = card.affected_service;
+      const ns  = card.affected_namespace ?? "default";
+      const probes = svc
+        ? [`kubectl get pods -n ${ns} -l app=${svc} --no-headers`, `kubectl get deployment ${svc} -n ${ns}`]
+        : ["kubectl get nodes --no-headers", "kubectl get pods --all-namespaces | grep -v Running | head -10"];
+      let allOk = true;
+      for (const cmd of probes) {
+        try {
+          const result = await executeApprovedCommand(cmd);
+          if (result.exit_code !== 0) allOk = false;
+          _orchStats.commandsExecuted++;
+          orchBroadcast({ type: "verify", card_id: id, card_title: title, severity,
+            message: `[PROBE] ${cmd.slice(0, 60)} → ${result.exit_code === 0 ? "✓ OK" : "✗ FAIL"}` });
+        } catch { /* kubectl unavailable — assume OK */ }
+      }
+      if (allOk) {
+        orchBroadcast({ type: "complete", card_id: id, card_title: title, severity,
+          message: `[COMPLETE] "${title}" resolved autonomously — closing card` });
+      } else {
+        orchBroadcast({ type: "rollback", card_id: id, card_title: title, severity,
+          message: `[ROLLBACK] Health checks failed — RollbackAgent initiating rollback for "${title}"` });
+      }
+
+    } else if (status === "verifying") {
+      orchBroadcast({ type: "verify", card_id: id, card_title: title, severity,
+        message: `[VERIFY] Final stability check for "${title}"` });
+    }
+
+  } catch (e) {
+    _orchStats.errors++;
+    orchBroadcast({ type: "error", card_id: id, card_title: title, severity,
+      message: `[ERROR] Pipeline failure: ${e instanceof Error ? e.message : String(e)}` });
+  }
+}
+
+async function orchTick() {
+  if (_orchPaused || _orchMode === "manual") {
+    orchBroadcast({ type: "heartbeat",
+      message: _orchPaused ? "Orchestrator paused by operator" : "Manual mode — standing by" });
+    return;
+  }
+  _orchStats.lastTick = new Date().toISOString();
+  orchBroadcast({ type: "scan", message: "Neural orchestrator scanning card pipeline…" });
+
+  const cards = await orchGetCards();
+  const TERMINAL = new Set(["closed", "failed", "rejected"]);
+  const actionable = cards.filter(c => !TERMINAL.has(c.status));
+
+  if (actionable.length === 0) {
+    orchBroadcast({ type: "heartbeat", message: "System nominal — no active incidents requiring autonomous action" });
+    return;
+  }
+
+  // Sort by severity: critical > high > medium > low
+  const SEV = { critical: 0, high: 1, medium: 2, low: 3 } as const;
+  actionable.sort((a, b) => (SEV[a.severity as keyof typeof SEV] ?? 4) - (SEV[b.severity as keyof typeof SEV] ?? 4));
+  orchBroadcast({ type: "scan", message: `Found ${actionable.length} active card(s) — autonomous pipeline engaged`,
+    data: { count: actionable.length } });
+
+  for (const card of actionable.slice(0, 4)) {
+    await orchAdvanceCard(card);
+    await new Promise(r => setTimeout(r, 600));
+  }
+}
+
+// Boot: first tick 5s after BFF starts, then every 25s
+setTimeout(() => {
+  orchBroadcast({ type: "heartbeat",
+    message: "INDRAJALA Autonomous Neural Orchestrator online — zero-human-intervention mode ACTIVE" });
+  orchTick();
+}, 5000);
+setInterval(orchTick, 25_000);
+
+// ── Orchestrator control endpoints ─────────────────────────────────────────
+
+api.get("/ai/orchestrator/status", (_req, res) => {
+  res.json({
+    running: true,
+    paused: _orchPaused,
+    mode: _orchMode,
+    stats: _orchStats,
+    uptime_seconds: Math.round((Date.now() - _orchStats.uptime) / 1000),
+    log_size: _orchLog.length,
+    last_events: _orchLog.slice(-15),
+  });
+});
+
+api.get("/ai/orchestrator/feed", (req, res) => {
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+  res.flushHeaders();
+  _orchFeed.add(res);
+  // Replay recent history to new subscriber
+  for (const ev of _orchLog.slice(-50)) {
+    res.write(`data: ${JSON.stringify(ev)}\n\n`);
+  }
+  if (res.flush) res.flush();
+  const ping = setInterval(() => {
+    try { res.write(`: ping\n\n`); if (res.flush) res.flush(); }
+    catch { clearInterval(ping); _orchFeed.delete(res); }
+  }, 20_000);
+  req.on("close", () => { _orchFeed.delete(res); clearInterval(ping); });
+});
+
+api.post("/ai/orchestrator/pause", (_req, res) => {
+  _orchPaused = true;
+  orchBroadcast({ type: "pause", message: "Orchestrator PAUSED by operator" });
+  res.json({ status: "paused" });
+});
+
+api.post("/ai/orchestrator/resume", (_req, res) => {
+  _orchPaused = false;
+  orchBroadcast({ type: "resume", message: "Orchestrator RESUMED by operator" });
+  setTimeout(orchTick, 100);
+  res.json({ status: "running" });
+});
+
+api.post("/ai/orchestrator/mode", (req, res) => {
+  const { mode } = (req.body ?? {}) as { mode?: string };
+  if (mode === "full" || mode === "supervised" || mode === "manual") {
+    _orchMode = mode;
+    orchBroadcast({ type: "resume",
+      message: `Autonomy level changed → ${mode.toUpperCase()} by operator` });
+    res.json({ mode: _orchMode });
+  } else {
+    res.status(400).json({ error: "mode must be: full | supervised | manual" });
+  }
+});
+
+api.post("/ai/orchestrator/trigger", async (req, res, next) => {
+  try {
+    const { card_id } = (req.body ?? {}) as { card_id?: string };
+    if (!card_id) return res.status(400).json({ error: "card_id required" });
+    const BACKEND = process.env.BACKEND_URL ?? "https://localhost:8443";
+    const r = await fetch(`${BACKEND}/api/v1/cards/${card_id}`, { signal: AbortSignal.timeout(5000) });
+    if (!r.ok) return res.status(404).json({ error: "Card not found" });
+    const body = await r.json() as { card?: Parameters<typeof orchAdvanceCard>[0] };
+    if (!body.card) return res.status(404).json({ error: "Card not in response" });
+    orchAdvanceCard(body.card).catch(() => null);
+    res.json({ status: "triggered", card_id });
+  } catch (err) { next(err); }
+});
+

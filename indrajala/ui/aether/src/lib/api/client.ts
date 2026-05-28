@@ -335,6 +335,23 @@ export const api = {
     request(`/platforms/${id}`, z.any(), { method: "DELETE" }),
   getPlatformDashboard: (id: string) =>
     request(`/platforms/${id}/dashboard`, z.any()),
+
+  /* ── Autonomous Orchestrator ─────────────────────────── */
+  getOrchestratorStatus: () => request("/ai/orchestrator/status", z.any()),
+  pauseOrchestrator: () =>
+    request("/ai/orchestrator/pause", z.any(), { method: "POST", body: "{}" }),
+  resumeOrchestrator: () =>
+    request("/ai/orchestrator/resume", z.any(), { method: "POST", body: "{}" }),
+  setOrchestratorMode: (mode: "full" | "supervised" | "manual") =>
+    request("/ai/orchestrator/mode", z.any(), {
+      method: "POST",
+      body: JSON.stringify({ mode }),
+    }),
+  triggerCard: (card_id: string) =>
+    request("/ai/orchestrator/trigger", z.any(), {
+      method: "POST",
+      body: JSON.stringify({ card_id }),
+    }),
 };
 
 export { ApiError };
