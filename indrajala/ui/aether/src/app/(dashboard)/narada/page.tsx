@@ -400,6 +400,8 @@ export default function NaradaPage() {
                   const preview = String(data.stdout ?? "").slice(0, 300);
                   onReasoning(`✓ Exit ${data.exit_code ?? 0}${preview ? `\n${preview}` : ""}`);
                 }
+              } else if (data.type === "action_proposals") {
+                onActionProposals(data.proposals as ActionProposal[]);
               } else if (data.type === "error") {
                 throw new Error(data.detail || "Server stream pipeline error.");
               }
@@ -539,8 +541,22 @@ export default function NaradaPage() {
       persist(updated);
     };
 
+    const appendActionProposals = (proposals: ActionProposal[]) => {
+      updated = updated.map((c) =>
+        c.id !== conv!.id
+          ? c
+          : {
+              ...c,
+              messages: c.messages.map((m) =>
+                m.id === aiMsg.id ? { ...m, actionProposals: proposals } : m
+              ),
+            }
+      );
+      persist(updated);
+    };
+
     // 1. Attempt Vault SSE Streaming via BFF Proxy
-    const bffSuccess = await executeChatRequest(text, appendToken, appendReasoning, appendReasoningChunk, setMeta, setWebSources);
+    const bffSuccess = await executeChatRequest(text, appendToken, appendReasoning, appendReasoningChunk, setMeta, setWebSources, appendActionProposals);
 
     if (bffSuccess) {
       updated = updated.map((c) =>
@@ -1116,6 +1132,15 @@ function Message({
             <span>Composing reply…</span>
           </div>
         ) : null}
+
+        {/* Agentic action proposals */}
+        {(message.actionProposals ?? []).length > 0 && (
+          <div className="space-y-2 mt-1">
+            {(message.actionProposals ?? []).map((p) => (
+              <AgentActionCard key={p.id} proposal={p} />
+            ))}
+          </div>
+        )}
 
         {/* Provenance + actions */}
         {!message.streaming && message.content && (
