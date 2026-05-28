@@ -258,6 +258,143 @@ export const LearningPatternListResponse = z.object({
 });
 export type LearningPatternListResponse = z.infer<typeof LearningPatternListResponse>;
 
+// ── Keys ──────────────────────────────────────────────────────
+export const ApiKey = z.object({
+  id: z.string(),
+  prefix: z.string().optional(),
+  preview: z.string().optional(),
+  scope: z.array(z.string()).optional(),
+  owner: z.string().optional(),
+  createdAt: z.string().optional(),
+  lastUsed: z.string().optional(),
+  status: z.enum(["active", "revoked", "rotating"]).optional(),
+}).passthrough();
+export type ApiKey = z.infer<typeof ApiKey>;
+
+export const KeyListResponse = z.object({
+  items: z.array(ApiKey).optional(),
+  keys: z.array(ApiKey).optional(),
+}).passthrough();
+export type KeyListResponse = z.infer<typeof KeyListResponse>;
+
+export const CreateKeyRequest = z.object({
+  scope: z.array(z.string()),
+  owner: z.string(),
+});
+export type CreateKeyRequest = z.infer<typeof CreateKeyRequest>;
+
+// ── RBAC ──────────────────────────────────────────────────────
+export const RbacRole = z.enum([
+  "super_admin",
+  "admin",
+  "security_admin",
+  "infra_admin",
+  "devops_admin",
+  "operator",
+  "viewer",
+  "auditor",
+  "custom",
+]);
+export type RbacRole = z.infer<typeof RbacRole>;
+
+export const RbacUser = z.object({
+  id: z.string(),
+  username: z.string().optional(),
+  email: z.string().optional(),
+  display_name: z.string().optional(),
+  role: z.string().optional(),
+  active: z.boolean().optional(),
+  created_at: z.string().optional(),
+  last_login: z.string().optional(),
+}).passthrough();
+export type RbacUser = z.infer<typeof RbacUser>;
+
+export const RbacUserListResponse = z.object({
+  items: z.array(RbacUser),
+}).passthrough();
+export type RbacUserListResponse = z.infer<typeof RbacUserListResponse>;
+
+export const CreateRbacUserRequest = z.object({
+  username: z.string().min(1),
+  password: z.string().min(8),
+  role: RbacRole.optional(),
+  email: z.string().optional(),
+  display_name: z.string().optional(),
+  active: z.boolean().optional(),
+});
+export type CreateRbacUserRequest = z.infer<typeof CreateRbacUserRequest>;
+
+export const UpdateRbacUserRequest = z.object({
+  username: z.string().optional(),
+  password: z.string().min(8).optional(),
+  role: RbacRole.optional(),
+  email: z.string().optional(),
+  display_name: z.string().optional(),
+  active: z.boolean().optional(),
+});
+export type UpdateRbacUserRequest = z.infer<typeof UpdateRbacUserRequest>;
+
+// ── AI Engine Providers ───────────────────────────────────────
+export const AiProvider = z.object({
+  id: z.string(),
+  name: z.string().optional(),
+  enabled: z.boolean().optional(),
+  connected: z.boolean().optional(),
+  model: z.string().optional(),
+  last_test: z.string().optional(),
+}).passthrough();
+export type AiProvider = z.infer<typeof AiProvider>;
+
+export const AiProvidersResponse = z.object({
+  providers: z.array(AiProvider).optional(),
+  items: z.array(AiProvider).optional(),
+}).passthrough();
+export type AiProvidersResponse = z.infer<typeof AiProvidersResponse>;
+
+export const SetAiProviderKeyRequest = z.object({
+  api_key: z.string(),
+  enabled: z.boolean().optional(),
+});
+
+// ── Notifications ─────────────────────────────────────────────
+export const Notification = z.object({
+  id: z.string(),
+  title: z.string().optional(),
+  body: z.string().optional(),
+  severity: z.string().optional(),
+  read: z.boolean().optional(),
+  created_at: z.string().optional(),
+}).passthrough();
+export type Notification = z.infer<typeof Notification>;
+
+export const NotificationListResponse = z.object({
+  items: z.array(Notification),
+}).passthrough();
+export type NotificationListResponse = z.infer<typeof NotificationListResponse>;
+
+// ── Config (Grafana / mode) ───────────────────────────────────
+export const GrafanaConfig = z.object({
+  url: z.string().optional(),
+  enabled: z.boolean().optional(),
+  updated_at: z.string().optional(),
+}).passthrough();
+export type GrafanaConfig = z.infer<typeof GrafanaConfig>;
+
+// ── Sessions ──────────────────────────────────────────────────
+export const ApiSession = z.object({
+  id: z.string(),
+  user: z.string().optional(),
+  device: z.string().optional(),
+  ip: z.string().optional(),
+  last_seen: z.string().optional(),
+}).passthrough();
+export type ApiSession = z.infer<typeof ApiSession>;
+
+export const SessionListResponse = z.object({
+  items: z.array(ApiSession),
+}).passthrough();
+export type SessionListResponse = z.infer<typeof SessionListResponse>;
+
 // ── Error ─────────────────────────────────────────────────────
 export const ApiError = z.object({
   error: z.string(),

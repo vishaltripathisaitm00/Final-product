@@ -195,3 +195,177 @@ export const useLearningPatterns = () =>
     queryFn: api.listLearningPatterns,
     refetchInterval: RT.slow,
   });
+
+// ── Keys ──────────────────────────────────────────────────────
+export const useKeys = () =>
+  useQuery({
+    queryKey: ["keys"],
+    queryFn: api.listKeys,
+    refetchInterval: RT.slow,
+  });
+
+export const useCreateKey = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: S.CreateKeyRequest) => api.createKey(payload),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["keys"] }),
+  });
+};
+
+export const useRotateKey = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.rotateKey(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["keys"] }),
+  });
+};
+
+export const useRevokeKey = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.revokeKey(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["keys"] }),
+  });
+};
+
+// ── RBAC ──────────────────────────────────────────────────────
+export const useRbacUsers = () =>
+  useQuery({
+    queryKey: ["rbac", "users"],
+    queryFn: api.listRbacUsers,
+    refetchInterval: RT.slow,
+  });
+
+export const useCreateRbacUser = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: S.CreateRbacUserRequest) => api.createRbacUser(payload),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["rbac", "users"] }),
+  });
+};
+
+export const useUpdateRbacUser = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (args: { id: string; payload: S.UpdateRbacUserRequest }) =>
+      api.updateRbacUser(args.id, args.payload),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["rbac", "users"] }),
+  });
+};
+
+export const useDeleteRbacUser = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.deleteRbacUser(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["rbac", "users"] }),
+  });
+};
+
+export const useRbacAudit = () =>
+  useQuery({ queryKey: ["rbac", "audit"], queryFn: api.listRbacAudit, refetchInterval: RT.slow });
+
+export const useRbacRoles = () =>
+  useQuery({ queryKey: ["rbac", "roles"], queryFn: api.listRbacRoles, refetchInterval: RT.slow });
+
+// ── AI Engine Providers ───────────────────────────────────────
+export const useAiProviders = () =>
+  useQuery({
+    queryKey: ["ai", "providers"],
+    queryFn: api.listAiProviders,
+    refetchInterval: RT.slow,
+  });
+
+export const useSetAiProviderKey = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (args: { provider: string; api_key: string; enabled?: boolean }) =>
+      api.setAiProviderKey(args.provider, { api_key: args.api_key, enabled: args.enabled }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["ai", "providers"] }),
+  });
+};
+
+export const useTestAiProvider = () =>
+  useMutation({
+    mutationFn: (args: { provider: string; phase?: "see" | "predict" | "heal" }) =>
+      api.testAiProvider(args.provider, args.phase ?? "see"),
+  });
+
+// ── Notifications ─────────────────────────────────────────────
+export const useNotifications = (limit?: number) =>
+  useQuery({
+    queryKey: ["notifications", limit ?? 50],
+    queryFn: () => api.listNotifications(limit),
+    refetchInterval: RT.fast,
+  });
+
+export const useMarkAllNotificationsRead = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.markAllNotificationsRead(),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["notifications"] }),
+  });
+};
+
+// ── Config ────────────────────────────────────────────────────
+export const useGrafanaConfig = () =>
+  useQuery({
+    queryKey: ["config", "grafana"],
+    queryFn: api.getGrafanaConfig,
+    refetchInterval: RT.slow,
+  });
+
+export const useSetGrafanaConfig = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { url: string; enabled?: boolean }) => api.setGrafanaConfig(payload),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["config", "grafana"] }),
+  });
+};
+
+// ── Sessions ──────────────────────────────────────────────────
+export const useSessions = () =>
+  useQuery({
+    queryKey: ["sessions"],
+    queryFn: api.listSessions,
+    refetchInterval: RT.normal,
+  });
+
+export const useRevokeSession = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.revokeSession(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sessions"] }),
+  });
+};
+
+// ── Platforms ─────────────────────────────────────────────────
+export const usePlatforms = () =>
+  useQuery({
+    queryKey: ["platforms"],
+    queryFn: api.listPlatforms,
+    refetchInterval: RT.normal,
+  });
+
+export const useConnectPlatform = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.connectPlatform,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platforms"] }),
+  });
+};
+
+export const useSyncPlatform = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.syncPlatform(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platforms"] }),
+  });
+};
+
+export const useDisconnectPlatform = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.disconnectPlatform(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platforms"] }),
+  });
+};

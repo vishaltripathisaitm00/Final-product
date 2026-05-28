@@ -233,6 +233,102 @@ export const api = {
   /* ── Learning ─────────────────────────────────────────── */
   listLearningPatterns: () =>
     request("/learning/patterns", S.LearningPatternListResponse),
+
+  /* ── Keys ─────────────────────────────────────────────── */
+  listKeys: () => request("/keys", S.KeyListResponse),
+  createKey: (payload: S.CreateKeyRequest) =>
+    request("/keys", z.any(), {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  rotateKey: (id: string) =>
+    request(`/keys/${id}/rotate`, z.any(), { method: "POST", body: "{}" }),
+  revokeKey: (id: string) =>
+    request(`/keys/${id}/revoke`, z.any(), { method: "POST", body: "{}" }),
+
+  /* ── RBAC ─────────────────────────────────────────────── */
+  listRbacUsers: () => request("/rbac/users", S.RbacUserListResponse),
+  createRbacUser: (payload: S.CreateRbacUserRequest) =>
+    request("/rbac/users", z.any(), {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateRbacUser: (id: string, payload: S.UpdateRbacUserRequest) =>
+    request(`/rbac/users/${id}`, z.any(), {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteRbacUser: (id: string) =>
+    request(`/rbac/users/${id}`, z.any(), { method: "DELETE" }),
+  listRbacAudit: () => request("/rbac/audit", z.any()),
+  listRbacRoles: () => request("/rbac/roles", z.any()),
+
+  /* ── AI Engine Providers ──────────────────────────────── */
+  listAiProviders: () => request("/ai-engine/providers", S.AiProvidersResponse),
+  setAiProviderKey: (provider: string, payload: z.infer<typeof S.SetAiProviderKeyRequest>) =>
+    request(`/ai-engine/providers/${provider}/key`, z.any(), {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  testAiProvider: (provider: string, phase: "see" | "predict" | "heal" = "see") =>
+    request(`/ai-engine/providers/${provider}/test`, z.any(), {
+      method: "POST",
+      body: JSON.stringify({ phase }),
+    }),
+  setAiProviderModel: (provider: string, phase: "see" | "predict" | "heal", model: string) =>
+    request(`/ai-engine/config/platform-model`, z.any(), {
+      method: "POST",
+      body: JSON.stringify({ provider, phase, model }),
+    }),
+
+  /* ── Notifications ────────────────────────────────────── */
+  listNotifications: (limit?: number) =>
+    request(`/notifications${limit ? `?limit=${limit}` : ""}`, S.NotificationListResponse),
+  markAllNotificationsRead: () =>
+    request("/notifications/read-all", z.any(), { method: "POST", body: "{}" }),
+  markNotificationRead: (id: string) =>
+    request(`/notifications/${id}/read`, z.any(), { method: "POST", body: "{}" }),
+
+  /* ── Config (Grafana, operator mode) ──────────────────── */
+  getGrafanaConfig: () => request("/config/grafana", S.GrafanaConfig),
+  setGrafanaConfig: (payload: { url: string; enabled?: boolean }) =>
+    request("/config/grafana", z.any(), {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getOperatorMode: () => request("/config/mode", z.any()),
+  setOperatorMode: (mode: "audited" | "autonomous") =>
+    request("/config/mode", z.any(), {
+      method: "POST",
+      body: JSON.stringify({ mode }),
+    }),
+
+  /* ── Sessions ─────────────────────────────────────────── */
+  listSessions: () => request("/sessions", S.SessionListResponse),
+  revokeSession: (id: string) =>
+    request(`/sessions/${id}/revoke`, z.any(), { method: "POST", body: "{}" }),
+
+  /* ── Platforms ────────────────────────────────────────── */
+  listPlatforms: () => request("/platforms", z.any()),
+  connectPlatform: (payload: {
+    name: string;
+    platform_type: string;
+    api_url?: string;
+    token?: string;
+    username?: string;
+    password?: string;
+    kubeconfig?: string;
+  }) =>
+    request("/platforms", z.any(), {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  syncPlatform: (id: string) =>
+    request(`/platforms/${id}/sync`, z.any(), { method: "POST", body: "{}" }),
+  disconnectPlatform: (id: string) =>
+    request(`/platforms/${id}`, z.any(), { method: "DELETE" }),
+  getPlatformDashboard: (id: string) =>
+    request(`/platforms/${id}/dashboard`, z.any()),
 };
 
 export { ApiError };
