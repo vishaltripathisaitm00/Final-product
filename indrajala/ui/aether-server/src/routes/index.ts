@@ -1870,6 +1870,65 @@ async function executeSandboxCommand(command: string, sessionId?: string): Promi
   }
 }
 
+// Streaming parser: splits <think>...</think> blocks into reasoning events; rest → token events.
+// Works across SSE chunk boundaries (state machine, no buffering entire response).
+class ThinkParser {
+  private inThink = false;
+  private buf = "";
+  private readonly OPEN = "<think>";
+  private readonly CLOSE = "</think>";
+
+  constructor(
+    private readonly onReasoning: (text: string) => void,
+    private readonly onToken: (text: string) => void,
+  ) {}
+
+  push(chunk: string) {
+    this.buf += chunk;
+    while (this.buf.length > 0) {
+      if (this.inThink) {
+        const closeIdx = this.buf.indexOf(this.CLOSE);
+        if (closeIdx === -1) {
+          // Check if the end could be a partial CLOSE tag — hold it back
+          const hold = this.CLOSE.length - 1;
+          if (this.buf.length > hold) {
+            this.onReasoning(this.buf.slice(0, this.buf.length - hold));
+            this.buf = this.buf.slice(this.buf.length - hold);
+          }
+          break;
+        }
+        if (closeIdx > 0) this.onReasoning(this.buf.slice(0, closeIdx));
+        this.buf = this.buf.slice(closeIdx + this.CLOSE.length);
+        this.inThink = false;
+      } else {
+        const openIdx = this.buf.indexOf(this.OPEN);
+        if (openIdx === -1) {
+          const hold = this.OPEN.length - 1;
+          if (this.buf.length > hold) {
+            this.onToken(this.buf.slice(0, this.buf.length - hold));
+            this.buf = this.buf.slice(this.buf.length - hold);
+          }
+          break;
+        }
+        if (openIdx > 0) this.onToken(this.buf.slice(0, openIdx));
+        this.buf = this.buf.slice(openIdx + this.OPEN.length);
+        this.inThink = true;
+      }
+    }
+  }
+
+  flush() {
+    if (this.buf.length > 0) {
+      if (this.inThink) this.onReasoning(this.buf);
+      else this.onToken(this.buf);
+      this.buf = "";
+    }
+  }
+}
+
+// Regex to detect short conversational messages that don't need web search
+const CONVERSATIONAL_RE = /^(hi+|hey+|hello|howdy|good\b|ok|okay|thanks|thank(?:\s+you)?|great|cool|wow|nice|awesome|perfect|got\s+it|i\s+see|noted|sure|yep|yup|nope|no|yes|alright|right|understood|makes\s+sense|i\s+praise\s+you|well\s+done|cheers|bye|goodbye|see\s+ya)\s*[.!?]?$/i;
+
 api.post("/ai/chat-stream", async (req, res, next) => {
   try {
     const {
@@ -1942,9 +2001,12 @@ api.post("/ai/chat-stream", async (req, res, next) => {
       }
     }
 
-    // 1. Web Search grounding check
-    if (webSearch) {
-      res.write(`data: ${JSON.stringify({ type: "reasoning", token: "Web search enabled. Executing query and retrieving top SRE reference sources..." })}\n\n`);
+    // 1. Web Search grounding check — skip for short conversational messages
+    const wordCount = rawPrompt.trim().split(/\s+/).length;
+    const shouldWebSearch = webSearch && wordCount >= 4 && !CONVERSATIONAL_RE.test(rawPrompt.trim());
+
+    if (shouldWebSearch) {
+      res.write(`data: ${JSON.stringify({ type: "reasoning", token: "Searching the web for current information..." })}\n\n`);
       if (res.flush) res.flush();
 
       try {
@@ -1957,22 +2019,22 @@ api.post("/ai/chat-stream", async (req, res, next) => {
             args: rawPrompt,
             result: results
           })}\n\n`);
-          res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Retrieved ${results.length} live reference sources from ${searchResult.provider}. Grounding LLM context...` })}\n\n`);
+          res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Found ${results.length} sources. Grounding response with live data...` })}\n\n`);
           if (res.flush) res.flush();
 
           const formattedResults = results
             .map((r, i) => `[Source ${i + 1}] Title: ${r.title}\nURL: ${r.url}\nSnippet: ${r.snippet}`)
             .join("\n\n");
-          
-          prompt = `LIVE WEB SEARCH DATA RETRIEVED:\n\n${formattedResults}\n\n[End of Search Context]\n\nBased on the live web search data above, please answer the following SRE operational query:\n\n${rawPrompt}`;
+
+          prompt = `Here is live web search data for context:\n\n${formattedResults}\n\n[End of Search Context]\n\nUsing the above search results as context, answer the following:\n\n${rawPrompt}`;
         } else {
-          const detail = !searchResult.ok ? (searchResult.detail || searchResult.error) : "No search results returned.";
-          res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Web search completed but returned no results (${detail}). Proceeding without search context...` })}\n\n`);
+          const detail = !searchResult.ok ? (searchResult.detail || searchResult.error) : "No results returned.";
+          res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Web search returned no results (${detail}). Answering from knowledge...` })}\n\n`);
           if (res.flush) res.flush();
         }
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : String(err);
-        res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Web search failed to execute (${errMsg}). Proceeding without search context...` })}\n\n`);
+        res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Web search unavailable (${errMsg}). Answering from knowledge...` })}\n\n`);
         if (res.flush) res.flush();
       }
     }
@@ -2035,7 +2097,7 @@ api.post("/ai/chat-stream", async (req, res, next) => {
         openai:      "gpt-4o",
         anthropic:   "claude-3-5-sonnet-latest",
         google:      "gemini-1.5-flash",
-        groq:        "llama-3.3-70b-versatile",
+        groq:        "deepseek-r1-distill-llama-70b",
         cerebras:    "llama-3.3-70b",
         sambanova:   "Meta-Llama-3.3-70B-Instruct",
         openrouter:  "deepseek/deepseek-r1:free",
@@ -2048,8 +2110,19 @@ api.post("/ai/chat-stream", async (req, res, next) => {
           ? preferredModel
           : (vaultModels[provider] || storedModelForProvider || PROVIDER_DEFAULTS[provider] || "gpt-4o");
 
-      // System prompt — ensures English and correct persona for all providers
-      const SYSTEM_PROMPT = "You are Narada, an expert AI co-pilot for infrastructure operations, DevOps, and SRE. Always respond in English. Be concise, accurate, and actionable. You have access to INDRAJALA platform data and can help diagnose incidents, explain concepts, and guide remediation.";
+      // System prompt — natural intelligence, think-first behavior
+      const SYSTEM_PROMPT = `You are Narada, a highly intelligent AI assistant embedded in INDRAJALA — a sovereign autonomous infrastructure operations platform. You are knowledgeable, thoughtful, and communicate naturally like a senior engineer who truly understands both technology and people.
+
+THINKING FORMAT: Begin EVERY response with your reasoning inside <think>...</think> tags. Think through the question carefully before answering. For simple greetings or casual messages, keep thinking to 1-2 sentences. For technical or complex questions, think through the problem systematically (3-6 sentences).
+
+BEHAVIOR:
+- For casual messages (hi, thanks, etc.): respond warmly and naturally like a human colleague
+- For technical questions: be precise, accurate, and actionable with code/commands when helpful
+- For infrastructure/DevOps/SRE queries: draw on your deep expertise, suggest best practices
+- Always respond in English regardless of input language
+- Never be robotic or use template-like phrasing — speak naturally
+
+After </think>, give your actual answer directly and naturally. Do not mention that you're thinking or reference the <think> block.`;
 
       if (!apiKey && provider !== "ollama") {
         continue;
