@@ -606,22 +606,12 @@ start_grafana() {
     return 1
   fi
 
-  # Detect whether we can talk to docker without sudo
+  # Detect whether we can talk to docker without elevated privileges
   local DOCKER="docker"
   if ! docker info >/dev/null 2>&1; then
-    if command -v sudo >/dev/null 2>&1 && sudo -n docker info >/dev/null 2>&1; then
-      warn "Grafana: docker socket permission denied — falling back to passwordless sudo"
-      DOCKER="sudo -n docker"
-    else
-      warn "Grafana skipped — docker socket permission denied (run: sudo usermod -aG docker \$USER && newgrp docker)"
-      warn "  ▸ or rerun start.sh with INDRAJALA_DOCKER_SUDO=1 to use 'sudo docker'"
-      if [ "${INDRAJALA_DOCKER_SUDO:-0}" = "1" ]; then
-        warn "  ▸ INDRAJALA_DOCKER_SUDO=1 set — will prompt for sudo password"
-        DOCKER="sudo docker"
-      else
-        return 1
-      fi
-    fi
+    warn "Grafana skipped — docker socket not accessible."
+    warn "  ▸ Fix: sudo usermod -aG docker \$USER && newgrp docker (then restart your session)"
+    return 1
   fi
 
   # Reuse an existing container running our same image if present

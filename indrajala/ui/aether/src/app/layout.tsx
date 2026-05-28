@@ -22,6 +22,11 @@ export const metadata: Metadata = {
   ],
   authors: [{ name: "Indrajāla Labs" }],
   manifest: "/manifest.json",
+  icons: {
+    icon: [{ url: "/favicon.png", type: "image/png", sizes: "32x32" }],
+    shortcut: "/favicon.png",
+    apple: "/favicon.png",
+  },
 };
 
 export const viewport: Viewport = {
