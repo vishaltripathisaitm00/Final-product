@@ -126,147 +126,16 @@ const SEED_PROMPTS = [
   "Summarize this morning's anomalies in plain English for the standup.",
 ] as const;
 
-export const seedPlatforms: PlatformDoc[] = Array.from({ length: 14 }, (_, i) => ({
-  id: `p_${i + 1}`,
-  name: `${pick(PLATFORM_TYPES)}-${(i + 1).toString().padStart(2, "0")}`,
-  type: pick(PLATFORM_TYPES),
-  status: pick(STATUSES),
-  region: pick(REGIONS),
-  latencyMs: 8 + Math.floor(Math.random() * 240),
-  signalStrength: 60 + Math.floor(Math.random() * 40),
-  ownedBy: pick(["sre", "platform", "data", "security"]),
-  tags: Array.from(new Set([pick(["prod", "stage", "dev"]), pick(["tier-0", "tier-1", "tier-2"])])),
-  updatedAt: NOW(),
-}));
+// All seeded fixtures intentionally empty — the Rust backend is the source
+// of truth. These exports remain only so `typeof seedX` references compile.
+export const seedPlatforms: PlatformDoc[] = [];
+export const seedEvents: EventDoc[] = [];
+export const seedHealings: HealingDoc[] = [];
+export const seedSessions: SessionDoc[] = [];
+export const seedKeys: ApiKeyDoc[] = [];
+export const seedOracle: OracleQueryDoc[] = [];
 
-export const seedEvents: EventDoc[] = Array.from({ length: 80 }, (_, i) => {
-  const l = pick(LEVELS);
-  const platform = pick(seedPlatforms);
-  return enrichEvent({
-    id: `e_${i + 1}`,
-    ts: new Date(Date.now() - i * 18_000 - Math.floor(Math.random() * 12_000)).toISOString(),
-    level: l,
-    source: `${platform.type}.${pick(["events", "metrics", "audit", "oracle", "heal"])}`,
-    message:
-      l === "ERROR"
-        ? `replica lag exceeded threshold on ${platform.name}`
-        : l === "WARN"
-        ? `latency drift on ${platform.name} (${platform.latencyMs}ms)`
-        : l === "DEBUG"
-        ? `trace flush · ${platform.name}`
-        : `health check ok · ${platform.name}`,
-    platform: platform.id,
-    meta: { latency: platform.latencyMs, region: platform.region },
-  });
-});
-
-export const seedHealings: HealingDoc[] = Array.from({ length: 12 }, (_, i) => {
-  const platform = pick(seedPlatforms);
-  const status = HEAL_STATES[i % HEAL_STATES.length] as HealingStatus;
-  return {
-    id: `h_${i + 1}`,
-    title: `${platform.name} · ${pick(["replica re-sync", "vault unseal", "topic rebalance", "cache warm", "tls rotate"])}`,
-    status,
-    platform: platform.id,
-    severity: pick(["low", "med", "high", "critical"] as const),
-    createdAt: new Date(Date.now() - i * 600_000).toISOString(),
-    updatedAt: NOW(),
-    steps: [
-      { name: "Detect", ok: true },
-      { name: "Plan", ok: status !== "detected" },
-      { name: "Execute", ok: ["executing", "verified", "restored"].includes(status) },
-      { name: "Verify", ok: ["verified", "restored"].includes(status) },
-      { name: "Restore", ok: status === "restored" },
-    ],
-  };
-});
-
-export const seedSessions: SessionDoc[] = Array.from({ length: 9 }, (_, i) => ({
-  id: `s_${i + 1}`,
-  user: pick(["tripathi", "ananya", "kabir", "isha", "vivaan", "meera"]),
-  persona: pick(["operator", "viewer", "oracle", "automation"] as const),
-  startedAt: new Date(Date.now() - i * 1_300_000 - Math.floor(Math.random() * 600_000)).toISOString(),
-  lastEventAt: new Date(Date.now() - Math.floor(Math.random() * 500_000)).toISOString(),
-  events: 12 + Math.floor(Math.random() * 240),
-  ip: `10.${i}.${10 + i}.${20 + i}`,
-}));
-
-export const seedKeys: ApiKeyDoc[] = Array.from({ length: 8 }, (_, i) => ({
-  id: `k_${i + 1}`,
-  fingerprint: `sk_${randomUUID().replace(/-/g, "").slice(0, 18)}`,
-  scope: pick([["read"], ["read", "write"], ["read", "write", "admin"], ["oracle"], ["heal"]]),
-  status: pick(["active", "active", "active", "rotating", "revoked"] as const),
-  createdAt: new Date(Date.now() - (i + 1) * 86_400_000).toISOString(),
-  lastUsedAt: new Date(Date.now() - Math.floor(Math.random() * 1_800_000)).toISOString(),
-  ownedBy: pick(["tripathi", "platform-bot", "ci", "ananya", "oracle-bridge"]),
-}));
-
-export const seedOracle: OracleQueryDoc[] = Array.from({ length: 6 }, (_, i) => ({
-  id: `o_${i + 1}`,
-  question: SEED_PROMPTS[i % SEED_PROMPTS.length] as string,
-  answer: "BrainCore correlates the spike across cluster events, gateway latency, and workload restart signals.",
-  wisdom: "“In the net of Indra, every jewel reflects every other.”",
-  command: "indrajala heal --platform kubernetes --plan guarded-rollout-check --apply",
-  provider: "braincore",
-  confidence: 0.7 + Math.random() * 0.28,
-  ts: new Date(Date.now() - i * 900_000).toISOString(),
-}));
-
-export const seedSecurityScans: SecurityScanDoc[] = [
-  {
-    id: "scan_1",
-    name: "Gateway SAST baseline",
-    type: "sast",
-    status: "passed",
-    target: "api-gateway",
-    owner: "security",
-    startedAt: ago(3_600_000),
-    finishedAt: ago(3_420_000),
-    durationSec: 180,
-    findings: { critical: 0, high: 0, medium: 3, low: 11 },
-    coveragePct: 92,
-    lastFinding: "Input validation warning in request normalizer",
-  },
-  {
-    id: "scan_2",
-    name: "Container image drift",
-    type: "container",
-    status: "failed",
-    target: "registry/indrajala/oracle-worker:prod",
-    owner: "platform",
-    startedAt: ago(5_400_000),
-    finishedAt: ago(5_160_000),
-    durationSec: 240,
-    findings: { critical: 1, high: 4, medium: 9, low: 18 },
-    coveragePct: 100,
-    lastFinding: "Base image contains unfixed openssl advisory",
-  },
-  {
-    id: "scan_3",
-    name: "Runtime DAST sweep",
-    type: "dast",
-    status: "running",
-    target: "https://aether.indrajala.internal",
-    owner: "appsec",
-    startedAt: ago(720_000),
-    durationSec: 720,
-    findings: { critical: 0, high: 1, medium: 2, low: 5 },
-    coveragePct: 64,
-    lastFinding: "Missing security header on debug route",
-  },
-  {
-    id: "scan_4",
-    name: "Dependency SCA delta",
-    type: "sca",
-    status: "queued",
-    target: "ui/aether",
-    owner: "frontend",
-    startedAt: ago(60_000),
-    durationSec: 0,
-    findings: { critical: 0, high: 0, medium: 0, low: 0 },
-    coveragePct: 0,
-  },
-];
+export const seedSecurityScans: SecurityScanDoc[] = [];
 
 export const seedAutomationWorkflows: AutomationWorkflowDoc[] = [
   {
