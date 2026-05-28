@@ -259,34 +259,69 @@ function CreateCardDialog({
   onSubmit,
   pending,
 }: {
-  onSubmit: (payload: { title: string; description?: string; severity: CardSeverity; card_type: string }) => void;
+  onSubmit: (payload: { title: string; description?: string; severity: CardSeverity; card_type: string }) => Promise<void>;
   pending: boolean;
 }) {
-  const [title, setTitle] = React.useState("");
+  const [title, setTitle]           = React.useState("");
   const [description, setDescription] = React.useState("");
-  const [severity, setSeverity] = React.useState<CardSeverity>("medium");
-  const [cardType, setCardType] = React.useState("incident");
+  const [severity, setSeverity]     = React.useState<CardSeverity>("medium");
+  const [cardType, setCardType]     = React.useState("incident");
+
+  const titleTooShort = title.trim().length > 0 && title.trim().length < 3;
+  const canSubmit     = title.trim().length >= 3 && !pending;
+
+  const handleSubmit = async () => {
+    if (!canSubmit) return;
+    await onSubmit({
+      title: title.trim(),
+      description: description.trim() || undefined,
+      severity,
+      card_type: cardType,
+    });
+  };
 
   return (
     <DialogContent className="sm:max-w-md">
       <DialogHeader>
         <DialogTitle>Create new card</DialogTitle>
-        <DialogDescription>Open a new workflow card for the swarm to act on.</DialogDescription>
+        <DialogDescription>
+          Open a new workflow card for the swarm to investigate and remediate.
+        </DialogDescription>
       </DialogHeader>
       <div className="space-y-4">
         <div className="space-y-1.5">
-          <Label htmlFor="title">Title</Label>
-          <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Pod CrashLoopBackOff in prod-cluster" />
+          <Label htmlFor="title">
+            Title
+            <span className="ml-1 text-destructive">*</span>
+          </Label>
+          <Input
+            id="title"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
+            placeholder="Pod CrashLoopBackOff in prod-cluster"
+            className={titleTooShort ? "border-destructive focus-visible:ring-destructive" : ""}
+            autoFocus
+          />
+          {titleTooShort && (
+            <p className="text-[11px] text-destructive">Title must be at least 3 characters.</p>
+          )}
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="desc">Description</Label>
+          <Label htmlFor="desc">Description <span className="text-muted-foreground text-[10px]">(optional)</span></Label>
           <Textarea
             id="desc"
             rows={3}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="What happened, when, where, observed impact…"
+            maxLength={2000}
           />
+          {description.length > 1800 && (
+            <p className="text-[11px] text-muted-foreground text-right">
+              {description.length} / 2000
+            </p>
+          )}
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
@@ -315,11 +350,11 @@ function CreateCardDialog({
           </div>
         </div>
       </div>
-      <DialogFooter>
-        <Button
-          onClick={() => onSubmit({ title, description: description || undefined, severity, card_type: cardType })}
-          disabled={pending || title.length < 3}
-        >
+      <DialogFooter className="gap-2">
+        <p className="text-[10px] text-muted-foreground mr-auto self-center">
+          {canSubmit ? "Ready to create" : title.length === 0 ? "Enter a title to continue" : ""}
+        </p>
+        <Button onClick={handleSubmit} disabled={!canSubmit}>
           {pending ? "Creating…" : "Create card"}
         </Button>
       </DialogFooter>
