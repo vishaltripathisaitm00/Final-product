@@ -57,30 +57,33 @@ export default function InsightsPage() {
   }));
   const PIE_COLORS = ["var(--destructive)", "var(--warning)", "var(--info)", "var(--muted-foreground)"];
 
-  // Derive 7-day trend from actual card data (distribute cards over synthetic days
-  // proportionally to give a meaningful shape based on real incident volume)
+  // Risk-score distribution histogram from real card data (0-100 bucketed into 10 ranges)
   const allCards = cards.data?.cards ?? [];
-  const openCount = totalCards - closedCards;
   const avgRisk = allCards.length
     ? Math.round(allCards.reduce((a, c) => a + c.risk_score, 0) / allCards.length)
     : 0;
-  const days = Array.from({ length: 7 }, (_, i) => {
-    // Simulate a declining MTTR trend based on actual resolve rate
-    const factor = 1 - (resolveRate / 100) * 0.6;
-    const baseMttr = Math.max(5, Math.round(avgRisk * factor * 0.4));
+  const riskBuckets = Array.from({ length: 10 }, (_, i) => {
+    const lo = i * 10;
+    const hi = lo + 10;
     return {
-      day: `D${i + 1}`,
-      mttr: Math.max(3, baseMttr + Math.round(Math.sin(i * 0.7) * (baseMttr * 0.25))),
-      incidents: Math.max(0, Math.round(
-        (openCount / 7) + Math.cos(i * 0.9) * Math.ceil(openCount / 10)
-      )),
+      range: `${lo}–${hi}`,
+      count: allCards.filter((c) => c.risk_score >= lo && c.risk_score < hi).length,
     };
   });
 
-  // Agent utilization derived from actual agent status (running = high, idle = low)
+  // Status distribution: real counts from the API
+  const statusCounts = allCards.reduce<Record<string, number>>((acc, c) => {
+    acc[c.status] = (acc[c.status] ?? 0) + 1;
+    return acc;
+  }, {});
+  const statusData = Object.entries(statusCounts).map(([status, count]) => ({ status, count }));
+
+  // Agent utilization: real count per agent role and their actual status
   const agentUtil = (agents.data?.agents ?? []).map((a) => ({
-    role: a.role.replace("Agent", ""),
-    busy: a.status === "running" ? 85 : a.status === "idle" ? 12 : a.status === "error" ? 5 : 30,
+    role: a.role.length > 14 ? a.role.slice(0, 14) : a.role,
+    running: a.status === "running" ? 1 : 0,
+    idle: a.status === "idle" ? 1 : 0,
+    error: a.status === "error" ? 1 : 0,
   }));
 
   return (
@@ -95,10 +98,10 @@ export default function InsightsPage() {
         {/* Top KPI strip */}
         <div className="spatial-grid spatial-grid-4">
           {[
-            { label: "Resolve rate",   value: `${resolveRate}%`,        icon: ShieldCheck, accent: "var(--success)",     delta: "+4.2", positive: true },
-            { label: "Avg MTTR",       value: "17m",                    icon: Clock,       accent: "var(--info)",         delta: "−8.1", positive: true },
-            { label: "Active agents",  value: `${activeAgents}`,        icon: Activity,    accent: "var(--primary)",      delta: "+1",   positive: true },
-            { label: "Open incidents", value: `${totalCards - closedCards}`, icon: Layers,  accent: "var(--warning)",   delta: "−2",   positive: true },
+            { label: "Resolve rate",   value: `${resolveRate}%`,             icon: ShieldCheck, accent: "var(--success)",  sub: `${closedCards} of ${totalCards} cards closed` },
+            { label: "Avg risk score", value: totalCards > 0 ? `${avgRisk}` : "—", icon: Clock, accent: "var(--info)",    sub: "across all open cards" },
+            { label: "Active agents",  value: `${activeAgents}`,             icon: Activity,    accent: "var(--primary)",  sub: `${(agents.data?.agents ?? []).length} agents total` },
+            { label: "Open incidents", value: `${totalCards - closedCards}`, icon: Layers,      accent: "var(--warning)",  sub: `${pieData.find((p) => p.name === "critical")?.value ?? 0} critical` },
           ].map((k, i) => {
             const Icon = k.icon;
             return (
@@ -115,14 +118,7 @@ export default function InsightsPage() {
                       {k.label}
                     </p>
                     <p className="mt-1.5 text-3xl font-semibold tracking-tight tabular-nums">{k.value}</p>
-                    <p
-                      className="mt-1 text-xs font-medium tabular-nums flex items-center gap-1"
-                      style={{ color: k.positive ? "var(--success)" : "var(--destructive)" }}
-                    >
-                      {k.positive ? <TrendingUp className="size-3" /> : <TrendingDown className="size-3" />}
-                      {k.delta}%
-                      <span className="text-muted-foreground ml-1 font-normal">7d</span>
-                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground truncate">{k.sub}</p>
                   </div>
                   <div
                     className="size-9 rounded-xl flex items-center justify-center shrink-0"
