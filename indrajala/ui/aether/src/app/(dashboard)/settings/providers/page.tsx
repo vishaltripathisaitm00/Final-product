@@ -12,7 +12,6 @@ import {
   Check,
   AlertCircle,
   RefreshCw,
-  Trash2,
   ChevronUp,
   ChevronDown,
   Server,
@@ -20,7 +19,6 @@ import {
   TrendingUp,
   Shield,
   Save,
-  Copy,
   CheckCircle2,
   AlertTriangle,
   Activity,
@@ -45,7 +43,6 @@ import { AppleSwitch as Switch } from "@/components/aether/apple-switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ScrollArea } from "@/components/ui/scroll-area";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:3000";
 
@@ -261,7 +258,7 @@ export default function ProvidersPage() {
   });
 
   // Fetch usage statistics
-  const { data: usageStats } = useQuery({
+  const { data: _usageStats } = useQuery({
     queryKey: ["provider-usage", selectedProvider],
     queryFn: async () => {
       if (!selectedProvider) return null;
@@ -338,20 +335,6 @@ export default function ProvidersPage() {
             ...config.models,
             [phase]: model,
           },
-        },
-      },
-    };
-    queryClient.setQueryData(["providers"], newState);
-  };
-
-  const handleUrlChange = (id: string, url: string) => {
-    const newState = {
-      ...providerState,
-      providers: {
-        ...providerState.providers,
-        [id]: {
-          ...(providerState.providers[id] || getDefaultProviderConfig(id)),
-          customUrl: url,
         },
       },
     };
