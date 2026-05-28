@@ -767,6 +767,101 @@ api.all("/braincore/*", async (req, res, next) => {
 // The Rust backend owns these resources. When it is online the BFF forwards
 // the request verbatim. When it is offline a minimal empty-state payload is
 // returned so the Next.js pages render gracefully rather than 404ing.
+// ── Card routes with local-store fallback ──────────────────────────────────
+// These are registered BEFORE the generic RUST_PROXY_PATHS loop so they take
+// priority. When the Rust backend is online the backend response is used;
+// when it is offline, cards are served from / persisted to _localCards.
+
+function localCardToResponse(c: LocalCard) {
+  return { ...c };
+}
+
+api.get("/cards", async (req, res, _next) => {
+  try {
+    const result = await forwardBackendJson("/api/v1/cards", "GET", undefined, bearer(req), true);
+    if (result) { res.json(result); return; }
+  } catch { /* offline */ }
+  // Merge local store
+  const cards = Array.from(_localCards.values()).map(localCardToResponse);
+  res.json({ cards, count: cards.length, total: cards.length, page: 1, per_page: 50 });
+});
+
+api.post("/cards", async (req, res, _next) => {
+  try {
+    const result = await forwardBackendJson("/api/v1/cards", "POST", req.body as Record<string, unknown>, bearer(req), true);
+    if (result) { res.json(result); return; }
+  } catch { /* offline */ }
+  // Create locally
+  const b = (req.body ?? {}) as Record<string, unknown>;
+  const id = crypto.randomUUID() as string;
+  const now = new Date().toISOString();
+  const card: LocalCard = {
+    id,
+    title: String(b.title ?? "Untitled"),
+    description: b.description ? String(b.description) : null,
+    severity: String(b.severity ?? "medium") as "low" | "medium" | "high" | "critical",
+    card_type: String(b.card_type ?? "incident"),
+    status: "intake",
+    risk_score: b.risk_score as number ?? 50,
+    affected_service: b.affected_service ? String(b.affected_service) : null,
+    affected_namespace: b.affected_namespace ? String(b.affected_namespace) : null,
+    affected_cluster: b.affected_cluster ? String(b.affected_cluster) : null,
+    suggested_fix: null,
+    root_cause_hypothesis: null,
+    rollback_plan: null,
+    created_at: now,
+    updated_at: now,
+  };
+  _localCards.set(id, card);
+  orchBroadcast({ type: "pipeline", card_id: id, card_title: card.title, severity: card.severity,
+    message: `[NEW CARD] "${card.title}" created locally — orchestrator will process automatically` });
+  // Trigger autonomous pipeline immediately
+  setTimeout(() => orchAdvanceCard(card), 2000);
+  res.status(201).json({ card });
+});
+
+api.get("/cards/:id", async (req, res, _next) => {
+  const id = req.params.id ?? "";
+  try {
+    const result = await forwardBackendJson(`/api/v1/cards/${id}`, "GET", undefined, bearer(req), true);
+    if (result) { res.json(result); return; }
+  } catch { /* offline */ }
+  const card = _localCards.get(id);
+  if (card) { res.json({ card: localCardToResponse(card) }); return; }
+  res.status(404).json({ error: "Card not found" });
+});
+
+// Card workflow actions — advance local card status when backend offline
+const CARD_STATUS_TRANSITIONS: Record<string, string> = {
+  "start-investigation": "investigating",
+  "generate-fix":        "fix_design",
+  "test-fix":            "sandbox_validation",
+  "request-approval":    "awaiting_approval",
+};
+
+api.post("/cards/:id/:action", async (req, res, _next) => {
+  const id = req.params.id ?? "";
+  const action = req.params.action ?? "";
+  try {
+    const result = await forwardBackendJson(`/api/v1/cards/${id}/${action}`, "POST", req.body as Record<string, unknown>, bearer(req), true);
+    if (result) { res.json(result); return; }
+  } catch { /* offline */ }
+  // Apply local transition
+  const card = _localCards.get(id);
+  if (card) {
+    const newStatus = CARD_STATUS_TRANSITIONS[action];
+    if (newStatus) {
+      card.status = newStatus;
+      card.updated_at = new Date().toISOString();
+      orchBroadcast({ type: "pipeline", card_id: id, card_title: card.title, severity: card.severity,
+        message: `[${action.toUpperCase()}] Local card status → ${newStatus}` });
+    }
+    res.json({ card: localCardToResponse(card), status: "ok" });
+    return;
+  }
+  res.status(503).json({ error: "Backend offline and card not in local store" });
+});
+
 const RUST_PROXY_PATHS = [
   ["cards",     "/api/v1/cards"],
   ["approvals", "/api/v1/approvals"],
@@ -3196,7 +3291,9 @@ Perform rapid triage: identify root cause category, priority score (1-10), and l
           message: `[TRIAGE] AI triage complete — dispatching EvidenceAgent` });
       }
       const r = await orchBackend(`/api/v1/cards/${id}/start-investigation`);
-      if (r.ok) orchBroadcast({ type: "pipeline", card_id: id, card_title: title, severity,
+      const local = _localCards.get(id);
+      if (local) { local.status = "investigating"; local.updated_at = new Date().toISOString(); }
+      if (r.ok || local) orchBroadcast({ type: "pipeline", card_id: id, card_title: title, severity,
         message: `[TRIAGE→INVESTIGATE] EvidenceAgent assigned` });
 
     // ── INVESTIGATING → generate fix ─────────────────────────────────────
@@ -3235,7 +3332,13 @@ Generate a complete autonomous remediation:
           message: `[FIX DESIGN] ${queued} fix command(s) synthesized by FixDesignAgent (mode: ${_orchMode})` });
       }
       const r = await orchBackend(`/api/v1/cards/${id}/generate-fix`);
-      if (r.ok) orchBroadcast({ type: "pipeline", card_id: id, card_title: title, severity,
+      const local2 = _localCards.get(id);
+      if (local2) {
+        local2.status = "fix_design";
+        local2.root_cause_hypothesis = ai ? ai.split("\n")[0]?.slice(0, 300) ?? null : null;
+        local2.updated_at = new Date().toISOString();
+      }
+      if (r.ok || local2) orchBroadcast({ type: "pipeline", card_id: id, card_title: title, severity,
         message: `[INVESTIGATE→FIX DESIGN] Remediation plan filed — SandboxAgent queued` });
 
     // ── FIX_DESIGN → sandbox test + execute approved actions ─────────────
