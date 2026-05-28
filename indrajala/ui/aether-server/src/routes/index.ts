@@ -3195,14 +3195,19 @@ async function orchGetCards(): Promise<Array<{
   return Array.from(_localCards.values());
 }
 
-async function orchBackend(path: string, method = "POST", body?: Record<string, unknown>) {
+async function orchBackend(path: string, method = "POST", body?: Record<string, unknown>): Promise<{ ok: boolean; status: number }> {
   const BACKEND = process.env.BACKEND_URL ?? "https://localhost:8443";
-  return fetch(`${BACKEND}${path}`, {
-    method,
-    headers: { "Content-Type": "application/json" },
-    body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(8000),
-  });
+  try {
+    const r = await fetch(`${BACKEND}${path}`, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(8000),
+    });
+    return { ok: r.ok, status: r.status };
+  } catch {
+    return { ok: false, status: 0 }; // backend offline — caller uses local store fallback
+  }
 }
 
 async function orchAiAnalyze(prompt: string): Promise<string> {
