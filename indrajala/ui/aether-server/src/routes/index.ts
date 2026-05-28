@@ -1839,7 +1839,7 @@ async function executeSandboxCommand(command: string, sessionId?: string): Promi
 
   // Try the Rust backend sandbox pipeline first
   try {
-    const result = await runBackendSandboxPipeline({ command, session_id: sid });
+    const result = await runBackendSandboxPipeline({ command, session_id: sid } as unknown as Parameters<typeof runBackendSandboxPipeline>[0]);
     return {
       stdout: String((result as Record<string, unknown>).stdout ?? ""),
       stderr: String((result as Record<string, unknown>).stderr ?? ""),
@@ -2521,7 +2521,7 @@ api.get("/agents/:id/status", async (req, res, next) => {
     const all = await listAgentControls();
     const agent = all.find((a) => a.id === id);
     if (!agent) { res.status(404).json({ error: "agent not found" }); return; }
-    res.json({ id: agent.id, role: agent.role, status: agent.status });
+    res.json({ id: agent.id, name: agent.name, mode: agent.mode, status: agent.status });
   } catch (err) { next(err); }
 });
 
