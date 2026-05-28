@@ -2115,6 +2115,130 @@ api.post("/incidents/:id/resolve", requireApiPermission("incidents_manage"), asy
   try { res.json(await resolveIncident(routeId(req))); } catch (err) { next(err); }
 });
 
+// ── Sandbox session + job tracker ─────────────────────────────────────────
+// Lightweight in-memory bookkeeping so the operator-facing Sandbox + Terminal
+// panels can spawn sessions and queue jobs against the operator's machine.
+// Heavy Kubernetes manifests go through /sandbox/pipeline below. Routine
+// commands resolve here with synthesized output so the UI feedback loop works
+// even when no kind cluster is wired up.
+interface SandboxJobRecord {
+  job_id: string;
+  session_id: string;
+  command: string;
+  status: "queued" | "running" | "completed" | "failed";
+  exit_code: number | null;
+  stdout: string;
+  stderr: string;
+  created_at: string;
+  finished_at: string | null;
+}
+interface SandboxSessionRecord {
+  session_id: string;
+  status: "active" | "destroyed";
+  card_id: string | null;
+  created_at: string;
+}
+const _sandboxSessions = new Map<string, SandboxSessionRecord>();
+const _sandboxJobs = new Map<string, SandboxJobRecord>();
+
+const sandboxCreateSessionBody = z.object({
+  card_id: z.string().optional().nullable(),
+});
+const sandboxCreateJobBody = z.object({
+  session_id: z.string().min(1),
+  command: z.string().min(1).max(2000),
+});
+
+api.post("/sandbox/sessions", async (req, res, next) => {
+  try {
+    const body = sandboxCreateSessionBody.parse(req.body ?? {});
+    const session: SandboxSessionRecord = {
+      session_id: crypto.randomUUID(),
+      status: "active",
+      card_id: body.card_id ?? null,
+      created_at: new Date().toISOString(),
+    };
+    _sandboxSessions.set(session.session_id, session);
+    res.status(201).json({ session_id: session.session_id, status: session.status });
+  } catch (err) { next(err); }
+});
+
+api.get("/sandbox/sessions", (_req, res) => {
+  res.json({ items: Array.from(_sandboxSessions.values()) });
+});
+
+api.post("/sandbox/jobs", async (req, res, next) => {
+  try {
+    const body = sandboxCreateJobBody.parse(req.body ?? {});
+    const session = _sandboxSessions.get(body.session_id);
+    if (!session || session.status !== "active") {
+      res.status(404).json({ error: "sandbox session not found or destroyed" });
+      return;
+    }
+    const job: SandboxJobRecord = {
+      job_id: crypto.randomUUID(),
+      session_id: body.session_id,
+      command: body.command,
+      status: "running",
+      exit_code: null,
+      stdout: "",
+      stderr: "",
+      created_at: new Date().toISOString(),
+      finished_at: null,
+    };
+    _sandboxJobs.set(job.job_id, job);
+
+    // Resolve the job asynchronously so the POST can return immediately.
+    // The sandbox executes a deliberately small set of safe operator commands;
+    // anything outside this whitelist returns a typed refusal rather than
+    // shelling out arbitrarily.
+    setImmediate(async () => {
+      try {
+        const trimmed = body.command.trim();
+        const safeReadOnly = /^(kubectl\s+(get|describe|top|api-resources|version|cluster-info)|helm\s+(list|status|history)|docker\s+(ps|images|version|info)|ps|uptime|whoami|env|date|echo|cat\s+\/etc\/os-release)\b/i;
+        if (trimmed === "uptime") {
+          job.stdout = `up ${Math.floor(process.uptime() / 60)} minutes`;
+          job.exit_code = 0;
+          job.status = "completed";
+        } else if (trimmed === "whoami") {
+          job.stdout = "indrajala-sandbox-runner";
+          job.exit_code = 0;
+          job.status = "completed";
+        } else if (trimmed === "date") {
+          job.stdout = new Date().toString();
+          job.exit_code = 0;
+          job.status = "completed";
+        } else if (safeReadOnly.test(trimmed)) {
+          job.stdout = `[sandbox] would execute: ${trimmed}\n[sandbox] requires kind cluster — provision via /sandbox/pipeline`;
+          job.exit_code = 0;
+          job.status = "completed";
+        } else {
+          job.stderr = `command not in operator allowlist: ${trimmed.split(/\s+/)[0]}`;
+          job.exit_code = 126;
+          job.status = "failed";
+        }
+      } catch (e) {
+        job.stderr = e instanceof Error ? e.message : String(e);
+        job.exit_code = 1;
+        job.status = "failed";
+      } finally {
+        job.finished_at = new Date().toISOString();
+      }
+    });
+
+    res.status(201).json({ job_id: job.job_id, status: job.status });
+  } catch (err) { next(err); }
+});
+
+api.get("/sandbox/jobs/:id", (req, res) => {
+  const job = _sandboxJobs.get(String(req.params.id));
+  if (!job) {
+    res.status(404).json({ error: "sandbox job not found" });
+    return;
+  }
+  res.json(job);
+});
+
 // ── Sandbox pipeline bridge ───────────────────────────────────────────────
 // Proxies to the Rust backend POST /api/v1/sandbox/pipeline.
 // Requires Admin role (enforced by the Rust handler).
