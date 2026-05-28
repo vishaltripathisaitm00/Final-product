@@ -38,7 +38,7 @@ export default function LearningPage() {
                 Patterns captured
               </p>
               <p className="text-2xl font-semibold tabular-nums mt-1">
-                {patterns.data?.patterns.length ?? "—"}
+                {patterns.isLoading ? "…" : patternList.length || "—"}
               </p>
             </CardContent>
           </Card>
@@ -48,12 +48,11 @@ export default function LearningPage() {
                 Avg confidence
               </p>
               <p className="text-2xl font-semibold tabular-nums mt-1 text-success">
-                {patterns.data?.patterns.length
+                {patternList.length
                   ? Math.round(
-                      (patterns.data.patterns.reduce(
-                        (a, p) => a + Number(p.confidence),
-                        0
-                      ) / patterns.data.patterns.length) * 100
+                      (patternList.reduce((a, p) => a + Number(p.confidence), 0) /
+                        patternList.length) *
+                        100
                     ) + "%"
                   : "—"}
               </p>
@@ -89,7 +88,7 @@ export default function LearningPage() {
               </div>
             ) : (
               <ul className="space-y-2">
-                {patterns.data?.patterns.map((p, i) => {
+                {patternList.map((p, i) => {
                   const conf = Number(p.confidence);
                   return (
                     <motion.li

@@ -26,7 +26,7 @@ export default function ActivityPage() {
   // Synthesize a live activity stream from the available queries.
   const events: Event[] = React.useMemo(() => {
     const out: Event[] = [];
-    cards.data?.cards.slice(0, 12).forEach((c, i) => {
+    (cards.data?.cards ?? []).slice(0, 12).forEach((c, i) => {
       out.push({
         id: `card-${c.id}`,
         ts: new Date(Date.now() - i * 60_000 * 3),
@@ -41,7 +41,7 @@ export default function ActivityPage() {
             : "var(--primary)",
       });
     });
-    agents.data?.agents.forEach((a, i) => {
+    (agents.data?.agents ?? []).forEach((a, i) => {
       out.push({
         id: `agent-${a.role}`,
         ts: new Date(Date.now() - (i + 1) * 90_000),

@@ -96,10 +96,10 @@ export default function DashboardPage() {
           delta={openCards > 0 ? { value: 12.4, positive: false } : undefined}
           description="Workflow cards that haven't reached closed status. Each card represents one incident, drift, or remediation in flight."
           breakdown={[
-            { label: "Investigating", value: cards.data?.cards.filter((c) => c.status === "investigating").length ?? 0, accent: "var(--info)" },
-            { label: "Fix design",    value: cards.data?.cards.filter((c) => c.status === "fix_design").length ?? 0,    accent: "var(--primary)" },
-            { label: "Awaiting approval", value: cards.data?.cards.filter((c) => c.status === "awaiting_approval").length ?? 0, accent: "var(--warning)" },
-            { label: "Rollout",       value: cards.data?.cards.filter((c) => c.status === "rollout").length ?? 0,        accent: "var(--success)" },
+            { label: "Investigating", value: (cards.data?.cards ?? []).filter((c) => c.status === "investigating").length, accent: "var(--info)" },
+            { label: "Fix design",    value: (cards.data?.cards ?? []).filter((c) => c.status === "fix_design").length,    accent: "var(--primary)" },
+            { label: "Awaiting approval", value: (cards.data?.cards ?? []).filter((c) => c.status === "awaiting_approval").length, accent: "var(--warning)" },
+            { label: "Rollout",       value: (cards.data?.cards ?? []).filter((c) => c.status === "rollout").length,        accent: "var(--success)" },
           ]}
         />
         <KPICard
@@ -112,9 +112,9 @@ export default function DashboardPage() {
           description="Severity=critical cards. These should always be the smallest number — if it grows, the swarm is falling behind."
           breakdown={[
             { label: "Critical", value: criticalCards, accent: "var(--destructive)" },
-            { label: "High",     value: cards.data?.cards.filter((c) => c.severity === "high").length ?? 0, accent: "var(--warning)" },
-            { label: "Medium",   value: cards.data?.cards.filter((c) => c.severity === "medium").length ?? 0, accent: "var(--info)" },
-            { label: "Low",      value: cards.data?.cards.filter((c) => c.severity === "low").length ?? 0, accent: "var(--muted-foreground)" },
+            { label: "High",     value: (cards.data?.cards ?? []).filter((c) => c.severity === "high").length, accent: "var(--warning)" },
+            { label: "Medium",   value: (cards.data?.cards ?? []).filter((c) => c.severity === "medium").length, accent: "var(--info)" },
+            { label: "Low",      value: (cards.data?.cards ?? []).filter((c) => c.severity === "low").length, accent: "var(--muted-foreground)" },
           ]}
         />
         <KPICard

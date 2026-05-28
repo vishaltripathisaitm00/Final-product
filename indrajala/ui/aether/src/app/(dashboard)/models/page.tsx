@@ -43,7 +43,7 @@ export default function ModelsPage() {
               </div>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {models.data?.models.map((m, i) => (
+                {(models.data?.models ?? []).map((m, i) => (
                   <motion.div
                     key={m.model_name + i}
                     initial={{ opacity: 0, y: 6 }}
