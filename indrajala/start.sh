@@ -881,6 +881,94 @@ else
   start_grafana || true
 fi
 
+# ─── Built-in SAST: Semgrep ────────────────────────────────────────────────
+# Semgrep is a production-grade open-source static analysis engine used by
+# major security teams (Semgrep OSS — Apache 2.0). It scans the BFF source
+# for secrets, injection flaws, and security anti-patterns using the auto
+# rule-set. Results are stored in .aether-runtime/sast-results.json and
+# exposed via GET /api/v1/security/sast in the Aether BFF.
+#   Skip: INDRAJALA_SKIP_SAST=1
+SAST_RESULTS="${AETHER_RUNTIME_DIR:-$REPO_ROOT/.aether-runtime}/sast-results.json"
+
+run_semgrep() {
+  if [ "${INDRAJALA_SKIP_SAST:-0}" = "1" ]; then
+    warn "SAST skipped (INDRAJALA_SKIP_SAST=1)"; return 0
+  fi
+  if ! command -v docker >/dev/null 2>&1; then
+    warn "SAST skipped — docker not on PATH"; return 0
+  fi
+  # Resolve docker invocation
+  local _sdocker="docker"
+  docker info >/dev/null 2>&1 || { sudo -n docker info >/dev/null 2>&1 && _sdocker="sudo -n docker"; } || true
+
+  local _out_dir; _out_dir="$(dirname "$SAST_RESULTS")"
+  mkdir -p "$_out_dir"
+
+  step "Starting Semgrep SAST scan (background)…"
+  (
+    $_sdocker run --rm \
+      --user "$(id -u):$(id -g)" \
+      -v "${REPO_ROOT}/ui/aether-server/src:/src:ro" \
+      -v "${_out_dir}:/output" \
+      semgrep/semgrep:latest \
+      semgrep scan \
+        --config=auto \
+        --json \
+        --output=/output/sast-results.json \
+        --metrics=off \
+        --quiet \
+        /src 2>/dev/null || true
+    ok "SAST scan complete → $SAST_RESULTS"
+  ) &
+}
+
+run_semgrep || true
+
+# ─── Built-in DAST: OWASP ZAP ─────────────────────────────────────────────
+# OWASP ZAP (Zed Attack Proxy) is the world's most widely-used open-source
+# DAST tool (Apache 2.0). We run the baseline scan against the running Aether
+# BFF and UI endpoints. Results land in .aether-runtime/dast-results.json and
+# are served via GET /api/v1/security/dast.
+#   Skip: INDRAJALA_SKIP_DAST=1
+DAST_RESULTS="${AETHER_RUNTIME_DIR:-$REPO_ROOT/.aether-runtime}/dast-results.json"
+ZAP_TARGET_BFF="${ZAP_TARGET:-http://host.docker.internal:4317}"
+
+run_zap_baseline() {
+  if [ "${INDRAJALA_SKIP_DAST:-0}" = "1" ]; then
+    warn "DAST skipped (INDRAJALA_SKIP_DAST=1)"; return 0
+  fi
+  if ! command -v docker >/dev/null 2>&1; then
+    warn "DAST skipped — docker not on PATH"; return 0
+  fi
+  local _zdocker="docker"
+  docker info >/dev/null 2>&1 || { sudo -n docker info >/dev/null 2>&1 && _zdocker="sudo -n docker"; } || true
+
+  local _out_dir; _out_dir="$(dirname "$DAST_RESULTS")"
+  mkdir -p "$_out_dir"
+  # ZAP writes to /zap/wrk/dast-results.json inside the container.
+  local _out_file; _out_file="$(basename "$DAST_RESULTS")"
+
+  step "Starting OWASP ZAP DAST baseline scan (background, target: $ZAP_TARGET_BFF)…"
+  (
+    # Pull once silently
+    $_zdocker pull ghcr.io/zaproxy/zaproxy:stable >/dev/null 2>&1 || true
+    $_zdocker run --rm \
+      --add-host=host.docker.internal:host-gateway \
+      -v "${_out_dir}:/zap/wrk" \
+      ghcr.io/zaproxy/zaproxy:stable \
+      zap-baseline.py \
+        -t "$ZAP_TARGET_BFF" \
+        -J "$_out_file" \
+        -I \
+        -m 1 \
+        -d 2>/dev/null || true
+    ok "DAST scan complete → $DAST_RESULTS"
+  ) &
+}
+
+# ZAP runs after a 30s delay to give the BFF time to start.
+(sleep 30 && run_zap_baseline || true) &
+
 # ─── 2 + 3. UI workspace deps ──────────────────────────────────────────
 UI_DIR="$REPO_ROOT/ui"
 # Install when node_modules is absent, or refresh when any package.json is
