@@ -615,6 +615,61 @@ const KINDS: PlatformKind[] = [
       { name: "url",  label: "Trivy server URL", placeholder: "http://trivy.internal:4954",     required: true },
     ],
   },
+  {
+    id: "flux",
+    name: "Flux (GitOps)",
+    category: "devops",
+    description: "Flux v2 GitOps operator — continuous delivery via Git-sourced manifests.",
+    fields: [
+      { name: "name",  label: "Cluster label",    placeholder: "prod-flux",                      required: true },
+      { name: "url",   label: "K8s API URL",       placeholder: "https://kube.internal:6443",     required: true },
+      { name: "token", label: "Service-account token", type: "password",                         required: true },
+    ],
+  },
+  {
+    id: "circleci",
+    name: "CircleCI",
+    category: "devops",
+    description: "Cloud-native CI/CD — trigger pipelines, monitor workflows, get build insights.",
+    fields: [
+      { name: "name",  label: "Org label",     placeholder: "my-org",                            required: true },
+      { name: "url",   label: "CircleCI URL",  placeholder: "https://circleci.com",              required: true },
+      { name: "token", label: "API token",      type: "password",                                required: true },
+    ],
+  },
+  {
+    id: "tekton",
+    name: "Tekton Pipelines",
+    category: "devops",
+    description: "Cloud-native Kubernetes-native CI/CD pipelines — event-driven, declarative.",
+    fields: [
+      { name: "name",  label: "Cluster label",  placeholder: "tekton-cluster",                   required: true },
+      { name: "url",   label: "K8s API URL",     placeholder: "https://kube.internal:6443",      required: true },
+      { name: "token", label: "Service-account token", type: "password",                         required: true },
+    ],
+  },
+  {
+    id: "github",
+    name: "GitHub Actions",
+    category: "devops",
+    description: "GitHub Actions CI/CD — monitor workflow runs, trigger dispatches, manage secrets.",
+    fields: [
+      { name: "name",  label: "Org / user label", placeholder: "my-org",                        required: true },
+      { name: "url",   label: "GitHub API URL",   placeholder: "https://api.github.com",         required: true },
+      { name: "token", label: "Personal access token", type: "password",                         required: true },
+    ],
+  },
+  {
+    id: "spinnaker",
+    name: "Spinnaker",
+    category: "devops",
+    description: "Multi-cloud continuous delivery — canary analysis, blue/green, manual judgment.",
+    fields: [
+      { name: "name",  label: "Instance label",  placeholder: "prod-spinnaker",                  required: true },
+      { name: "url",   label: "Gate URL",         placeholder: "https://gate.spinnaker.internal", required: true },
+      { name: "token", label: "API token",         type: "password" },
+    ],
+  },
 ];
 
 const CATEGORY_META: Record<PlatformKind["category"], { label: string; icon: React.ComponentType<{ className?: string }>; accent: string }> = {
@@ -688,7 +743,10 @@ export default function PlatformsPage() {
     toast.success(`${activeKind.name} connection registered`);
 
     // Register as DevOps connector if it's a DevOps category platform
-    const DEVOPS_KINDS = new Set(["argocd", "jenkins", "sonarqube", "vault", "harbor", "trivy"]);
+    const DEVOPS_KINDS = new Set([
+      "argocd", "flux", "jenkins", "gitlab", "github", "circleci",
+      "tekton", "spinnaker", "sonarqube", "trivy", "harbor", "vault",
+    ]);
     if (DEVOPS_KINDS.has(activeKind.id)) {
       fetch("/api/v1/devops/connectors", {
         method: "POST",

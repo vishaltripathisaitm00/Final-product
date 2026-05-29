@@ -4013,7 +4013,7 @@ api.post("/grafana/provision/init", async (_req, res, next) => {
 // ══════════════════════════════════════════════════════════════════════════════
 
 const devopsConnectorBody = z.object({
-  kind: z.enum(["argocd", "jenkins", "sonarqube", "vault", "gitlab", "harbor", "trivy"]),
+  kind: z.enum(["argocd", "flux", "jenkins", "gitlab", "github", "circleci", "tekton", "spinnaker", "sonarqube", "trivy", "harbor", "vault"]),
   name: z.string().min(1).max(120),
   url:  z.string().url(),
   token:    z.string().optional(),
