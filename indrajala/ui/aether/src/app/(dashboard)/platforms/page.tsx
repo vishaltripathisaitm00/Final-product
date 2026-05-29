@@ -547,14 +547,83 @@ const KINDS: PlatformKind[] = [
       { name: "password", label: "Password", type: "password", required: true },
     ],
   },
+  /* ── DevOps & CI/CD ────────────────────────────────────── */
+  {
+    id: "argocd",
+    name: "ArgoCD",
+    category: "devops",
+    description: "GitOps continuous delivery — auto-sync apps, detect drift, rollback deployments.",
+    fields: [
+      { name: "name",  label: "Instance label",   placeholder: "prod-argocd",                   required: true },
+      { name: "url",   label: "ArgoCD URL",        placeholder: "https://argocd.internal",        required: true },
+      { name: "token", label: "API token",         type: "password",                             required: true },
+    ],
+  },
+  {
+    id: "jenkins",
+    name: "Jenkins",
+    category: "devops",
+    description: "CI/CD pipelines — trigger builds, stream logs, auto-retry failed jobs.",
+    fields: [
+      { name: "name",     label: "Instance label",  placeholder: "prod-jenkins",                   required: true },
+      { name: "url",      label: "Jenkins URL",     placeholder: "https://jenkins.internal",       required: true },
+      { name: "username", label: "Username",         placeholder: "admin",                         required: true },
+      { name: "token",    label: "API token",        type: "password",                             required: true },
+    ],
+  },
+  {
+    id: "sonarqube",
+    name: "SonarQube",
+    category: "devops",
+    description: "Code quality & security gates — block deployments on BLOCKER issues or coverage drops.",
+    fields: [
+      { name: "name",  label: "Instance label",  placeholder: "main-sonar",                     required: true },
+      { name: "url",   label: "SonarQube URL",   placeholder: "https://sonar.internal",         required: true },
+      { name: "token", label: "User token",       type: "password",                             required: true },
+    ],
+  },
+  {
+    id: "vault",
+    name: "HashiCorp Vault",
+    category: "devops",
+    description: "Secrets management — auto-rotate leases, sync K8s secrets, audit access.",
+    fields: [
+      { name: "name",  label: "Instance label",  placeholder: "prod-vault",                     required: true },
+      { name: "url",   label: "Vault URL",        placeholder: "https://vault.internal:8200",   required: true },
+      { name: "token", label: "Root/App token",   type: "password",                             required: true },
+    ],
+  },
+  {
+    id: "harbor",
+    name: "Harbor Registry",
+    category: "devops",
+    description: "Enterprise container registry — scan images, enforce content trust, manage projects.",
+    fields: [
+      { name: "name",     label: "Instance label",  placeholder: "prod-harbor",                  required: true },
+      { name: "url",      label: "Harbor URL",      placeholder: "https://harbor.internal",      required: true },
+      { name: "username", label: "Username",         placeholder: "admin",                       required: true },
+      { name: "password", label: "Password",         type: "password",                           required: true },
+    ],
+  },
+  {
+    id: "trivy",
+    name: "Trivy Server",
+    category: "devops",
+    description: "Container & IaC vulnerability scanner — scan on every push, block on HIGH CVEs.",
+    fields: [
+      { name: "name", label: "Instance label", placeholder: "trivy-server",                     required: true },
+      { name: "url",  label: "Trivy server URL", placeholder: "http://trivy.internal:4954",     required: true },
+    ],
+  },
 ];
 
 const CATEGORY_META: Record<PlatformKind["category"], { label: string; icon: React.ComponentType<{ className?: string }>; accent: string }> = {
-  container:     { label: "Container Orchestration", icon: Box,        accent: "var(--chart-1)" },
-  cloud:         { label: "Cloud Providers",         icon: Cloud,      accent: "var(--chart-5)" },
-  scm:           { label: "Source Control",          icon: GitBranch,  accent: "var(--chart-3)" },
-  observability: { label: "Observability",           icon: Server,     accent: "var(--chart-2)" },
-  database:      { label: "Databases",               icon: Database,   accent: "var(--chart-4)" },
+  container:     { label: "Container Orchestration", icon: Box,       accent: "var(--chart-1)" },
+  cloud:         { label: "Cloud Providers",         icon: Cloud,     accent: "var(--chart-5)" },
+  scm:           { label: "Source Control",          icon: GitBranch, accent: "var(--chart-3)" },
+  observability: { label: "Observability",           icon: Server,    accent: "var(--chart-2)" },
+  database:      { label: "Databases",               icon: Database,  accent: "var(--chart-4)" },
+  devops:        { label: "DevOps & CI/CD",          icon: GitMerge,  accent: "var(--chart-6, #06b6d4)" },
 };
 
 interface Connection {
@@ -617,6 +686,35 @@ export default function PlatformsPage() {
     setOpen(false);
     setActiveKind(null);
     toast.success(`${activeKind.name} connection registered`);
+
+    // Register as DevOps connector if it's a DevOps category platform
+    const DEVOPS_KINDS = new Set(["argocd", "jenkins", "sonarqube", "vault", "harbor", "trivy"]);
+    if (DEVOPS_KINDS.has(activeKind.id)) {
+      fetch("/api/v1/devops/connectors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: activeKind.id,
+          name: connection.name,
+          url: config.url || config.address || "",
+          token: config.token,
+          username: config.username,
+          password: config.password,
+        }),
+      }).catch(() => null);
+    }
+
+    // Auto-provision Grafana datasources for observability platforms
+    if (activeKind.id === "prometheus" && config.url) {
+      provisionPrometheusDatasource(config.url, connection.name).then((ok) => {
+        if (ok) toast.success("Prometheus datasource added to Grafana");
+      }).catch(() => null);
+    }
+    if (activeKind.id === "loki" && config.url) {
+      provisionLokiDatasource(config.url, connection.name).then((ok) => {
+        if (ok) toast.success("Loki datasource added to Grafana");
+      }).catch(() => null);
+    }
 
     // Ping the backend: register a "platform_connected" signal.
     try {
