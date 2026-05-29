@@ -2,11 +2,13 @@
 export const dynamic = "force-dynamic";
 
 import * as React from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ShieldCheck, ShieldAlert, Shield, AlertTriangle,
   CheckCircle2, XCircle, Info, RefreshCw, Plus,
   Loader2, Lock, Bug, Cpu, Key, Database, Eye, EyeOff,
+  Scan, Zap, Code2,
 } from "lucide-react";
 
 import { PageHeader } from "@/components/aether/page-header";
@@ -16,6 +18,24 @@ import { Badge } from "@/components/ui/badge";
 import { useDevOpsConnectors, useSonarProjects, useVaultMounts } from "@/lib/api";
 
 // ── Types ──────────────────────────────────────────────────────────────────
+
+interface SecurityFinding {
+  id: string;
+  tool: "semgrep" | "owasp-zap" | "gitleaks";
+  severity: "critical" | "high" | "medium" | "low" | "info";
+  title: string;
+  description: string;
+  file?: string;
+  line?: number;
+  url?: string;
+  cwe?: string;
+  rule?: string;
+}
+
+interface ScanResult {
+  findings: SecurityFinding[];
+  status: { tool: string; last_scan?: string; findings_count: number; status: string };
+}
 
 interface SonarProject {
   key: string;
@@ -29,24 +49,29 @@ interface VaultMount {
   path: string;
   type?: string;
   description?: string;
-  accessor?: string;
-  options?: Record<string, unknown>;
-  local?: boolean;
   seal_wrap?: boolean;
 }
 interface VaultData { mounts?: VaultMount[] }
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
-const SEVERITY_ORDER = ["BLOCKER", "CRITICAL", "MAJOR", "MINOR", "INFO"];
 const SEVERITY_CONFIG: Record<string, { color: string; bg: string; icon: React.ComponentType<{ className?: string }> }> = {
-  BLOCKER:  { color: "text-red-400",    bg: "bg-red-500/10 border-red-500/20",       icon: XCircle },
-  CRITICAL: { color: "text-orange-400", bg: "bg-orange-500/10 border-orange-500/20", icon: AlertTriangle },
-  MAJOR:    { color: "text-amber-400",  bg: "bg-amber-500/10 border-amber-500/20",   icon: AlertTriangle },
-  MINOR:    { color: "text-yellow-400", bg: "bg-yellow-500/10 border-yellow-500/20", icon: Info },
-  INFO:     { color: "text-blue-400",   bg: "bg-blue-500/10 border-blue-500/20",     icon: Info },
+  critical: { color: "text-red-400",    bg: "bg-red-500/10 border-red-500/20",       icon: XCircle },
+  high:     { color: "text-orange-400", bg: "bg-orange-500/10 border-orange-500/20", icon: AlertTriangle },
+  medium:   { color: "text-amber-400",  bg: "bg-amber-500/10 border-amber-500/20",   icon: AlertTriangle },
+  low:      { color: "text-yellow-400", bg: "bg-yellow-500/10 border-yellow-500/20", icon: Info },
+  info:     { color: "text-blue-400",   bg: "bg-blue-500/10 border-blue-500/20",     icon: Info },
 };
-void SEVERITY_ORDER; void SEVERITY_CONFIG;
+
+const MOUNT_TYPE_COLORS: Record<string, string> = {
+  kv: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
+  pki: "bg-purple-500/10 text-purple-400 border-purple-500/20",
+  transit: "bg-blue-500/10 text-blue-400 border-blue-500/20",
+  database: "bg-orange-500/10 text-orange-400 border-orange-500/20",
+  aws: "bg-amber-500/10 text-amber-400 border-amber-500/20",
+  ssh: "bg-teal-500/10 text-teal-400 border-teal-500/20",
+  system: "bg-muted/60 text-muted-foreground border-border",
+};
 
 function ago(iso?: string): string {
   if (!iso) return "never";
@@ -57,40 +82,241 @@ function ago(iso?: string): string {
   return `${Math.floor(s / 86400)}d ago`;
 }
 
-const MOUNT_TYPE_COLORS: Record<string, string> = {
-  kv:         "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
-  pki:        "bg-purple-500/10 text-purple-400 border-purple-500/20",
-  transit:    "bg-blue-500/10 text-blue-400 border-blue-500/20",
-  database:   "bg-orange-500/10 text-orange-400 border-orange-500/20",
-  aws:        "bg-amber-500/10 text-amber-400 border-amber-500/20",
-  gcp:        "bg-blue-500/10 text-blue-400 border-blue-500/20",
-  azure:      "bg-sky-500/10 text-sky-400 border-sky-500/20",
-  ssh:        "bg-teal-500/10 text-teal-400 border-teal-500/20",
-  totp:       "bg-violet-500/10 text-violet-400 border-violet-500/20",
-  auth:       "bg-pink-500/10 text-pink-400 border-pink-500/20",
-  cubbyhole:  "bg-muted/60 text-muted-foreground border-border",
-  system:     "bg-muted/60 text-muted-foreground border-border",
-  identity:   "bg-muted/60 text-muted-foreground border-border",
-};
+function getToken() {
+  return typeof window !== "undefined" ? (window.localStorage.getItem("aether.token") ?? "") : "";
+}
+function authHeaders(): Record<string, string> {
+  const t = getToken();
+  return t ? { Authorization: `Bearer ${t}`, "Content-Type": "application/json" } : { "Content-Type": "application/json" };
+}
 
-// ── Empty state ────────────────────────────────────────────────────────────
+// ── Built-in scan data hooks ───────────────────────────────────────────────
 
-function EmptyConnectors() {
+function useBuiltinSast() {
+  return useQuery<ScanResult>({
+    queryKey: ["security", "sast"],
+    queryFn: async () => {
+      const res = await fetch("/api/v1/security/sast", { headers: authHeaders() });
+      if (!res.ok) return { findings: [], status: { tool: "Semgrep", findings_count: 0, status: "error" } };
+      return res.json() as Promise<ScanResult>;
+    },
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  });
+}
+
+function useBuiltinDast() {
+  return useQuery<ScanResult>({
+    queryKey: ["security", "dast"],
+    queryFn: async () => {
+      const res = await fetch("/api/v1/security/dast", { headers: authHeaders() });
+      if (!res.ok) return { findings: [], status: { tool: "OWASP ZAP", findings_count: 0, status: "error" } };
+      return res.json() as Promise<ScanResult>;
+    },
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  });
+}
+
+// ── Finding row ────────────────────────────────────────────────────────────
+
+function FindingRow({ finding }: { finding: SecurityFinding }) {
+  const cfg = SEVERITY_CONFIG[finding.severity] ?? SEVERITY_CONFIG.info;
+  const Icon = cfg.icon;
   return (
-    <Card className="border-dashed">
-      <CardContent className="py-16 text-center space-y-3">
-        <div className="size-12 mx-auto rounded-full bg-muted/60 flex items-center justify-center">
-          <Shield className="size-6 text-muted-foreground/50" />
+    <motion.div
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="flex items-start gap-3 px-4 py-3 rounded-xl border bg-card/60 hover:bg-card transition-colors"
+    >
+      <Icon className={`size-4 flex-shrink-0 mt-0.5 ${cfg.color}`} />
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-sm font-medium truncate max-w-[280px]">{finding.title}</span>
+          <Badge variant="outline" className={`text-[9px] px-1.5 h-4 capitalize ${cfg.bg} ${cfg.color}`}>
+            {finding.severity}
+          </Badge>
+          {finding.cwe && (
+            <Badge variant="outline" className="text-[9px] px-1.5 h-4 font-mono">{finding.cwe}</Badge>
+          )}
         </div>
-        <p className="text-sm font-medium">No security connectors</p>
-        <p className="text-xs text-muted-foreground max-w-xs mx-auto">
-          Connect SonarQube, Trivy, Harbor, or Vault from{" "}
-          <a href="/platforms" className="underline underline-offset-2 text-foreground/70">Platforms</a>{" "}
-          to enforce security gates and manage secrets.
-        </p>
-        <Button variant="outline" size="sm" asChild className="mt-2">
-          <a href="/platforms"><Plus className="size-3.5 mr-1.5" />Connect scanner</a>
-        </Button>
+        <div className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2">{finding.description}</div>
+        {(finding.file || finding.url) && (
+          <div className="text-[10px] font-mono text-muted-foreground/70 mt-0.5 truncate">
+            {finding.file && <span>{finding.file}{finding.line ? `:${finding.line}` : ""}</span>}
+            {finding.url && <span>{finding.url}</span>}
+          </div>
+        )}
+      </div>
+    </motion.div>
+  );
+}
+
+// ── Built-in SAST panel (Semgrep) ─────────────────────────────────────────
+
+function SemgrepPanel() {
+  const { data, isLoading, refetch } = useBuiltinSast();
+  const queryClient = useQueryClient();
+  const [triggering, setTriggering] = React.useState(false);
+  const [filter, setFilter] = React.useState<"all" | "critical" | "high" | "medium" | "low">("all");
+
+  const findings = data?.findings ?? [];
+  const status = data?.status;
+  const visible = filter === "all" ? findings : findings.filter((f) => f.severity === filter);
+  const counts = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
+  for (const f of findings) { if (f.severity in counts) counts[f.severity as keyof typeof counts]++; }
+
+  const triggerScan = async () => {
+    setTriggering(true);
+    try {
+      await fetch("/api/v1/security/sast/scan", { method: "POST", headers: authHeaders() });
+      setTimeout(() => { queryClient.invalidateQueries({ queryKey: ["security", "sast"] }); }, 5_000);
+    } finally {
+      setTriggering(false);
+    }
+  };
+
+  return (
+    <Card className="overflow-hidden border-primary/10">
+      <CardHeader className="pb-3 pt-4 px-4">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <div className="flex items-center gap-2">
+            <div className={`size-2 rounded-full ${status?.status === "complete" ? "bg-emerald-500" : status?.status === "running" ? "bg-blue-500 animate-pulse" : "bg-muted"}`} />
+            <Code2 className="size-4 text-purple-400" />
+            <CardTitle className="text-sm font-semibold">Semgrep SAST</CardTitle>
+            <Badge variant="outline" className="text-[9px] font-mono px-1.5 h-4 bg-purple-500/10 text-purple-400 border-purple-500/20">built-in</Badge>
+            {status?.last_scan && (
+              <span className="text-[10px] text-muted-foreground font-mono">Last: {ago(status.last_scan)}</span>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <div className="flex gap-1">
+              {(["all", "critical", "high", "medium", "low"] as const).map((s) => (
+                <button key={s} onClick={() => setFilter(s)}
+                  className={`text-[9px] px-2 py-0.5 rounded border capitalize transition-colors ${filter === s ? "bg-primary/10 border-primary/30 text-primary" : "border-border/40 text-muted-foreground hover:bg-muted/40"}`}>
+                  {s === "all" ? `all (${findings.length})` : `${s} (${counts[s]})`}
+                </button>
+              ))}
+            </div>
+            <Button size="sm" variant="outline" className="h-6 text-[10px]" onClick={() => { void refetch(); }}>
+              <RefreshCw className="size-3 mr-1" />Refresh
+            </Button>
+            <Button size="sm" variant="outline" className="h-6 text-[10px]" onClick={triggerScan} disabled={triggering}>
+              {triggering ? <Loader2 className="size-3 mr-1 animate-spin" /> : <Scan className="size-3 mr-1" />}
+              Scan now
+            </Button>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="px-4 pb-4 space-y-1.5">
+        {isLoading && (
+          <div className="flex items-center gap-2 py-6 justify-center text-muted-foreground">
+            <Loader2 className="size-4 animate-spin" />
+            <span className="text-xs">Loading SAST results…</span>
+          </div>
+        )}
+        {status?.status === "never" && !isLoading && (
+          <div className="py-8 text-center space-y-2">
+            <Code2 className="size-8 mx-auto text-muted-foreground/30" />
+            <p className="text-sm font-medium">No SAST scan yet</p>
+            <p className="text-xs text-muted-foreground">Semgrep runs automatically at startup. Click &ldquo;Scan now&rdquo; to trigger manually.</p>
+          </div>
+        )}
+        <AnimatePresence mode="popLayout">
+          {visible.map((f) => <FindingRow key={f.id} finding={f} />)}
+        </AnimatePresence>
+        {!isLoading && status?.status === "complete" && visible.length === 0 && (
+          <div className="py-6 text-center">
+            <CheckCircle2 className="size-8 mx-auto text-emerald-400 mb-2" />
+            <p className="text-sm font-medium text-emerald-400">No findings{filter !== "all" ? ` for severity: ${filter}` : ""}</p>
+            <p className="text-xs text-muted-foreground mt-1">{findings.length === 0 ? "Codebase is clean." : "Change the filter to see other severities."}</p>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ── Built-in DAST panel (OWASP ZAP) ───────────────────────────────────────
+
+function ZapPanel() {
+  const { data, isLoading, refetch } = useBuiltinDast();
+  const queryClient = useQueryClient();
+  const [triggering, setTriggering] = React.useState(false);
+  const [filter, setFilter] = React.useState<"all" | "high" | "medium" | "low">("all");
+
+  const findings = data?.findings ?? [];
+  const status = data?.status;
+  const visible = filter === "all" ? findings : findings.filter((f) => f.severity === filter);
+  const counts = { high: 0, medium: 0, low: 0, info: 0 };
+  for (const f of findings) { if (f.severity in counts) counts[f.severity as keyof typeof counts]++; }
+
+  const triggerScan = async () => {
+    setTriggering(true);
+    try {
+      await fetch("/api/v1/security/dast/scan", { method: "POST", headers: authHeaders(), body: JSON.stringify({}) });
+      setTimeout(() => { queryClient.invalidateQueries({ queryKey: ["security", "dast"] }); }, 10_000);
+    } finally {
+      setTriggering(false);
+    }
+  };
+
+  return (
+    <Card className="overflow-hidden border-primary/10">
+      <CardHeader className="pb-3 pt-4 px-4">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <div className="flex items-center gap-2">
+            <div className={`size-2 rounded-full ${status?.status === "complete" ? "bg-emerald-500" : status?.status === "running" ? "bg-blue-500 animate-pulse" : "bg-muted"}`} />
+            <Zap className="size-4 text-red-400" />
+            <CardTitle className="text-sm font-semibold">OWASP ZAP DAST</CardTitle>
+            <Badge variant="outline" className="text-[9px] font-mono px-1.5 h-4 bg-red-500/10 text-red-400 border-red-500/20">built-in</Badge>
+            {status?.last_scan && (
+              <span className="text-[10px] text-muted-foreground font-mono">Last: {ago(status.last_scan)}</span>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <div className="flex gap-1">
+              {(["all", "high", "medium", "low"] as const).map((s) => (
+                <button key={s} onClick={() => setFilter(s)}
+                  className={`text-[9px] px-2 py-0.5 rounded border capitalize transition-colors ${filter === s ? "bg-primary/10 border-primary/30 text-primary" : "border-border/40 text-muted-foreground hover:bg-muted/40"}`}>
+                  {s === "all" ? `all (${findings.length})` : `${s} (${counts[s as keyof typeof counts]})`}
+                </button>
+              ))}
+            </div>
+            <Button size="sm" variant="outline" className="h-6 text-[10px]" onClick={() => { void refetch(); }}>
+              <RefreshCw className="size-3 mr-1" />Refresh
+            </Button>
+            <Button size="sm" variant="outline" className="h-6 text-[10px]" onClick={triggerScan} disabled={triggering}>
+              {triggering ? <Loader2 className="size-3 mr-1 animate-spin" /> : <Scan className="size-3 mr-1" />}
+              Scan now
+            </Button>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="px-4 pb-4 space-y-1.5">
+        {isLoading && (
+          <div className="flex items-center gap-2 py-6 justify-center text-muted-foreground">
+            <Loader2 className="size-4 animate-spin" />
+            <span className="text-xs">Loading DAST results…</span>
+          </div>
+        )}
+        {status?.status === "never" && !isLoading && (
+          <div className="py-8 text-center space-y-2">
+            <Zap className="size-8 mx-auto text-muted-foreground/30" />
+            <p className="text-sm font-medium">No DAST scan yet</p>
+            <p className="text-xs text-muted-foreground">OWASP ZAP runs 30s after startup. Click &ldquo;Scan now&rdquo; to trigger manually.</p>
+          </div>
+        )}
+        <AnimatePresence mode="popLayout">
+          {visible.map((f) => <FindingRow key={f.id} finding={f} />)}
+        </AnimatePresence>
+        {!isLoading && status?.status === "complete" && visible.length === 0 && (
+          <div className="py-6 text-center">
+            <CheckCircle2 className="size-8 mx-auto text-emerald-400 mb-2" />
+            <p className="text-sm font-medium text-emerald-400">No findings{filter !== "all" ? ` for severity: ${filter}` : ""}</p>
+            <p className="text-xs text-muted-foreground mt-1">{findings.length === 0 ? "No DAST vulnerabilities detected." : "Change the filter to see other severities."}</p>
+          </div>
+        )}
       </CardContent>
     </Card>
   );
@@ -102,16 +328,12 @@ function SonarPanel({ connector }: { connector: { id: string; name: string; kind
   const projects = useSonarProjects(connector.kind === "sonarqube" ? connector.id : null);
   const data = projects.data as SonarData | undefined;
   const items = data?.components ?? [];
-
   return (
     <Card className="overflow-hidden">
       <CardHeader className="pb-3 pt-4 px-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="size-2 rounded-full" style={{
-              background: connector.status === "healthy" ? "var(--success)" :
-                          connector.status === "offline" ? "var(--destructive)" : "var(--warning)",
-            }} />
+            <div className="size-2 rounded-full" style={{ background: connector.status === "healthy" ? "var(--success)" : "var(--destructive)" }} />
             <Bug className="size-4 text-orange-400" />
             <CardTitle className="text-sm font-semibold">{connector.name}</CardTitle>
             <Badge variant="outline" className="text-[9px] font-mono px-1.5 h-4 uppercase">{connector.kind}</Badge>
@@ -120,44 +342,22 @@ function SonarPanel({ connector }: { connector: { id: string; name: string; kind
         </div>
       </CardHeader>
       <CardContent className="px-4 pb-4 space-y-1.5">
-        {projects.isLoading && (
-          <div className="flex items-center gap-2 py-6 justify-center text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" />
-            <span className="text-xs">Fetching projects…</span>
-          </div>
-        )}
-        {projects.isError && (
-          <div className="flex items-center gap-2 py-4 text-xs text-destructive/80">
-            <AlertTriangle className="size-3.5" />
-            <span>Could not reach SonarQube — check connector credentials</span>
-          </div>
-        )}
+        {projects.isLoading && <div className="flex items-center gap-2 py-6 justify-center text-muted-foreground"><Loader2 className="size-4 animate-spin" /><span className="text-xs">Fetching projects…</span></div>}
+        {projects.isError && <div className="flex items-center gap-2 py-4 text-xs text-destructive/80"><AlertTriangle className="size-3.5" /><span>Could not reach SonarQube — check credentials</span></div>}
         <AnimatePresence mode="popLayout">
           {items.map((p) => (
-            <motion.div
-              key={p.key}
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="flex items-center gap-3 px-4 py-3 rounded-xl border bg-card/60 hover:bg-card transition-colors"
-            >
+            <motion.div key={p.key} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}
+              className="flex items-center gap-3 px-4 py-3 rounded-xl border bg-card/60 hover:bg-card transition-colors">
               <CheckCircle2 className="size-4 flex-shrink-0 text-emerald-400" />
               <div className="flex-1 min-w-0">
                 <span className="text-sm font-medium">{p.name}</span>
-                <div className="flex items-center gap-2 mt-0.5 text-[11px] font-mono text-muted-foreground">
-                  <span>{p.key}</span>
-                  <span>·</span>
-                  <span>Last: {ago(p.lastAnalysisDate)}</span>
-                </div>
+                <div className="text-[11px] font-mono text-muted-foreground mt-0.5">{p.key} · Last: {ago(p.lastAnalysisDate)}</div>
               </div>
-              <Badge variant="outline" className="text-[9px] font-mono px-1.5 h-4 bg-emerald-500/10 text-emerald-400 border-emerald-500/20">
-                {p.qualifier === "TRK" ? "project" : p.qualifier}
-              </Badge>
+              <Badge variant="outline" className="text-[9px] font-mono px-1.5 h-4 bg-emerald-500/10 text-emerald-400 border-emerald-500/20">{p.qualifier === "TRK" ? "project" : p.qualifier}</Badge>
             </motion.div>
           ))}
         </AnimatePresence>
-        {!projects.isLoading && !projects.isError && items.length === 0 && (
-          <p className="text-xs text-muted-foreground py-4 text-center">No projects found</p>
-        )}
+        {!projects.isLoading && !projects.isError && items.length === 0 && <p className="text-xs text-muted-foreground py-4 text-center">No projects found</p>}
       </CardContent>
     </Card>
   );
@@ -169,27 +369,22 @@ function VaultPanel({ connector }: { connector: { id: string; name: string; kind
   const mounts = useVaultMounts(connector.kind === "vault" ? connector.id : null);
   const data = mounts.data as VaultData | undefined;
   const [showSystem, setShowSystem] = React.useState(false);
-
   const allMounts = data?.mounts ?? [];
   const userMounts   = allMounts.filter((m) => !["sys/", "cubbyhole/", "identity/"].includes(m.path));
   const systemMounts = allMounts.filter((m) =>  ["sys/", "cubbyhole/", "identity/"].includes(m.path));
   const visible = showSystem ? allMounts : userMounts;
-
   return (
     <Card className="overflow-hidden">
       <CardHeader className="pb-3 pt-4 px-4">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2">
-            <div className="size-2 rounded-full" style={{
-              background: connector.status === "healthy" ? "var(--success)" :
-                          connector.status === "offline" ? "var(--destructive)" : "var(--warning)",
-            }} />
+            <div className="size-2 rounded-full" style={{ background: connector.status === "healthy" ? "var(--success)" : "var(--destructive)" }} />
             <Key className="size-4 text-amber-400" />
             <CardTitle className="text-sm font-semibold">{connector.name}</CardTitle>
             <Badge variant="outline" className="text-[9px] font-mono px-1.5 h-4 uppercase">Vault</Badge>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-mono text-muted-foreground">{userMounts.length} secret engines</span>
+            <span className="text-[11px] font-mono text-muted-foreground">{userMounts.length} engines</span>
             {systemMounts.length > 0 && (
               <Button variant="ghost" size="sm" className="h-6 px-2 text-[10px]" onClick={() => setShowSystem((v) => !v)}>
                 {showSystem ? <EyeOff className="size-3 mr-1" /> : <Eye className="size-3 mr-1" />}
@@ -200,82 +395,52 @@ function VaultPanel({ connector }: { connector: { id: string; name: string; kind
         </div>
       </CardHeader>
       <CardContent className="px-4 pb-4 space-y-1.5">
-        {mounts.isLoading && (
-          <div className="flex items-center gap-2 py-6 justify-center text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" />
-            <span className="text-xs">Loading secret engines…</span>
-          </div>
-        )}
-        {mounts.isError && (
-          <div className="flex items-center gap-2 py-4 text-xs text-destructive/80">
-            <AlertTriangle className="size-3.5" />
-            <span>Could not reach Vault — check token and URL</span>
-          </div>
-        )}
+        {mounts.isLoading && <div className="flex items-center gap-2 py-6 justify-center text-muted-foreground"><Loader2 className="size-4 animate-spin" /><span className="text-xs">Loading secret engines…</span></div>}
+        {mounts.isError && <div className="flex items-center gap-2 py-4 text-xs text-destructive/80"><AlertTriangle className="size-3.5" /><span>Could not reach Vault — check token and URL</span></div>}
         <AnimatePresence mode="popLayout">
           {visible.map((mount) => {
             const typeColor = MOUNT_TYPE_COLORS[mount.type ?? ""] ?? MOUNT_TYPE_COLORS.system;
             const isSystem = ["sys/", "cubbyhole/", "identity/"].includes(mount.path);
             return (
-              <motion.div
-                key={mount.path}
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                className={`flex items-center gap-3 px-4 py-3 rounded-xl border transition-colors ${isSystem ? "bg-muted/20 opacity-60" : "bg-card/60 hover:bg-card"}`}
-              >
+              <motion.div key={mount.path} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}
+                className={`flex items-center gap-3 px-4 py-3 rounded-xl border transition-colors ${isSystem ? "bg-muted/20 opacity-60" : "bg-card/60 hover:bg-card"}`}>
                 {mount.type === "pki" ? <Lock className="size-4 flex-shrink-0 text-purple-400" /> :
                  mount.type === "database" ? <Database className="size-4 flex-shrink-0 text-orange-400" /> :
                  <Key className="size-4 flex-shrink-0 text-amber-400" />}
                 <div className="flex-1 min-w-0">
                   <span className="text-sm font-medium font-mono">{mount.path}</span>
-                  {mount.description && (
-                    <div className="text-[11px] text-muted-foreground mt-0.5 truncate">{mount.description}</div>
-                  )}
+                  {mount.description && <div className="text-[11px] text-muted-foreground mt-0.5 truncate">{mount.description}</div>}
                 </div>
-                <div className="flex items-center gap-1.5 flex-shrink-0">
-                  {mount.seal_wrap && (
-                    <Badge variant="outline" className="text-[9px] font-mono px-1.5 h-4 bg-purple-500/10 text-purple-400 border-purple-500/20">
-                      seal-wrap
-                    </Badge>
-                  )}
-                  <Badge variant="outline" className={`text-[9px] font-mono px-1.5 h-4 ${typeColor}`}>
-                    {mount.type ?? "unknown"}
-                  </Badge>
+                <div className="flex items-center gap-1.5">
+                  {mount.seal_wrap && <Badge variant="outline" className="text-[9px] px-1.5 h-4 bg-purple-500/10 text-purple-400 border-purple-500/20">seal-wrap</Badge>}
+                  <Badge variant="outline" className={`text-[9px] font-mono px-1.5 h-4 ${typeColor}`}>{mount.type ?? "unknown"}</Badge>
                 </div>
               </motion.div>
             );
           })}
         </AnimatePresence>
-        {!mounts.isLoading && !mounts.isError && visible.length === 0 && (
-          <p className="text-xs text-muted-foreground py-4 text-center">No secret engines found</p>
-        )}
+        {!mounts.isLoading && !mounts.isError && visible.length === 0 && <p className="text-xs text-muted-foreground py-4 text-center">No secret engines found</p>}
       </CardContent>
     </Card>
   );
 }
-
-// ── Static connector panel (Trivy / Harbor) ────────────────────────────────
 
 function StaticPanel({ connector }: { connector: { id: string; name: string; kind: string; status: string } }) {
   return (
     <Card>
       <CardHeader className="pb-3 pt-4 px-4">
         <div className="flex items-center gap-2">
-          <div className="size-2 rounded-full" style={{
-            background: connector.status === "healthy" ? "var(--success)" : "var(--destructive)",
-          }} />
+          <div className="size-2 rounded-full" style={{ background: connector.status === "healthy" ? "var(--success)" : "var(--destructive)" }} />
           <Shield className="size-4 text-teal-400" />
           <CardTitle className="text-sm font-semibold">{connector.name}</CardTitle>
           <Badge variant="outline" className="text-[9px] font-mono px-1.5 h-4 uppercase">{connector.kind}</Badge>
-          <Badge variant="outline" className={`text-[9px] font-mono px-1.5 h-4 ${connector.status === "healthy" ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20" : "bg-red-500/10 text-red-400 border-red-500/20"}`}>
-            {connector.status}
-          </Badge>
+          <Badge variant="outline" className={`text-[9px] font-mono px-1.5 h-4 ${connector.status === "healthy" ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20" : "bg-red-500/10 text-red-400 border-red-500/20"}`}>{connector.status}</Badge>
         </div>
       </CardHeader>
       <CardContent className="px-4 pb-4">
         <p className="text-xs text-muted-foreground">
-          {connector.kind === "trivy"  ? "Trivy vulnerability scanner — CVE reports injected into CI pipeline stages automatically." :
-           connector.kind === "harbor" ? "Harbor registry — image signing enforced, content trust enabled, push policies active." :
+          {connector.kind === "trivy" ? "Trivy CVE scanner — injected into CI pipeline stages automatically." :
+           connector.kind === "harbor" ? "Harbor registry — image signing enforced, content trust enabled." :
            "Security connector active."}
         </p>
       </CardContent>
@@ -283,20 +448,20 @@ function StaticPanel({ connector }: { connector: { id: string; name: string; kin
   );
 }
 
-// ── Gate overview card ─────────────────────────────────────────────────────
+// ── Gate overview ──────────────────────────────────────────────────────────
 
-function GateOverview({ connectors }: { connectors: { kind: string; status: string }[] }) {
+function GateOverview({ connectors, sastOk, dastOk }: { connectors: { kind: string; status: string }[]; sastOk: boolean; dastOk: boolean }) {
   const has = (k: string) => connectors.some((c) => c.kind === k && c.status === "healthy");
-
   const gates = [
-    { icon: Bug,      label: "SAST / Code Quality", active: has("sonarqube"),  desc: "SonarQube static analysis" },
-    { icon: Shield,   label: "Container Scanning",  active: has("trivy") || has("harbor"), desc: "Trivy CVE + Harbor trust" },
-    { icon: Lock,     label: "Secrets Management",  active: has("vault"),       desc: "HashiCorp Vault engines" },
-    { icon: Cpu,      label: "Dependency Audit",    active: connectors.length > 0, desc: "npm / pip / maven audit" },
+    { icon: Code2,   label: "SAST",              active: sastOk,                         desc: "Semgrep OSS — built-in" },
+    { icon: Zap,     label: "DAST",              active: dastOk,                         desc: "OWASP ZAP — built-in" },
+    { icon: Bug,     label: "Code Quality",      active: has("sonarqube"),               desc: "SonarQube connected" },
+    { icon: Shield,  label: "Container Scanning",active: has("trivy") || has("harbor"),  desc: "Trivy / Harbor" },
+    { icon: Lock,    label: "Secrets Management",active: has("vault"),                   desc: "HashiCorp Vault" },
+    { icon: Cpu,     label: "Dependency Audit",  active: connectors.length > 0,          desc: "npm / pip / maven" },
   ];
-
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+    <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
       {gates.map((g) => {
         const Icon = g.icon;
         return (
@@ -326,16 +491,20 @@ type Connector = { id: string; name: string; kind: string; status: string };
 
 export default function SecurityGatesPage() {
   const connectors = useDevOpsConnectors();
+  const { data: sastData } = useBuiltinSast();
+  const { data: dastData } = useBuiltinDast();
   const secConnectors = ((connectors.data as { connectors?: Connector[] })?.connectors ?? []).filter(
     (c) => ["sonarqube", "trivy", "harbor", "vault"].includes(c.kind)
   );
   const hasBlocker = secConnectors.some((c) => c.status === "offline");
+  const sastOk = (sastData?.status.status === "complete");
+  const dastOk = (dastData?.status.status === "complete");
 
   return (
     <div className="space-y-4">
       <PageHeader
         title="Security Gates"
-        description="Code quality, CVE scanning, secret management — every deploy gated until all checks pass."
+        description="Built-in SAST + DAST run automatically. Connect SonarQube, Trivy, Vault for extended coverage."
         icon={hasBlocker ? ShieldAlert : ShieldCheck}
         actions={
           <>
@@ -344,35 +513,42 @@ export default function SecurityGatesPage() {
               <span className="ml-1.5 hidden sm:inline">Refresh</span>
             </Button>
             <Button variant="outline" size="sm" asChild>
-              <a href="/platforms">
-                <Plus className="size-3.5" />
-                <span className="ml-1.5 hidden sm:inline">Add scanner</span>
-              </a>
+              <a href="/platforms"><Plus className="size-3.5" /><span className="ml-1.5 hidden sm:inline">Add scanner</span></a>
             </Button>
           </>
         }
       />
 
       <div className="px-4 lg:px-6 space-y-5">
+        {/* Gate coverage overview */}
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
           <p className="text-[10px] uppercase tracking-wider font-mono text-muted-foreground mb-2">Gate coverage</p>
-          <GateOverview connectors={secConnectors} />
+          <GateOverview connectors={secConnectors} sastOk={sastOk} dastOk={dastOk} />
         </motion.div>
 
-        {connectors.isLoading ? (
-          <div className="flex items-center justify-center py-16 gap-2 text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" />
-            <span className="text-sm">Discovering security connectors…</span>
-          </div>
-        ) : secConnectors.length === 0 ? (
-          <EmptyConnectors />
-        ) : (
-          <div className="space-y-4">
-            {secConnectors.map((c) => {
-              if (c.kind === "sonarqube") return <SonarPanel  key={c.id} connector={c} />;
-              if (c.kind === "vault")     return <VaultPanel  key={c.id} connector={c} />;
-              return                              <StaticPanel key={c.id} connector={c} />;
-            })}
+        {/* Built-in SAST — always visible */}
+        <div>
+          <p className="text-[10px] uppercase tracking-wider font-mono text-muted-foreground mb-2">Built-in SAST · Semgrep OSS</p>
+          <SemgrepPanel />
+        </div>
+
+        {/* Built-in DAST — always visible */}
+        <div>
+          <p className="text-[10px] uppercase tracking-wider font-mono text-muted-foreground mb-2">Built-in DAST · OWASP ZAP</p>
+          <ZapPanel />
+        </div>
+
+        {/* External connector panels (optional, additive) */}
+        {secConnectors.length > 0 && (
+          <div>
+            <p className="text-[10px] uppercase tracking-wider font-mono text-muted-foreground mb-2">Connected scanners</p>
+            <div className="space-y-4">
+              {secConnectors.map((c) => {
+                if (c.kind === "sonarqube") return <SonarPanel  key={c.id} connector={c} />;
+                if (c.kind === "vault")     return <VaultPanel  key={c.id} connector={c} />;
+                return                              <StaticPanel key={c.id} connector={c} />;
+              })}
+            </div>
           </div>
         )}
       </div>
