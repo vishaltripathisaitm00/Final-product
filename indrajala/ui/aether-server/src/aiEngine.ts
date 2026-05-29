@@ -679,6 +679,34 @@ async function sendChatCompletion(
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const started = Date.now();
   try {
+    // Anthropic uses a different API format — not OpenAI-compatible.
+    if (provider === "anthropic") {
+      const systemMsg = messages.find((m) => m.role === "system");
+      const userMsgs = messages.filter((m) => m.role !== "system");
+      const response = await fetch(PROVIDERS[provider].endpoint, {
+        method: "POST",
+        signal: controller.signal,
+        headers: {
+          "x-api-key": apiKey,
+          "anthropic-version": "2023-06-01",
+          "content-type": "application/json",
+          accept: "application/json",
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: maxTokens,
+          ...(systemMsg ? { system: systemMsg.content } : {}),
+          messages: userMsgs.map((m) => ({ role: m.role as "user", content: m.content })),
+        }),
+      });
+      const raw = await response.text();
+      if (!response.ok) throw new ProviderHttpError(provider, response.status, model, raw.slice(0, 2_000));
+      const parsed = JSON.parse(raw) as { content?: Array<{ type: string; text?: string }> };
+      const text = parsed.content?.find((b) => b.type === "text")?.text;
+      if (!text?.trim()) throw new Error("Anthropic returned an empty completion");
+      return { content: text.trim(), latencyMs: Date.now() - started };
+    }
+
     const response = await fetch(PROVIDERS[provider].endpoint, {
       method: "POST",
       signal: controller.signal,
@@ -687,6 +715,7 @@ async function sendChatCompletion(
         "content-type": "application/json",
         accept: "application/json",
         ...(provider === "openrouter" ? { "HTTP-Referer": "https://indrajala.ai", "X-Title": "Indrajala" } : {}),
+        ...(provider === "google" ? { "x-goog-api-key": apiKey, authorization: `Bearer ${apiKey}` } : {}),
       },
       body: JSON.stringify({
         model,
