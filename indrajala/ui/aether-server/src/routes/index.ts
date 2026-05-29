@@ -883,9 +883,8 @@ api.delete("/kanban/stories/:id", (req, res) => {
 });
 
 const RUST_PROXY_PATHS = [
-  ["cards",     "/api/v1/cards"],
+  ["cards",     "/api/v2/cards"],
   ["approvals", "/api/v1/approvals"],
-  ["models",    "/api/v1/models"],
 ] as const;
 
 for (const [prefix, backendBase] of RUST_PROXY_PATHS) {
@@ -907,8 +906,6 @@ for (const [prefix, backendBase] of RUST_PROXY_PATHS) {
     if (req.method === "GET") {
       if (prefix === "cards") {
         res.json({ cards: [], count: 0, items: [], total: 0, page: 1, per_page: 50 });
-      } else if (prefix === "models") {
-        res.json({ models: [], items: [], total: 0, page: 1, per_page: 50 });
       } else if (prefix === "approvals") {
         res.json({ approvals: [], items: [], total: 0, page: 1, per_page: 50 });
       } else {
