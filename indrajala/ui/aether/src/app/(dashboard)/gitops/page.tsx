@@ -41,12 +41,12 @@ const SYNC_CONFIG: Record<string, { color: string; label: string; badge: string 
   Unknown:    { color: "var(--muted-foreground)",   label: "Unknown",     badge: "bg-muted/60 text-muted-foreground border-border" },
 };
 
-const HEALTH_CONFIG: Record<string, { color: string; icon: React.ComponentType<{ className?: string }> }> = {
-  Healthy:     { color: "var(--success)",         icon: CheckCircle2 },
-  Degraded:    { color: "var(--destructive)",     icon: AlertTriangle },
-  Progressing: { color: "var(--chart-3)",          icon: Loader2 },
-  Suspended:   { color: "var(--muted-foreground)", icon: Clock },
-  Unknown:     { color: "var(--muted-foreground)", icon: CloudOff },
+const HEALTH_CONFIG: Record<string, { colorClass: string; icon: React.ComponentType<{ className?: string }> }> = {
+  Healthy:     { colorClass: "text-emerald-400", icon: CheckCircle2 },
+  Degraded:    { colorClass: "text-red-400",     icon: AlertTriangle },
+  Progressing: { colorClass: "text-blue-400",    icon: Loader2 },
+  Suspended:   { colorClass: "text-muted-foreground", icon: Clock },
+  Unknown:     { colorClass: "text-muted-foreground", icon: CloudOff },
 };
 
 // ── Empty state ────────────────────────────────────────────────────────────
@@ -81,7 +81,7 @@ function AppRow({ app, connectorId }: { app: ArgoCDApp; connectorId: string }) {
   const action = useDevOpsAction();
   const syncCfg = SYNC_CONFIG[app.status.sync.status] ?? SYNC_CONFIG.Unknown;
   const healthCfg = HEALTH_CONFIG[app.status.health.status] ?? HEALTH_CONFIG.Unknown;
-  const HealthIcon = healthCfg.icon;
+  const HealthIcon = healthCfg.icon as React.ComponentType<{ className?: string }>;
   const isProgressing = app.status.health.status === "Progressing";
 
   const sync = async () => {

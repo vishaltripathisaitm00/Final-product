@@ -8,7 +8,9 @@
 
 import { healthCheckAll, listConnectors_devops, executeAction, getArgoCDApps, getJenkinsPipelines } from "./devopsConnectors.js";
 
-type OrchestratorBroadcast = (payload: { type: string; message: string }) => void;
+type EventType = "scan" | "pipeline" | "execute" | "verify" | "error" | "heartbeat"
+  | "pause" | "resume" | "auto_approve" | "complete" | "rollback";
+type OrchestratorBroadcast = (payload: { type: EventType; message: string; [k: string]: unknown }) => void;
 
 let _broadcast: OrchestratorBroadcast | null = null;
 let _intervalHandle: ReturnType<typeof setInterval> | null = null;
