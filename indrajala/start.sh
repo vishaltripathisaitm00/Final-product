@@ -701,6 +701,9 @@ start_grafana() {
   done
   GRAFANA_PORT="$p"
 
+  # Ensure shared observability network exists (idempotent — Prometheus creates it first)
+  _docker network create indrajala-obs >/dev/null 2>&1 || true
+
   step "Starting Grafana on http://127.0.0.1:$GRAFANA_PORT (docker)…"
   local PROV_DIR="$REPO_ROOT/observability/grafana/provisioning"
   local DASH_DIR="$REPO_ROOT/observability/grafana/dashboards"
@@ -735,6 +738,7 @@ start_grafana() {
   fi
   if ! _docker run -d --rm \
       --name "$GRAFANA_CONTAINER" \
+      --network indrajala-obs \
       -p "$GRAFANA_PORT:3000" \
       "${HOST_ARGS[@]}" \
       "${VOL_ARGS[@]}" \
@@ -948,6 +952,10 @@ start_prometheus() {
   # Stop stale containers
   _pd rm -f "$PROMETHEUS_CONTAINER" "$NODEEXP_CONTAINER" >/dev/null 2>&1 || true
 
+  # Shared observability network — Grafana reaches Prometheus by container name
+  # instead of host.docker.internal (which firewalld/iptables blocks on Red Hat).
+  _pd network create indrajala-obs >/dev/null 2>&1 || true
+
   local HOST_ARGS=()
   [ "$(uname -s)" = "Linux" ] && HOST_ARGS+=( --add-host=host.docker.internal:host-gateway )
 
@@ -974,11 +982,16 @@ start_prometheus() {
   fi
 
   # ── Prometheus ──
+  # Ensure config is world-readable AND carries the right SELinux label (:z).
+  # On Red Hat/Fedora, Docker containers run as UID 65534 (nobody); without :z
+  # the SELinux context blocks access even when POSIX permissions are correct.
+  chmod a+r "$PROM_CONFIG" 2>/dev/null || true
   if ! _pd run -d --rm \
       --name "$PROMETHEUS_CONTAINER" \
+      --network indrajala-obs \
       -p "${PROM_PORT}:9090" \
       "${HOST_ARGS[@]}" \
-      -v "${PROM_CONFIG}:/etc/prometheus/prometheus.yml:ro" \
+      -v "${PROM_CONFIG}:/etc/prometheus/prometheus.yml:ro,z" \
       prom/prometheus:latest \
       --config.file=/etc/prometheus/prometheus.yml \
       --storage.tsdb.retention.time=30d \
