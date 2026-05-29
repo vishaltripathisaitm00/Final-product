@@ -333,7 +333,16 @@ class ProviderHttpError extends Error {
 }
 
 function isProvider(value: string): value is ProviderId {
-  return value === "groq" || value === "cerebras" || value === "sambanova" || value === "local" || value === "openrouter";
+  return (
+    value === "groq" ||
+    value === "cerebras" ||
+    value === "sambanova" ||
+    value === "local" ||
+    value === "openrouter" ||
+    value === "openai" ||
+    value === "anthropic" ||
+    value === "google"
+  );
 }
 
 function isPhase(value: string): value is Phase {
@@ -454,6 +463,9 @@ const REASONING_MODEL: Record<ProviderId, string> = {
   sambanova: "gpt-oss-120b",
   local: process.env.INDRAJALA_LOCAL_LLM_MODEL ?? "llama3.1:70b-instruct",
   openrouter: "deepseek/deepseek-r1",
+  openai: "gpt-4o",
+  anthropic: "claude-sonnet-4-6",
+  google: "gemini-2.5-pro",
 };
 // Per-provider fast model for trivial single-call lookups.
 const FAST_MODEL: Record<ProviderId, string> = {
@@ -462,6 +474,9 @@ const FAST_MODEL: Record<ProviderId, string> = {
   sambanova: "Meta-Llama-3.3-70B-Instruct",
   local: process.env.INDRAJALA_LOCAL_LLM_MODEL ?? "llama3.1:8b-instruct",
   openrouter: "thudm/glm-4-5-air:free",
+  openai: "gpt-4o-mini",
+  anthropic: "claude-haiku-4-5-20251001",
+  google: "gemini-2.0-flash",
 };
 
 export type TaskClass = "lookup" | "diagnosis" | "mutation" | "generation" | "multi_step";
