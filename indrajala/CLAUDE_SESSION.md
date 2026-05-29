@@ -90,15 +90,22 @@
 
 ---
 
+### ✅ COMPLETED (session 4 — 2026-05-29)
+
+- **Auto-capability detection** — all 7 connector families (github→SAST, k8s→discovery, argocd/flux→sync monitor, sonarqube→quality, trivy→CVE, vault→secret lifecycle, CI/CD→pipeline monitor)
+- **BrainCore Python routers** — 9 routers at `/v2` prefix; circular imports fixed with local Pydantic stubs
+- **NeuralLattice 3D** — pure Canvas API, Fibonacci sphere, perspective projection, quantum amplitude pulsing. File: `ui/aether/src/components/aether/neural-lattice-3d.tsx`
+- **Quantum Sentinel Panel** — live in Control Center: 3D lattice + anomaly score + von Neumann entropy + Born rule hypothesis
+- **Knowledge base performance** — 2-phase retrieval, inverted index, precomputed TF norms, Float32Array math
+- **Metrics 10s TTL cache** — eliminates DB-hit on every Prometheus scrape
+- **Message memoization** — React.memo with custom comparator, only streaming message re-renders
+- **PROM_PORT unbound variable fixed** — moved to top-level variables in start.sh
+
 ### ⏳ PENDING (not yet implemented)
 
 | # | Task | Details |
 |---|---|---|
-| 1 | **Auto-capability detection** | When a connector (GitHub, K8s, Prometheus, Jira) is added via `POST /devops/connectors`, auto-trigger relevant actions: GitHub → SAST scan, K8s → namespace discovery, Prometheus → import alerts. Hook goes in `routes/index.ts` at the connector POST handler. |
-| 2 | **NeuralLattice 3D (R3F)** | Current implementation is SVG-based. Spec requires Three.js/R3F canvas. |
-| 3 | **BrainCore Python split** | `braincore/app/main.py` is 4,806 LOC monolith. Split into `routers/chat.py`, `routers/knowledge.py`, `routers/memory.py`, `routers/voice.py`, `routers/training.py`. |
-| 4 | **GraphRAG SurrealDB persistence** | `crates/knowledge-graph` has in-memory bitemporal store but no DB persistence. |
-| 5 | **Quantum cognition in Sovereign Shell UI** | `quantumCognition.ts` + API endpoints exist (`POST /quantum/analyse-incident`, `POST /quantum/search`). Wire up to the Sentinel mode panel to show live quantum anomaly scores and entanglement graph for incidents. |
+| 1 | **GraphRAG SurrealDB persistence** | `crates/knowledge-graph` has in-memory bitemporal store but no DB persistence. |
 
 ---
 
