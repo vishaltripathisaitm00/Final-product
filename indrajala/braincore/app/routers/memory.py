@@ -1,13 +1,67 @@
+from __future__ import annotations
+
 from fastapi import APIRouter, HTTPException
 from typing import Any, List, Dict
-from app.main import (
-    MemoryEpisodeRequest,
-    MemoryStoreResponse,
-    MemorySearchRequest,
-    MemorySearchResponse,
-    GraphQueryRequest,
-    GraphQueryResponse,
-)
+from pydantic import BaseModel, Field
+
+
+# ---------------------------------------------------------------------------
+# Local Pydantic stubs — mirror the models in app.main to break circular
+# import at module load time. Route functions use `import app.main as main`.
+# ---------------------------------------------------------------------------
+
+class MemoryEpisodeRequest(BaseModel):
+    episode_id: str
+    session_id: str
+    user_query: str
+    namespace: str
+    messages: List[Dict[str, Any]] = Field(default_factory=list)
+    final_answer: str
+    outcome: str
+    state: str
+    tool_calls: List[Dict[str, Any]] = Field(default_factory=list)
+    tags: List[str] = Field(default_factory=list)
+    timestamp: str
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+
+
+class MemoryStoreResponse(BaseModel):
+    stored: bool
+    episode_id: str
+    collection_count: int
+
+
+class MemorySearchRequest(BaseModel):
+    query: str
+    top_k: int = 3
+
+
+class MemorySearchMatch(BaseModel):
+    episode_id: str
+    session_id: str
+    user_query: str
+    namespace: str
+    outcome: str
+    final_answer: str
+    tags: List[str] = Field(default_factory=list)
+    relevance: float
+    timestamp: str
+
+
+class MemorySearchResponse(BaseModel):
+    matches: List[MemorySearchMatch]
+    count: int
+
+
+class GraphQueryRequest(BaseModel):
+    query: str
+    limit: int = 20
+
+
+class GraphQueryResponse(BaseModel):
+    records: List[Dict[str, Any]]
+    count: int
+    source: str
 
 router = APIRouter()
 

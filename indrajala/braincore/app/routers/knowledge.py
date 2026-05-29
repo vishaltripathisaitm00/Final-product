@@ -1,14 +1,76 @@
+from __future__ import annotations
+
 from fastapi import APIRouter, HTTPException
 import hashlib
 import time
 from typing import List, Dict, Any, Optional
-from app.main import (
-    ResearchRunRequest,
-    ResearchRunResponse,
-    IngestDocumentRequest,
-    IngestURLRequest,
-    KCSIngestRequest,
-)
+from pydantic import BaseModel, Field
+
+
+# ---------------------------------------------------------------------------
+# Local Pydantic stubs — mirror the models in app.main to break circular
+# import at module load time. Route functions use `import app.main as main`.
+# ---------------------------------------------------------------------------
+
+class ResearchRunRequest(BaseModel):
+    query: str
+    sources: List[str] = Field(default_factory=list)
+    allow_tor: bool = False
+    isolated_tor_proxy: bool = False
+    experimental_sandbox: bool = False
+    max_sources: int = 5
+
+
+class ResearchSourceSummary(BaseModel):
+    source: str
+    kind: str
+    title: str
+    excerpt: str
+    links: List[str] = Field(default_factory=list)
+
+
+class ResearchClaim(BaseModel):
+    source: str
+    claim: str
+    confidence: float
+    reproducible: bool = False
+    code_links: List[str] = Field(default_factory=list)
+
+
+class SandboxExperimentReport(BaseModel):
+    source: str
+    status: str
+    command_preview: List[str] = Field(default_factory=list)
+    requires_approval: bool = True
+    summary: str
+
+
+class ResearchRunResponse(BaseModel):
+    query: str
+    sources: List[ResearchSourceSummary]
+    claims: List[ResearchClaim]
+    sandbox_reports: List[SandboxExperimentReport] = Field(default_factory=list)
+    blocked_sources: List[str] = Field(default_factory=list)
+    graph_records: List[Dict[str, Any]] = Field(default_factory=list)
+    completed_at: str
+
+
+class IngestDocumentRequest(BaseModel):
+    source_name: str
+    source_type: str
+    content: str
+
+
+class IngestURLRequest(BaseModel):
+    url: str
+    depth: int = 1
+    max_pages: int = 20
+
+
+class KCSIngestRequest(BaseModel):
+    urls: List[str] = Field(default_factory=list)
+    depth: int = 1
+    max_pages_per_url: int = 20
 
 router = APIRouter()
 
