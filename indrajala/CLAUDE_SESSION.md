@@ -4,7 +4,7 @@
 # implementation status across sessions. Update it at the end of every session.
 # If context compacts or a new session starts, read this file first.
 #
-# Last updated: 2026-05-29
+# Last updated: 2026-05-29 (session 3)
 
 ---
 
@@ -45,6 +45,10 @@
 - **Provider/model hidden from chat** — no internal details (which model, which provider) shown to user
 - **Auto-scroll lag fixed** — uses instant `scrollTop` instead of queued smooth scroll
 - **Thinking animation stable** — no more flicker between "Thinking…" and "Thought for Xs"
+- **Model routing fixed** — `llama-3.3-70b-versatile` now routes to Groq (not Cerebras); `-versatile` suffix check runs first
+- **Execution auto-retry** — when sandbox command fails, auto-analyzes error and retries with fixes (redirect → -L, SSL → -k, not-found → wget, permission → sudo) up to 3 attempts; LLM only sees successful output or exhausted message
+- **Web search / KB system prompt** — context-aware: when KB or web results present, AI answers directly, never suggests curl/wget for info retrieval
+- **KB UI complete** — Brain icon in Composer opens KB file picker; sidebar panel shows ingested docs with delete; message bubbles show "Recalled from: doc.pdf" citations with `Brain + FileText` chips; `knowledge_recall` SSE event handled
 
 #### Security Gates
 - **Semgrep SAST** — Docker `semgrep/semgrep:latest` runs at startup, results at `.aether-runtime/sast-results.json`
