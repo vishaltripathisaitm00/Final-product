@@ -553,6 +553,33 @@ export const useGCPCloudBuildRuns = (id: string | null) =>
     staleTime: 20_000,
   });
 
+export const useAWSCodePipelines = (id: string | null) =>
+  useQuery({
+    queryKey: ["devops", "aws-codepipeline", id],
+    queryFn: () => api.getAWSCodePipelines(id!),
+    enabled: !!id,
+    refetchInterval: 30_000,
+    staleTime: 20_000,
+  });
+
+export const useTektonPipelineRuns = (id: string | null) =>
+  useQuery({
+    queryKey: ["devops", "tekton", id],
+    queryFn: () => api.getTektonPipelineRuns(id!),
+    enabled: !!id,
+    refetchInterval: 20_000,
+    staleTime: 15_000,
+  });
+
+export const useSpinnakerPipelines = (id: string | null) =>
+  useQuery({
+    queryKey: ["devops", "spinnaker", id],
+    queryFn: () => api.getSpinnakerPipelines(id!),
+    enabled: !!id,
+    refetchInterval: 30_000,
+    staleTime: 20_000,
+  });
+
 export const useDevOpsOrchestratorStatus = () =>
   useQuery({
     queryKey: ["devops", "orchestrator"],

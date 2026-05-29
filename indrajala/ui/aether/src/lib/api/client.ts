@@ -393,6 +393,9 @@ export const api = {
   getCircleCIBuilds: (id: string) => request(`/devops/circleci/${id}/builds`, z.any()),
   getAzureDevOpsBuilds: (id: string) => request(`/devops/azure-devops/${id}/builds`, z.any()),
   getGCPCloudBuildRuns: (id: string) => request(`/devops/gcp-cloudbuild/${id}/builds`, z.any()),
+  getAWSCodePipelines: (id: string) => request(`/devops/aws-codepipeline/${id}/pipelines`, z.any()),
+  getTektonPipelineRuns: (id: string) => request(`/devops/tekton/${id}/pipelineruns`, z.any()),
+  getSpinnakerPipelines: (id: string) => request(`/devops/spinnaker/${id}/pipelines`, z.any()),
   getDevOpsOrchestratorStatus: () => request("/devops/orchestrator/status", z.any()),
 
   /* ── Grafana Provisioning ────────────────────────────── */

@@ -4310,6 +4310,30 @@ api.get("/devops/gcp-cloudbuild/:id/builds", async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+api.get("/devops/aws-codepipeline/:id/pipelines", async (req, res, next) => {
+  try {
+    const c = getConnector(req.params.id ?? "");
+    if (!c || c.kind !== "aws-codepipeline") return res.status(404).json({ error: "AWS CodePipeline connector not found" });
+    res.json(await getAWSCodePipelines(c));
+  } catch (err) { next(err); }
+});
+
+api.get("/devops/tekton/:id/pipelineruns", async (req, res, next) => {
+  try {
+    const c = getConnector(req.params.id ?? "");
+    if (!c || c.kind !== "tekton") return res.status(404).json({ error: "Tekton connector not found" });
+    res.json(await getTektonPipelineRuns(c));
+  } catch (err) { next(err); }
+});
+
+api.get("/devops/spinnaker/:id/pipelines", async (req, res, next) => {
+  try {
+    const c = getConnector(req.params.id ?? "");
+    if (!c || c.kind !== "spinnaker") return res.status(404).json({ error: "Spinnaker connector not found" });
+    res.json(await getSpinnakerPipelines(c));
+  } catch (err) { next(err); }
+});
+
 api.get("/devops/orchestrator/status", (_req, res) => {
   res.json(devopsOrchestratorStatus());
 });
