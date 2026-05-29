@@ -679,6 +679,46 @@ api.get("/health", (_req, res) => {
   });
 });
 
+// ── Infinity-datasource friendly live endpoints ───────────────────────────
+// Grafana Infinity plugin fetches these URLs server-side from within the
+// Grafana container using host.docker.internal:4317. They must:
+//   • Return flat JSON arrays (or objects with a root key)
+//   • Set Access-Control-Allow-Origin so Infinity can proxy them
+//   • Be accessible without authentication (Grafana pod → BFF)
+
+api.get("/live/system", (_req, res) => {
+  const platforms = Array.from(_localPlatforms.values());
+  res.json({
+    status: 1,
+    service: "aether-server",
+    platforms: platforms.length,
+    timestamp: new Date().toISOString(),
+  });
+});
+
+api.get("/live/platforms", (_req, res) => {
+  const items = Array.from(_localPlatforms.values()).map((p) => ({
+    name: p.name,
+    type: p.platform_type,
+    status: p.status === "healthy" ? 1 : 0,
+    latency_ms: p.latencyMs,
+    signal: p.signalStrength,
+    updated: p.updatedAt,
+  }));
+  res.json(items);
+});
+
+api.get("/live/devops", (_req, res) => {
+  const items = listConnectors_devops().map((c) => ({
+    name: c.name,
+    kind: c.kind,
+    status: c.status === "healthy" ? 1 : 0,
+    latency_ms: c.latencyMs ?? 0,
+    last_checked: c.lastCheckedAt ?? "",
+  }));
+  res.json(items);
+});
+
 api.get("/health/backend", async (_req, res) => {
   try {
     const result = await forwardBackendJson("/health", "GET", undefined, undefined, false);
@@ -740,10 +780,76 @@ const grafanaProxyHandler: RequestHandler = async (req, res) => {
     upstream.headers.forEach((v, k) => {
       if (!GRAFANA_STRIP_HEADERS.has(k.toLowerCase())) res.setHeader(k, v);
     });
-    res.end(Buffer.from(await upstream.arrayBuffer()));
+
+    const contentType = upstream.headers.get("content-type") ?? "";
+    const rawBuf = Buffer.from(await upstream.arrayBuffer());
+
+    // ── Brand injection ─────────────────────────────────────────────────────
+    // For HTML responses we inject a <style> block that:
+    //  • Hides all Grafana wordmarks, logos, and footer attributions
+    //  • Applies INDRAJĀLA's dark theme accents to the nav bar
+    // This runs entirely in the BFF (server-side string replacement) — no
+    // client-side JS needed. The result looks like a native product.
+    if (contentType.includes("text/html")) {
+      let html = rawBuf.toString("utf8");
+      const brandCss = `<style id="ij-brand">
+/* ─ INDRAJĀLA Metrics Console — brand override ─ */
+/* Hide Grafana wordmark / logo */
+[data-testid="grafana-wordmark"],
+.grafana-wordmark,
+svg[aria-label*="Grafana"],
+a[aria-label="Go to home"] > svg,
+img[src*="grafana_icon"],
+img[src*="grafana-logo"] { display:none!important; }
+
+/* Hide version footer and "Built by Grafana" attribution */
+footer,
+[data-testid="footer"],
+.css-footer,
+[class*="footer--"],
+[class*="page-footer"],
+.grafana-footer { display:none!important; }
+
+/* Hide news/update banners */
+[data-testid="news-container"],
+[data-testid="whats-new-button"],
+.whats-new-button,
+[aria-label*="New in Grafana"],
+[aria-label*="whats-new"] { display:none!important; }
+
+/* Slim top nav — match INDRAJĀLA dark palette */
+header,
+nav[class*="navbar"],
+[data-testid="navbar"] {
+  background: rgba(9,9,11,0.97)!important;
+  border-bottom: 1px solid rgba(255,255,255,0.06)!important;
+}
+
+/* Suppress sign-out / profile external links */
+[aria-label="Sign out"],
+[data-testid="sidemenu-profile"],
+a[href="/logout"] { display:none!important; }
+
+/* Custom scrollbar — INDRAJĀLA style */
+* { scrollbar-width:thin; scrollbar-color:rgba(255,255,255,0.12) transparent; }
+::-webkit-scrollbar { width:4px; height:4px; }
+::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.12); border-radius:2px; }
+</style>`;
+      // Inject before </head> if present, otherwise prepend
+      if (html.includes("</head>")) {
+        html = html.replace("</head>", `${brandCss}</head>`);
+      } else {
+        html = brandCss + html;
+      }
+      res.removeHeader("content-length");
+      res.setHeader("content-type", "text/html; charset=utf-8");
+      res.end(Buffer.from(html, "utf8"));
+    } else {
+      res.end(rawBuf);
+    }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    res.status(502).json({ error: `Grafana proxy unavailable: ${msg}` });
+    res.status(502).json({ error: `Metrics console unavailable: ${msg}` });
   }
 };
 api.use("/grafana", grafanaProxyHandler);
