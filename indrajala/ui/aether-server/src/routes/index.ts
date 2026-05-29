@@ -141,6 +141,9 @@ import {
 } from "../aiEngine.js";
 import { synthesizeVoice, ttsEngineStatus } from "../tts.js";
 import { webSearchTool } from "../webTools.js";
+import {
+  ingestDocument, listDocuments, deleteDocument, kbStats, retrieveContext,
+} from "../knowledgeBase.js";
 
 export const api = Router();
 
