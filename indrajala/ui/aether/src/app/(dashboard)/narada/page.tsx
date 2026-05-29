@@ -83,7 +83,10 @@ interface ChatMessage {
   modelUsed?: string;
   toolCalls?: { name: string; args: string; result?: string }[];
   actionProposals?: ActionProposal[];
+  kbSources?: string[];  // document names used by RAG
 }
+
+interface KbDoc { id: string; name: string; chunk_count: number; embed_model: string; created_at: string }
 
 interface Conversation {
   id: string;
@@ -135,6 +138,9 @@ export default function NaradaPage() {
   const [webSearch, setWebSearch] = React.useState(false);
   const [attachments, setAttachments] = React.useState<Array<{ id: string; name: string; size: number; type: string }>>([]);
   const abortRef = React.useRef<{ aborted: boolean }>({ aborted: false });
+  const [kbDocs, setKbDocs] = React.useState<KbDoc[]>([]);
+  const [kbPanelOpen, setKbPanelOpen] = React.useState(false);
+  const [kbUploading, setKbUploading] = React.useState(false);
 
   const stopGeneration = () => {
     abortRef.current.aborted = true;

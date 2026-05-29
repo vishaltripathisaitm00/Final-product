@@ -2849,7 +2849,36 @@ api.post("/ai/chat-stream", async (req, res, next) => {
       }
     }
 
-    // 1. Web Search grounding check — skip for short conversational messages
+    // 1a. Knowledge Base (RAG) retrieval — always runs before LLM if KB has docs
+    const kbContext = await (async () => {
+      try {
+        const stats = await kbStats();
+        if (stats.documents === 0) return null;
+        const ctx = await retrieveContext(rawPrompt, { openai: mergedKeys["openai"] }, 6);
+        if (!ctx.context) return null;
+        return ctx;
+      } catch { return null; }
+    })();
+
+    if (kbContext && kbContext.chunks.length > 0) {
+      res.write(`data: ${JSON.stringify({
+        type: "reasoning",
+        token: `Recalling from knowledge base (${kbContext.doc_names.join(", ")})…`
+      })}\n\n`);
+      if (res.flush) res.flush();
+      // Prepend KB context to prompt — model will prefer this over its training
+      prompt = `[KNOWLEDGE BASE — retrieved ${kbContext.chunks.length} relevant passages]\n\n${kbContext.context}\n\n[END KNOWLEDGE BASE]\n\nIMPORTANT: Use the knowledge base above as your PRIMARY source. If the answer is there, answer from it directly and cite the source. Only use general knowledge for what is NOT covered.\n\nUser question: ${rawPrompt}`;
+      // Tell the frontend which docs were used
+      res.write(`data: ${JSON.stringify({
+        type: "tool_call",
+        name: "knowledge_recall",
+        args: rawPrompt,
+        result: kbContext.doc_names,
+      })}\n\n`);
+      if (res.flush) res.flush();
+    }
+
+    // 1b. Web Search grounding check — skip for short conversational messages
     const wordCount = rawPrompt.trim().split(/\s+/).length;
     const shouldWebSearch = webSearch && wordCount >= 4 && !CONVERSATIONAL_RE.test(rawPrompt.trim());
 
@@ -4592,6 +4621,64 @@ api.get("/metrics", async (_req, res) => {
   } catch (err) {
     res.status(500).send(`# Error generating metrics: ${err instanceof Error ? err.message : String(err)}\n`);
   }
+});
+
+// ── Knowledge Base (RAG) routes ────────────────────────────────────────────
+
+api.get("/knowledge/stats", async (_req, res, next) => {
+  try { res.json(await kbStats()); } catch (err) { next(err); }
+});
+
+api.get("/knowledge/docs", async (_req, res, next) => {
+  try { res.json({ documents: await listDocuments() }); } catch (err) { next(err); }
+});
+
+api.delete("/knowledge/docs/:id", requireApiPermission("settings_manage"), async (req, res, next) => {
+  try { res.json(await deleteDocument(req.params.id ?? "")); } catch (err) { next(err); }
+});
+
+api.post("/knowledge/search", async (req, res, next) => {
+  try {
+    const { query, topK = 5 } = z.object({ query: z.string().min(1), topK: z.number().int().min(1).max(20).optional() }).parse(req.body);
+    const creds = await getStoredProviderCredentials().catch(() => ({ keys: {} as Record<string, string>, enabled: {}, models: {} as Record<string, string> }));
+    const result = await retrieveContext(query, { openai: creds.keys["openai"] }, topK);
+    res.json(result);
+  } catch (err) { next(err); }
+});
+
+// Ingest text/markdown/JSON/CSV directly as body
+api.post("/knowledge/ingest/text", requireApiPermission("settings_manage"), async (req, res, next) => {
+  try {
+    const { name, content, mime = "text/plain" } = z.object({
+      name: z.string().min(1).max(200),
+      content: z.string().min(1).max(2_000_000),
+      mime: z.string().optional(),
+    }).parse(req.body);
+    const creds = await getStoredProviderCredentials().catch(() => ({ keys: {} as Record<string, string>, enabled: {}, models: {} as Record<string, string> }));
+    const doc = await ingestDocument(name, content, mime, { openai: creds.keys["openai"] });
+    res.status(201).json({ document: doc });
+  } catch (err) { next(err); }
+});
+
+// Ingest file upload (multipart — uses raw body parsing)
+api.post("/knowledge/ingest/file", requireApiPermission("settings_manage"), async (req, res, next) => {
+  try {
+    // Express raw body is available as req.body (Buffer) when content-type is application/octet-stream
+    // or as parsed body for text/* types. We read it as text.
+    const name = String(req.headers["x-file-name"] ?? "upload.txt");
+    const mime = String(req.headers["content-type"] ?? "text/plain");
+    let content: string;
+    if (Buffer.isBuffer(req.body)) {
+      content = req.body.toString("utf8");
+    } else if (typeof req.body === "string") {
+      content = req.body;
+    } else {
+      content = JSON.stringify(req.body);
+    }
+    const creds = await getStoredProviderCredentials().catch(() => ({ keys: {} as Record<string, string>, enabled: {}, models: {} as Record<string, string> }));
+    const doc = await ingestDocument(name, content, mime, { openai: creds.keys["openai"] });
+    res.status(201).json({ document: doc });
+  } catch (err) { next(err); }
 });
 
 api.get("/grafana/health", async (_req, res) => {
