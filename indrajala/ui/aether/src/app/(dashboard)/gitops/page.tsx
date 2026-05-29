@@ -99,8 +99,7 @@ function AppRow({ app, connectorId }: { app: ArgoCDApp; connectorId: string }) {
       className="flex items-center gap-3 px-4 py-3 rounded-xl border bg-card/60 hover:bg-card transition-colors group"
     >
       <HealthIcon
-        className={`size-4 flex-shrink-0 ${isProgressing ? "animate-spin" : ""}`}
-        style={{ color: healthCfg.color }}
+        className={`size-4 flex-shrink-0 ${healthCfg.colorClass} ${isProgressing ? "animate-spin" : ""}`}
       />
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
