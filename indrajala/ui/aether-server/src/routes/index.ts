@@ -4888,6 +4888,43 @@ api.get("/metrics", async (_req, res) => {
       }
     } catch { /* skip */ }
 
+    // ── Quantum system metrics ──
+    try {
+      const _qCards = Array.from(_localCards.values());
+      if (_qCards.length > 0) {
+        let _qTotalAnomaly = 0, _qTotalEntropy = 0, _qEntangledPairs = 0;
+        const _qVecs: { id: string; psi: ReturnType<typeof amplitudeEncode> }[] = [];
+        for (const _qc of _qCards) {
+          const _qr = _analyseCard(_qc);
+          if (_qr) { _qTotalAnomaly += _qr.anomalyScore; _qTotalEntropy += _qr.uncertainty; }
+          const _vec = _cardToQuantumVec(_qc);
+          _qVecs.push({ id: _qc.id, psi: amplitudeEncode(_vec) });
+        }
+        // O(N²) entanglement pair count — only for small sets to keep Prometheus scrape fast
+        if (_qVecs.length <= 50) {
+          for (let _i = 0; _i < _qVecs.length; _i++) {
+            for (let _j = _i + 1; _j < _qVecs.length; _j++) {
+              const _F = fidelity(_qVecs[_i]!.psi, _qVecs[_j]!.psi);
+              if (_F > 0.7) _qEntangledPairs++;
+            }
+          }
+        }
+        g("indrajala_quantum_system_anomaly", "Quantum kernel anomaly score for the incident population [0-1]");
+        lines.push(`indrajala_quantum_system_anomaly ${(_qTotalAnomaly / _qCards.length).toFixed(4)}`);
+        g("indrajala_quantum_system_entropy", "Mean von Neumann entropy across active incidents [0-1]");
+        lines.push(`indrajala_quantum_system_entropy ${(_qTotalEntropy / _qCards.length).toFixed(4)}`);
+        g("indrajala_quantum_entangled_pairs_total", "Number of quantum-entangled incident pairs (fidelity > 0.7)");
+        lines.push(`indrajala_quantum_entangled_pairs_total ${_qEntangledPairs}`);
+      } else {
+        g("indrajala_quantum_system_anomaly", "Quantum kernel anomaly score for the incident population [0-1]");
+        lines.push("indrajala_quantum_system_anomaly 0");
+        g("indrajala_quantum_system_entropy", "Mean von Neumann entropy across active incidents [0-1]");
+        lines.push("indrajala_quantum_system_entropy 0");
+        g("indrajala_quantum_entangled_pairs_total", "Number of quantum-entangled incident pairs (fidelity > 0.7)");
+        lines.push("indrajala_quantum_entangled_pairs_total 0");
+      }
+    } catch { /* skip quantum metrics on error */ }
+
     const body = lines.join("\n") + "\n";
     _metricsCache = { body, ts: Date.now() };
     res.set("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
@@ -5058,6 +5095,85 @@ api.post("/quantum/search", async (req, res, next) => {
       grover_iterations: Math.round((Math.PI / 4) * Math.sqrt(searchItems.length)),
     });
   } catch (err) { next(err); }
+});
+
+/**
+ * GET /quantum/state
+ * Full live quantum state of the INDRAJĀLA system:
+ *   - per-card anomaly scores, classes, hypotheses
+ *   - quantum-entangled incident pairs (fidelity > 0.65)
+ *   - system-level anomaly aggregate + entropy
+ * Consumed by UI components for real-time quantum visualisation.
+ */
+api.get("/quantum/state", (_req, res) => {
+  try {
+    const allCards = Array.from(_localCards.values());
+    const cardResults: Array<{
+      id: string; title: string; severity: string; status: string;
+      quantumScore: number; quantumClass: string; quantumUncertainty: number;
+      quantumHypothesis: string; quantumConfidence: number;
+    }> = [];
+    const vecs: Array<{ id: string; psi: ReturnType<typeof amplitudeEncode> }> = [];
+
+    for (const c of allCards) {
+      const q = _analyseCard(c);
+      cardResults.push({
+        id: c.id, title: c.title, severity: c.severity, status: c.status,
+        quantumScore:       q?.anomalyScore        ?? 0,
+        quantumClass:       q?.anomalyClass        ?? "normal",
+        quantumUncertainty: q?.uncertainty         ?? 0,
+        quantumHypothesis:  q?.dominantHypothesis  ?? "normal_operations",
+        quantumConfidence:  q?.dominantProbability ?? 1,
+      });
+      const vec = _cardToQuantumVec(c);
+      vecs.push({ id: c.id, psi: amplitudeEncode(vec) });
+    }
+
+    // Sort cards by quantum anomaly score descending
+    cardResults.sort((a, b) => b.quantumScore - a.quantumScore);
+
+    // Compute quantum-entangled pairs (fidelity > 0.65 = meaningful Hilbert-space overlap)
+    const entangledPairs: Array<{ idA: string; idB: string; titleA: string; titleB: string; strength: number }> = [];
+    if (vecs.length <= 100) {
+      for (let i = 0; i < vecs.length; i++) {
+        for (let j = i + 1; j < vecs.length; j++) {
+          const F = fidelity(vecs[i]!.psi, vecs[j]!.psi);
+          if (F > 0.65) {
+            const A = allCards.find(c => c.id === vecs[i]!.id);
+            const B = allCards.find(c => c.id === vecs[j]!.id);
+            entangledPairs.push({
+              idA: vecs[i]!.id, idB: vecs[j]!.id,
+              titleA: A?.title ?? "", titleB: B?.title ?? "",
+              strength: parseFloat(F.toFixed(3)),
+            });
+          }
+        }
+      }
+      entangledPairs.sort((a, b) => b.strength - a.strength);
+    }
+
+    // System-level quantum aggregate
+    const systemAnomalyScore = cardResults.length > 0
+      ? cardResults.reduce((s, c) => s + c.quantumScore, 0) / cardResults.length
+      : 0;
+    const systemEntropy = cardResults.length > 0
+      ? cardResults.reduce((s, c) => s + c.quantumUncertainty, 0) / cardResults.length
+      : 0;
+
+    res.json({
+      systemAnomalyScore: parseFloat(systemAnomalyScore.toFixed(4)),
+      systemAnomalyClass: classifyAnomaly(systemAnomalyScore),
+      systemEntropy:      parseFloat(systemEntropy.toFixed(4)),
+      cardCount:          allCards.length,
+      entangledPairCount: entangledPairs.length,
+      cardScores:         cardResults,
+      entangledPairs:     entangledPairs.slice(0, 20),
+      coherenceTimeSecs:  Math.floor((Date.now() - _metricsCounters.startTime) / 1000),
+      timestamp:          new Date().toISOString(),
+    });
+  } catch (err) {
+    res.status(500).json({ error: String(err) });
+  }
 });
 
 api.get("/grafana/health", async (_req, res) => {
