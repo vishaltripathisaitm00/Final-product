@@ -1312,8 +1312,9 @@ api.post("/ai-engine/custom-providers", requireApiPermission("settings_manage"),
 
 api.patch("/ai-engine/custom-providers/:id/enabled", requireApiPermission("settings_manage"), async (req, res, next) => {
   try {
+    const id = req.params.id ?? "";
     const { enabled } = z.object({ enabled: z.boolean() }).parse(req.body);
-    res.json(await setCustomProviderEnabled(req.params.id, enabled));
+    res.json(await setCustomProviderEnabled(id, enabled));
   } catch (err) {
     next(err);
   }
@@ -1321,7 +1322,8 @@ api.patch("/ai-engine/custom-providers/:id/enabled", requireApiPermission("setti
 
 api.delete("/ai-engine/custom-providers/:id", requireApiPermission("settings_manage"), async (req, res, next) => {
   try {
-    await deleteCustomProvider(req.params.id);
+    const id = req.params.id ?? "";
+    await deleteCustomProvider(id);
     res.json({ ok: true });
   } catch (err) {
     next(err);
@@ -1330,8 +1332,9 @@ api.delete("/ai-engine/custom-providers/:id", requireApiPermission("settings_man
 
 api.post("/ai-engine/custom-providers/:id/test", requireApiPermission("settings_manage"), async (req, res, next) => {
   try {
+    const id = req.params.id ?? "";
     const { phase } = z.object({ phase: z.enum(["see", "predict", "heal"]).default("see") }).parse(req.body);
-    res.json(await testCustomProvider(req.params.id, phase));
+    res.json(await testCustomProvider(id, phase));
   } catch (err) {
     next(err);
   }

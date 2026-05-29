@@ -1121,6 +1121,7 @@ export async function upsertCustomProvider(data: {
     const entry: StoredCustomProvider = idx >= 0
       ? {
         ...existing[idx],
+        id,
         label,
         endpoint,
         ...(data.apiKey?.trim() ? { apiKey: data.apiKey.trim() } : {}),
@@ -1148,7 +1149,7 @@ export async function setCustomProviderEnabled(id: string, enabled: boolean): Pr
     const existing = config.customProviders ?? [];
     const idx = existing.findIndex((cp) => cp.id === cleanId);
     if (idx < 0) throw new AiEngineRequestError(404, `Custom provider '${cleanId}' not found.`);
-    const entry = { ...existing[idx], enabled };
+    const entry: StoredCustomProvider = { ...existing[idx], id: cleanId, enabled };
     const next: StoredAiConfig = { ...config, customProviders: existing.map((cp, i) => (i === idx ? entry : cp)) };
     return { next, value: customProviderStatus(entry) };
   });
