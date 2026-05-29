@@ -3,6 +3,27 @@ import { gunzipSync } from "node:zlib";
 import type { RequestHandler } from "express";
 import { z } from "zod";
 import {
+  bootstrap as grafanaBootstrap,
+  provisionDashboard,
+  ensurePrometheusDatasource,
+  ensureLokiDatasource,
+  resetBootstrap,
+} from "../grafanaProvisioner.js";
+import {
+  listConnectors_devops,
+  getConnector,
+  registerConnector,
+  removeConnector,
+  healthCheckConnector,
+  executeAction as devopsAction,
+  getArgoCDApps,
+  getJenkinsPipelines,
+  getSonarProjects,
+  getVaultSecrets,
+  type DevOpsKind,
+} from "../devopsConnectors.js";
+import { initDevOpsOrchestrator, devopsOrchestratorStatus } from "../devopsOrchestrator.js";
+import {
   askOracle,
   askOracleStream,
   createCustomRole,
