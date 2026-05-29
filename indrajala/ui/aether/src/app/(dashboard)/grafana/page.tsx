@@ -63,37 +63,18 @@ export default function GrafanaPage() {
     }
   }, [cfg.data?.url]);
 
-  // Active probe — also catches CORS-blocked HEAD with a fallback img-pixel trick
+  // Active probe — checks via BFF proxy (same-origin, reliable result)
   React.useEffect(() => {
     let alive = true;
     let stop = false;
 
     const probe = async () => {
-      // Strategy 1: HEAD with no-cors (works for healthy local Grafana)
       try {
-        await fetch(`${url.replace(/\/$/, "")}/api/health`, {
+        const r = await fetch(`/api/v1/grafana/health`, {
           method: "GET",
-          mode: "no-cors",
           cache: "no-store",
         });
-        // no-cors swallows real status, so we treat a non-throw as "reachable"
-        if (alive) setReachable("ok");
-        return;
-      } catch {
-        /* fall through */
-      }
-
-      // Strategy 2: image pixel probe — survives CORS but not DNS / connection refused
-      try {
-        await new Promise<void>((resolve, reject) => {
-          const img = new Image();
-          const t = setTimeout(() => reject(new Error("timeout")), 3500);
-          img.onload = () => { clearTimeout(t); resolve(); };
-          img.onerror = () => { clearTimeout(t); resolve(); }; // any TCP response = "alive"
-          img.src = `${url.replace(/\/$/, "")}/public/img/grafana_icon.svg?_=${Date.now()}`;
-          setTimeout(reject, 3500);
-        });
-        if (alive) setReachable("ok");
+        if (alive) setReachable(r.ok || r.status < 500 ? "ok" : "down");
       } catch {
         if (alive) setReachable("down");
       }
@@ -103,7 +84,7 @@ export default function GrafanaPage() {
     probe();
     const i = setInterval(() => { if (!stop) probe(); }, 8_000);
     return () => { alive = false; stop = true; clearInterval(i); };
-  }, [url, reloadKey]);
+  }, [reloadKey]);
 
   // Auto-retry countdown when down
   React.useEffect(() => {
@@ -225,7 +206,7 @@ export default function GrafanaPage() {
           <CardContent className="p-0 h-full relative">
             <iframe
               key={reloadKey}
-              src={url}
+              src={`/api/v1/grafana/`}
               className="w-full h-full border-0 bg-background"
               title="Grafana"
               referrerPolicy="no-referrer-when-downgrade"
