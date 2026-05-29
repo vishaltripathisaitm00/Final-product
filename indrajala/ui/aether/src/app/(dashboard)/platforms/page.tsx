@@ -824,7 +824,9 @@ export default function PlatformsPage() {
     // Register as DevOps connector if it's a DevOps category platform
     const DEVOPS_KINDS = new Set([
       "argocd", "flux", "jenkins", "gitlab", "github", "circleci",
-      "tekton", "spinnaker", "sonarqube", "trivy", "harbor", "vault",
+      "tekton", "spinnaker", "azure-devops", "aws-codepipeline", "gcp-cloudbuild",
+      "drone", "dagger", "crossplane", "backstage",
+      "sonarqube", "trivy", "harbor", "vault",
     ]);
     if (DEVOPS_KINDS.has(activeKind.id)) {
       fetch("/api/v1/devops/connectors", {

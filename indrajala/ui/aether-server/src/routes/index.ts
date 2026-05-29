@@ -4070,13 +4070,15 @@ api.post("/devops/connectors", requireApiPermission("platforms_manage"), async (
     await healthCheckConnector(connector.id).catch(() => null);
     const c = listConnectors_devops().find((x) => x.id === connector.id)!;
     // Auto-provision Grafana datasource for observability connectors
-    if (body.kind === "prometheus") {
+    // (prometheus / loki are not in DevOpsKind but may arrive via platforms route)
+    const _k = String(body.kind);
+    if (_k === "prometheus") {
       await ensurePrometheusDatasource(body.url, body.name).catch(() => null);
     }
-    if (body.kind === "loki") {
+    if (_k === "loki") {
       await ensureLokiDatasource(body.url, body.name).catch(() => null);
     }
-    orchBroadcast({ type: "pipeline", message: `[DEVOPS] Connected ${body.kind.toUpperCase()} connector: ${body.name}` });
+    orchBroadcast({ type: "pipeline" as const, message: `[DEVOPS] Connected ${body.kind.toUpperCase()} connector: ${body.name}` });
     res.status(201).json({ ...c, token: c.token ? "***" : undefined, password: c.password ? "***" : undefined });
   } catch (err) { next(err); }
 });

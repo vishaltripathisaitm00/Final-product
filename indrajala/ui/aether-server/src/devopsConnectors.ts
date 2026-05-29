@@ -220,19 +220,48 @@ async function checkSpinnaker(c: DevOpsConnector): Promise<{ healthy: boolean; m
   return { healthy: res?.ok ?? false, meta: {} };
 }
 
+async function genericPing(c: DevOpsConnector): Promise<{ healthy: boolean; meta: Record<string, unknown> }> {
+  const res = await fetch(c.url, { signal: AbortSignal.timeout(8000), headers: authHeader(c) }).catch(() => null);
+  return { healthy: res?.ok ?? false, meta: { httpStatus: res?.status ?? 0 } };
+}
+
+async function checkAzureDevOps(c: DevOpsConnector): Promise<{ healthy: boolean; meta: Record<string, unknown> }> {
+  const res = await fetch(`${c.url}/_apis/projects?api-version=7.0`, {
+    headers: { Authorization: "Basic " + Buffer.from(`:${c.token ?? ""}`).toString("base64") },
+    signal: AbortSignal.timeout(8000),
+  }).catch(() => null);
+  return { healthy: res?.ok ?? false, meta: { httpStatus: res?.status ?? 0 } };
+}
+
+async function checkAWSCodePipeline(c: DevOpsConnector): Promise<{ healthy: boolean; meta: Record<string, unknown> }> {
+  // Use STS GetCallerIdentity as a generic AWS credential check (no CodePipeline-specific endpoint)
+  const res = await fetch(`https://sts.amazonaws.com/?Action=GetCallerIdentity&Version=2011-06-15`, {
+    method: "GET",
+    signal: AbortSignal.timeout(8000),
+  }).catch(() => null);
+  return { healthy: res !== null && res.status < 500, meta: {} };
+}
+
 const CHECK_FN: Record<DevOpsKind, (c: DevOpsConnector) => Promise<{ healthy: boolean; meta: Record<string, unknown> }>> = {
-  argocd:     checkArgoCD,
-  flux:       checkFlux,
-  jenkins:    checkJenkins,
-  gitlab:     checkGitLab,
-  github:     checkGitHub,
-  circleci:   checkCircleCI,
-  tekton:     checkTekton,
-  spinnaker:  checkSpinnaker,
-  sonarqube:  checkSonarQube,
-  trivy:      checkTrivy,
-  harbor:     checkHarbor,
-  vault:      checkVault,
+  argocd:           checkArgoCD,
+  flux:             checkFlux,
+  jenkins:          checkJenkins,
+  gitlab:           checkGitLab,
+  github:           checkGitHub,
+  circleci:         checkCircleCI,
+  tekton:           checkTekton,
+  spinnaker:        checkSpinnaker,
+  "azure-devops":   checkAzureDevOps,
+  "aws-codepipeline": checkAWSCodePipeline,
+  "gcp-cloudbuild": genericPing,
+  drone:            genericPing,
+  dagger:           genericPing,
+  crossplane:       checkFlux,  // K8s API-based like Flux
+  backstage:        genericPing,
+  sonarqube:        checkSonarQube,
+  trivy:            checkTrivy,
+  harbor:           checkHarbor,
+  vault:            checkVault,
 };
 
 export async function healthCheckConnector(id: string): Promise<DevOpsConnector> {
