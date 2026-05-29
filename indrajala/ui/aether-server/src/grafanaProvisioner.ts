@@ -61,12 +61,10 @@ export async function ensureFolder(): Promise<string | null> {
 export async function ensureInfinityDatasource(bffUrl: string): Promise<string | null> {
   if (_state.infinityUid) return _state.infinityUid;
   const uid = "indrajala-backend";
-  const existing = await gfetch("/api/datasources/name/Indrajāla%20Backend").catch(() => null);
-  if (existing?.ok) {
-    const d = (await existing.json()) as { uid: string };
-    _state.infinityUid = d.uid;
-    return d.uid;
-  }
+
+  // Always delete and recreate — ensures stale port references (8443) are purged
+  await gfetch(`/api/datasources/uid/${uid}`, "DELETE").catch(() => null);
+
   const body = {
     uid,
     name: "Indrajāla Backend",
@@ -75,7 +73,8 @@ export async function ensureInfinityDatasource(bffUrl: string): Promise<string |
     isDefault: false,
     jsonData: {
       global_queries: [],
-      allowed_hosts: [bffUrl],
+      // Whitelist only the BFF — prevents Infinity from querying arbitrary hosts
+      allowed_hosts: [bffUrl.replace(/\/$/, "")],
     },
   };
   const res = await gfetch("/api/datasources", "POST", body).catch(() => null);

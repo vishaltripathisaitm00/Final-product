@@ -779,26 +779,46 @@ start_grafana() {
     warn "Grafana didn't become healthy in 30s — UI iframe will keep retrying"
   else
     ok "Grafana healthy on :$GRAFANA_PORT (anonymous Editor enabled, iframe embedding allowed)"
-    # Auto-provision Indrajāla folder + Infinity datasource via Grafana API
+    # ── Metrics Console auto-provisioning ──────────────────────────────
     _prov_url="http://127.0.0.1:$GRAFANA_PORT"
-    # Create "Indrajāla" folder
+    _gauth="admin:admin"
+
+    # 1. Purge stale "indrajala-backend" datasource (may point to wrong port)
+    curl -sf -X DELETE "$_prov_url/api/datasources/uid/indrajala-backend" \
+      -u "$_gauth" >/dev/null 2>&1 || true
+
+    # 2. Delete the entire Indrajāla folder so stale dashboards with wrong
+    #    host:8443 URLs are removed — new dashboards are auto-created fresh
+    _folder_id="$(curl -sf "$_prov_url/api/folders/indrajala" -u "$_gauth" 2>/dev/null | grep -o '"id":[0-9]*' | head -1 | tr -d '"id:')"
+    if [ -n "$_folder_id" ]; then
+      curl -sf -X DELETE "$_prov_url/api/folders/indrajala" \
+        -u "$_gauth" >/dev/null 2>&1 || true
+    fi
+
+    # 3. Create "Indrajāla" folder
     curl -sf -X POST "$_prov_url/api/folders" \
       -H "Content-Type: application/json" \
-      -u admin:admin \
+      -u "$_gauth" \
       -d '{"uid":"indrajala","title":"Indrajāla"}' >/dev/null 2>&1 || true
-    # Create Infinity datasource pointing to AETHER BFF
+
+    # 4. Create Infinity datasource → AETHER BFF on port 4317
+    #    allowed_hosts whitelists the BFF so Infinity will proxy requests there
     curl -sf -X POST "$_prov_url/api/datasources" \
       -H "Content-Type: application/json" \
-      -u admin:admin \
+      -u "$_gauth" \
       -d '{
         "uid":"indrajala-backend",
         "name":"Indrajāla Backend",
         "type":"yesoreyeram-infinity-datasource",
         "access":"proxy",
         "isDefault":false,
-        "jsonData":{"allowed_hosts":["http://host.docker.internal:4317"]}
+        "jsonData":{
+          "allowed_hosts":["http://host.docker.internal:4317"],
+          "global_queries":[]
+        }
       }' >/dev/null 2>&1 || true
-    ok "Metrics Console provisioned — Indrajāla folder + backend datasource ready"
+
+    ok "Metrics Console provisioned — folder + backend datasource on :4317 ready"
   fi
   record_port grafana "$GRAFANA_PORT"
 }
