@@ -24,6 +24,10 @@ import {
   Lock,
   KanbanSquare,
   SlidersHorizontal,
+  GitBranch,
+  GitMerge,
+  ShieldAlert,
+  Rocket,
 } from "lucide-react";
 
 import { Logo } from "@/components/logo";
@@ -71,6 +75,15 @@ const navData = {
       items: [
         { title: "Platforms", url: "/platforms", icon: Server },
         { title: "Grafana Controller", url: "/grafana", icon: LineChart },
+      ],
+    },
+    {
+      label: "DevOps Automation",
+      items: [
+        { title: "Pipelines", url: "/pipelines", icon: GitBranch },
+        { title: "GitOps", url: "/gitops", icon: GitMerge },
+        { title: "Security Gates", url: "/security-gates", icon: ShieldAlert },
+        { title: "Deployments", url: "/deployments", icon: Rocket },
       ],
     },
     {

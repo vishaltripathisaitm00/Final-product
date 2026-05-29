@@ -2,7 +2,19 @@
    Each connector is registered with minimal credentials (URL + token/user).
    The store is in-memory; credentials are never persisted to disk. */
 
-export type DevOpsKind = "argocd" | "jenkins" | "sonarqube" | "vault" | "gitlab" | "harbor" | "trivy";
+export type DevOpsKind =
+  | "argocd"       // GitOps CD
+  | "flux"         // GitOps CD (Flux v2)
+  | "jenkins"      // CI
+  | "gitlab"       // SCM + CI
+  | "github"       // SCM + GitHub Actions
+  | "circleci"     // CI
+  | "tekton"       // Cloud-native CI
+  | "spinnaker"    // Multi-cloud CD
+  | "sonarqube"    // Code quality
+  | "trivy"        // CVE scanner
+  | "harbor"       // Container registry
+  | "vault";       // Secrets management
 
 export interface DevOpsConnector {
   id: string;
@@ -155,14 +167,65 @@ async function checkTrivy(c: DevOpsConnector): Promise<{ healthy: boolean; meta:
   return { healthy: res?.ok ?? false, meta: {} };
 }
 
+async function checkGitHub(c: DevOpsConnector): Promise<{ healthy: boolean; meta: Record<string, unknown> }> {
+  const base = c.url || "https://api.github.com";
+  const res = await fetch(`${base}/user`, {
+    headers: { Authorization: `Bearer ${c.token ?? ""}`, "X-GitHub-Api-Version": "2022-11-28" },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) return { healthy: false, meta: { httpStatus: res.status } };
+  const data = (await res.json()) as { login: string };
+  return { healthy: true, meta: { login: data.login } };
+}
+
+async function checkCircleCI(c: DevOpsConnector): Promise<{ healthy: boolean; meta: Record<string, unknown> }> {
+  const res = await fetch(`${c.url}/api/v2/me`, {
+    headers: { "Circle-Token": c.token ?? "" },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) return { healthy: false, meta: { httpStatus: res.status } };
+  const data = (await res.json()) as { name?: string };
+  return { healthy: true, meta: { name: data.name } };
+}
+
+async function checkFlux(c: DevOpsConnector): Promise<{ healthy: boolean; meta: Record<string, unknown> }> {
+  // Flux exposes a Prometheus metrics endpoint; health can be inferred from K8s APIs
+  // For simplicity, call the Kubernetes API if token + server URL provided
+  const res = await fetch(`${c.url}/api/v1/namespaces/flux-system/pods`, {
+    headers: { Authorization: `Bearer ${c.token ?? ""}` },
+    signal: AbortSignal.timeout(8000),
+  }).catch(() => null);
+  return { healthy: res?.ok ?? false, meta: { httpStatus: res?.status ?? 0 } };
+}
+
+async function checkTekton(c: DevOpsConnector): Promise<{ healthy: boolean; meta: Record<string, unknown> }> {
+  const res = await fetch(`${c.url}/apis/tekton.dev/v1/namespaces/default/pipelineruns?limit=5`, {
+    headers: { Authorization: `Bearer ${c.token ?? ""}` },
+    signal: AbortSignal.timeout(8000),
+  }).catch(() => null);
+  return { healthy: res?.ok ?? false, meta: {} };
+}
+
+async function checkSpinnaker(c: DevOpsConnector): Promise<{ healthy: boolean; meta: Record<string, unknown> }> {
+  const res = await fetch(`${c.url}/gate/health`, {
+    signal: AbortSignal.timeout(8000),
+  }).catch(() => null);
+  return { healthy: res?.ok ?? false, meta: {} };
+}
+
 const CHECK_FN: Record<DevOpsKind, (c: DevOpsConnector) => Promise<{ healthy: boolean; meta: Record<string, unknown> }>> = {
   argocd:     checkArgoCD,
+  flux:       checkFlux,
   jenkins:    checkJenkins,
-  sonarqube:  checkSonarQube,
-  vault:      checkVault,
   gitlab:     checkGitLab,
-  harbor:     checkHarbor,
+  github:     checkGitHub,
+  circleci:   checkCircleCI,
+  tekton:     checkTekton,
+  spinnaker:  checkSpinnaker,
+  sonarqube:  checkSonarQube,
   trivy:      checkTrivy,
+  harbor:     checkHarbor,
+  vault:      checkVault,
 };
 
 export async function healthCheckConnector(id: string): Promise<DevOpsConnector> {
