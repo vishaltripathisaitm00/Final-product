@@ -1130,9 +1130,9 @@ api.get("/models/endpoints", async (_req, res, next) => {
         endpoint_url: p.provider === "groq" ? "https://api.groq.com/openai/v1"
           : p.provider === "cerebras" ? "https://api.cerebras.ai/v1"
           : p.provider === "sambanova" ? "https://api.sambanova.ai/v1"
-          : p.provider === "ollama" ? "http://localhost:11434/v1"
+          : (p.provider as string) === "ollama" ? "http://localhost:11434/v1"
           : `https://api.${p.provider}.com/v1`,
-        privacy_level: p.provider === "ollama" ? "local" : "cloud",
+        privacy_level: (p.provider as string) === "ollama" ? "local" : "cloud",
         enabled: p.enabled,
       }));
     res.json({ endpoints });
