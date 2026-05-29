@@ -1155,8 +1155,8 @@ function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {
   );
 }
 
-/* Single message rendering */
-function Message({
+/* Single message rendering — memoised so only the streaming message re-renders */
+const Message = React.memo(function Message({
   message,
   onRegenerate,
 }: {
