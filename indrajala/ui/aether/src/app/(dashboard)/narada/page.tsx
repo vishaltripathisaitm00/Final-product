@@ -818,7 +818,7 @@ export default function NaradaPage() {
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="sm" className="gap-1.5 -ml-2 hover:bg-muted/40">
                     <Sparkles className="size-3.5 text-primary animate-pulse" />
-                    <span className="text-xs font-mono font-medium">{selectedModel}</span>
+                    <span className="text-xs font-mono font-medium">{_modelLabel(selectedModel)}</span>
                     <ChevronDown className="size-3 text-muted-foreground" />
                   </Button>
                 </DropdownMenuTrigger>
@@ -827,155 +827,173 @@ export default function NaradaPage() {
                   <DropdownMenuItem onClick={() => setSelectedModel("auto")} className="gap-2">
                     <Sparkles className="size-3.5 text-primary" />
                     <div>
-                      <p className="text-xs font-medium">auto · Dynamic Routing</p>
-                      <p className="text-[10px] text-muted-foreground">Selects best-fit model automatically</p>
+                      <p className="text-xs font-medium">Dynamic Routing</p>
+                      <p className="text-[10px] text-muted-foreground">Selects best-fit engine automatically</p>
                     </div>
                   </DropdownMenuItem>
 
-                  {/* OpenAI Catalog */}
-                  {vaultEnabled["openai"] && (
+                  {/* Tier I — Rapid Response */}
+                  {(vaultEnabled["openai"] || vaultEnabled["anthropic"] || vaultEnabled["google"] || vaultEnabled["groq"] || vaultEnabled["cerebras"]) && (
                     <>
                       <DropdownMenuSeparator />
-                      <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">OpenAI Vault</DropdownMenuLabel>
-                      {["gpt-4o", "gpt-4o-mini", "o1-preview", "o1-mini"].map((m) => (
-                        <DropdownMenuItem key={m} onClick={() => setSelectedModel(m)} className="gap-2">
+                      <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Tier I — Rapid Response</DropdownMenuLabel>
+                      {vaultEnabled["openai"] && (
+                        <DropdownMenuItem onClick={() => setSelectedModel("gpt-4o-mini")} className="gap-2">
                           <Cpu className="size-3.5 text-blue-400" />
-                          <span className="text-xs font-mono">{m}</span>
+                          <span className="text-xs font-mono">{_modelLabel("gpt-4o-mini")}</span>
                         </DropdownMenuItem>
-                      ))}
-                    </>
-                  )}
-
-                  {/* Anthropic Catalog */}
-                  {vaultEnabled["anthropic"] && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Anthropic Vault</DropdownMenuLabel>
-                      {["claude-3-5-sonnet-latest", "claude-3-5-haiku-latest", "claude-3-opus-20240229"].map((m) => (
-                        <DropdownMenuItem key={m} onClick={() => setSelectedModel(m)} className="gap-2">
+                      )}
+                      {vaultEnabled["anthropic"] && (
+                        <DropdownMenuItem onClick={() => setSelectedModel("claude-3-5-haiku-latest")} className="gap-2">
                           <Cpu className="size-3.5 text-orange-400" />
-                          <span className="text-xs font-mono">{m}</span>
+                          <span className="text-xs font-mono">{_modelLabel("claude-3-5-haiku-latest")}</span>
                         </DropdownMenuItem>
-                      ))}
-                    </>
-                  )}
-
-                  {/* Google Gemini Catalog */}
-                  {vaultEnabled["google"] && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Google Gemini Vault</DropdownMenuLabel>
-                      {["gemini-1.5-pro", "gemini-1.5-flash", "gemini-2.0-flash-exp"].map((m) => (
-                        <DropdownMenuItem key={m} onClick={() => setSelectedModel(m)} className="gap-2">
+                      )}
+                      {vaultEnabled["google"] && (
+                        <DropdownMenuItem onClick={() => setSelectedModel("gemini-1.5-flash")} className="gap-2">
                           <Cpu className="size-3.5 text-violet-400" />
-                          <span className="text-xs font-mono">{m}</span>
+                          <span className="text-xs font-mono">{_modelLabel("gemini-1.5-flash")}</span>
                         </DropdownMenuItem>
-                      ))}
+                      )}
+                      {vaultEnabled["groq"] && (
+                        <DropdownMenuItem onClick={() => setSelectedModel("llama3-70b-8192")} className="gap-2">
+                          <Cpu className="size-3.5 text-emerald-400" />
+                          <span className="text-xs font-mono">{_modelLabel("llama3-70b-8192")}</span>
+                        </DropdownMenuItem>
+                      )}
+                      {vaultEnabled["cerebras"] && (
+                        <DropdownMenuItem onClick={() => setSelectedModel("llama3.1-8b")} className="gap-2">
+                          <Cpu className="size-3.5 text-orange-400" />
+                          <span className="text-xs font-mono">{_modelLabel("llama3.1-8b")}</span>
+                        </DropdownMenuItem>
+                      )}
                     </>
                   )}
 
-                  {/* Groq Catalog */}
-                  {vaultEnabled["groq"] && (
+                  {/* Tier II — Deep Synthesis */}
+                  {(vaultEnabled["openai"] || vaultEnabled["anthropic"] || vaultEnabled["google"] || vaultEnabled["groq"] || vaultEnabled["cerebras"] || vaultEnabled["sambanova"]) && (
                     <>
                       <DropdownMenuSeparator />
-                      <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Groq LPU Vault</DropdownMenuLabel>
-                      {["llama-3.3-70b-versatile", "llama-3.1-70b-versatile", "llama3-70b-8192", "mixtral-8x7b-32768", "gemma2-9b-it"].map((m) => (
+                      <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Tier II — Deep Synthesis</DropdownMenuLabel>
+                      {vaultEnabled["openai"] && (
+                        <DropdownMenuItem onClick={() => setSelectedModel("gpt-4o")} className="gap-2">
+                          <Cpu className="size-3.5 text-blue-400" />
+                          <span className="text-xs font-mono">{_modelLabel("gpt-4o")}</span>
+                        </DropdownMenuItem>
+                      )}
+                      {vaultEnabled["anthropic"] && (
+                        <DropdownMenuItem onClick={() => setSelectedModel("claude-3-5-sonnet-latest")} className="gap-2">
+                          <Cpu className="size-3.5 text-orange-400" />
+                          <span className="text-xs font-mono">{_modelLabel("claude-3-5-sonnet-latest")}</span>
+                        </DropdownMenuItem>
+                      )}
+                      {vaultEnabled["google"] && (
+                        <DropdownMenuItem onClick={() => setSelectedModel("gemini-1.5-pro")} className="gap-2">
+                          <Cpu className="size-3.5 text-violet-400" />
+                          <span className="text-xs font-mono">{_modelLabel("gemini-1.5-pro")}</span>
+                        </DropdownMenuItem>
+                      )}
+                      {vaultEnabled["groq"] && ["llama-3.3-70b-versatile", "llama-3.1-70b-versatile", "mixtral-8x7b-32768"].map((m) => (
                         <DropdownMenuItem key={m} onClick={() => setSelectedModel(m)} className="gap-2">
                           <Cpu className="size-3.5 text-emerald-400" />
-                          <span className="text-xs font-mono">{m}</span>
+                          <span className="text-xs font-mono">{_modelLabel(m)}</span>
                         </DropdownMenuItem>
                       ))}
-                    </>
-                  )}
-
-                  {/* Cerebras Catalog */}
-                  {vaultEnabled["cerebras"] && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Cerebras Wafer-Scale</DropdownMenuLabel>
-                      {["llama-3.3-70b", "llama3.1-70b", "llama3.1-8b"].map((m) => (
-                        <DropdownMenuItem key={m} onClick={() => setSelectedModel(m)} className="gap-2">
+                      {vaultEnabled["cerebras"] && (
+                        <DropdownMenuItem onClick={() => setSelectedModel("llama-3.3-70b")} className="gap-2">
                           <Cpu className="size-3.5 text-orange-400" />
-                          <span className="text-xs font-mono">{m}</span>
+                          <span className="text-xs font-mono">{_modelLabel("llama-3.3-70b")}</span>
                         </DropdownMenuItem>
-                      ))}
-                    </>
-                  )}
-
-                  {/* SambaNova Catalog */}
-                  {vaultEnabled["sambanova"] && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">SambaNova RDU</DropdownMenuLabel>
-                      {[
-                        "Meta-Llama-3.1-405B-Instruct",
-                        "Meta-Llama-3.1-70B-Instruct",
-                        "Meta-Llama-3.1-8B-Instruct",
-                        "Meta-Llama-3.2-3B-Instruct",
-                      ].map((m) => (
+                      )}
+                      {vaultEnabled["sambanova"] && ["Meta-Llama-3.1-70B-Instruct", "Meta-Llama-3.1-8B-Instruct", "Meta-Llama-3.2-3B-Instruct"].map((m) => (
                         <DropdownMenuItem key={m} onClick={() => setSelectedModel(m)} className="gap-2">
                           <Cpu className="size-3.5 text-rose-400" />
-                          <span className="text-xs font-mono">{m}</span>
+                          <span className="text-xs font-mono">{_modelLabel(m)}</span>
                         </DropdownMenuItem>
                       ))}
-                    </>
-                  )}
-
-                  {/* OpenRouter Catalog */}
-                  {vaultEnabled["openrouter"] && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">OpenRouter Gateway</DropdownMenuLabel>
-                      {[
-                        "deepseek/deepseek-r1:free",
-                        "meta-llama/llama-3.3-70b-instruct:free",
-                        "google/gemini-2.0-flash-exp:free",
-                        "mistralai/mistral-7b-instruct:free",
-                      ].map((m) => (
+                      {vaultEnabled["openrouter"] && ["meta-llama/llama-3.3-70b-instruct:free", "google/gemini-2.0-flash-exp:free", "mistralai/mistral-7b-instruct:free"].map((m) => (
                         <DropdownMenuItem key={m} onClick={() => setSelectedModel(m)} className="gap-2">
                           <Cpu className="size-3.5 text-teal-400" />
-                          <span className="text-xs font-mono">{m}</span>
+                          <span className="text-xs font-mono">{_modelLabel(m)}</span>
                         </DropdownMenuItem>
                       ))}
                     </>
                   )}
 
-                  {/* Ollama Local */}
+                  {/* Tier III — Supreme Reasoning */}
+                  {(vaultEnabled["openai"] || vaultEnabled["anthropic"] || vaultEnabled["google"] || vaultEnabled["sambanova"] || vaultEnabled["openrouter"]) && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Tier III — Supreme Reasoning</DropdownMenuLabel>
+                      {vaultEnabled["openai"] && ["o1-preview", "o1-mini"].map((m) => (
+                        <DropdownMenuItem key={m} onClick={() => setSelectedModel(m)} className="gap-2">
+                          <Cpu className="size-3.5 text-blue-400" />
+                          <span className="text-xs font-mono">{_modelLabel(m)}</span>
+                        </DropdownMenuItem>
+                      ))}
+                      {vaultEnabled["anthropic"] && (
+                        <DropdownMenuItem onClick={() => setSelectedModel("claude-3-opus-20240229")} className="gap-2">
+                          <Cpu className="size-3.5 text-orange-400" />
+                          <span className="text-xs font-mono">{_modelLabel("claude-3-opus-20240229")}</span>
+                        </DropdownMenuItem>
+                      )}
+                      {vaultEnabled["google"] && (
+                        <DropdownMenuItem onClick={() => setSelectedModel("gemini-2.0-flash-exp")} className="gap-2">
+                          <Cpu className="size-3.5 text-violet-400" />
+                          <span className="text-xs font-mono">{_modelLabel("gemini-2.0-flash-exp")}</span>
+                        </DropdownMenuItem>
+                      )}
+                      {vaultEnabled["sambanova"] && (
+                        <DropdownMenuItem onClick={() => setSelectedModel("Meta-Llama-3.1-405B-Instruct")} className="gap-2">
+                          <Cpu className="size-3.5 text-rose-400" />
+                          <span className="text-xs font-mono">{_modelLabel("Meta-Llama-3.1-405B-Instruct")}</span>
+                        </DropdownMenuItem>
+                      )}
+                      {vaultEnabled["openrouter"] && (
+                        <DropdownMenuItem onClick={() => setSelectedModel("deepseek/deepseek-r1:free")} className="gap-2">
+                          <Cpu className="size-3.5 text-teal-400" />
+                          <span className="text-xs font-mono">{_modelLabel("deepseek/deepseek-r1:free")}</span>
+                        </DropdownMenuItem>
+                      )}
+                    </>
+                  )}
+
+                  {/* Local Inference */}
                   <DropdownMenuSeparator />
-                  <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Local/Server</DropdownMenuLabel>
+                  <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Local · On-Device</DropdownMenuLabel>
                   <DropdownMenuItem onClick={() => setSelectedModel("llama3")} className="gap-2">
                     <Cpu className="size-3.5 text-muted-foreground" />
-                    <span className="text-xs font-mono">Ollama Local (llama3)</span>
+                    <span className="text-xs font-mono">{_modelLabel("llama3")}</span>
                   </DropdownMenuItem>
 
-                  {/* Neural Engine Agentic Modes */}
+                  {/* Neural Agentic Modes */}
                   <DropdownMenuSeparator />
                   <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Neural Agentic Swarm</DropdownMenuLabel>
                   <DropdownMenuItem onClick={() => setSelectedModel("neural-react")} className="gap-2">
                     <Sparkles className="size-3.5 text-violet-400 animate-pulse" />
                     <div>
-                      <p className="text-xs font-mono">neural-react (Phase 2)</p>
+                      <p className="text-xs font-mono">{_modelLabel("neural-react")} (Phase 2)</p>
                       <p className="text-[10px] text-muted-foreground">Autonomous ReAct Agent solver</p>
                     </div>
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => setSelectedModel("neural-reason")} className="gap-2">
                     <Sparkles className="size-3.5 text-indigo-400 animate-pulse" />
                     <div>
-                      <p className="text-xs font-mono">neural-reason (Phase 3)</p>
+                      <p className="text-xs font-mono">{_modelLabel("neural-reason")} (Phase 3)</p>
                       <p className="text-[10px] text-muted-foreground">Meta-Reasoning strategy solver</p>
                     </div>
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => setSelectedModel("neural-society")} className="gap-2">
                     <Sparkles className="size-3.5 text-pink-400 animate-pulse" />
                     <div>
-                      <p className="text-xs font-mono">neural-society (Phase 4)</p>
+                      <p className="text-xs font-mono">{_modelLabel("neural-society")} (Phase 4)</p>
                       <p className="text-[10px] text-muted-foreground">Multi-Agent swarm debate</p>
                     </div>
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => setSelectedModel("neural-self-heal")} className="gap-2">
                     <Sparkles className="size-3.5 text-red-400 animate-pulse" />
                     <div>
-                      <p className="text-xs font-mono">neural-self-heal (Phase 5)</p>
+                      <p className="text-xs font-mono">{_modelLabel("neural-self-heal")} (Phase 5)</p>
                       <p className="text-[10px] text-muted-foreground">Autonomous SRE remediation plan</p>
                     </div>
                   </DropdownMenuItem>
