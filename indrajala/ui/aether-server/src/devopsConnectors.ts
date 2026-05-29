@@ -1,0 +1,297 @@
+/* DevOps connector store — ArgoCD, Jenkins, SonarQube, HashiCorp Vault, GitLab CI.
+   Each connector is registered with minimal credentials (URL + token/user).
+   The store is in-memory; credentials are never persisted to disk. */
+
+export type DevOpsKind = "argocd" | "jenkins" | "sonarqube" | "vault" | "gitlab" | "harbor" | "trivy";
+
+export interface DevOpsConnector {
+  id: string;
+  kind: DevOpsKind;
+  name: string;
+  url: string;
+  token?: string;
+  username?: string;
+  password?: string;
+  status: "healthy" | "degraded" | "offline" | "unknown";
+  lastCheckedAt: string | null;
+  latencyMs: number | null;
+  meta: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface ConnectorAction {
+  kind: DevOpsKind;
+  action: string;
+  params?: Record<string, unknown>;
+}
+
+export interface ConnectorActionResult {
+  ok: boolean;
+  data?: unknown;
+  error?: string;
+}
+
+const _store = new Map<string, DevOpsConnector>();
+
+export function registerConnector(
+  kind: DevOpsKind,
+  name: string,
+  url: string,
+  opts: { token?: string; username?: string; password?: string } = {}
+): DevOpsConnector {
+  const id = crypto.randomUUID();
+  const connector: DevOpsConnector = {
+    id, kind, name, url: url.replace(/\/$/, ""),
+    token: opts.token, username: opts.username, password: opts.password,
+    status: "unknown", lastCheckedAt: null, latencyMs: null,
+    meta: {}, createdAt: new Date().toISOString(),
+  };
+  _store.set(id, connector);
+  return connector;
+}
+
+export function listConnectors_devops(): DevOpsConnector[] {
+  return Array.from(_store.values());
+}
+
+export function getConnector(id: string): DevOpsConnector | undefined {
+  return _store.get(id);
+}
+
+export function removeConnector(id: string): boolean {
+  return _store.delete(id);
+}
+
+function authHeader(c: DevOpsConnector): Record<string, string> {
+  if (c.token) return { Authorization: `Bearer ${c.token}` };
+  if (c.username && c.password) {
+    return { Authorization: "Basic " + Buffer.from(`${c.username}:${c.password}`).toString("base64") };
+  }
+  return {};
+}
+
+async function timed<T>(fn: () => Promise<T>): Promise<{ result: T; ms: number }> {
+  const t = Date.now();
+  const result = await fn();
+  return { result, ms: Date.now() - t };
+}
+
+// ── Per-connector health checks ─────────────────────────────────────────────
+
+async function checkArgoCD(c: DevOpsConnector): Promise<{ healthy: boolean; meta: Record<string, unknown> }> {
+  const res = await fetch(`${c.url}/api/v1/applications?limit=5`, {
+    headers: { ...authHeader(c), "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) return { healthy: false, meta: { httpStatus: res.status } };
+  const data = (await res.json()) as { items?: unknown[] };
+  return { healthy: true, meta: { appCount: data.items?.length ?? 0 } };
+}
+
+async function checkJenkins(c: DevOpsConnector): Promise<{ healthy: boolean; meta: Record<string, unknown> }> {
+  const res = await fetch(`${c.url}/api/json?tree=jobs[name,color]`, {
+    headers: authHeader(c),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) return { healthy: false, meta: { httpStatus: res.status } };
+  const data = (await res.json()) as { jobs?: { name: string; color: string }[] };
+  const jobs = data.jobs ?? [];
+  return {
+    healthy: true,
+    meta: { jobCount: jobs.length, failing: jobs.filter((j) => j.color?.startsWith("red")).length },
+  };
+}
+
+async function checkSonarQube(c: DevOpsConnector): Promise<{ healthy: boolean; meta: Record<string, unknown> }> {
+  const res = await fetch(`${c.url}/api/system/status`, {
+    headers: authHeader(c),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) return { healthy: false, meta: { httpStatus: res.status } };
+  const data = (await res.json()) as { status?: string; version?: string };
+  return {
+    healthy: data.status === "UP",
+    meta: { status: data.status, version: data.version },
+  };
+}
+
+async function checkVault(c: DevOpsConnector): Promise<{ healthy: boolean; meta: Record<string, unknown> }> {
+  const res = await fetch(`${c.url}/v1/sys/health`, {
+    headers: authHeader(c),
+    signal: AbortSignal.timeout(8000),
+  });
+  // Vault returns 200 healthy, 429 standby, 472/473 other — all reachable
+  if (res.status >= 500) return { healthy: false, meta: { httpStatus: res.status } };
+  const data = (await res.json()) as { initialized?: boolean; sealed?: boolean; version?: string };
+  return {
+    healthy: data.initialized === true && data.sealed === false,
+    meta: { initialized: data.initialized, sealed: data.sealed, version: data.version },
+  };
+}
+
+async function checkGitLab(c: DevOpsConnector): Promise<{ healthy: boolean; meta: Record<string, unknown> }> {
+  const res = await fetch(`${c.url}/api/v4/projects?membership=true&per_page=5`, {
+    headers: { "PRIVATE-TOKEN": c.token ?? "", ...authHeader(c) },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) return { healthy: false, meta: { httpStatus: res.status } };
+  const data = (await res.json()) as unknown[];
+  return { healthy: true, meta: { projectCount: data.length } };
+}
+
+async function checkHarbor(c: DevOpsConnector): Promise<{ healthy: boolean; meta: Record<string, unknown> }> {
+  const res = await fetch(`${c.url}/api/v2.0/ping`, {
+    headers: authHeader(c),
+    signal: AbortSignal.timeout(8000),
+  });
+  return { healthy: res.ok, meta: { httpStatus: res.status } };
+}
+
+async function checkTrivy(c: DevOpsConnector): Promise<{ healthy: boolean; meta: Record<string, unknown> }> {
+  // Trivy server health endpoint
+  const res = await fetch(`${c.url}/healthz`, {
+    signal: AbortSignal.timeout(8000),
+  }).catch(() => null);
+  return { healthy: res?.ok ?? false, meta: {} };
+}
+
+const CHECK_FN: Record<DevOpsKind, (c: DevOpsConnector) => Promise<{ healthy: boolean; meta: Record<string, unknown> }>> = {
+  argocd:     checkArgoCD,
+  jenkins:    checkJenkins,
+  sonarqube:  checkSonarQube,
+  vault:      checkVault,
+  gitlab:     checkGitLab,
+  harbor:     checkHarbor,
+  trivy:      checkTrivy,
+};
+
+export async function healthCheckConnector(id: string): Promise<DevOpsConnector> {
+  const c = _store.get(id);
+  if (!c) throw new Error(`Connector ${id} not found`);
+  const check = CHECK_FN[c.kind];
+  try {
+    const { result, ms } = await timed(() => check(c));
+    c.status = result.healthy ? "healthy" : "degraded";
+    c.latencyMs = ms;
+    c.meta = { ...c.meta, ...result.meta };
+  } catch (e) {
+    c.status = "offline";
+    c.latencyMs = null;
+    c.meta = { ...c.meta, error: e instanceof Error ? e.message : String(e) };
+  }
+  c.lastCheckedAt = new Date().toISOString();
+  return c;
+}
+
+export async function healthCheckAll(): Promise<void> {
+  await Promise.allSettled(Array.from(_store.keys()).map(healthCheckConnector));
+}
+
+// ── Per-connector actions ────────────────────────────────────────────────────
+
+async function argoCDSync(c: DevOpsConnector, params: Record<string, unknown>): Promise<ConnectorActionResult> {
+  const app = String(params.app ?? "");
+  if (!app) return { ok: false, error: "app param required" };
+  const res = await fetch(`${c.url}/api/v1/applications/${app}/sync`, {
+    method: "POST",
+    headers: { ...authHeader(c), "Content-Type": "application/json" },
+    body: JSON.stringify({}),
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!res.ok) return { ok: false, error: `ArgoCD sync failed: HTTP ${res.status}` };
+  return { ok: true, data: await res.json() };
+}
+
+async function jenkinsTrigg(c: DevOpsConnector, params: Record<string, unknown>): Promise<ConnectorActionResult> {
+  const job = String(params.job ?? "");
+  if (!job) return { ok: false, error: "job param required" };
+  const res = await fetch(`${c.url}/job/${encodeURIComponent(job)}/build`, {
+    method: "POST",
+    headers: authHeader(c),
+    signal: AbortSignal.timeout(15_000),
+  });
+  return res.ok || res.status === 201
+    ? { ok: true, data: { queued: true } }
+    : { ok: false, error: `Jenkins trigger failed: HTTP ${res.status}` };
+}
+
+async function sonarIssues(c: DevOpsConnector, params: Record<string, unknown>): Promise<ConnectorActionResult> {
+  const project = String(params.project ?? "");
+  const url = project
+    ? `${c.url}/api/issues/search?projectKeys=${encodeURIComponent(project)}&ps=25`
+    : `${c.url}/api/issues/search?ps=25`;
+  const res = await fetch(url, {
+    headers: authHeader(c),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) return { ok: false, error: `SonarQube issues: HTTP ${res.status}` };
+  return { ok: true, data: await res.json() };
+}
+
+async function vaultRenew(c: DevOpsConnector, params: Record<string, unknown>): Promise<ConnectorActionResult> {
+  const leaseId = String(params.lease_id ?? "");
+  if (!leaseId) return { ok: false, error: "lease_id param required" };
+  const res = await fetch(`${c.url}/v1/sys/leases/renew`, {
+    method: "PUT",
+    headers: { ...authHeader(c), "X-Vault-Token": c.token ?? "", "Content-Type": "application/json" },
+    body: JSON.stringify({ lease_id: leaseId }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) return { ok: false, error: `Vault renew failed: HTTP ${res.status}` };
+  return { ok: true, data: await res.json() };
+}
+
+const ACTION_FN: Partial<Record<DevOpsKind, Record<string, (c: DevOpsConnector, p: Record<string, unknown>) => Promise<ConnectorActionResult>>>> = {
+  argocd:    { sync: argoCDSync },
+  jenkins:   { trigger: jenkinsTrigg },
+  sonarqube: { issues: sonarIssues },
+  vault:     { renew: vaultRenew },
+};
+
+export async function executeAction(id: string, action: string, params: Record<string, unknown> = {}): Promise<ConnectorActionResult> {
+  const c = _store.get(id);
+  if (!c) return { ok: false, error: `Connector ${id} not found` };
+  const fns = ACTION_FN[c.kind];
+  if (!fns) return { ok: false, error: `No actions defined for ${c.kind}` };
+  const fn = fns[action];
+  if (!fn) return { ok: false, error: `Unknown action "${action}" for ${c.kind}` };
+  return fn(c, params);
+}
+
+// ── Rich status (for DevOps pages) ──────────────────────────────────────────
+
+export async function getArgoCDApps(c: DevOpsConnector): Promise<unknown> {
+  const res = await fetch(`${c.url}/api/v1/applications`, {
+    headers: { ...authHeader(c), "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new Error(`ArgoCD HTTP ${res.status}`);
+  return res.json();
+}
+
+export async function getJenkinsPipelines(c: DevOpsConnector): Promise<unknown> {
+  const res = await fetch(`${c.url}/api/json?tree=jobs[name,color,lastBuild[number,result,timestamp,duration,url]]`, {
+    headers: authHeader(c),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new Error(`Jenkins HTTP ${res.status}`);
+  return res.json();
+}
+
+export async function getSonarProjects(c: DevOpsConnector): Promise<unknown> {
+  const res = await fetch(`${c.url}/api/projects/search?ps=50`, {
+    headers: authHeader(c),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new Error(`SonarQube HTTP ${res.status}`);
+  return res.json();
+}
+
+export async function getVaultSecrets(c: DevOpsConnector): Promise<unknown> {
+  const res = await fetch(`${c.url}/v1/sys/mounts`, {
+    headers: { ...authHeader(c), "X-Vault-Token": c.token ?? "" },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new Error(`Vault HTTP ${res.status}`);
+  return res.json();
+}
