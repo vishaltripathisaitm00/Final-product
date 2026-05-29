@@ -4520,7 +4520,7 @@ api.get("/metrics", async (_req, res) => {
       const agents = await listAgentControls().catch(() => []);
       const agentsByStatus = new Map<string, number>();
       for (const a of agents) {
-        const s = (a as Record<string, unknown>).status as string ?? "unknown";
+        const s = ((a as unknown) as Record<string, unknown>).status as string ?? "unknown";
         agentsByStatus.set(s, (agentsByStatus.get(s) ?? 0) + 1);
       }
       g("indrajala_agents_total", "Agent count by status");
