@@ -4618,7 +4618,16 @@ export function incrementAiCounter(provider: string, success: boolean) {
   if (!success) _metricsCounters.aiErrorsTotal.set(key, (_metricsCounters.aiErrorsTotal.get(key) ?? 0) + 1);
 }
 
+// Metrics TTL cache — 10s avoids DB-hit on every Prometheus scrape (15s interval)
+let _metricsCache: { body: string; ts: number } | null = null;
+const METRICS_TTL_MS = 10_000;
+
 api.get("/metrics", async (_req, res) => {
+  if (_metricsCache && Date.now() - _metricsCache.ts < METRICS_TTL_MS) {
+    res.set("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
+    res.set("X-Metrics-Cache", "HIT");
+    return res.send(_metricsCache.body);
+  }
   try {
     const lines: string[] = [];
     const g = (name: string, help: string, type: "gauge" | "counter" | "histogram" = "gauge") => {
@@ -4728,8 +4737,11 @@ api.get("/metrics", async (_req, res) => {
       }
     } catch { /* skip */ }
 
+    const body = lines.join("\n") + "\n";
+    _metricsCache = { body, ts: Date.now() };
     res.set("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
-    res.send(lines.join("\n") + "\n");
+    res.set("X-Metrics-Cache", "MISS");
+    res.send(body);
   } catch (err) {
     res.status(500).send(`# Error generating metrics: ${err instanceof Error ? err.message : String(err)}\n`);
   }
