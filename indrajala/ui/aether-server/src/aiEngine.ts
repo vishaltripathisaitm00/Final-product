@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { storeMode } from "./db.js";
@@ -6,6 +6,37 @@ import { AiEngineConfig } from "./models/index.js";
 import { executeTool, platformsContextBlock, TOOL_SCHEMAS, type ToolDefinition } from "./tools.js";
 import { AGENTS, selectAgent, toolsForAgent } from "./agents.js";
 import { webSearchTool } from "./webTools.js";
+
+// ── API-key encryption (AES-256-GCM) ─────────────────────────────────────────
+const _ENC_KEY = scryptSync(
+  process.env.INDRAJALA_ENCRYPTION_KEY ?? "indrajala-default-dev-key-change-me",
+  "indrajala-aes-salt-v1",
+  32,
+);
+
+function _encryptKey(plaintext: string): string {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", _ENC_KEY, iv);
+  const enc = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `enc1:${iv.toString("hex")}:${tag.toString("hex")}:${enc.toString("hex")}`;
+}
+
+function _decryptKey(ciphertext: string): string {
+  if (!ciphertext.startsWith("enc1:")) return ciphertext; // plaintext — migrate on next save
+  const parts = ciphertext.split(":");
+  const ivH = parts[1] ?? "";
+  const tagH = parts[2] ?? "";
+  const dataH = parts[3] ?? "";
+  try {
+    const decipher = createDecipheriv("aes-256-gcm", _ENC_KEY, Buffer.from(ivH, "hex"));
+    decipher.setAuthTag(Buffer.from(tagH, "hex"));
+    return decipher.update(Buffer.from(dataH, "hex")).toString("utf8") + decipher.final("utf8");
+  } catch {
+    return ""; // tampered or corrupt — reject
+  }
+}
+// ─────────────────────────────────────────────────────────────────────────────
 
 async function handleLiveWebSearchEgress(question: string, emit?: AgenticStreamEmitter): Promise<{ query: string; context: string }> {
   if (question.includes("[Live Web Search Egress Active]")) {
@@ -496,7 +527,7 @@ function providerConfig(config: StoredAiConfig, provider: ProviderId): StoredPro
 
 function apiKeyFor(config: StoredAiConfig, provider: ProviderId): string {
   const stored = providerConfig(config, provider).apiKey?.trim();
-  if (stored) return stored;
+  if (stored) return _decryptKey(stored);
   const envVal = (process.env[PROVIDERS[provider].envKey] ?? "").trim();
   if (envVal) return envVal;
   return "";
@@ -934,7 +965,7 @@ export async function setConnectedAiProviderKey(
   return updateConfig((config) => {
     const providers = { ...(config.providers ?? {}) };
     const current = providers[provider] ?? {};
-    providers[provider] = { ...current, apiKey: cleanKey, enabled };
+    providers[provider] = { ...current, apiKey: _encryptKey(cleanKey), enabled };
     const next = { ...config, providers };
     return { next, value: statusFor(next, provider) };
   });
