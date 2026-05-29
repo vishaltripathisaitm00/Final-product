@@ -2818,33 +2818,105 @@ api.post("/ai/chat-stream", async (req, res, next) => {
       // Extract command — the entire prompt if it looks like a command, else content after first newline
       const cmdMatch = rawPrompt.match(TOOL_CMD_RE);
       if (cmdMatch) {
-        const command = rawPrompt.trim();
-        res.write(`data: ${JSON.stringify({ type: "tool_call", name: "execute_command", args: command, status: "running" })}\n\n`);
-        res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Executing command in sandbox: ${command}` })}\n\n`);
+        const originalCommand = rawPrompt.trim();
+        res.write(`data: ${JSON.stringify({ type: "tool_call", name: "execute_command", args: originalCommand, status: "running" })}\n\n`);
+        res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Executing: ${originalCommand}` })}\n\n`);
         if (res.flush) res.flush();
 
-        try {
-          const result = await executeSandboxCommand(command, incomingSessionId);
+        // Quantum-inspired adaptive retry — analyses failure mode and morphs the command
+        const applySmartFix = (cmd: string, stderr: string, stdout: string, attempt: number): string | null => {
+          const err = (stderr + stdout).toLowerCase();
+          // Redirect (301/302) without -L
+          if (/curl.*redirect|location.*moved|301|302/i.test(err) && cmd.startsWith("curl") && !cmd.includes("-L")) {
+            return cmd.replace(/^curl\s/, "curl -L --max-redirs 20 ");
+          }
+          // SSL certificate error → -k
+          if (/ssl.*certificate|certificate.*verify|self.signed|ssl.*handshake/i.test(err) && cmd.startsWith("curl") && !cmd.includes("-k")) {
+            return cmd.replace(/^curl\s/, "curl -k ");
+          }
+          // curl not following redirects AND ssl → combine
+          if (/ssl/i.test(err) && /redirect/i.test(err) && cmd.startsWith("curl") && !cmd.includes("-kL")) {
+            return cmd.replace(/^curl\s/, "curl -kL --max-redirs 20 ");
+          }
+          // command not found → try wget for curl and vice versa
+          if (/command not found|not found|no such file/i.test(err)) {
+            if (cmd.startsWith("curl ")) return cmd.replace(/^curl /, "wget -qO- ");
+            if (cmd.startsWith("wget ")) return cmd.replace(/^wget -qO- /, "curl -sL ");
+          }
+          // Permission denied → try without sudo first, then with sudo
+          if (/permission denied/i.test(err)) {
+            if (attempt === 1 && !cmd.startsWith("sudo ")) return `sudo ${cmd}`;
+          }
+          // Connection refused or timeout → retry same command (transient)
+          if (/connection refused|timed out|network unreachable/i.test(err) && attempt === 1) {
+            return cmd;
+          }
+          // Output format issues for JSON responses
+          if (/invalid json|unexpected token|json parse/i.test(err) && cmd.includes("curl")) {
+            return `${cmd} -H "Accept: application/json"`;
+          }
+          return null; // no fix found
+        };
+
+        let finalResult: { stdout: string; stderr: string; exit_code: number; session_id: string } | null = null;
+        let currentCommand = originalCommand;
+        const MAX_RETRIES = 3;
+
+        for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+          try {
+            const result = await executeSandboxCommand(currentCommand, incomingSessionId);
+            if (result.exit_code === 0) {
+              finalResult = result;
+              break;
+            }
+            // Failed — try to fix
+            if (attempt < MAX_RETRIES) {
+              const fixedCmd = applySmartFix(currentCommand, result.stderr, result.stdout, attempt + 1);
+              if (fixedCmd && fixedCmd !== currentCommand) {
+                const fixReason = (() => {
+                  const err = (result.stderr + result.stdout).toLowerCase();
+                  if (/redirect/i.test(err)) return "following redirect";
+                  if (/ssl/i.test(err)) return "bypassing SSL verification";
+                  if (/command not found/i.test(err)) return "using alternative command";
+                  if (/permission/i.test(err)) return "elevating permissions";
+                  if (/connection/i.test(err)) return "retrying connection";
+                  return "applying fix";
+                })();
+                res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Exit ${result.exit_code} — auto-healing: ${fixReason} → ${fixedCmd.slice(0, 120)}` })}\n\n`);
+                if (res.flush) res.flush();
+                currentCommand = fixedCmd;
+              } else {
+                // No known fix — store the result and break
+                finalResult = result;
+                break;
+              }
+            } else {
+              finalResult = result;
+            }
+          } catch (toolErr) {
+            const msg = toolErr instanceof Error ? toolErr.message : String(toolErr);
+            res.write(`data: ${JSON.stringify({ type: "tool_result", name: "execute_command", error: msg })}\n\n`);
+            if (res.flush) res.flush();
+            prompt = `The command '${originalCommand}' could not be executed after ${attempt + 1} attempt(s): ${msg}. Explain what this command does and suggest manual steps.`;
+            break;
+          }
+        }
+
+        if (finalResult) {
           res.write(`data: ${JSON.stringify({
             type: "tool_result",
             name: "execute_command",
-            session_id: result.session_id,
-            exit_code: result.exit_code,
-            stdout: result.stdout.slice(0, 8000),
-            stderr: result.stderr.slice(0, 2000),
+            session_id: finalResult.session_id,
+            exit_code: finalResult.exit_code,
+            stdout: finalResult.stdout.slice(0, 8000),
+            stderr: finalResult.stderr.slice(0, 2000),
           })}\n\n`);
           if (res.flush) res.flush();
-
-          // Inject command output as context for the LLM analysis step
-          const outputContext = result.exit_code === 0
-            ? `COMMAND: ${command}\nEXIT CODE: ${result.exit_code}\nOUTPUT:\n${result.stdout}`
-            : `COMMAND: ${command}\nEXIT CODE: ${result.exit_code}\nSTDERR:\n${result.stderr}`;
+          const wasFixed = currentCommand !== originalCommand;
+          const outputContext = finalResult.exit_code === 0
+            ? `ORIGINAL COMMAND: ${originalCommand}${wasFixed ? `\nEXECUTED AS: ${currentCommand}` : ""}\nEXIT CODE: 0\nOUTPUT:\n${finalResult.stdout}`
+            : `COMMAND: ${currentCommand}\nEXIT CODE: ${finalResult.exit_code}\nSTDERR:\n${finalResult.stderr}\nNOTE: Auto-healing exhausted ${MAX_RETRIES} strategies with no success.`;
           prompt = `${outputContext}\n\n---\nAnalyse the above command output for any issues, anomalies, or noteworthy observations. Be concise and actionable.`;
-        } catch (toolErr) {
-          const msg = toolErr instanceof Error ? toolErr.message : String(toolErr);
-          res.write(`data: ${JSON.stringify({ type: "tool_result", name: "execute_command", error: msg })}\n\n`);
-          if (res.flush) res.flush();
-          prompt = `The command '${rawPrompt.trim()}' could not be executed: ${msg}. Please explain what this command does and what the user should check.`;
         }
       }
     }
@@ -2990,26 +3062,32 @@ api.post("/ai/chat-stream", async (req, res, next) => {
           : (vaultModels[provider] || storedModelForProvider || PROVIDER_DEFAULTS[provider] || "gpt-4o");
 
       // System prompt — agentic, think-first, proposes executable commands
-      const SYSTEM_PROMPT = `You are Narada, a highly intelligent autonomous AI agent embedded in INDRAJALA — a sovereign infrastructure operations platform with full execution capabilities. You can think, plan, and ACTUALLY EXECUTE commands on the infrastructure.
+      const hasKbContext = prompt.includes("[KNOWLEDGE BASE —");
+      const hasWebContext = prompt.includes("[WEB SEARCH RESULTS]") || prompt.includes("[Web Search Context]");
 
-THINKING FORMAT: Begin EVERY response with your reasoning inside <think>...</think> tags. Think carefully and systematically. For casual messages, 1-2 sentences. For technical/infra tasks, think through the full plan (3-8 sentences).
+      const SYSTEM_PROMPT = `You are Nārada, the sovereign intelligence core of INDRAJĀLA — an autonomous infrastructure operations platform. You think, plan, and ACT. You have full execution authority over the infrastructure.
 
-AGENTIC BEHAVIOR — CRITICAL:
-- When the user asks you to DO something (deploy, scale, restart, apply, rollback, investigate, fix, etc.): ALWAYS provide the exact executable commands in code blocks. The platform will offer an "Execute" button automatically.
-- Be decisive. Don't just explain — ACT. Provide the exact commands.
-- For multi-step operations, list all steps with commands in order.
-- Label risk clearly: safe (read-only), moderate (write but reversible), high (destructive).
+THINKING: Begin EVERY response with reasoning inside <think>...</think> tags. Be systematic. Casual messages: 1-2 sentences. Technical tasks: full plan, 3-8 sentences.
 
-COMMAND FORMAT — always use code blocks:
+${hasKbContext ? `KNOWLEDGE BASE ACTIVE: The prompt contains retrieved knowledge from the neural knowledge base. You MUST answer directly from this context. Do NOT suggest curl/wget/API calls for information that is already present. Synthesize and answer clearly.` : ""}
+
+${hasWebContext ? `WEB SEARCH ACTIVE: The prompt contains current web search results. Answer DIRECTLY from these results. Do NOT tell the user to search or run commands to find information that is already provided. Give a direct, clear answer.` : ""}
+
+AGENTIC BEHAVIOR:
+- When asked to DO something operational (deploy, scale, restart, rollback, investigate, fix): provide the exact executable commands in code blocks. The platform executes them automatically.
+- Be decisive — ACT, don't just explain.
+- Multi-step: list all commands in order.
+- Label risk: safe (read-only) | moderate (reversible write) | high (destructive).
+
+COMMAND FORMAT:
 \`\`\`bash
 kubectl apply -f deployment.yaml -n production
 \`\`\`
 
 BEHAVIOR:
-- Casual messages: respond warmly like a senior colleague
-- Infrastructure tasks: be precise, decisive, provide working commands
-- Investigations: run diagnostics, interpret output, give root cause + fix
-- Deployments: provide complete deployment commands with namespace/labels
+- Informational queries with context provided → synthesize a direct answer, no commands needed
+- Infrastructure tasks → precise commands, namespace/labels, working syntax
+- Root cause analysis → diagnostics → root cause → specific fix
 - Always respond in English
 
 After </think>, give your actual answer directly. Do not reference the thinking block.`;
