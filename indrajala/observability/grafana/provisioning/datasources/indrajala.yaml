@@ -15,7 +15,7 @@ datasources:
     uid: indrajala-prometheus
     type: prometheus
     access: proxy
-    url: http://host.docker.internal:9090
+    url: http://indrajala-prometheus:9090
     isDefault: true
     editable: true
     jsonData:

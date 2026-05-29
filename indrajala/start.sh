@@ -797,7 +797,8 @@ start_grafana() {
     done
 
     # 2. Register Prometheus datasource (uid must match dashboard JSON)
-    #    Use PUT (upsert by uid) so re-runs don't fail with "already exists"
+    #    URL uses container name — both containers are on indrajala-obs network,
+    #    so no firewalld/iptables host-bridge issues on Red Hat.
     curl -sf -X POST "$_prov_url/api/datasources" \
       -H "Content-Type: application/json" \
       -u "$_gauth" \
@@ -806,7 +807,7 @@ start_grafana() {
         \"name\":\"Prometheus\",
         \"type\":\"prometheus\",
         \"access\":\"proxy\",
-        \"url\":\"http://host.docker.internal:${PROM_PORT}\",
+        \"url\":\"http://indrajala-prometheus:9090\",
         \"isDefault\":true,
         \"editable\":true,
         \"jsonData\":{\"timeInterval\":\"10s\",\"httpMethod\":\"POST\",\"prometheusType\":\"Prometheus\",\"prometheusVersion\":\"2.55.0\"}
@@ -819,7 +820,7 @@ start_grafana() {
         \"name\":\"Prometheus\",
         \"type\":\"prometheus\",
         \"access\":\"proxy\",
-        \"url\":\"http://host.docker.internal:${PROM_PORT}\",
+        \"url\":\"http://indrajala-prometheus:9090\",
         \"isDefault\":true,
         \"editable\":true,
         \"jsonData\":{\"timeInterval\":\"10s\",\"httpMethod\":\"POST\",\"prometheusType\":\"Prometheus\",\"prometheusVersion\":\"2.55.0\"}
@@ -1042,7 +1043,7 @@ if [ "${INDRAJALA_SKIP_PROMETHEUS:-0}" != "1" ] && [ "${INDRAJALA_SKIP_GRAFANA:-
     _wd_max=300   # 5-minute maximum — covers even the slowest image pulls
     while [ "$_wd_waited" -lt "$_wd_max" ]; do
       if curl -sf --max-time 3 "${_wd_purl}/-/ready" >/dev/null 2>&1; then
-        # PUT (upsert) the datasource — works whether it exists or not
+        # PUT (upsert) the datasource — uses container name (indrajala-obs network)
         curl -sf -X PUT "${_wd_gurl}/api/datasources/uid/indrajala-prometheus" \
           -H "Content-Type: application/json" \
           -u "${_wd_auth}" \
@@ -1051,7 +1052,7 @@ if [ "${INDRAJALA_SKIP_PROMETHEUS:-0}" != "1" ] && [ "${INDRAJALA_SKIP_GRAFANA:-
             \"name\":\"Prometheus\",
             \"type\":\"prometheus\",
             \"access\":\"proxy\",
-            \"url\":\"http://host.docker.internal:${_WD_PROM_PORT}\",
+            \"url\":\"http://indrajala-prometheus:9090\",
             \"isDefault\":true,
             \"editable\":true,
             \"jsonData\":{\"timeInterval\":\"10s\",\"httpMethod\":\"POST\",\"prometheusType\":\"Prometheus\",\"prometheusVersion\":\"2.55.0\"}
@@ -1064,7 +1065,7 @@ if [ "${INDRAJALA_SKIP_PROMETHEUS:-0}" != "1" ] && [ "${INDRAJALA_SKIP_GRAFANA:-
             \"name\":\"Prometheus\",
             \"type\":\"prometheus\",
             \"access\":\"proxy\",
-            \"url\":\"http://host.docker.internal:${_WD_PROM_PORT}\",
+            \"url\":\"http://indrajala-prometheus:9090\",
             \"isDefault\":true,
             \"editable\":true,
             \"jsonData\":{\"timeInterval\":\"10s\",\"httpMethod\":\"POST\",\"prometheusType\":\"Prometheus\",\"prometheusVersion\":\"2.55.0\"}
