@@ -101,6 +101,14 @@
 - **Message memoization** — React.memo with custom comparator, only streaming message re-renders
 - **PROM_PORT unbound variable fixed** — moved to top-level variables in start.sh
 
+### ✅ COMPLETED (session 5 — 2026-05-29)
+
+- **Prometheus/Grafana ordering fix** — moved `start_prometheus || true` to run BEFORE `start_grafana || true` in start.sh; Prometheus health check increased 15s → 45s; Grafana datasource registration now uses POST-then-PUT upsert so re-runs don't fail; datasource health check runs immediately after registration to confirm connectivity
+- **Datasource version bump** — added `prometheusType: Prometheus`, `prometheusVersion: 2.55.0` to both provisioning YAML and curl registration (eliminates version mismatch warnings in Grafana 12)
+- **Grafana Correlations provisioning** — created `observability/grafana/provisioning/correlations/indrajala.yaml` with 4 self-referential Prometheus correlations (incidents, agents, AI requests, security findings) so the Correlations page is never empty
+- **Deep Quantum Cognition integration** — `chat-stream` route now runs `analyseIncidentQuantum()` on every user query BEFORE calling any AI provider; quantum feature vector extracted from prompt text (16 feature categories); results injected into hidden system prompt as `QUANTUM COGNITION ACTIVE` block (anomaly index, uncertainty %, Born-rule classification, operational guidance); for critical anomaly queries, provider chain reordered to prefer anthropic→openai; quantum analysis never exposes internals to user
+- **TypeScript zero errors** — verified after all changes
+
 ### ⏳ PENDING (not yet implemented)
 
 | # | Task | Details |
