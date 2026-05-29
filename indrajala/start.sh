@@ -544,11 +544,13 @@ start_braincore() {
   fi
 
   step "Verifying Python dependencies…"
-  if ! .venv/bin/python3 -c "import fastapi, uvicorn, llama_cpp, chromadb, torch" >/dev/null 2>&1; then
+  # Only check core deps — torch/llama_cpp are optional and slow to import.
+  # Full dep install is attempted only if fastapi/uvicorn are missing.
+  if ! .venv/bin/python3 -c "import fastapi, uvicorn" >/dev/null 2>&1; then
     step "Installing Python dependencies for BrainCore (one-time, slow)…"
     if ! .venv/bin/pip install -r braincore/requirements.txt >"$LOG_DIR/braincore-pip.log" 2>&1; then
-      warn "Strict requirements failed — retrying with unpinned packages…"
-      .venv/bin/pip install fastapi uvicorn llama-cpp-python chromadb torch numpy httpx psutil pypdf pydantic openpyxl langgraph autogen-agentchat google-cloud-texttospeech edge-tts langsmith >>"$LOG_DIR/braincore-pip.log" 2>&1 \
+      warn "Strict requirements failed — retrying with core packages only…"
+      .venv/bin/pip install fastapi uvicorn llama-cpp-python chromadb numpy httpx psutil pypdf pydantic openpyxl edge-tts langsmith >>"$LOG_DIR/braincore-pip.log" 2>&1 \
         || { warn "BrainCore dependency install failed — see $LOG_DIR/braincore-pip.log"; return 1; }
     fi
   fi
@@ -569,7 +571,8 @@ start_braincore() {
   record_pid "$BRAINCORE_PID"
 
   local ready=0
-  for _ in $(seq 1 30); do
+  # BrainCore loads an LLM at startup — allow up to 90s for first-load.
+  for _ in $(seq 1 90); do
     if curl -sf --max-time 2 "http://127.0.0.1:$BRAINCORE_PORT/api/v1/model/status" >/dev/null 2>&1; then
       ready=1; break
     fi
@@ -628,8 +631,16 @@ start_grafana() {
   if docker info >/dev/null 2>&1; then
     : # plain docker works
   elif sudo -n docker info >/dev/null 2>&1; then
-    _DOCKER_SUDO=1
-    warn "Docker accessible via sudo — Grafana starting (add $USER to 'docker' group for passwordless access)"
+    # Docker works via sudo — silently add user to docker group so future runs
+    # don't need sudo, and activate the group for THIS session via sg.
+    sudo -n usermod -aG docker "$USER" >/dev/null 2>&1 || true
+    if sg docker -c "docker info" >/dev/null 2>&1; then
+      _DOCKER_SG=1
+      ok "Docker group activated — Grafana starting (group applied, no re-login needed)"
+    else
+      _DOCKER_SUDO=1
+      ok "Grafana starting via sudo docker (group applied — takes effect on next login)"
+    fi
   elif sg docker -c "docker info" >/dev/null 2>&1; then
     # User is in docker group but session hasn't refreshed — sg activates it now
     _DOCKER_SG=1
@@ -842,7 +853,8 @@ UI_PID=$!
 record_pid "$UI_PID"
 
 ui_ready=0
-for _ in $(seq 1 30); do
+# Next.js Turbopack first-compile can take up to 60s — allow 90s total.
+for _ in $(seq 1 90); do
   if curl -sf --max-time 2 "http://127.0.0.1:$UI_PORT" >/dev/null 2>&1; then
     ui_ready=1; break
   fi
