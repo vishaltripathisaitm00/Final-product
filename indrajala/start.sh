@@ -666,18 +666,13 @@ start_grafana() {
     fi
   fi
 
-  # Reuse an existing container running our same image if present
-  local existing_id existing_port
-  existing_id="$(_docker ps --filter "name=^/${GRAFANA_CONTAINER}\$" --format '{{.ID}}' 2>/dev/null | head -1)"
+  # Always force-remove any existing container so fresh env vars, provisioning,
+  # and brand CSS are applied on every start. Reusing a stale container is the
+  # root cause of wrong-port datasources and Grafana branding showing through.
+  local existing_id
+  existing_id="$(_docker ps -a --filter "name=^/${GRAFANA_CONTAINER}\$" --format '{{.ID}}' 2>/dev/null | head -1)"
   if [ -n "$existing_id" ]; then
-    existing_port="$(_docker port "$existing_id" 3000/tcp 2>/dev/null | head -1 | awk -F: '{print $NF}')"
-    if [ -n "$existing_port" ]; then
-      GRAFANA_PORT="$existing_port"
-      ok "Grafana already running on :$GRAFANA_PORT (container $existing_id)"
-      record_port grafana "$GRAFANA_PORT"
-      return 0
-    fi
-    # Container exists but port mapping odd — clean it up and start fresh
+    step "  Removing stale Grafana container ($existing_id) — will recreate with current config…"
     _docker rm -f "$GRAFANA_CONTAINER" >/dev/null 2>&1 || true
   fi
 

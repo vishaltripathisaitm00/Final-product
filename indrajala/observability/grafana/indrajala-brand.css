@@ -1,0 +1,101 @@
+/*
+ * INDRAJĀLA × Grafana brand override
+ * Injected at /usr/share/grafana/public/css/indrajala.css inside the container.
+ * Applied via <link> injected into index.html at startup — works for direct
+ * port 3000 access AND BFF proxy access at /api/v1/grafana/.
+ */
+
+/* ── Logo / wordmark in top navigation ─────────────────────────────────── */
+/* Grafana flame SVG in nav-logo link */
+a[data-testid="nav-logo"],
+[aria-label="Go to home"] img,
+[aria-label="Go to home"] svg,
+[aria-label="Home"] svg,
+nav a[href="/"] > svg,
+nav a[href="/api/v1/grafana/"] > svg,
+header a[href="/"] > svg,
+header a[href="/api/v1/grafana/"] > svg {
+  visibility: hidden !important;
+  width: 0 !important;
+  overflow: hidden !important;
+}
+
+/* Grafana wordmark text spans next to logo */
+nav a[href="/"] span:not([data-testid]),
+nav a[href="/api/v1/grafana/"] span:not([data-testid]) {
+  font-size: 0 !important;
+  color: transparent !important;
+}
+
+/* Sidemenu bottom "Grafana Labs" link */
+nav a[href*="grafana.com"],
+aside a[href*="grafana.com"],
+[class*="sidemenu"] a[href*="grafana.com"],
+[class*="NavBar"] a[href*="grafana.com"] {
+  display: none !important;
+}
+
+/* ── Home / welcome page ────────────────────────────────────────────────── */
+/* "Welcome to Grafana" heading and surrounding container */
+h1[class*="welcome" i],
+section[class*="welcome" i],
+div[class*="welcome-banner" i],
+[data-testid*="welcome"],
+[data-testid="home-page"] h1,
+[data-testid="home-page"] > section:first-child {
+  display: none !important;
+}
+
+/* News / blog feed section */
+[data-testid="news"],
+[data-testid="news-feed"],
+section[aria-label*="news" i],
+div[class*="news-container" i],
+div[class*="newsFeed" i],
+article[class*="news" i] {
+  display: none !important;
+}
+
+/* Help links row (Documentation, Tutorials, Community, Slack) */
+[data-testid="help-links"],
+section[class*="helpWrap" i],
+div[class*="helpWrap" i],
+div[class*="help-section" i] {
+  display: none !important;
+}
+
+/* ── Authentication ─────────────────────────────────────────────────────── */
+/* Sign-in button in nav (fallback — auth proxy should eliminate this) */
+a[href*="/login"]:not([data-testid="nav-logo"]),
+button[aria-label*="Sign in" i],
+[data-testid="login-button"],
+[data-testid="sign-in"],
+nav button[class*="signIn" i] {
+  display: none !important;
+}
+
+/* Login page form (full-page fallback) */
+[data-testid="login-form"],
+[class*="login-page" i] form,
+[class*="LoginPage" i] form {
+  display: none !important;
+}
+
+/* ── Footer ─────────────────────────────────────────────────────────────── */
+footer,
+[data-testid="footer"],
+[role="contentinfo"] a[href*="grafana"],
+div[class*="Footer" i] {
+  display: none !important;
+}
+
+/* ── Grafana version badge / update notifications ───────────────────────── */
+[data-testid*="update-available"],
+[aria-label*="New Grafana version" i],
+div[class*="updateVersion" i] {
+  display: none !important;
+}
+
+/* ── Page title override (complements GF_SERVER_APP_NAME env var) ────────── */
+/* The actual <title> is set by Grafana server — CSS can't change that.
+   GF_SERVER_APP_NAME="Indrajāla" handles it at the server level. */
