@@ -8,6 +8,7 @@ import {
   ChevronUp, ChevronDown, Server, Clock, TrendingUp, Shield, Save,
   CheckCircle2, AlertTriangle, Activity, Zap, LockKeyhole, Brain,
   Globe, Bot, Cpu, Layers, ToggleLeft, ToggleRight, Loader2,
+  Plus, Trash2, Link2,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -21,7 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 
-// ── BFF response shape ────────────────────────────────────────────────────────
+// ── BFF response shapes ───────────────────────────────────────────────────────
 interface BffProvider {
   provider: string;
   label: string;
@@ -32,6 +33,18 @@ interface BffProvider {
   predict_model: string;
   heal_model: string;
   model_options: { see: string[]; predict: string[]; heal: string[] };
+}
+
+interface CustomProviderStatus {
+  id: string;
+  label: string;
+  endpoint: string;
+  enabled: boolean;
+  api_key_set: boolean;
+  masked_key: string | null;
+  see_model: string;
+  predict_model: string;
+  heal_model: string;
 }
 
 // ── Static metadata (icon, colour, placeholder key) per provider ──────────────
@@ -133,11 +146,30 @@ function authHeaders(): Record<string, string> {
            : { "Content-Type": "application/json" };
 }
 
+// ── New Custom Provider form state ────────────────────────────────────────────
+interface NewCustomForm {
+  id: string;
+  label: string;
+  endpoint: string;
+  apiKey: string;
+  model: string;
+  saving: boolean;
+  testing: boolean;
+  testResult: "idle" | "ok" | "fail";
+}
+
+const EMPTY_FORM: NewCustomForm = { id: "", label: "", endpoint: "", apiKey: "", model: "", saving: false, testing: false, testResult: "idle" };
+
+function slugify(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+}
+
 export default function ProvidersPage() {
   const queryClient = useQueryClient();
   const [showKeys, setShowKeys] = React.useState<Record<string, boolean>>({});
   const [drafts, setDrafts] = React.useState<Record<string, Draft>>({});
   const [fallbackChain, setFallbackChain] = React.useState<string[]>(PROVIDER_ORDER);
+  const [customForm, setCustomForm] = React.useState<NewCustomForm>(EMPTY_FORM);
 
   // ── Fetch live BFF provider status ──────────────────────────────────────────
   const { data: providers = [], isLoading } = useQuery<BffProvider[]>({
@@ -146,6 +178,18 @@ export default function ProvidersPage() {
       const res = await fetch("/api/v1/ai-engine/providers", { headers: authHeaders() });
       if (!res.ok) return [];
       return res.json() as Promise<BffProvider[]>;
+    },
+    refetchInterval: 30_000,
+    staleTime: 15_000,
+  });
+
+  // ── Fetch custom providers ───────────────────────────────────────────────────
+  const { data: customProviders = [] } = useQuery<CustomProviderStatus[]>({
+    queryKey: ["ai-custom-providers"],
+    queryFn: async () => {
+      const res = await fetch("/api/v1/ai-engine/custom-providers", { headers: authHeaders() });
+      if (!res.ok) return [];
+      return res.json() as Promise<CustomProviderStatus[]>;
     },
     refetchInterval: 30_000,
     staleTime: 15_000,

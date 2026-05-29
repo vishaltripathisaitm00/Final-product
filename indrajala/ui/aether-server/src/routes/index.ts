@@ -1283,6 +1283,60 @@ api.post("/ai-engine/config/platform-model", requireApiPermission("settings_mana
   }
 });
 
+// ── Custom AI Providers ───────────────────────────────────────────────────────
+
+const customProviderUpsertBody = z.object({
+  id: z.string().min(1).max(64),
+  label: z.string().min(1).max(80),
+  endpoint: z.string().url(),
+  apiKey: z.string().max(512).optional(),
+  model: z.string().min(1).max(220),
+});
+
+api.get("/ai-engine/custom-providers", requireApiPermission("settings_manage"), async (_req, res, next) => {
+  try {
+    res.json(await listCustomProviders());
+  } catch (err) {
+    next(err);
+  }
+});
+
+api.post("/ai-engine/custom-providers", requireApiPermission("settings_manage"), async (req, res, next) => {
+  try {
+    const body = customProviderUpsertBody.parse(req.body);
+    res.json(await upsertCustomProvider(body));
+  } catch (err) {
+    next(err);
+  }
+});
+
+api.patch("/ai-engine/custom-providers/:id/enabled", requireApiPermission("settings_manage"), async (req, res, next) => {
+  try {
+    const { enabled } = z.object({ enabled: z.boolean() }).parse(req.body);
+    res.json(await setCustomProviderEnabled(req.params.id, enabled));
+  } catch (err) {
+    next(err);
+  }
+});
+
+api.delete("/ai-engine/custom-providers/:id", requireApiPermission("settings_manage"), async (req, res, next) => {
+  try {
+    await deleteCustomProvider(req.params.id);
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+api.post("/ai-engine/custom-providers/:id/test", requireApiPermission("settings_manage"), async (req, res, next) => {
+  try {
+    const { phase } = z.object({ phase: z.enum(["see", "predict", "heal"]).default("see") }).parse(req.body);
+    res.json(await testCustomProvider(req.params.id, phase));
+  } catch (err) {
+    next(err);
+  }
+});
+
 // ── Models catalogue ──────────────────────────────────────────────────────────
 // Enumerates available AI models and inference endpoints. Tries the Rust
 // backend first; falls back to a derived list from the connected AI providers.
