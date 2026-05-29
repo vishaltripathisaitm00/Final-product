@@ -994,10 +994,13 @@ function Message({
   message: ChatMessage;
   onRegenerate?: () => void;
 }) {
-  // Auto-open while streaming (like Claude), collapse after done
-  const [reasoningOpen, setReasoningOpen] = React.useState(message.streaming ?? false);
+  const [reasoningOpen, setReasoningOpen] = React.useState(true);
+  const wasStreaming = React.useRef(message.streaming);
   React.useEffect(() => {
-    if (!message.streaming) setReasoningOpen(false);
+    if (wasStreaming.current && !message.streaming) {
+      setReasoningOpen(false);
+    }
+    wasStreaming.current = message.streaming;
   }, [message.streaming]);
   const isUser = message.role === "user";
 
@@ -1038,21 +1041,23 @@ function Message({
               onClick={() => setReasoningOpen(!reasoningOpen)}
               className="inline-flex items-center gap-1.5 rounded-lg border bg-muted/30 hover:bg-muted/60 px-2.5 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors group/think"
             >
-              <motion.span
-                animate={{ rotate: reasoningOpen ? 90 : 0 }}
-                transition={{ duration: 0.15 }}
-                className="inline-block"
-              >
-                ▸
-              </motion.span>
-              {message.streaming && message.reasoning.length < 80 ? (
+              {!message.streaming && (
+                <motion.span
+                  animate={{ rotate: reasoningOpen ? 90 : 0 }}
+                  transition={{ duration: 0.15 }}
+                  className="inline-block"
+                >
+                  ▸
+                </motion.span>
+              )}
+              {message.streaming ? (
                 <>
-                  <Brain className="size-3 text-primary" />
-                  <span className="inline-flex items-center gap-1">
+                  <Brain className="size-3 text-primary animate-pulse" />
+                  <span className="inline-flex items-center gap-0.5">
                     Thinking
                     <motion.span
-                      animate={{ opacity: [0.2, 1, 0.2] }}
-                      transition={{ duration: 1.2, repeat: Infinity }}
+                      animate={{ opacity: [0, 1, 0] }}
+                      transition={{ duration: 1.4, repeat: Infinity, ease: "easeInOut" }}
                     >…</motion.span>
                   </span>
                 </>
