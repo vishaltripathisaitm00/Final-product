@@ -518,7 +518,10 @@ function CIPanel({ connector }: { connector: { id: string; name: string; kind: s
     case "github":        return <GitHubPanel        connector={connector} />;
     case "gitlab":        return <GitLabPanel        connector={connector} />;
     case "circleci":      return <CircleCIPanel      connector={connector} />;
-    case "azure-devops":  return <AzureDevOpsPanel   connector={connector} />;
+    case "azure-devops":      return <AzureDevOpsPanel      connector={connector} />;
+    case "aws-codepipeline":  return <AWSCodePipelinePanel  connector={connector} />;
+    case "tekton":            return <TektonPanel            connector={connector} />;
+    case "spinnaker":         return <SpinnakerPanel         connector={connector} />;
     default:
       return (
         <ConnectorPanel
