@@ -1,19 +1,70 @@
+from __future__ import annotations
+
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 import os
 import time
 import asyncio
-from typing import List, Dict, Any
-from app.main import (
-    ChatSidecarRequest,
-    ChatSidecarResponse,
-    GenerateRequest,
-    GenerateResponse,
-    EmbedRequest,
-    EmbedResponse,
-)
+from typing import List, Dict, Any, Optional
+from pydantic import BaseModel, Field
+
+# ---------------------------------------------------------------------------
+# Local Pydantic stubs — mirror the models in app.main to avoid circular
+# imports at module load time. The route functions use `import app.main as main`
+# for all business logic so they always work with the real instances.
+# ---------------------------------------------------------------------------
+
+class _ChatMessageRequest(BaseModel):
+    role: str
+    content: str
+
+
+class ChatSidecarRequest(BaseModel):
+    messages: List[_ChatMessageRequest] = Field(default_factory=list)
+    model: str = ""
+    provider: str = "ollama"
+    temperature: float = 0.1
+    max_tokens: int = 1024
+    stream: bool = False
+
+
+class ChatSidecarResponse(BaseModel):
+    content: str
+    model: str
+    provider: str
+    latency_ms: int = 0
+    tokens_used: int = 0
+
+
+class GenerateRequest(BaseModel):
+    prompt: str
+    system_prompt: str = "You are NARADA, INDRAJALA's intelligent AI assistant for Kubernetes infrastructure."
+    temperature: float = 0.7
+    top_p: float = 0.9
+    max_tokens: int = 2048
+    use_rag: bool = True
+    conversation_history: List[Dict[str, str]] = Field(default_factory=list)
+
+
+class GenerateResponse(BaseModel):
+    text: str
+    model: str
+    sources: List[Dict[str, str]] = Field(default_factory=list)
+    tokens_used: int
+    inference_ms: int
+
+
+class EmbedRequest(BaseModel):
+    text: str
+
+
+class EmbedResponse(BaseModel):
+    embedding: List[float]
+    dimension: int
+
 
 router = APIRouter()
+
 
 @router.post("/api/v1/chat")
 async def chat(req: ChatSidecarRequest) -> ChatSidecarResponse:
@@ -58,6 +109,7 @@ async def chat(req: ChatSidecarRequest) -> ChatSidecarResponse:
 
     return main.deterministic_chat(req, errors)
 
+
 @router.post("/api/v1/chat/stream")
 async def chat_stream(req: ChatSidecarRequest) -> StreamingResponse:
     import app.main as main
@@ -66,6 +118,7 @@ async def chat_stream(req: ChatSidecarRequest) -> StreamingResponse:
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
 
 @router.post("/api/v1/generate")
 async def generate(req: GenerateRequest) -> GenerateResponse:
@@ -111,9 +164,9 @@ async def generate(req: GenerateRequest) -> GenerateResponse:
         inference_ms=elapsed_ms,
     )
 
+
 @router.post("/api/v1/embed")
 async def embed(req: EmbedRequest) -> EmbedResponse:
     import app.main as main
     embedding = main.get_embedding(req.text)
     return main.EmbedResponse(embedding=embedding, dimension=len(embedding))
-
