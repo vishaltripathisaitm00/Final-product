@@ -692,21 +692,6 @@ api.get("/health/backend", async (_req, res) => {
   }
 });
 
-api.get("/grafana/health", async (_req, res) => {
-  try {
-    const grafanaUrl = _grafanaConfig.url || "http://127.0.0.1:3000";
-    const health = await fetch(`${grafanaUrl}/api/health`, { signal: AbortSignal.timeout(2000) });
-    if (health.ok) {
-      const data = await health.json() as Record<string, unknown>;
-      res.status(200).json({ status: "ok", service: "grafana", ...data });
-    } else {
-      res.status(503).json({ status: "offline", service: "grafana" });
-    }
-  } catch {
-    res.status(503).json({ status: "offline", service: "grafana" });
-  }
-});
-
 // ── Grafana Proxy ─────────────────────────────────────────────────────────────
 // Proxies all Grafana content through the BFF so the iframe is same-origin
 // (localhost:5173/api/v1/grafana/ → localhost:4317 → localhost:3000).
@@ -3953,5 +3938,207 @@ api.post("/ai/orchestrator/trigger", async (req, res, next) => {
     orchAdvanceCard(body.card).catch(() => null);
     res.json({ status: "triggered", card_id, source: "backend" });
   } catch (err) { next(err); }
+});
+
+// ══════════════════════════════════════════════════════════════════════════════
+// GRAFANA SERVER-SIDE PROVISIONING
+// All Grafana provisioning (folder, datasource, dashboard) is done server-side
+// via the BFF so there are no CORS constraints and credentials stay server-only.
+// ══════════════════════════════════════════════════════════════════════════════
+
+// Auto-bootstrap: provision Infinity datasource + "Indrajāla" folder when
+// Grafana becomes healthy. Called by the Grafana health endpoint on success.
+async function maybBootstrapGrafana(): Promise<void> {
+  const grafanaUrl = _grafanaConfig.url || "http://localhost:3000";
+  const bffUrl = process.env.BFF_SELF_URL ?? "http://host.docker.internal:4317";
+  await grafanaBootstrap(grafanaUrl, bffUrl).catch((e: unknown) =>
+    console.warn("[bff] Grafana bootstrap failed:", e)
+  );
+}
+
+// Provision a dashboard via BFF (POST body is the raw Grafana dashboard JSON).
+api.post("/grafana/provision/dashboard", async (req, res, next) => {
+  try {
+    const dashboard = req.body;
+    if (!dashboard || typeof dashboard !== "object") {
+      return res.status(400).json({ error: "dashboard JSON body required" });
+    }
+    await maybBootstrapGrafana();
+    const result = await provisionDashboard(dashboard);
+    if (!result.ok) return res.status(502).json({ error: result.error });
+    res.json({ ok: true, uid: result.uid, url: result.url });
+  } catch (err) { next(err); }
+});
+
+// Provision a Prometheus datasource for a connected platform.
+api.post("/grafana/provision/prometheus", async (req, res, next) => {
+  try {
+    const { url: promUrl, name } = z.object({
+      url: z.string().url(),
+      name: z.string().min(1).optional(),
+    }).parse(req.body);
+    await maybBootstrapGrafana();
+    const uid = await ensurePrometheusDatasource(promUrl, name ?? "Prometheus");
+    res.json({ ok: !!uid, uid });
+  } catch (err) { next(err); }
+});
+
+// Provision a Loki datasource.
+api.post("/grafana/provision/loki", async (req, res, next) => {
+  try {
+    const { url: lokiUrl, name } = z.object({
+      url: z.string().url(),
+      name: z.string().min(1).optional(),
+    }).parse(req.body);
+    await maybBootstrapGrafana();
+    const uid = await ensureLokiDatasource(lokiUrl, name ?? "Loki");
+    res.json({ ok: !!uid, uid });
+  } catch (err) { next(err); }
+});
+
+// Full bootstrap (folder + Infinity datasource). Call after Grafana starts.
+api.post("/grafana/provision/init", async (_req, res, next) => {
+  try {
+    resetBootstrap();
+    await maybBootstrapGrafana();
+    res.json({ ok: true, message: "Grafana bootstrap complete" });
+  } catch (err) { next(err); }
+});
+
+// ══════════════════════════════════════════════════════════════════════════════
+// DEVOPS CONNECTORS
+// Register/list/remove DevOps tool connections (ArgoCD, Jenkins, SonarQube,
+// Vault, GitLab, Harbor, Trivy). Each connector stores URL + credentials
+// in-memory only — never written to disk.
+// ══════════════════════════════════════════════════════════════════════════════
+
+const devopsConnectorBody = z.object({
+  kind: z.enum(["argocd", "jenkins", "sonarqube", "vault", "gitlab", "harbor", "trivy"]),
+  name: z.string().min(1).max(120),
+  url:  z.string().url(),
+  token:    z.string().optional(),
+  username: z.string().optional(),
+  password: z.string().optional(),
+});
+
+api.get("/devops/connectors", (_req, res) => {
+  const list = listConnectors_devops().map((c) => ({
+    ...c,
+    token: c.token ? "***" : undefined,
+    password: c.password ? "***" : undefined,
+  }));
+  res.json({ connectors: list });
+});
+
+api.post("/devops/connectors", async (req, res, next) => {
+  try {
+    const body = devopsConnectorBody.parse(req.body);
+    const connector = registerConnector(body.kind as DevOpsKind, body.name, body.url, {
+      token: body.token, username: body.username, password: body.password,
+    });
+    // Immediate health check
+    await healthCheckConnector(connector.id).catch(() => null);
+    const c = listConnectors_devops().find((x) => x.id === connector.id)!;
+    // Auto-provision Grafana datasource for observability connectors
+    if (body.kind === "prometheus") {
+      await ensurePrometheusDatasource(body.url, body.name).catch(() => null);
+    }
+    if (body.kind === "loki") {
+      await ensureLokiDatasource(body.url, body.name).catch(() => null);
+    }
+    orchBroadcast({ type: "pipeline", message: `[DEVOPS] Connected ${body.kind.toUpperCase()} connector: ${body.name}` });
+    res.status(201).json({ ...c, token: c.token ? "***" : undefined, password: c.password ? "***" : undefined });
+  } catch (err) { next(err); }
+});
+
+api.get("/devops/connectors/:id", (req, res) => {
+  const c = getConnector(req.params.id ?? "");
+  if (!c) return res.status(404).json({ error: "Not found" });
+  res.json({ ...c, token: c.token ? "***" : undefined, password: c.password ? "***" : undefined });
+});
+
+api.delete("/devops/connectors/:id", (req, res) => {
+  const ok = removeConnector(req.params.id ?? "");
+  res.json({ ok });
+});
+
+api.post("/devops/connectors/:id/health", async (req, res, next) => {
+  try {
+    const c = await healthCheckConnector(req.params.id ?? "");
+    res.json({ ...c, token: c.token ? "***" : undefined, password: c.password ? "***" : undefined });
+  } catch (err) { next(err); }
+});
+
+api.post("/devops/connectors/:id/action", async (req, res, next) => {
+  try {
+    const { action, params } = z.object({
+      action: z.string().min(1),
+      params: z.record(z.unknown()).optional(),
+    }).parse(req.body);
+    const result = await devopsAction(req.params.id ?? "", action, params ?? {});
+    res.json(result);
+  } catch (err) { next(err); }
+});
+
+// ── Rich status routes for DevOps pages ─────────────────────────────────────
+
+api.get("/devops/argocd/:id/apps", async (req, res, next) => {
+  try {
+    const c = getConnector(req.params.id ?? "");
+    if (!c || c.kind !== "argocd") return res.status(404).json({ error: "ArgoCD connector not found" });
+    res.json(await getArgoCDApps(c));
+  } catch (err) { next(err); }
+});
+
+api.get("/devops/jenkins/:id/pipelines", async (req, res, next) => {
+  try {
+    const c = getConnector(req.params.id ?? "");
+    if (!c || c.kind !== "jenkins") return res.status(404).json({ error: "Jenkins connector not found" });
+    res.json(await getJenkinsPipelines(c));
+  } catch (err) { next(err); }
+});
+
+api.get("/devops/sonarqube/:id/projects", async (req, res, next) => {
+  try {
+    const c = getConnector(req.params.id ?? "");
+    if (!c || c.kind !== "sonarqube") return res.status(404).json({ error: "SonarQube connector not found" });
+    res.json(await getSonarProjects(c));
+  } catch (err) { next(err); }
+});
+
+api.get("/devops/vault/:id/mounts", async (req, res, next) => {
+  try {
+    const c = getConnector(req.params.id ?? "");
+    if (!c || c.kind !== "vault") return res.status(404).json({ error: "Vault connector not found" });
+    res.json(await getVaultSecrets(c));
+  } catch (err) { next(err); }
+});
+
+api.get("/devops/orchestrator/status", (_req, res) => {
+  res.json(devopsOrchestratorStatus());
+});
+
+// ── Init DevOps orchestrator (uses same orchBroadcast as the SRE orch) ──────
+// Deferred so orchBroadcast is defined when this module is first imported.
+setImmediate(() => {
+  initDevOpsOrchestrator(orchBroadcast);
+});
+
+// ── Trigger Grafana bootstrap after any successful health check ──────────────
+api.get("/grafana/health", async (_req, res) => {
+  try {
+    const grafanaUrl = _grafanaConfig.url || "http://127.0.0.1:3000";
+    const health = await fetch(`${grafanaUrl}/api/health`, { signal: AbortSignal.timeout(2000) });
+    if (health.ok) {
+      const data = await health.json() as Record<string, unknown>;
+      // Bootstrap in background whenever Grafana is healthy
+      maybBootstrapGrafana().catch(() => null);
+      res.status(200).json({ status: "ok", service: "grafana", ...data });
+    } else {
+      res.status(503).json({ status: "offline", service: "grafana" });
+    }
+  } catch {
+    res.status(503).json({ status: "offline", service: "grafana" });
+  }
 });
 
