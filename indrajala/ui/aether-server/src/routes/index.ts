@@ -25,6 +25,9 @@ import {
   getCircleCIBuilds,
   getAzureDevOpsPipelines,
   getGCPCloudBuildRuns,
+  getAWSCodePipelines,
+  getTektonPipelineRuns,
+  getSpinnakerPipelines,
   type DevOpsKind,
 } from "../devopsConnectors.js";
 import { initDevOpsOrchestrator, devopsOrchestratorStatus } from "../devopsOrchestrator.js";

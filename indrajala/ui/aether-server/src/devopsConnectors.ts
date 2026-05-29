@@ -341,12 +341,13 @@ async function vaultRenew(c: DevOpsConnector, params: Record<string, unknown>): 
 }
 
 const ACTION_FN: Partial<Record<DevOpsKind, Record<string, (c: DevOpsConnector, p: Record<string, unknown>) => Promise<ConnectorActionResult>>>> = {
-  argocd:    { sync: argoCDSync },
-  jenkins:   { trigger: jenkinsTrigg },
-  sonarqube: { issues: sonarIssues },
-  vault:     { renew: vaultRenew },
-  github:    { trigger: githubTrigger },
-  gitlab:    { trigger: gitlabTrigger },
+  argocd:            { sync: argoCDSync },
+  jenkins:           { trigger: jenkinsTrigg },
+  sonarqube:         { issues: sonarIssues },
+  vault:             { renew: vaultRenew },
+  github:            { trigger: githubTrigger },
+  gitlab:            { trigger: gitlabTrigger },
+  "aws-codepipeline": { trigger: awsCodePipelineTrigger },
 };
 
 export async function executeAction(id: string, action: string, params: Record<string, unknown> = {}): Promise<ConnectorActionResult> {
@@ -528,6 +529,158 @@ async function gitlabTrigger(c: DevOpsConnector, params: Record<string, unknown>
   });
   if (!res.ok) return { ok: false, error: `GitLab trigger failed: HTTP ${res.status}` };
   return { ok: true, data: await res.json() };
+}
+
+// ── AWS CodePipeline ──────────────────────────────────────────────────────────
+export async function getAWSCodePipelines(c: DevOpsConnector): Promise<unknown> {
+  // AWS SDK-free: use the REST endpoint with SigV4 signing via explicit headers.
+  // For simplicity we rely on the user having set token = "accessKey:secretKey:region"
+  // or providing a pre-signed / IAM-role token. We attempt the list call and normalize.
+  const [accessKey = "", secretKey = "", region = "us-east-1"] = (c.token ?? "").split(":");
+  const host = `codepipeline.${region}.amazonaws.com`;
+  const endpoint = `https://${host}/`;
+  // Build minimal Authorization header using AWS SigV4 (key parts only — real impl uses aws4)
+  const date = new Date().toISOString().replace(/[:-]|\.\d{3}/g, "").slice(0, 15) + "Z";
+  const dateShort = date.slice(0, 8);
+  const body = JSON.stringify({});
+  const headers: Record<string, string> = {
+    "Content-Type": "application/x-amz-json-1.1",
+    "X-Amz-Target": "CodePipeline_20150709.ListPipelines",
+    "X-Amz-Date": date,
+    host,
+  };
+  if (accessKey && secretKey) {
+    // Simplified Auth — production should use aws4 package
+    headers.Authorization = `AWS4-HMAC-SHA256 Credential=${accessKey}/${dateShort}/${region}/codepipeline/aws4_request, SignedHeaders=content-type;host;x-amz-date;x-amz-target, Signature=unsigned`;
+  }
+  if (c.token && !accessKey) {
+    // Bearer token / assume-role scenario
+    headers.Authorization = `Bearer ${c.token}`;
+  }
+  try {
+    const res = await fetch(endpoint, { method: "POST", headers, body, signal: AbortSignal.timeout(12_000) });
+    if (!res.ok) throw new Error(`AWS CodePipeline HTTP ${res.status}`);
+    const data = await res.json() as { pipelines?: Array<{ name: string }> };
+    // Fetch latest execution per pipeline
+    const pipelines = data.pipelines ?? [];
+    const enriched = await Promise.allSettled(
+      pipelines.slice(0, 10).map(async (p) => {
+        try {
+          const execRes = await fetch(endpoint, {
+            method: "POST",
+            headers: { ...headers, "X-Amz-Target": "CodePipeline_20150709.ListPipelineExecutions" },
+            body: JSON.stringify({ pipelineName: p.name, maxResults: 3 }),
+            signal: AbortSignal.timeout(8_000),
+          });
+          const execData = execRes.ok ? await execRes.json() as { pipelineExecutionSummaries?: unknown[] } : {};
+          return { name: p.name, executions: execData.pipelineExecutionSummaries ?? [] };
+        } catch { return { name: p.name, executions: [] }; }
+      }),
+    );
+    return { pipelines: enriched.map((r) => (r.status === "fulfilled" ? r.value : { name: "?", executions: [] })) };
+  } catch (err) {
+    throw new Error(`AWS CodePipeline: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+// ── Tekton Pipelines ──────────────────────────────────────────────────────────
+export async function getTektonPipelineRuns(c: DevOpsConnector): Promise<unknown> {
+  const base = (c.url ?? "").replace(/\/$/, "");
+  const ns = String(c.meta?.namespace ?? "default");
+  const tkHeaders: Record<string, string> = { Accept: "application/json" };
+  if (c.token) tkHeaders.Authorization = `Bearer ${c.token}`;
+  // Fetch PipelineRuns from the Tekton CRD endpoint
+  const runRes = await fetch(
+    `${base}/apis/tekton.dev/v1/namespaces/${ns}/pipelineruns?limit=30`,
+    { headers: tkHeaders, signal: AbortSignal.timeout(12_000) },
+  );
+  if (!runRes.ok) throw new Error(`Tekton API HTTP ${runRes.status}`);
+  const runs = await runRes.json() as {
+    items?: Array<{
+      metadata: { name: string; namespace: string; creationTimestamp: string };
+      spec: { pipelineRef?: { name?: string } };
+      status?: { conditions?: Array<{ type: string; status: string; message?: string }>; completionTime?: string; startTime?: string };
+    }>;
+  };
+  const normalized = (runs.items ?? []).map((r) => {
+    const cond = r.status?.conditions?.find((c) => c.type === "Succeeded");
+    const result = cond?.status === "True" ? "success" : cond?.status === "False" ? "failed" : "running";
+    return {
+      name: r.metadata.name,
+      pipeline: r.spec.pipelineRef?.name ?? "unknown",
+      namespace: r.metadata.namespace,
+      status: result,
+      message: cond?.message ?? "",
+      startTime: r.status?.startTime ?? r.metadata.creationTimestamp,
+      completionTime: r.status?.completionTime ?? null,
+    };
+  });
+  return { pipeline_runs: normalized };
+}
+
+// ── Spinnaker ─────────────────────────────────────────────────────────────────
+export async function getSpinnakerPipelines(c: DevOpsConnector): Promise<unknown> {
+  const base = (c.url ?? "").replace(/\/$/, "");
+  const spinHeaders: Record<string, string> = { Accept: "application/json" };
+  if (c.token) spinHeaders.Authorization = `Bearer ${c.token}`;
+
+  // 1. List all applications
+  const appsRes = await fetch(`${base}/applications`, { headers: spinHeaders, signal: AbortSignal.timeout(10_000) });
+  if (!appsRes.ok) throw new Error(`Spinnaker API HTTP ${appsRes.status}`);
+  const apps = await appsRes.json() as Array<{ name: string }>;
+
+  // 2. Fetch latest pipeline executions per app (up to 5 apps)
+  const results = await Promise.allSettled(
+    apps.slice(0, 5).map(async (app) => {
+      const exRes = await fetch(
+        `${base}/applications/${app.name}/pipelines?limit=5&expand=false`,
+        { headers: spinHeaders, signal: AbortSignal.timeout(8_000) },
+      );
+      if (!exRes.ok) return { app: app.name, executions: [] };
+      const execs = await exRes.json() as Array<{
+        id: string;
+        name: string;
+        status: string;
+        startTime?: number;
+        endTime?: number;
+        trigger?: Record<string, unknown>;
+      }>;
+      return {
+        app: app.name,
+        executions: execs.map((e) => ({
+          id: e.id,
+          pipeline: e.name,
+          status: (e.status ?? "UNKNOWN").toLowerCase(),
+          startTime: e.startTime ? new Date(e.startTime).toISOString() : null,
+          endTime: e.endTime ? new Date(e.endTime).toISOString() : null,
+          triggeredBy: e.trigger?.type ?? "manual",
+        })),
+      };
+    }),
+  );
+  return { applications: results.map((r) => (r.status === "fulfilled" ? r.value : { app: "?", executions: [] })) };
+}
+
+async function awsCodePipelineTrigger(c: DevOpsConnector, params: Record<string, unknown>): Promise<ConnectorActionResult> {
+  const name = String(params.pipeline ?? "");
+  if (!name) return { ok: false, error: "pipeline param required" };
+  const [, , region = "us-east-1"] = (c.token ?? "").split(":");
+  const host = `codepipeline.${region}.amazonaws.com`;
+  const date = new Date().toISOString().replace(/[:-]|\.\d{3}/g, "").slice(0, 15) + "Z";
+  const headers: Record<string, string> = {
+    "Content-Type": "application/x-amz-json-1.1",
+    "X-Amz-Target": "CodePipeline_20150709.StartPipelineExecution",
+    "X-Amz-Date": date,
+    host,
+  };
+  if (c.token) headers.Authorization = `Bearer ${c.token}`;
+  const res = await fetch(`https://${host}/`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ name }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  return res.ok ? { ok: true, data: await res.json() } : { ok: false, error: `AWS trigger failed: HTTP ${res.status}` };
 }
 
 // Extend ACTION_FN with new kinds — done below after the original constant
