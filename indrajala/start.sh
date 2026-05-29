@@ -742,6 +742,9 @@ start_grafana() {
       -e GF_SECURITY_ADMIN_PASSWORD=admin \
       -e GF_SECURITY_ALLOW_EMBEDDING=true \
       -e GF_SECURITY_COOKIE_SAMESITE=disabled \
+      -e GF_SECURITY_CONTENT_SECURITY_POLICY=false \
+      -e GF_SERVER_ROOT_URL=http://localhost:3000/api/v1/grafana/ \
+      -e GF_SERVER_SERVE_FROM_SUB_PATH=true \
       -e GF_AUTH_DISABLE_LOGIN_FORM=false \
       -e GF_USERS_DEFAULT_THEME=dark \
       -e GF_FEATURE_TOGGLES_ENABLE=publicDashboards \

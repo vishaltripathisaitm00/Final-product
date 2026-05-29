@@ -673,7 +673,7 @@ api.get("/health/backend", async (_req, res) => {
 
 api.get("/grafana/health", async (_req, res) => {
   try {
-    const grafanaUrl = process.env.GRAFANA_URL || "http://127.0.0.1:3000";
+    const grafanaUrl = _grafanaConfig.url || "http://127.0.0.1:3000";
     const health = await fetch(`${grafanaUrl}/api/health`, { signal: AbortSignal.timeout(2000) });
     if (health.ok) {
       const data = await health.json() as Record<string, unknown>;
@@ -683,6 +683,51 @@ api.get("/grafana/health", async (_req, res) => {
     }
   } catch {
     res.status(503).json({ status: "offline", service: "grafana" });
+  }
+});
+
+// ── Grafana Proxy ─────────────────────────────────────────────────────────────
+// Proxies all Grafana content through the BFF so the iframe is same-origin
+// (localhost:5173/api/v1/grafana/ → localhost:4317 → localhost:3000).
+// Strips X-Frame-Options and CSP headers that would block iframe embedding.
+// Grafana must be started with GF_SERVER_SERVE_FROM_SUB_PATH=true and
+// GF_SERVER_ROOT_URL=http://localhost:3000/api/v1/grafana/ (done in start.sh).
+const GRAFANA_STRIP_HEADERS = new Set([
+  "x-frame-options", "content-security-policy", "transfer-encoding",
+  "connection", "keep-alive",
+]);
+api.use("/grafana", async (req: Request, res: Response) => {
+  const base = (_grafanaConfig.url || "http://localhost:3000").replace(/\/$/, "");
+  const qs = Object.keys(req.query as Record<string, string>).length
+    ? "?" + new URLSearchParams(req.query as Record<string, string>).toString()
+    : "";
+  // req.path is relative to /api/v1/grafana — reconstruct full Grafana sub-path
+  const target = `${base}/api/v1/grafana${req.path}${qs}`;
+  try {
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), 20000);
+    const upstream = await fetch(target, {
+      method: req.method,
+      signal: ctrl.signal,
+      headers: {
+        "Accept": (req.headers["accept"] as string) || "*/*",
+        "Accept-Encoding": "identity",
+        ...(req.headers["cookie"] ? { "Cookie": req.headers["cookie"] as string } : {}),
+      },
+      ...(["GET", "HEAD"].includes(req.method.toUpperCase())
+        ? {}
+        : { body: JSON.stringify(req.body), headers: { "Content-Type": "application/json" } }),
+      redirect: "follow",
+    });
+    clearTimeout(tid);
+    res.status(upstream.status);
+    upstream.headers.forEach((v, k) => {
+      if (!GRAFANA_STRIP_HEADERS.has(k.toLowerCase())) res.setHeader(k, v);
+    });
+    res.end(Buffer.from(await upstream.arrayBuffer()));
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    res.status(502).json({ error: `Grafana proxy unavailable: ${msg}` });
   }
 });
 
@@ -3298,7 +3343,7 @@ api.post("/notifications/:id/read", async (req, res) => {
 // the same dashboard target. In-memory for now; promote to a persisted row in
 // the platform config table when the schema lands.
 let _grafanaConfig: { url: string; enabled: boolean; updated_at: string } = {
-  url: process.env.GRAFANA_URL ?? "http://localhost:3001",
+  url: process.env.GRAFANA_URL ?? "http://localhost:3000",
   enabled: true,
   updated_at: new Date().toISOString(),
 };
