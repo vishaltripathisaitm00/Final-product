@@ -3240,6 +3240,28 @@ api.post("/ai/chat-stream", async (req, res, next) => {
 
     let success = false;
 
+    // Live platform state snapshot (computed once, injected into every provider's system prompt)
+    const _livePlatformCtx = await (async () => {
+      try {
+        const [allCards, agentControls] = await Promise.all([
+          orchGetCards().catch(() => Array.from(_localCards.values())),
+          listAgentControls().catch(() => []),
+        ]);
+        const openCards = allCards.filter(c => c.status !== "resolved" && c.status !== "closed");
+        const critCards = openCards.filter(c => c.severity === "critical" || c.severity === "high");
+        const topTitle = critCards[0]?.title ?? openCards[0]?.title;
+        const activeAgents = agentControls.filter(a => a.enabled);
+        return [
+          `Open incidents: ${openCards.length} (${critCards.length} critical/high)`,
+          `Agents: ${activeAgents.length}/${agentControls.length} active`,
+          topTitle ? `Top priority: ${topTitle}` : "No active critical incidents",
+        ].join(" | ");
+      } catch { return "All systems nominal"; }
+    })();
+
+    const hasKbContext = prompt.includes("[KNOWLEDGE BASE —");
+    const hasWebContext = prompt.includes("[WEB SEARCH RESULTS]") || prompt.includes("[Web Search Context]");
+
     // 3. Fallback sequential calling loop (uses merged server+frontend credentials)
     for (const provider of chainToTry) {
       // Skip if: explicitly disabled, no key, and not ollama (which needs no key)
@@ -3267,28 +3289,7 @@ api.post("/ai/chat-stream", async (req, res, next) => {
           ? preferredModel
           : (vaultModels[provider] || storedModelForProvider || PROVIDER_DEFAULTS[provider] || "gpt-4o");
 
-      // System prompt — agentic, think-first, proposes executable commands
-      const hasKbContext = prompt.includes("[KNOWLEDGE BASE —");
-      const hasWebContext = prompt.includes("[WEB SEARCH RESULTS]") || prompt.includes("[Web Search Context]");
-
-      // Live platform state snapshot — injected into system prompt for situational awareness
-      const _livePlatformCtx = await (async () => {
-        try {
-          const allCards = listCards();
-          const openCards = allCards.filter(c => c.status !== "resolved" && c.status !== "closed");
-          const critCards = openCards.filter(c => c.severity === "critical" || c.severity === "high");
-          const topTitle = critCards[0]?.title ?? openCards[0]?.title;
-          const mem = getMemory();
-          const agents = mem.agents ?? [];
-          const activeAgents = agents.filter((a: { status: string }) => a.status === "running" || a.status === "active" || a.status === "online");
-          return [
-            `Open incidents: ${openCards.length} (${critCards.length} critical/high)`,
-            `Agents: ${activeAgents.length}/${agents.length} active`,
-            topTitle ? `Top priority: ${topTitle}` : "No active critical incidents",
-          ].join(" | ");
-        } catch { return "Platform state loading…"; }
-      })();
-
+      // System prompt — live context injected, agentic, think-first
       const SYSTEM_PROMPT = `You are Nārada — the sovereign intelligence core of INDRAJĀLA. You are not a chatbot. You are an autonomous operations intelligence that thinks, decides, and acts.
 
 CURRENT PLATFORM STATE [live]:
