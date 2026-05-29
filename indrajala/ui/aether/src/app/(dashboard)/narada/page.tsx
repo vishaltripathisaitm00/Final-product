@@ -164,11 +164,43 @@ export default function NaradaPage() {
     setTimeout(() => send(lastUser.content), 50);
   };
 
+  const fetchKbDocs = React.useCallback(async () => {
+    try {
+      const tok = typeof window !== "undefined" ? (window.localStorage.getItem("aether.token") ?? "") : "";
+      const r = await fetch("/api/v1/knowledge/docs", { headers: tok ? { Authorization: `Bearer ${tok}` } : {} });
+      if (r.ok) { const d = await r.json() as { documents: KbDoc[] }; setKbDocs(d.documents ?? []); }
+    } catch { /* ignore */ }
+  }, []);
+
+  const uploadKbFile = async (file: File) => {
+    setKbUploading(true);
+    try {
+      const text = await file.text();
+      const tok = typeof window !== "undefined" ? (window.localStorage.getItem("aether.token") ?? "") : "";
+      const r = await fetch("/api/v1/knowledge/ingest/text", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(tok ? { Authorization: `Bearer ${tok}` } : {}) },
+        body: JSON.stringify({ name: file.name, content: text, mime: file.type || "text/plain" }),
+      });
+      if (r.ok) { toast.success(`"${file.name}" learned — knowledge base updated`); await fetchKbDocs(); }
+      else toast.error("Failed to ingest document");
+    } catch (e) { toast.error(`Upload failed: ${e instanceof Error ? e.message : String(e)}`); }
+    finally { setKbUploading(false); }
+  };
+
+  const deleteKbDoc = async (docId: string, name: string) => {
+    const tok = typeof window !== "undefined" ? (window.localStorage.getItem("aether.token") ?? "") : "";
+    await fetch(`/api/v1/knowledge/docs/${docId}`, { method: "DELETE", headers: tok ? { Authorization: `Bearer ${tok}` } : {} });
+    toast.success(`"${name}" removed from knowledge base`);
+    await fetchKbDocs();
+  };
+
   // Load chat histories & AI Vault configs on mount
   React.useEffect(() => {
     const list = loadConvos();
     setConvos(list);
     if (list[0]) setActiveId(list[0].id);
+    fetchKbDocs();
 
     try {
       const keys = localStorage.getItem("aether.providers.keys");
