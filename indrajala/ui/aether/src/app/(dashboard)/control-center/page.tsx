@@ -55,14 +55,14 @@ interface ServiceHealth {
 }
 
 /* ── Helpers ─────────────────────────────────────────────────────────── */
-const PROVIDER_META: Record<string, { label: string; color: string; models: string[] }> = {
-  groq:      { label: "Groq LPU",        color: "var(--sigil-coral)",  models: ["llama3-70b-8192", "llama3-8b-8192", "mixtral-8x7b-32768"] },
-  cerebras:  { label: "Cerebras",        color: "var(--sigil-sky)",    models: ["llama-3.3-70b", "llama3.1-8b"] },
-  sambanova: { label: "SambaNova",       color: "var(--sigil-amber)",  models: ["Meta-Llama-3.1-70B-Instruct", "Meta-Llama-3.1-405B-Instruct"] },
-  openai:    { label: "OpenAI",          color: "var(--sigil-mint)",   models: ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo"] },
-  anthropic: { label: "Anthropic",       color: "var(--sigil-violet)", models: ["claude-3-5-sonnet-latest", "claude-3-haiku-20240307"] },
-  google:    { label: "Google Gemini",   color: "var(--sigil-rose)",   models: ["gemini-1.5-flash", "gemini-1.5-pro"] },
-  ollama:    { label: "Ollama (Local)",  color: "var(--muted-foreground)", models: ["llama3", "mistral", "phi3"] },
+const PROVIDER_META: Record<string, { label: string; color: string; tier: string }> = {
+  groq:      { label: "Neural LPU Engine",       color: "var(--sigil-coral)",       tier: "Tier I · Rapid Response" },
+  cerebras:  { label: "Neural WSC Engine",       color: "var(--sigil-sky)",         tier: "Tier I · Rapid Response" },
+  sambanova: { label: "Neural RDU Engine",       color: "var(--sigil-amber)",       tier: "Tier III · Supreme Reasoning" },
+  openai:    { label: "Neural Synthesis Engine", color: "var(--sigil-mint)",        tier: "Tier II · Deep Synthesis" },
+  anthropic: { label: "Neural Deep Engine",      color: "var(--sigil-violet)",      tier: "Tier II · Deep Synthesis" },
+  google:    { label: "Neural Vision Engine",    color: "var(--sigil-rose)",        tier: "Tier II · Deep Synthesis" },
+  ollama:    { label: "Neural Local Engine",     color: "var(--muted-foreground)",  tier: "Local · On-Device" },
 };
 
 const AGENT_META: Record<string, { label: string; phase: string; color: string; description: string }> = {
@@ -299,7 +299,7 @@ export default function ControlCenterPage() {
                         {testResult === "fail" && <XCircle className="size-3.5 text-destructive shrink-0" />}
                       </div>
                       <p className="text-[11px] text-muted-foreground">
-                        {isEnabled ? `Enabled · ${meta.models[0]}` : hasKey ? "Disabled · key stored" : "No key configured"}
+                        {isEnabled ? `Active · ${meta.tier}` : hasKey ? "Configured · inactive" : "No credentials configured"}
                       </p>
                     </div>
 
