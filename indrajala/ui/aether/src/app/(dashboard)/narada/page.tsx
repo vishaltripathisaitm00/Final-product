@@ -188,15 +188,11 @@ export default function NaradaPage() {
 
   const active = convos.find((c) => c.id === activeId) ?? null;
 
+  const lastMsgContent = active?.messages[active.messages.length - 1]?.content ?? "";
   React.useEffect(() => {
-    if (!scrollRef.current) return;
-    if (!atBottom) return;
-    requestAnimationFrame(() => {
-      const el = scrollRef.current;
-      if (!el) return;
-      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-    });
-  });
+    if (!atBottom || !scrollRef.current) return;
+    scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+  }, [lastMsgContent, atBottom]);
 
   const onScroll = React.useCallback((e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
@@ -748,7 +744,7 @@ export default function NaradaPage() {
                     <>
                       <DropdownMenuSeparator />
                       <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Groq LPU Vault</DropdownMenuLabel>
-                      {["llama3-70b-8192", "mixtral-8x7b-32768", "gemma2-9b-it"].map((m) => (
+                      {["llama-3.3-70b-versatile", "llama-3.1-70b-versatile", "llama3-70b-8192", "mixtral-8x7b-32768", "gemma2-9b-it"].map((m) => (
                         <DropdownMenuItem key={m} onClick={() => setSelectedModel(m)} className="gap-2">
                           <Cpu className="size-3.5 text-emerald-400" />
                           <span className="text-xs font-mono">{m}</span>
@@ -1161,21 +1157,9 @@ function Message({
           </div>
         )}
 
-        {/* Provenance + actions */}
+        {/* Actions */}
         {!message.streaming && message.content && (
-          <div className="flex items-center justify-between gap-2 pt-2 opacity-0 group-hover:opacity-100 transition-opacity">
-            <div className="flex items-center gap-1.5">
-              {message.modelUsed && (
-                <Badge variant="outline" className="text-[10px] font-mono h-5 px-1.5">
-                  {message.modelUsed}
-                </Badge>
-              )}
-              {message.providerUsed && (
-                <span className="text-[10px] text-muted-foreground font-mono">
-                  via {message.providerUsed}
-                </span>
-              )}
-            </div>
+          <div className="flex items-center justify-end gap-2 pt-2 opacity-0 group-hover:opacity-100 transition-opacity">
             <div className="flex items-center gap-0.5">
               <Button
                 variant="ghost"

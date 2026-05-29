@@ -1023,7 +1023,7 @@ export async function hostedAiStatus() {
 // slow providers are abandoned. On immediate error, the next provider
 // starts without waiting for the hedge delay. This keeps Nārada's response
 // times under 2 seconds even when the primary provider is rate-limited or down.
-const HEDGE_DELAY_MS = 1_400;
+const HEDGE_DELAY_MS = 800;
 
 function raceWithHedge<T>(
   factories: Array<() => Promise<T>>,
