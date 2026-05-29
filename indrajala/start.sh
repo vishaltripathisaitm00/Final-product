@@ -793,6 +793,7 @@ start_grafana() {
     done
 
     # 2. Register Prometheus datasource (uid must match dashboard JSON)
+    #    Use PUT (upsert by uid) so re-runs don't fail with "already exists"
     curl -sf -X POST "$_prov_url/api/datasources" \
       -H "Content-Type: application/json" \
       -u "$_gauth" \
@@ -804,8 +805,30 @@ start_grafana() {
         \"url\":\"http://host.docker.internal:${PROM_PORT}\",
         \"isDefault\":true,
         \"editable\":true,
-        \"jsonData\":{\"timeInterval\":\"10s\",\"httpMethod\":\"POST\"}
+        \"jsonData\":{\"timeInterval\":\"10s\",\"httpMethod\":\"POST\",\"prometheusType\":\"Prometheus\",\"prometheusVersion\":\"2.55.0\"}
+      }" >/dev/null 2>&1 || \
+    curl -sf -X PUT "$_prov_url/api/datasources/uid/indrajala-prometheus" \
+      -H "Content-Type: application/json" \
+      -u "$_gauth" \
+      -d "{
+        \"uid\":\"indrajala-prometheus\",
+        \"name\":\"Prometheus\",
+        \"type\":\"prometheus\",
+        \"access\":\"proxy\",
+        \"url\":\"http://host.docker.internal:${PROM_PORT}\",
+        \"isDefault\":true,
+        \"editable\":true,
+        \"jsonData\":{\"timeInterval\":\"10s\",\"httpMethod\":\"POST\",\"prometheusType\":\"Prometheus\",\"prometheusVersion\":\"2.55.0\"}
       }" >/dev/null 2>&1 || true
+
+    # Test the datasource connection — confirm Prometheus is reachable from Grafana
+    sleep 2
+    if curl -sf "$_prov_url/api/datasources/uid/indrajala-prometheus/health" \
+        -u "$_gauth" >/dev/null 2>&1; then
+      ok "  ▸ Prometheus datasource verified — Grafana can reach Prometheus"
+    else
+      warn "  ▸ Prometheus datasource health check pending (will retry on first dashboard load)"
+    fi
 
     # 3. Create "Indrajāla" dashboard folder
     curl -sf -X POST "$_prov_url/api/folders" \

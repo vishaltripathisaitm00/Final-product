@@ -1,0 +1,65 @@
+# Indrajāla Grafana Correlations
+# Correlations let you jump from a metric panel directly into an Explore query.
+# Both source and target use the same Prometheus datasource (self-referential).
+apiVersion: 1
+
+correlations:
+  - uid: indrajala-corr-incidents
+    sourceUID: indrajala-prometheus
+    targetUID: indrajala-prometheus
+    label: "Explore incident metrics"
+    description: "Drill into raw incident card metrics in Prometheus Explore"
+    type: query
+    config:
+      field: "__name__"
+      target:
+        datasource:
+          type: prometheus
+          uid: indrajala-prometheus
+        expr: "indrajala_cards_total"
+        queryType: range
+
+  - uid: indrajala-corr-agents
+    sourceUID: indrajala-prometheus
+    targetUID: indrajala-prometheus
+    label: "Explore agent status"
+    description: "Drill into raw agent status metrics in Prometheus Explore"
+    type: query
+    config:
+      field: "__name__"
+      target:
+        datasource:
+          type: prometheus
+          uid: indrajala-prometheus
+        expr: "indrajala_agents_total"
+        queryType: range
+
+  - uid: indrajala-corr-ai
+    sourceUID: indrajala-prometheus
+    targetUID: indrajala-prometheus
+    label: "Explore AI request metrics"
+    description: "Drill into AI provider request and error counters"
+    type: query
+    config:
+      field: "__name__"
+      target:
+        datasource:
+          type: prometheus
+          uid: indrajala-prometheus
+        expr: "indrajala_ai_requests_total"
+        queryType: range
+
+  - uid: indrajala-corr-security
+    sourceUID: indrajala-prometheus
+    targetUID: indrajala-prometheus
+    label: "Explore security findings"
+    description: "Drill into SAST and DAST security finding counts"
+    type: query
+    config:
+      field: "__name__"
+      target:
+        datasource:
+          type: prometheus
+          uid: indrajala-prometheus
+        expr: "indrajala_security_findings_total"
+        queryType: range
