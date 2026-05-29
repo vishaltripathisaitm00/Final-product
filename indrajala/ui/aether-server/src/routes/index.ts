@@ -658,6 +658,34 @@ api.get("/health", (_req, res) => {
   });
 });
 
+api.get("/health/backend", async (_req, res) => {
+  try {
+    const result = await forwardBackendJson("/health", "GET", undefined, undefined, false);
+    if (result) {
+      res.status(200).json({ status: "ok", service: "indrajala" });
+    } else {
+      res.status(503).json({ status: "offline", service: "indrajala" });
+    }
+  } catch {
+    res.status(503).json({ status: "offline", service: "indrajala" });
+  }
+});
+
+api.get("/grafana/health", async (_req, res) => {
+  try {
+    const grafanaUrl = process.env.GRAFANA_URL || "http://127.0.0.1:3000";
+    const health = await fetch(`${grafanaUrl}/api/health`, { signal: AbortSignal.timeout(2000) });
+    if (health.ok) {
+      const data = await health.json() as Record<string, unknown>;
+      res.status(200).json({ status: "ok", service: "grafana", ...data });
+    } else {
+      res.status(503).json({ status: "offline", service: "grafana" });
+    }
+  } catch {
+    res.status(503).json({ status: "offline", service: "grafana" });
+  }
+});
+
 api.post("/braincore/voice/synthesize", async (req, res) => {
   try {
     const body = (req.body ?? {}) as Record<string, unknown>;
