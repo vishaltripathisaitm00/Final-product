@@ -619,8 +619,10 @@ start_grafana() {
 
   _docker() {
     if [ "$_DOCKER_SG" = "1" ]; then
-      local _args_str; _args_str="$(printf 'docker %q ' "$@")"
-      sg docker -c "$_args_str"
+      # Build "docker arg1 arg2 ..." with each arg properly shell-quoted.
+      # printf '%q ' repeats once per arg, so prepend 'docker' as the first arg.
+      local _cmd; _cmd="$(printf '%q ' docker "$@")"
+      sg docker -c "$_cmd"
     elif [ "$_DOCKER_SUDO" = "1" ]; then
       sudo -n docker "$@"
     else
