@@ -90,8 +90,18 @@ interface StoredProviderConfig {
   models?: Partial<ModelMap>;
 }
 
+export interface StoredCustomProvider {
+  id: string;
+  label: string;
+  endpoint: string;
+  apiKey?: string;
+  models: ModelMap;
+  enabled: boolean;
+}
+
 interface StoredAiConfig {
   providers?: Partial<Record<ProviderId, StoredProviderConfig>>;
+  customProviders?: StoredCustomProvider[];
 }
 
 export interface ConnectedAiProviderStatus {
@@ -121,10 +131,22 @@ export interface ConnectedAiProviderTest {
 
 export interface HostedAiAnswer {
   answer: string;
-  provider: ProviderId;
+  provider: string;   // ProviderId for built-ins, "custom:<id>" for user-defined providers
   label: string;
   model: string;
   latency_ms: number;
+}
+
+export interface CustomProviderStatus {
+  id: string;
+  label: string;
+  endpoint: string;
+  enabled: boolean;
+  api_key_set: boolean;
+  masked_key: string | null;
+  see_model: string;
+  predict_model: string;
+  heal_model: string;
 }
 
 const PROVIDERS: Record<ProviderId, ProviderDefinition> = {
