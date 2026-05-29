@@ -286,6 +286,16 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ provider, phase, model }),
     }),
+  /* ── Custom AI Providers ─────────────────────────────── */
+  listCustomAiProviders: () => request("/ai-engine/custom-providers", z.any()),
+  upsertCustomAiProvider: (data: { id: string; label: string; endpoint: string; apiKey?: string; model: string }) =>
+    request("/ai-engine/custom-providers", z.any(), { method: "POST", body: JSON.stringify(data) }),
+  setCustomAiProviderEnabled: (id: string, enabled: boolean) =>
+    request(`/ai-engine/custom-providers/${id}/enabled`, z.any(), { method: "PATCH", body: JSON.stringify({ enabled }) }),
+  deleteCustomAiProvider: (id: string) =>
+    request(`/ai-engine/custom-providers/${id}`, z.any(), { method: "DELETE" }),
+  testCustomAiProvider: (id: string, phase: "see" | "predict" | "heal" = "see") =>
+    request(`/ai-engine/custom-providers/${id}/test`, z.any(), { method: "POST", body: JSON.stringify({ phase }) }),
 
   /* ── Notifications ────────────────────────────────────── */
   listNotifications: (limit?: number) =>
