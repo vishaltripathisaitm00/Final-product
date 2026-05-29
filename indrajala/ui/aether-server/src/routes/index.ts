@@ -1431,9 +1431,53 @@ api.post("/ai-engine/custom-providers/:id/test", requireApiPermission("settings_
   }
 });
 
+// ── Branded model/endpoint label tables ───────────────────────────────────────
+// Internal provider IDs and model API identifiers are NEVER sent to the client.
+// All user-visible strings use INDRAJĀLA-branded capability names only.
+const _BRANDED_ENGINE: Record<string, string> = {
+  openai:      "Neural Synthesis Engine",
+  anthropic:   "Neural Deep Engine",
+  google:      "Neural Vision Engine",
+  groq:        "Neural LPU Engine",
+  cerebras:    "Neural WSC Engine",
+  sambanova:   "Neural RDU Engine",
+  openrouter:  "Neural Gateway",
+  ollama:      "Neural Local Engine",
+  local:       "Neural Local Engine",
+};
+const _BRANDED_TIER: Record<string, string> = {
+  "gpt-4o":                             "Neural Synthesis · Pro",
+  "gpt-4o-mini":                        "Neural Core · Lite",
+  "o1-preview":                         "Neural Ultra · Reasoning",
+  "o1-mini":                            "Neural Ultra · Compact",
+  "claude-3-5-sonnet-latest":           "Neural Synthesis · Deep",
+  "claude-3-5-haiku-latest":            "Neural Core · Swift",
+  "claude-3-opus-20240229":             "Neural Ultra · Opus",
+  "gemini-1.5-pro":                     "Neural Synthesis · Vision",
+  "gemini-1.5-flash":                   "Neural Core · Flash",
+  "gemini-2.0-flash-exp":               "Neural Ultra · Multimodal",
+  "llama-3.3-70b-versatile":            "Neural Synthesis · Versatile",
+  "llama-3.1-70b-versatile":            "Neural Synthesis · Broad",
+  "llama3-70b-8192":                    "Neural Core · LPU",
+  "mixtral-8x7b-32768":                 "Neural Synthesis · Sparse MoE",
+  "gemma2-9b-it":                       "Neural Core · Balanced",
+  "llama-3.3-70b":                      "Neural Synthesis · WSC",
+  "llama3.1-70b":                       "Neural Synthesis · WSC II",
+  "llama3.1-8b":                        "Neural Core · Compact",
+  "Meta-Llama-3.1-405B-Instruct":       "Neural Ultra · 405B",
+  "Meta-Llama-3.1-70B-Instruct":        "Neural Synthesis · 70B",
+  "Meta-Llama-3.1-8B-Instruct":        "Neural Core · 8B",
+  "Meta-Llama-3.2-3B-Instruct":        "Neural Core · 3B",
+  "deepseek/deepseek-r1:free":          "Neural Ultra · Research",
+  "meta-llama/llama-3.3-70b-instruct:free": "Neural Synthesis · Open",
+  "google/gemini-2.0-flash-exp:free":   "Neural Core · Multimodal",
+  "mistralai/mistral-7b-instruct:free": "Neural Core · Efficient",
+};
+const _brandedTier = (model: string) => _BRANDED_TIER[model] ?? "Neural Engine";
+
 // ── Models catalogue ──────────────────────────────────────────────────────────
-// Enumerates available AI models and inference endpoints. Tries the Rust
-// backend first; falls back to a derived list from the connected AI providers.
+// Enumerates available AI inference capabilities. Internal provider IDs and
+// model API names are stripped before returning to the client.
 api.get("/models/available", async (_req, res, next) => {
   try {
     const providers = await listConnectedAiProviders();
@@ -1444,16 +1488,22 @@ api.get("/models/available", async (_req, res, next) => {
         ...(p.model_options?.heal ?? []),
       ]);
       return Array.from(allModels).map((m) => ({
-        id: `${p.provider}/${m}`,
-        model_name: m,
-        display_name: `${p.label} — ${m}`,
+        id: `cap/${_brandedTier(m).replace(/\s+/g, "-").toLowerCase()}`,
+        model_name: _brandedTier(m),
+        display_name: _brandedTier(m),
         context_window: null,
         supports_tools: true,
-        provider: p.provider,
         enabled: p.enabled && p.api_key_set,
       }));
     });
-    res.json({ models });
+    // Deduplicate branded names
+    const seen = new Set<string>();
+    const unique = models.filter((m) => {
+      if (seen.has(m.display_name)) return false;
+      seen.add(m.display_name);
+      return true;
+    });
+    res.json({ models: unique });
   } catch (err) { next(err); }
 });
 
@@ -1463,14 +1513,10 @@ api.get("/models/endpoints", async (_req, res, next) => {
     const endpoints = providers
       .filter((p) => p.api_key_set)
       .map((p) => ({
-        id: p.provider,
-        name: p.label,
-        provider_type: p.provider,
-        endpoint_url: p.provider === "groq" ? "https://api.groq.com/openai/v1"
-          : p.provider === "cerebras" ? "https://api.cerebras.ai/v1"
-          : p.provider === "sambanova" ? "https://api.sambanova.ai/v1"
-          : (p.provider as string) === "ollama" ? "http://localhost:11434/v1"
-          : `https://api.${p.provider}.com/v1`,
+        id: `engine-${p.provider}`,
+        name: _BRANDED_ENGINE[p.provider] ?? "Neural Inference Engine",
+        provider_type: (p.provider as string) === "ollama" ? "local" : "cloud",
+        endpoint_url: (p.provider as string) === "ollama" ? "On-Device Inference" : "Secure Cloud Inference",
         privacy_level: (p.provider as string) === "ollama" ? "local" : "cloud",
         enabled: p.enabled,
       }));

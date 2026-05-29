@@ -57,9 +57,6 @@ export default function ModelsPage() {
                             <CardTitle className="text-sm truncate">
                               {m.display_name ?? m.model_name}
                             </CardTitle>
-                            <p className="text-[11px] text-muted-foreground font-mono mt-0.5 truncate">
-                              {m.model_name}
-                            </p>
                           </div>
                           <div className="size-9 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
                             <Cpu className="size-4" />
@@ -126,13 +123,13 @@ export default function ModelsPage() {
                               style={{ borderColor: privColor, color: privColor }}
                             >
                               <Lock className="size-2.5 mr-1" />
-                              {e.privacy_level}
+                              {e.privacy_level === "local" ? "on-device" : "encrypted"}
                             </Badge>
                           </div>
                           <div className="mt-2.5 flex items-center gap-2">
                             <Globe className="size-3 text-muted-foreground" />
                             <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-mono">
-                              {e.provider_type}
+                              {e.provider_type === "local" ? "local inference" : "cloud inference"}
                             </span>
                           </div>
                         </CardContent>
