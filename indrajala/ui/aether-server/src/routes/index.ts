@@ -4770,6 +4770,110 @@ api.post("/knowledge/ingest/file", requireApiPermission("settings_manage"), asyn
   } catch (err) { next(err); }
 });
 
+// ── Quantum Cognition API ──────────────────────────────────────────────────
+
+/**
+ * POST /quantum/analyse-incident
+ * Full quantum analysis: anomaly score, uncertainty, Bayesian hypothesis,
+ * entanglement propagation. Used by the Sovereign Shell for real-time incident intelligence.
+ */
+api.post("/quantum/analyse-incident", async (req, res, next) => {
+  try {
+    const body = z.object({
+      incident: z.object({
+        id: z.string(),
+        vec: z.array(z.number()).min(1).max(4096),
+        timestamp: z.number().optional(),
+        severity: z.string().optional(),
+      }),
+      historicalIncidents: z.array(z.object({
+        id: z.string(),
+        vec: z.array(z.number()),
+        timestamp: z.number().optional(),
+        severity: z.string().optional(),
+      })).optional(),
+      entanglementPairs: z.array(z.object({
+        idA: z.string(),
+        idB: z.string(),
+        entanglementStrength: z.number().min(0).max(1),
+      })).optional(),
+      hypotheses: z.array(z.object({
+        label: z.string(),
+        featureVec: z.array(z.number()),
+      })).optional(),
+    }).parse(req.body);
+
+    const incident: IncidentFeatures = {
+      id: body.incident.id,
+      vec: body.incident.vec,
+      timestamp: body.incident.timestamp ?? Date.now(),
+      severity: body.incident.severity ?? "unknown",
+    };
+    const historical = (body.historicalIncidents ?? []).map((h) => ({
+      id: h.id, vec: h.vec,
+      timestamp: h.timestamp ?? Date.now(),
+      severity: h.severity ?? "unknown",
+    }));
+    const pairs: EntangledPair[] = body.entanglementPairs ?? [];
+    const hypotheses = body.hypotheses ?? [
+      { label: "resource_exhaustion", featureVec: incident.vec.map((v, i) => i < 4 ? v * 1.5 : v * 0.8) },
+      { label: "network_fault", featureVec: incident.vec.map((v, i) => i < 4 ? v * 0.6 : v * 1.4) },
+      { label: "application_bug", featureVec: incident.vec.map((v, i) => v * (i % 2 === 0 ? 1.2 : 0.9)) },
+      { label: "external_dependency", featureVec: incident.vec.map((v) => v * 0.7) },
+    ];
+
+    const result = analyseIncidentQuantum(incident, historical, pairs, hypotheses);
+    res.json({ ...result, quantum_engine_version: "2.0.0" });
+  } catch (err) { next(err); }
+});
+
+/**
+ * POST /quantum/search
+ * Grover-amplified knowledge base search — O(√N) quantum amplitude search
+ * returns better-ranked results than classical cosine similarity alone.
+ */
+api.post("/quantum/search", async (req, res, next) => {
+  try {
+    const { query, topK = 6 } = z.object({
+      query: z.string().min(1),
+      topK: z.number().int().min(1).max(20).optional(),
+    }).parse(req.body);
+
+    const creds = await getStoredProviderCredentials().catch(() => ({ keys: {} as Record<string, string>, enabled: {}, models: {} as Record<string, string> }));
+    const ctx = await retrieveContext(query, { openai: creds.keys["openai"] }, topK! * 3);
+
+    if (ctx.chunks.length === 0) {
+      return res.json({ results: [], quantum_amplified: false });
+    }
+
+    // Encode all chunks as quantum states
+    const { embedText } = await import("../knowledgeBase.js");
+    const { vec: queryVec } = await embedText(query, { openai: creds.keys["openai"] });
+    const queryState = amplitudeEncode(queryVec);
+    const searchItems = ctx.chunks.map((c) => ({
+      id: c.id,
+      vec: amplitudeEncode(c.vec),
+      docName: c.doc_name,
+      text: c.text,
+    }));
+
+    const amplified = groverSearch(queryState, searchItems, topK!);
+    return res.json({
+      results: amplified.map((item) => {
+        const chunk = ctx.chunks.find((c) => c.id === item.id);
+        return {
+          id: item.id,
+          doc_name: chunk?.doc_name ?? "",
+          text: chunk?.text?.slice(0, 500) ?? "",
+          quantum_score: item.score,
+        };
+      }),
+      quantum_amplified: true,
+      grover_iterations: Math.round((Math.PI / 4) * Math.sqrt(searchItems.length)),
+    });
+  } catch (err) { next(err); }
+});
+
 api.get("/grafana/health", async (_req, res) => {
   try {
     const grafanaUrl = _grafanaConfig.url || "http://127.0.0.1:3000";

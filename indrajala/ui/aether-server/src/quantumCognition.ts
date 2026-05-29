@@ -296,7 +296,7 @@ export function qecVerifyIntegrity(data: number): { value: number; corrected: bo
     }
     return qecDecode(noisy);
   });
-  const value = verified.reduce((acc, b, i) => acc | (b << i), 0);
+  const value = verified.reduce<number>((acc, b, i) => acc | (b << i), 0);
   return { value, corrected };
 }
 
@@ -494,11 +494,11 @@ export function quantumUUID(): string {
   for (let i = 0; i < 8; i++) {
     parts.push(Math.floor(quantumRandom() * 0xffffffff).toString(16).padStart(8, "0"));
   }
-  return [
-    parts[0],
-    parts[1]?.slice(0, 4),
-    "4" + parts[2]?.slice(1, 4),
-    ((parseInt(parts[3]?.slice(0, 1) ?? "0", 16) & 0x3) | 0x8).toString(16) + parts[3]?.slice(1, 4),
-    parts[4] + parts[5]?.slice(0, 4),
-  ].join("-");
+  const p0 = parts[0] ?? "00000000";
+  const p1 = (parts[1] ?? "0000").slice(0, 4);
+  const p2 = "4" + (parts[2] ?? "000").slice(1, 4);
+  const p3raw = parts[3] ?? "0000";
+  const p3 = ((parseInt(p3raw.slice(0, 1), 16) & 0x3) | 0x8).toString(16) + p3raw.slice(1, 4);
+  const p4 = (parts[4] ?? "00000000") + (parts[5] ?? "0000").slice(0, 4);
+  return [p0, p1, p2, p3, p4].join("-");
 }
