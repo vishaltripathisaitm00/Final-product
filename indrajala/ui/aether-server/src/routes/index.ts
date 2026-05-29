@@ -899,7 +899,7 @@ api.patch("/kanban/stories/:id", (req, res) => {
   if (!story) { res.status(404).json({ error: "Story not found" }); return; }
   const b = req.body as Record<string, unknown>;
   const editable: Array<keyof KanbanStory> = ["title", "description", "resolution", "status", "root_cause"];
-  for (const k of editable) { if (k in b) (story as Record<string, unknown>)[k] = b[k]; }
+  for (const k of editable) { if (k in b) (story as unknown as Record<string, unknown>)[k] = b[k]; }
   if (b.status) story.column = _statusToColumn(String(b.status));
   story.updated_at = new Date().toISOString();
   res.json({ story });
