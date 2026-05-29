@@ -760,7 +760,7 @@ start_grafana() {
       -e GF_ANALYTICS_CHECK_FOR_UPDATES=false \
       -e GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES=false \
       -e GF_NEWS_NEWS_FEED_ENABLED=false \
-      -e GF_INSTALL_PLUGINS=yesoreyeram-infinity-datasource \
+      -e GF_INSTALL_PLUGINS="" \
       grafana/grafana:12.0.2 \
       >>"$GRAFANA_LOG" 2>&1; then
     warn "Grafana container failed to start — see $GRAFANA_LOG"
@@ -782,42 +782,36 @@ start_grafana() {
     _prov_url="http://127.0.0.1:$GRAFANA_PORT"
     _gauth="admin:admin"
 
-    # 1. Purge stale "indrajala-backend" datasource (may point to wrong port)
-    curl -sf -X DELETE "$_prov_url/api/datasources/uid/indrajala-backend" \
-      -u "$_gauth" >/dev/null 2>&1 || true
-
-    # 2. Delete the entire Indrajāla folder so stale dashboards with wrong
-    #    host:8443 URLs are removed — new dashboards are auto-created fresh
-    _folder_id="$(curl -sf "$_prov_url/api/folders/indrajala" -u "$_gauth" 2>/dev/null | grep -o '"id":[0-9]*' | head -1 | tr -d '"id:')"
-    if [ -n "$_folder_id" ]; then
-      curl -sf -X DELETE "$_prov_url/api/folders/indrajala" \
+    # 1. Remove stale datasources (Infinity plugin no longer needed)
+    for _stale_uid in indrajala-backend Prometheus; do
+      curl -sf -X DELETE "$_prov_url/api/datasources/uid/$_stale_uid" \
         -u "$_gauth" >/dev/null 2>&1 || true
-    fi
+      curl -sf -X DELETE "$_prov_url/api/datasources/name/$_stale_uid" \
+        -u "$_gauth" >/dev/null 2>&1 || true
+    done
 
-    # 3. Create "Indrajāla" folder
+    # 2. Register Prometheus datasource (uid must match dashboard JSON)
+    curl -sf -X POST "$_prov_url/api/datasources" \
+      -H "Content-Type: application/json" \
+      -u "$_gauth" \
+      -d "{
+        \"uid\":\"indrajala-prometheus\",
+        \"name\":\"Prometheus\",
+        \"type\":\"prometheus\",
+        \"access\":\"proxy\",
+        \"url\":\"http://host.docker.internal:${PROM_PORT}\",
+        \"isDefault\":true,
+        \"editable\":true,
+        \"jsonData\":{\"timeInterval\":\"10s\",\"httpMethod\":\"POST\"}
+      }" >/dev/null 2>&1 || true
+
+    # 3. Create "Indrajāla" dashboard folder
     curl -sf -X POST "$_prov_url/api/folders" \
       -H "Content-Type: application/json" \
       -u "$_gauth" \
       -d '{"uid":"indrajala","title":"Indrajāla"}' >/dev/null 2>&1 || true
 
-    # 4. Create Infinity datasource → AETHER BFF on port 4317
-    #    allowed_hosts whitelists the BFF so Infinity will proxy requests there
-    curl -sf -X POST "$_prov_url/api/datasources" \
-      -H "Content-Type: application/json" \
-      -u "$_gauth" \
-      -d '{
-        "uid":"indrajala-backend",
-        "name":"Indrajāla Backend",
-        "type":"yesoreyeram-infinity-datasource",
-        "access":"proxy",
-        "isDefault":false,
-        "jsonData":{
-          "allowed_hosts":["http://host.docker.internal:4317"],
-          "global_queries":[]
-        }
-      }' >/dev/null 2>&1 || true
-
-    ok "Metrics Console provisioned — folder + backend datasource on :4317 ready"
+    ok "Metrics Console provisioned — Prometheus datasource on :${PROM_PORT} ready"
 
     # 5. Set home dashboard to "Indrajāla — Live Operations" for the org
     #    so users never land on "Welcome to Grafana"

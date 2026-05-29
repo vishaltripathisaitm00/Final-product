@@ -1,38 +1,36 @@
 # Indrajāla auto-provisioned datasources for Grafana.
 # Mounted at /etc/grafana/provisioning/datasources/ inside the container.
+# Prometheus is now the primary datasource — it is started as an embedded
+# Docker container by start.sh (prom/prometheus:latest on port 9090).
 
 apiVersion: 1
 
-datasources:
-  # Prometheus — typical local default for the host metrics
+deleteDatasources:
   - name: Prometheus
+  - name: Indrajāla Backend
+
+datasources:
+  # ── Prometheus (primary — embedded, always running) ──────────────────────
+  - name: Prometheus
+    uid: indrajala-prometheus
     type: prometheus
     access: proxy
     url: http://host.docker.internal:9090
     isDefault: true
     editable: true
     jsonData:
-      timeInterval: 15s
+      timeInterval: 10s
       httpMethod: POST
+      prometheusType: Prometheus
+      prometheusVersion: "2.45.0"
 
-  # Loki — log aggregation, also assumed local
+  # ── Loki (optional — only active when a Loki container is running) ────────
   - name: Loki
+    uid: indrajala-loki
     type: loki
     access: proxy
     url: http://host.docker.internal:3100
-    editable: true
-
-  # Indrajāla Backend (Infinity JSON datasource — auto-installed via
-  # GF_INSTALL_PLUGINS in the launcher).  Queries go to the AETHER BFF
-  # (port 4317) which proxies and aggregates all backend data.
-  - name: Indrajāla Backend
-    uid: indrajala-backend
-    type: yesoreyeram-infinity-datasource
-    access: proxy
-    url: http://host.docker.internal:4317
     isDefault: false
     editable: true
     jsonData:
-      allowed_hosts:
-        - http://host.docker.internal:4317
-      global_queries: []
+      maxLines: 1000
