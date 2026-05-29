@@ -146,6 +146,23 @@ const PROVIDERS_CATALOG = [
     color: "from-purple-500/20 to-pink-500/20",
     healthIcon: "✓",
   },
+  {
+    id: "openrouter",
+    name: "OpenRouter",
+    icon: "🌀",
+    description: "Unified gateway to 100+ models — free tier available, single API key.",
+    models: [
+      { id: "deepseek/deepseek-r1:free", name: "DeepSeek R1 (Free tier)" },
+      { id: "meta-llama/llama-3.3-70b-instruct:free", name: "Llama 3.3 70B (Free tier)" },
+      { id: "google/gemini-2.0-flash-exp:free", name: "Gemini 2.0 Flash (Free tier)" },
+      { id: "mistralai/mistral-7b-instruct:free", name: "Mistral 7B (Free tier)" },
+    ],
+    defaultUrl: "https://openrouter.ai/api/v1/chat/completions",
+    placeholderKey: "sk-or-v1-...",
+    docUrl: "https://openrouter.ai/docs",
+    color: "from-teal-500/20 to-cyan-500/20",
+    healthIcon: "✓",
+  },
 ];
 
 type ProviderPhase = "chat" | "see" | "predict" | "reason" | "heal";

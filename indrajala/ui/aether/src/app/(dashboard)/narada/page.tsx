@@ -790,6 +790,25 @@ export default function NaradaPage() {
                     </>
                   )}
 
+                  {/* OpenRouter Catalog */}
+                  {vaultEnabled["openrouter"] && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">OpenRouter Gateway</DropdownMenuLabel>
+                      {[
+                        "deepseek/deepseek-r1:free",
+                        "meta-llama/llama-3.3-70b-instruct:free",
+                        "google/gemini-2.0-flash-exp:free",
+                        "mistralai/mistral-7b-instruct:free",
+                      ].map((m) => (
+                        <DropdownMenuItem key={m} onClick={() => setSelectedModel(m)} className="gap-2">
+                          <Cpu className="size-3.5 text-teal-400" />
+                          <span className="text-xs font-mono">{m}</span>
+                        </DropdownMenuItem>
+                      ))}
+                    </>
+                  )}
+
                   {/* Ollama Local */}
                   <DropdownMenuSeparator />
                   <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Local/Server</DropdownMenuLabel>
