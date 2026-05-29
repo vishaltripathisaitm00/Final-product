@@ -1,15 +1,56 @@
+from __future__ import annotations
+
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 import time
 import asyncio
-from typing import Any, Dict, List
-from app.main import (
-    AgenticWorkflowRequest,
-    FormalVerifyRequest,
-    FormalVerifyResponse,
-    AgentRunRequest,
-    HITLResponse,
-)
+from typing import Any, Dict, List, Optional
+from pydantic import BaseModel, Field
+
+
+# ---------------------------------------------------------------------------
+# Local Pydantic stubs — mirror the models in app.main to break circular
+# import at module load time. Route functions use `import app.main as main`.
+# ---------------------------------------------------------------------------
+
+class AgenticWorkflowRequest(BaseModel):
+    objective: str
+    target_platform: str = "kubernetes"
+    environment: str = "production"
+    artifact_type: str = "auto"
+    context: str = ""
+    allow_live_execution: bool = False
+    max_steps: int = 6
+
+
+class FormalVerifyRequest(BaseModel):
+    theorem: str = ""
+    proof: str = ""
+    artifact: Optional[str] = None
+    property: Optional[str] = None
+
+
+class FormalVerifyResponse(BaseModel):
+    verified: bool
+    kernel: str
+    normalized_theorem: str
+    proof_hash: str
+    errors: List[str] = Field(default_factory=list)
+    checked_at: str
+
+
+class AgentRunRequest(BaseModel):
+    objective: str
+    target_platform: Optional[str] = "kubernetes"
+    environment: Optional[str] = "production"
+    provider: Optional[str] = "auto"
+    model: Optional[str] = None
+    allow_live_execution: Optional[bool] = False
+    context: Optional[str] = ""
+
+
+class HITLResponse(BaseModel):
+    response: str
 
 router = APIRouter()
 
