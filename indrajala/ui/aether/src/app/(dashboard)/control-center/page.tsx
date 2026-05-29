@@ -614,8 +614,29 @@ function LineChartIcon(props: React.SVGProps<SVGSVGElement>) {
   );
 }
 
+/* ── Quantum types ────────────────────────────────────────────────────────── */
+interface QuantumState {
+  systemAnomalyScore: number;
+  systemAnomalyClass: "normal" | "suspicious" | "critical";
+  systemEntropy: number;
+  cardCount: number;
+  entangledPairCount: number;
+  cardScores: Array<{
+    id: string; title: string; severity: string; status: string;
+    quantumScore: number; quantumClass: string;
+    quantumUncertainty: number; quantumHypothesis: string; quantumConfidence: number;
+  }>;
+  entangledPairs: Array<{ idA: string; idB: string; titleA: string; titleB: string; strength: number }>;
+  coherenceTimeSecs: number;
+  timestamp: string;
+}
+
 /* ── Quantum Sentinel Panel ────────────────────────────────────────────────────
-   Live 3D neural lattice + quantum anomaly analysis for the active system state */
+   Polls /quantum/state every 15s. Shows:
+   - 3D neural lattice with entanglement edges for quantum-correlated incidents
+   - Per-card anomaly scores, quantum classes and hypothesis
+   - System-level anomaly + von Neumann entropy
+   - Entangled pair list with concurrence strength */
 function QuantumSentinelPanel({
   agents,
   cards,
@@ -623,102 +644,98 @@ function QuantumSentinelPanel({
   agents: ReturnType<typeof useAgents>;
   cards:  ReturnType<typeof useCards>;
 }) {
-  const [analysis, setAnalysis] = React.useState<{
-    anomalyScore: number;
-    anomalyClass: "normal" | "suspicious" | "critical";
-    uncertainty: number;
-    dominantHypothesis: string;
-    dominantProbability: number;
-  } | null>(null);
-  const [analyzing, setAnalyzing] = React.useState(false);
+  const [qState, setQState] = React.useState<QuantumState | null>(null);
+  const [loading, setLoading] = React.useState(false);
+  const [lastUpdated, setLastUpdated] = React.useState<Date | null>(null);
 
-  // Build lattice nodes from agents + services
+  const fetchQuantumState = React.useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await fetch("/api/v1/quantum/state");
+      if (r.ok) {
+        setQState(await r.json() as QuantumState);
+        setLastUpdated(new Date());
+      }
+    } catch { /* best-effort */ }
+    finally { setLoading(false); }
+  }, []);
+
+  // Auto-poll every 15 seconds
+  React.useEffect(() => {
+    void fetchQuantumState();
+    const id = setInterval(() => { void fetchQuantumState(); }, 15_000);
+    return () => clearInterval(id);
+  }, [fetchQuantumState]);
+
+  // Build quantum-aware lattice nodes
   const latticeNodes = React.useMemo<LatticeNode[]>(() => {
-    const agentNodes: LatticeNode[] = ((agents as unknown as { items?: unknown[] })?.items ?? []).slice(0, 12).map((a: unknown) => {
+    const agentNodes: LatticeNode[] = ((agents as unknown as { items?: unknown[] })?.items ?? []).slice(0, 10).map((a: unknown) => {
       const ag = a as { id: string; name?: string; status?: string };
       return {
-        id:     ag.id,
-        label:  (ag.name ?? ag.id).slice(0, 8),
-        status: ag.status === "online" ? "ok" : ag.status === "degraded" ? "warn" : "unknown",
-        amplitude: ag.status === "online" ? 0.8 : 0.3,
+        id:        ag.id,
+        label:     (ag.name ?? ag.id).slice(0, 8),
+        status:    ag.status === "online" ? "ok" : ag.status === "degraded" ? "warn" : "unknown",
+        amplitude: ag.status === "online" ? 0.85 : 0.3,
         group: 0,
       };
     });
-    const incidentNodes: LatticeNode[] = ((cards as unknown as { items?: unknown[] })?.items ?? []).slice(0, 8).map((c: unknown, i: number) => {
-      const card = c as { id: string; title?: string; severity?: string; status?: string };
+
+    // Enrich incident nodes with live quantum scores from /quantum/state
+    const qScoreMap = new Map(qState?.cardScores.map(c => [c.id, c]) ?? []);
+    const incidentNodes: LatticeNode[] = ((cards as unknown as { items?: unknown[] })?.items ?? []).slice(0, 10).map((c: unknown, i: number) => {
+      const card = c as { id: string; title?: string; severity?: string };
+      const qs = qScoreMap.get(card.id ?? "");
+      const qAmplitude = qs ? Math.max(0.2, qs.quantumScore) : (card.severity === "critical" ? 0.9 : 0.4);
       return {
-        id:     `card-${card.id ?? i}`,
-        label:  (card.title ?? "INC").slice(0, 6),
-        status: card.severity === "critical" ? "critical" : card.severity === "high" ? "warn" : "ok",
-        amplitude: card.severity === "critical" ? 1.0 : card.severity === "high" ? 0.7 : 0.4,
+        id:        `card-${card.id ?? i}`,
+        label:     (card.title ?? "INC").slice(0, 6),
+        status:    qs?.quantumClass === "critical" ? "critical" : qs?.quantumClass === "suspicious" ? "warn" : card.severity === "critical" ? "critical" : "ok",
+        amplitude: qAmplitude,
         group: 1,
       };
     });
+
     const coreNodes: LatticeNode[] = [
-      { id: "core-bff",     label: "BFF",     status: "ok",  amplitude: 0.9, group: 2 },
-      { id: "core-prom",    label: "Prom",    status: "ok",  amplitude: 0.7, group: 2 },
-      { id: "core-quantum", label: "QCE",     status: "ok",  amplitude: 1.0, group: 2 },
+      { id: "core-bff",     label: "BFF",   status: "ok", amplitude: 0.9, group: 2 },
+      { id: "core-prom",    label: "Prom",  status: "ok", amplitude: 0.7, group: 2 },
+      { id: "core-quantum", label: "QCE",   status: "ok", amplitude: 1.0, group: 2 },
     ];
     return [...coreNodes, ...agentNodes, ...incidentNodes];
-  }, [agents, cards]);
+  }, [agents, cards, qState]);
 
   const latticeEdges = React.useMemo<LatticeEdge[]>(() => {
     const edges: LatticeEdge[] = [];
+    // Core inter-connects
+    edges.push({ from: "core-bff", to: "core-prom",    weight: 0.8 });
+    edges.push({ from: "core-bff", to: "core-quantum", weight: 0.95 });
     // Core → agents
     for (const n of latticeNodes.filter(n => n.group === 0)) {
       edges.push({ from: "core-bff", to: n.id, weight: n.amplitude ?? 0.5 });
     }
-    // Agents → incidents
+    // Agents → incidents (deterministic mapping by index, not random)
     const agentNodes = latticeNodes.filter(n => n.group === 0);
-    for (const inc of latticeNodes.filter(n => n.group === 1)) {
-      const a = agentNodes[Math.floor(Math.random() * Math.max(1, agentNodes.length))];
-      if (a) edges.push({ from: a.id, to: inc.id, weight: inc.amplitude ?? 0.3 });
-    }
-    // Core nodes inter-connect
-    edges.push({ from: "core-bff", to: "core-prom", weight: 0.8 });
-    edges.push({ from: "core-bff", to: "core-quantum", weight: 0.9 });
-    return edges;
-  }, [latticeNodes]);
-
-  const runQuantumAnalysis = React.useCallback(async () => {
-    setAnalyzing(true);
-    try {
-      const criticalCards = ((cards as unknown as { items?: unknown[] })?.items ?? [])
-        .filter((c: unknown) => (c as { severity?: string }).severity === "critical");
-      if (criticalCards.length === 0) {
-        setAnalysis({ anomalyScore: 0.05, anomalyClass: "normal", uncertainty: 0.1, dominantHypothesis: "normal_ops", dominantProbability: 0.92 });
-        return;
+    latticeNodes.filter(n => n.group === 1).forEach((inc, i) => {
+      if (agentNodes.length > 0) {
+        const a = agentNodes[i % agentNodes.length]!;
+        edges.push({ from: a.id, to: inc.id, weight: inc.amplitude ?? 0.3 });
       }
-      const incident = criticalCards[0] as { id?: string; severity?: string };
-      // Build a simple feature vector from the active system state
-      const vec = Array.from({ length: 32 }, (_, i) =>
-        Math.sin(i * 0.7 + (latticeNodes.length * 0.3)) * 0.5 + 0.5
-      );
-      const tok = typeof window !== "undefined" ? (localStorage.getItem("aether.token") ?? "") : "";
-      const r = await fetch("/api/v1/quantum/analyse-incident", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...(tok ? { Authorization: `Bearer ${tok}` } : {}) },
-        body: JSON.stringify({
-          incident: { id: String(incident.id ?? "auto"), vec, severity: incident.severity ?? "critical" },
-          hypotheses: [
-            { label: "resource_exhaustion", featureVec: vec.map((v, i) => i < 16 ? v * 1.5 : v * 0.5) },
-            { label: "network_fault",       featureVec: vec.map((v, i) => i < 16 ? v * 0.5 : v * 1.5) },
-            { label: "application_bug",     featureVec: vec.map(v => v * 1.1) },
-            { label: "external_dependency", featureVec: vec.map(v => v * 0.7) },
-          ],
-        }),
-      });
-      if (r.ok) setAnalysis(await r.json() as typeof analysis);
-    } catch { /* ignore */ }
-    finally { setAnalyzing(false); }
-  }, [cards, latticeNodes]);
+    });
+    // Quantum entanglement edges (high-strength pairs from /quantum/state)
+    if (qState?.entangledPairs) {
+      for (const pair of qState.entangledPairs.slice(0, 8)) {
+        const fromId = `card-${pair.idA}`;
+        const toId   = `card-${pair.idB}`;
+        if (latticeNodes.some(n => n.id === fromId) && latticeNodes.some(n => n.id === toId)) {
+          edges.push({ from: fromId, to: toId, weight: pair.strength });
+        }
+      }
+    }
+    return edges;
+  }, [latticeNodes, qState]);
 
-  // Auto-run on mount and when cards change
-  React.useEffect(() => { void runQuantumAnalysis(); }, []);
-
-  const anomalyPct = analysis ? Math.round(analysis.anomalyScore * 100) : 0;
-  const classColor = analysis?.anomalyClass === "critical" ? "text-destructive" :
-                     analysis?.anomalyClass === "suspicious" ? "text-warning" : "text-success";
+  const systemAnomPct = qState ? Math.round(qState.systemAnomalyScore * 100) : 0;
+  const sysClass      = qState?.systemAnomalyClass ?? "normal";
+  const classColor    = sysClass === "critical" ? "text-destructive" : sysClass === "suspicious" ? "text-amber-400" : "text-emerald-400";
 
   return (
     <Card className="overflow-hidden">
@@ -726,103 +743,118 @@ function QuantumSentinelPanel({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Brain className="size-4 text-primary animate-pulse" />
-            <span className="text-sm font-semibold">Quantum Neural Lattice</span>
-            <Badge variant="outline" className="text-[10px] font-mono h-5 px-1.5">QCE v2.0</Badge>
+            <span className="text-sm font-semibold">Quantum Cognition Engine</span>
+            <Badge variant="outline" className="text-[10px] font-mono h-5 px-1.5">QCE v3.0</Badge>
+            {qState && (
+              <Badge
+                variant="outline"
+                className={`text-[10px] font-mono h-5 px-1.5 capitalize border-current ${classColor}`}
+              >
+                {sysClass}
+              </Badge>
+            )}
           </div>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-7 gap-1.5 text-xs"
-            onClick={() => void runQuantumAnalysis()}
-            disabled={analyzing}
-          >
-            {analyzing ? <Loader2 className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}
-            {analyzing ? "Analysing…" : "Re-analyse"}
-          </Button>
+          <div className="flex items-center gap-2">
+            {lastUpdated && (
+              <span className="text-[10px] text-muted-foreground font-mono">
+                {lastUpdated.toLocaleTimeString()}
+              </span>
+            )}
+            <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs"
+              onClick={() => void fetchQuantumState()} disabled={loading}>
+              {loading ? <Loader2 className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}
+              {loading ? "Scanning…" : "Rescan"}
+            </Button>
+          </div>
         </div>
       </CardHeader>
       <CardContent className="p-0">
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_280px]">
-          {/* 3D Lattice */}
-          <div className="bg-background/20 flex items-center justify-center p-2 min-h-[300px]">
-            <NeuralLattice3D
-              nodes={latticeNodes}
-              edges={latticeEdges}
-              width={480}
-              height={300}
-              className="w-full h-full"
-            />
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px]">
+          {/* 3D Lattice — quantum-entangled edges highlight correlated incidents */}
+          <div className="bg-background/20 flex items-center justify-center p-2 min-h-[320px]">
+            <NeuralLattice3D nodes={latticeNodes} edges={latticeEdges} width={500} height={320} className="w-full h-full" />
           </div>
 
-          {/* Quantum analysis sidebar */}
-          <div className="border-l p-4 space-y-4">
+          {/* Quantum intelligence sidebar */}
+          <div className="border-l p-4 space-y-3 overflow-y-auto max-h-[320px]">
+            {/* System anomaly score */}
             <div>
-              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-mono mb-1">Anomaly Score</p>
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-mono mb-1">System Anomaly</p>
               <div className="flex items-end gap-2">
-                <span className={`text-3xl font-bold font-mono tabular-nums ${classColor}`}>{anomalyPct}%</span>
-                {analysis && (
-                  <Badge variant="outline" className={`text-[10px] mb-1 capitalize ${classColor} border-current`}>
-                    {analysis.anomalyClass}
-                  </Badge>
-                )}
+                <span className={`text-3xl font-bold font-mono tabular-nums ${classColor}`}>{systemAnomPct}%</span>
               </div>
-              {/* Score bar */}
-              <div className="mt-2 h-1.5 rounded-full bg-muted/50 overflow-hidden">
-                <motion.div
-                  className="h-full rounded-full"
-                  style={{ background: `var(--${analysis?.anomalyClass === "critical" ? "destructive" : analysis?.anomalyClass === "suspicious" ? "warning" : "success"})` }}
-                  initial={{ width: 0 }}
-                  animate={{ width: `${anomalyPct}%` }}
-                  transition={{ duration: 0.6, ease: "easeOut" }}
-                />
+              <div className="mt-1.5 h-1.5 rounded-full bg-muted/50 overflow-hidden">
+                <motion.div className="h-full rounded-full"
+                  style={{ background: sysClass === "critical" ? "var(--destructive)" : sysClass === "suspicious" ? "#f59e0b" : "#10b981" }}
+                  initial={{ width: 0 }} animate={{ width: `${systemAnomPct}%` }}
+                  transition={{ duration: 0.6, ease: "easeOut" }} />
               </div>
             </div>
 
+            {/* von Neumann entropy */}
             <div>
-              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-mono mb-1.5">Quantum Uncertainty</p>
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-mono mb-1">Quantum Entropy</p>
               <div className="flex items-center gap-2">
                 <div className="flex-1 h-1 rounded-full bg-muted/50 overflow-hidden">
-                  <motion.div
-                    className="h-full rounded-full bg-primary/60"
-                    initial={{ width: 0 }}
-                    animate={{ width: `${Math.round((analysis?.uncertainty ?? 0) * 100)}%` }}
-                    transition={{ duration: 0.5 }}
-                  />
+                  <motion.div className="h-full rounded-full bg-primary/60"
+                    initial={{ width: 0 }} animate={{ width: `${Math.round((qState?.systemEntropy ?? 0) * 100)}%` }}
+                    transition={{ duration: 0.5 }} />
                 </div>
-                <span className="text-[10px] font-mono text-muted-foreground">
-                  S={((analysis?.uncertainty ?? 0)).toFixed(2)} bits
+                <span className="text-[10px] font-mono text-muted-foreground tabular-nums">
+                  S={(qState?.systemEntropy ?? 0).toFixed(3)}
                 </span>
               </div>
-              <p className="text-[9px] text-muted-foreground/60 mt-1 font-mono">von Neumann entropy</p>
+              <p className="text-[9px] text-muted-foreground/60 mt-0.5 font-mono">von Neumann entropy</p>
             </div>
 
-            <div>
-              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-mono mb-1.5">Dominant Hypothesis</p>
-              <div className="rounded-lg border bg-muted/20 px-2.5 py-2 space-y-0.5">
-                <p className="text-xs font-mono font-medium truncate">
-                  {analysis?.dominantHypothesis.replace(/_/g, " ") ?? "—"}
-                </p>
-                <p className="text-[10px] text-muted-foreground font-mono">
-                  P = {((analysis?.dominantProbability ?? 0) * 100).toFixed(1)}% (Born rule)
-                </p>
+            {/* Top anomalous incidents */}
+            {(qState?.cardScores ?? []).length > 0 && (
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-mono mb-1.5">Quantum-Ranked Incidents</p>
+                <div className="space-y-1">
+                  {qState!.cardScores.slice(0, 4).map(c => (
+                    <div key={c.id} className="flex items-center gap-1.5 rounded border bg-muted/20 px-2 py-1">
+                      <div className={`size-1.5 rounded-full shrink-0 ${c.quantumClass === "critical" ? "bg-destructive" : c.quantumClass === "suspicious" ? "bg-amber-400" : "bg-emerald-400"}`} />
+                      <span className="text-[10px] font-mono truncate flex-1">{c.title.slice(0, 22)}</span>
+                      <span className="text-[10px] font-mono tabular-nums text-muted-foreground shrink-0">{Math.round(c.quantumScore * 100)}%</span>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
-            <div className="space-y-1.5">
-              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-mono">Lattice Stats</p>
-              <div className="grid grid-cols-2 gap-1.5">
-                {[
-                  { label: "Nodes", val: latticeNodes.length },
-                  { label: "Edges", val: latticeEdges.length },
-                  { label: "Agents", val: latticeNodes.filter(n => n.group === 0).length },
-                  { label: "Incidents", val: latticeNodes.filter(n => n.group === 1).length },
-                ].map(({ label, val }) => (
-                  <div key={label} className="rounded border bg-muted/20 px-2 py-1 text-center">
-                    <p className="text-base font-bold font-mono tabular-nums">{val}</p>
-                    <p className="text-[9px] text-muted-foreground">{label}</p>
-                  </div>
-                ))}
+            {/* Entangled pairs */}
+            {(qState?.entangledPairs ?? []).length > 0 && (
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-mono mb-1.5">
+                  Entangled Pairs <span className="text-primary">({qState!.entangledPairCount})</span>
+                </p>
+                <div className="space-y-1">
+                  {qState!.entangledPairs.slice(0, 3).map((p, i) => (
+                    <div key={i} className="rounded border border-primary/20 bg-primary/5 px-2 py-1">
+                      <p className="text-[9px] font-mono text-primary/80 truncate">
+                        {p.titleA.slice(0, 14)} ⟷ {p.titleB.slice(0, 14)}
+                      </p>
+                      <p className="text-[9px] font-mono text-muted-foreground">F={p.strength.toFixed(3)}</p>
+                    </div>
+                  ))}
+                </div>
               </div>
+            )}
+
+            {/* Lattice stats */}
+            <div className="grid grid-cols-2 gap-1.5 pt-1">
+              {[
+                { label: "Nodes",    val: latticeNodes.length },
+                { label: "Edges",    val: latticeEdges.length },
+                { label: "Coherence", val: `${qState?.coherenceTimeSecs ?? 0}s` },
+                { label: "Entangled", val: qState?.entangledPairCount ?? 0 },
+              ].map(({ label, val }) => (
+                <div key={label} className="rounded border bg-muted/20 px-2 py-1 text-center">
+                  <p className="text-sm font-bold font-mono tabular-nums">{val}</p>
+                  <p className="text-[9px] text-muted-foreground">{label}</p>
+                </div>
+              ))}
             </div>
           </div>
         </div>
