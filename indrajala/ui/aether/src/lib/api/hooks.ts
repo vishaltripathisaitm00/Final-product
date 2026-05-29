@@ -440,3 +440,69 @@ export const useSetOrchestratorMode = () => {
 
 export const useTriggerCard = () =>
   useMutation({ mutationFn: (card_id: string) => api.triggerCard(card_id) });
+
+// ── DevOps Connectors ──────────────────────────────────────────────────────
+export const useDevOpsConnectors = () =>
+  useQuery({
+    queryKey: ["devops", "connectors"],
+    queryFn: api.listDevOpsConnectors,
+    refetchInterval: 15_000,
+    staleTime: 8_000,
+  });
+
+export const useRegisterDevOpsConnector = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.registerDevOpsConnector,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["devops"] }),
+  });
+};
+
+export const useRemoveDevOpsConnector = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.removeDevOpsConnector(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["devops"] }),
+  });
+};
+
+export const useDevOpsAction = () =>
+  useMutation({
+    mutationFn: ({ id, action, params }: { id: string; action: string; params?: Record<string, unknown> }) =>
+      api.devopsAction(id, action, params),
+  });
+
+export const useArgoCDApps = (id: string | null) =>
+  useQuery({
+    queryKey: ["devops", "argocd", id],
+    queryFn: () => api.getArgoCDApps(id!),
+    enabled: !!id,
+    refetchInterval: 15_000,
+    staleTime: 8_000,
+  });
+
+export const useJenkinsPipelines = (id: string | null) =>
+  useQuery({
+    queryKey: ["devops", "jenkins", id],
+    queryFn: () => api.getJenkinsPipelines(id!),
+    enabled: !!id,
+    refetchInterval: 20_000,
+    staleTime: 10_000,
+  });
+
+export const useSonarProjects = (id: string | null) =>
+  useQuery({
+    queryKey: ["devops", "sonarqube", id],
+    queryFn: () => api.getSonarProjects(id!),
+    enabled: !!id,
+    refetchInterval: 30_000,
+    staleTime: 20_000,
+  });
+
+export const useDevOpsOrchestratorStatus = () =>
+  useQuery({
+    queryKey: ["devops", "orchestrator"],
+    queryFn: api.getDevOpsOrchestratorStatus,
+    refetchInterval: 10_000,
+    staleTime: 5_000,
+  });

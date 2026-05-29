@@ -360,6 +360,39 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ card_id }),
     }),
+
+  /* ── DevOps Connectors ───────────────────────────────── */
+  listDevOpsConnectors: () => request("/devops/connectors", z.any()),
+  registerDevOpsConnector: (payload: {
+    kind: string;
+    name: string;
+    url: string;
+    token?: string;
+    username?: string;
+    password?: string;
+  }) =>
+    request("/devops/connectors", z.any(), {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  removeDevOpsConnector: (id: string) =>
+    request(`/devops/connectors/${id}`, z.any(), { method: "DELETE" }),
+  healthCheckDevOpsConnector: (id: string) =>
+    request(`/devops/connectors/${id}/health`, z.any(), { method: "POST", body: "{}" }),
+  devopsAction: (id: string, action: string, params?: Record<string, unknown>) =>
+    request(`/devops/connectors/${id}/action`, z.any(), {
+      method: "POST",
+      body: JSON.stringify({ action, params }),
+    }),
+  getArgoCDApps: (id: string) => request(`/devops/argocd/${id}/apps`, z.any()),
+  getJenkinsPipelines: (id: string) => request(`/devops/jenkins/${id}/pipelines`, z.any()),
+  getSonarProjects: (id: string) => request(`/devops/sonarqube/${id}/projects`, z.any()),
+  getVaultMounts: (id: string) => request(`/devops/vault/${id}/mounts`, z.any()),
+  getDevOpsOrchestratorStatus: () => request("/devops/orchestrator/status", z.any()),
+
+  /* ── Grafana Provisioning ────────────────────────────── */
+  grafanaProvisionInit: () =>
+    request("/grafana/provision/init", z.any(), { method: "POST", body: "{}" }),
 };
 
 export { ApiError };
