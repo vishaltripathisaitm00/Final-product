@@ -149,9 +149,12 @@ import {
   quantumAnomalyScore,
   classifyAnomaly,
   amplitudeEncode,
+  fidelity,
+  computeEntanglement,
   groverSearch,
   type IncidentFeatures,
   type EntangledPair,
+  type QuantumAnalysisResult,
 } from "../quantumCognition.js";
 
 export const api = Router();
@@ -1001,8 +1004,73 @@ api.all("/braincore/*", async (req, res, next) => {
 // priority. When the Rust backend is online the backend response is used;
 // when it is offline, cards are served from / persisted to _localCards.
 
+// ── Shared quantum archetype baselines (16-dim, normalised) ─────────────────
+const _Q_BASELINES: IncidentFeatures[] = [
+  { id: "qb-normal",  vec: [0.41,0.25,0.41,0,0,0,0,0,0,0,0,0,0.41,0.41,0,0], timestamp: 0, severity: "low" },
+  { id: "qb-perf",   vec: [0.57,0.45,0.50,0.71,0,0,0,0,0,0,0,0.30,0.21,0.41,0,0], timestamp: 0, severity: "high" },
+  { id: "qb-net",    vec: [0.57,0.45,0.50,0,0.71,0,0,0,0,0,0,0.30,0.21,0.41,0,0], timestamp: 0, severity: "high" },
+  { id: "qb-deploy", vec: [0.41,0.55,0.41,0,0,0,0.71,0,0,0.35,0,0.20,0.14,0.41,0,0], timestamp: 0, severity: "medium" },
+  { id: "qb-sec",    vec: [0.71,0.60,0.65,0,0,0,0,0.71,0,0,0.71,0.30,0.32,0.41,0,0], timestamp: 0, severity: "critical" },
+  { id: "qb-data",   vec: [0.41,0.40,0.50,0,0,0.50,0,0,0.71,0,0,0.25,0.14,0.41,0,0], timestamp: 0, severity: "medium" },
+];
+const _Q_HYPOTHESES = [
+  { label: "resource_exhaustion",  featureVec: _Q_BASELINES[1]!.vec },
+  { label: "network_failure",      featureVec: _Q_BASELINES[2]!.vec },
+  { label: "deployment_anomaly",   featureVec: _Q_BASELINES[3]!.vec },
+  { label: "security_breach",      featureVec: _Q_BASELINES[4]!.vec },
+  { label: "data_corruption",      featureVec: _Q_BASELINES[5]!.vec },
+  { label: "normal_operations",    featureVec: _Q_BASELINES[0]!.vec },
+];
+
+// Build a 16-dim normalised quantum feature vector from a card's fields
+function _cardToQuantumVec(c: LocalCard): number[] {
+  const SEV_W: Record<string, number> = { critical: 1.0, high: 0.75, medium: 0.5, low: 0.25 };
+  const STA_W: Record<string, number> = {
+    intake: 0.15, open: 0.30, investigating: 0.60, fix_design: 0.70,
+    sandbox_validation: 0.80, awaiting_approval: 0.85, deploying: 0.90, resolved: 1.0, closed: 1.0,
+  };
+  const txt = `${c.title ?? ""} ${c.description ?? ""} ${c.root_cause_hypothesis ?? ""}`.toLowerCase();
+  const raw = [
+    SEV_W[c.severity] ?? 0.5,
+    STA_W[c.status]   ?? 0.5,
+    (c.risk_score ?? 50) / 100,
+    /\b(cpu|memory|ram|heap|oom)\b/.test(txt)          ? 1 : 0,
+    /\b(network|connection|timeout|dns|http)\b/.test(txt) ? 1 : 0,
+    /\b(disk|storage|volume|iops|pvc)\b/.test(txt)     ? 1 : 0,
+    /\b(deploy|release|rollout|ci|cd|helm|argocd)\b/.test(txt) ? 1 : 0,
+    /\b(security|cve|exploit|xss|sqli|injection)\b/.test(txt)  ? 1 : 0,
+    /\b(database|sql|mongo|redis|postgres|query)\b/.test(txt)  ? 1 : 0,
+    /\b(kubernetes|k8s|pod|node|cluster|namespace)\b/.test(txt) ? 1 : 0,
+    /\b(auth|rbac|permission|credential|token)\b/.test(txt)    ? 1 : 0,
+    /\b(error|exception|crash|panic|fatal)\b/.test(txt)        ? 1 : 0,
+    Math.min(1, (Date.now() - new Date(c.created_at).getTime()) / (24 * 3600 * 1000)),
+    Math.sin(new Date(c.created_at).getHours() / 24 * Math.PI * 2) * 0.5 + 0.5,
+    0, 0,
+  ];
+  const norm = Math.sqrt(raw.reduce((s, v) => s + v * v, 0)) || 1;
+  return raw.map(v => v / norm);
+}
+
+// Compute quantum analysis for a single card (best-effort, returns null on error)
+function _analyseCard(c: LocalCard): (QuantumAnalysisResult & { cardId: string }) | null {
+  try {
+    const vec = _cardToQuantumVec(c);
+    const incident: IncidentFeatures = { id: c.id, vec, timestamp: new Date(c.created_at).getTime(), severity: c.severity };
+    const result = analyseIncidentQuantum(incident, _Q_BASELINES, [], _Q_HYPOTHESES);
+    return { ...result, cardId: c.id };
+  } catch { return null; }
+}
+
 function localCardToResponse(c: LocalCard) {
-  return { ...c };
+  const q = _analyseCard(c);
+  return {
+    ...c,
+    quantumScore:       q?.anomalyScore        ?? 0,
+    quantumClass:       q?.anomalyClass        ?? "normal",
+    quantumUncertainty: q?.uncertainty         ?? 0,
+    quantumHypothesis:  q?.dominantHypothesis  ?? "normal_operations",
+    quantumConfidence:  q?.dominantProbability ?? 1,
+  };
 }
 
 // Helper: returns true only when the backend responded with real data
