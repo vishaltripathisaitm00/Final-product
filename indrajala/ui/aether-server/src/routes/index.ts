@@ -2668,7 +2668,7 @@ api.post("/ai/chat-stream", async (req, res, next) => {
         openai:      "gpt-4o",
         anthropic:   "claude-3-5-sonnet-latest",
         google:      "gemini-1.5-flash",
-        groq:        "deepseek-r1-distill-llama-70b",
+        groq:        "llama-3.3-70b-versatile",
         cerebras:    "llama-3.3-70b",
         sambanova:   "Meta-Llama-3.3-70B-Instruct",
         openrouter:  "deepseek/deepseek-r1:free",
@@ -2710,8 +2710,7 @@ After </think>, give your actual answer directly. Do not reference the thinking 
         continue;
       }
 
-      res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Attempting connection to ${provider.toUpperCase()} using model ${modelToUse}...` })}\n\n`);
-      if (res.flush) res.flush();
+      console.log(`[chat-stream] Attempting ${provider.toUpperCase()} model=${modelToUse}`);
 
       let endpoint: string = (vaultUrls[provider] || "") as string;
       const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -2902,15 +2901,13 @@ After </think>, give your actual answer directly. Do not reference the thinking 
         break; // Successfully streamed! Break out of provider chain.
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : String(err);
-        res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Connection check failed for ${provider.toUpperCase()} (${errMsg}).` })}\n\n`);
-        if (res.flush) res.flush();
+        console.warn(`[chat-stream] ${provider.toUpperCase()} failed: ${errMsg}`);
       }
     }
 
     if (!success) {
       res.write(`data: ${JSON.stringify({ type: "meta", provider: "indrajala-local", model: "Nārada SRE Engine" })}\n\n`);
-      res.write(`data: ${JSON.stringify({ type: "reasoning", token: "Routing to local SRE engine…" })}\n\n`);
-      if (res.flush) res.flush();
+      console.log(`[chat-stream] All providers exhausted — using local SRE engine`);
 
       const pLower = prompt.toLowerCase();
       let reply = "";
