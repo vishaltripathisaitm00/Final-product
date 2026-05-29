@@ -217,7 +217,8 @@ interface NewCustomForm {
   testing: boolean;
 }
 
-const EMPTY_FORM: NewCustomForm = { catalogId: "openai", id: "", label: "", endpoint: "", apiKey: "", model: "", saving: false, testing: false };
+const OPENAI_CAT = { catalogId: "openai", label: "OpenAI", endpoint: "https://api.openai.com/v1/chat/completions", models: ["gpt-4o"] };
+const EMPTY_FORM: NewCustomForm = { catalogId: "openai", id: "", label: OPENAI_CAT.label, endpoint: OPENAI_CAT.endpoint, apiKey: "", model: OPENAI_CAT.models[0] ?? "", saving: false, testing: false };
 
 function slugify(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
@@ -389,12 +390,13 @@ export default function ProvidersPage() {
   const saveCustomProvider = async () => {
     setCustomForm((f) => ({ ...f, saving: true }));
     try {
+      const id = customForm.id || nextInstanceId(customForm.catalogId, customProviders);
       const res = await fetch("/api/v1/ai-engine/custom-providers", {
         method: "POST",
         headers: authHeaders(),
         body: JSON.stringify({
-          id: customForm.id || slugify(customForm.label),
-          label: customForm.label,
+          id,
+          label: customForm.label || (CATALOG.find((c) => c.catalogId === customForm.catalogId)?.label ?? customForm.catalogId),
           endpoint: customForm.endpoint,
           apiKey: customForm.apiKey || undefined,
           model: customForm.model,
@@ -806,63 +808,121 @@ export default function ProvidersPage() {
             {/* Add new custom provider form */}
             <Card>
               <CardHeader>
-                <CardTitle className="text-sm flex items-center gap-2"><Plus className="size-4" />Add Custom Provider</CardTitle>
+                <CardTitle className="text-sm flex items-center gap-2"><Plus className="size-4" />Add Provider</CardTitle>
                 <CardDescription className="text-xs">
-                  Connect any OpenAI-compatible endpoint — Azure OpenAI, local vLLM, Together AI, Fireworks, Anyscale, or your own server. It will be used automatically in Nārada and the fallback chain.
+                  Pick any provider from the catalog — endpoint URL auto-fills. Add the same provider multiple times with different API keys. All connected providers are used automatically in Nārada&apos;s fallback chain.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
+                {/* Step 1: pick from catalog → auto-fills URL + models */}
+                <div className="space-y-1">
+                  <Label className="text-xs font-medium">Provider platform</Label>
+                  <select
+                    value={customForm.catalogId}
+                    onChange={(e) => {
+                      const cat = CATALOG.find((c) => c.catalogId === e.target.value) ?? CATALOG[CATALOG.length - 1]!;
+                      const autoId = nextInstanceId(cat.catalogId, customProviders);
+                      const autoLabel = cat.label;
+                      setCustomForm((f) => ({
+                        ...f,
+                        catalogId: cat.catalogId,
+                        endpoint: cat.needsCustomUrl ? f.endpoint : cat.endpoint,
+                        id: autoId,
+                        label: autoLabel,
+                        model: cat.models[0] ?? f.model,
+                      }));
+                    }}
+                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs"
+                  >
+                    {CATALOG.map((c) => <option key={c.catalogId} value={c.catalogId}>{c.label}</option>)}
+                  </select>
+                </div>
+
+                {/* Step 2: label (editable) + ID (auto-slug) */}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <Label className="text-xs">Provider name *</Label>
+                    <Label className="text-xs">Display name</Label>
                     <Input
-                      placeholder="e.g. My Azure GPT-4"
+                      placeholder="e.g. Work OpenAI"
                       value={customForm.label}
-                      onChange={(e) => setCustomForm((f) => ({ ...f, label: e.target.value, id: f.id || slugify(e.target.value) }))}
+                      onChange={(e) => setCustomForm((f) => ({ ...f, label: e.target.value }))}
                       className="h-8 text-xs"
                     />
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-xs">ID (auto-slug) *</Label>
+                    <Label className="text-xs text-muted-foreground">Instance ID (auto)</Label>
                     <Input
-                      placeholder="my-azure-gpt4"
                       value={customForm.id}
                       onChange={(e) => setCustomForm((f) => ({ ...f, id: slugify(e.target.value) }))}
-                      className="h-8 text-xs font-mono"
+                      className="h-8 text-xs font-mono opacity-70"
                     />
                   </div>
                 </div>
+
+                {/* Step 3: endpoint (editable for custom/azure) */}
+                {(() => {
+                  const cat = CATALOG.find((c) => c.catalogId === customForm.catalogId);
+                  return (
+                    <div className="space-y-1">
+                      <Label className="text-xs">
+                        Endpoint URL
+                        {!cat?.needsCustomUrl && <span className="ml-1.5 text-[10px] text-green-600 font-normal">✓ auto-filled</span>}
+                      </Label>
+                      <Input
+                        placeholder="https://…/v1/chat/completions"
+                        value={customForm.endpoint}
+                        onChange={(e) => setCustomForm((f) => ({ ...f, endpoint: e.target.value }))}
+                        className={`h-8 text-xs font-mono ${!cat?.needsCustomUrl ? "opacity-70" : ""}`}
+                      />
+                    </div>
+                  );
+                })()}
+
+                {/* Step 4: API key */}
                 <div className="space-y-1">
-                  <Label className="text-xs">Chat completions endpoint URL *</Label>
+                  <Label className="text-xs">
+                    API key
+                    {(() => {
+                      const cat = CATALOG.find((c) => c.catalogId === customForm.catalogId);
+                      return cat?.keyPlaceholder.startsWith("(") ? <span className="ml-1.5 text-[10px] text-muted-foreground">{cat.keyPlaceholder}</span> : null;
+                    })()}
+                  </Label>
                   <Input
-                    placeholder="https://your-host/v1/chat/completions"
-                    value={customForm.endpoint}
-                    onChange={(e) => setCustomForm((f) => ({ ...f, endpoint: e.target.value }))}
+                    type="password"
+                    placeholder={CATALOG.find((c) => c.catalogId === customForm.catalogId)?.keyPlaceholder ?? "sk-..."}
+                    value={customForm.apiKey}
+                    onChange={(e) => setCustomForm((f) => ({ ...f, apiKey: e.target.value }))}
                     className="h-8 text-xs font-mono"
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <Label className="text-xs">API key (optional for local)</Label>
-                    <Input
-                      type="password"
-                      placeholder="sk-..."
-                      value={customForm.apiKey}
-                      onChange={(e) => setCustomForm((f) => ({ ...f, apiKey: e.target.value }))}
-                      className="h-8 text-xs font-mono"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">Model name *</Label>
-                    <Input
-                      placeholder="gpt-4o / llama3:70b / ..."
-                      value={customForm.model}
-                      onChange={(e) => setCustomForm((f) => ({ ...f, model: e.target.value }))}
-                      className="h-8 text-xs font-mono"
-                    />
-                  </div>
-                </div>
-                <div className="flex justify-end">
+
+                {/* Step 5: Model — dropdown if catalog has models, else text input */}
+                {(() => {
+                  const catalogModels = CATALOG.find((c) => c.catalogId === customForm.catalogId)?.models ?? [];
+                  return (
+                    <div className="space-y-1">
+                      <Label className="text-xs">Model <span className="text-muted-foreground text-[10px]">(used for See · Predict · Heal)</span></Label>
+                      {catalogModels.length > 0 ? (
+                        <select
+                          value={customForm.model}
+                          onChange={(e) => setCustomForm((f) => ({ ...f, model: e.target.value }))}
+                          className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs font-mono"
+                        >
+                          {catalogModels.map((m) => <option key={m} value={m}>{m}</option>)}
+                        </select>
+                      ) : (
+                        <Input
+                          placeholder="model-name"
+                          value={customForm.model}
+                          onChange={(e) => setCustomForm((f) => ({ ...f, model: e.target.value }))}
+                          className="h-8 text-xs font-mono"
+                        />
+                      )}
+                    </div>
+                  );
+                })()}
+
+                <div className="flex justify-end pt-1">
                   <Button
                     size="sm"
                     disabled={!customForm.label.trim() || !customForm.endpoint.trim() || !customForm.model.trim() || customForm.saving}
@@ -870,7 +930,7 @@ export default function ProvidersPage() {
                     className="h-7 text-[11px]"
                   >
                     {customForm.saving ? <Loader2 className="size-3 mr-1 animate-spin" /> : <Plus className="size-3 mr-1" />}
-                    Add provider
+                    Add to fallback chain
                   </Button>
                 </div>
               </CardContent>
@@ -880,7 +940,7 @@ export default function ProvidersPage() {
             {customProviders.length === 0 ? (
               <Card className="border-dashed">
                 <CardContent className="pt-8 pb-8 text-center text-muted-foreground text-xs">
-                  No custom providers yet. Add one above — it will appear in Nārada&apos;s fallback chain automatically.
+                  No custom providers yet. Add one above — it will appear in Nārada&apos;s hedged fallback chain automatically.
                 </CardContent>
               </Card>
             ) : (
@@ -896,36 +956,22 @@ export default function ProvidersPage() {
                             <p className="text-[10px] text-muted-foreground font-mono truncate max-w-[180px]">{cp.endpoint}</p>
                           </div>
                         </div>
-                        <Switch
-                          checked={cp.enabled}
-                          onCheckedChange={() => toggleCustom(cp)}
-                          aria-label={`Enable ${cp.label}`}
-                        />
+                        <Switch checked={cp.enabled} onCheckedChange={() => toggleCustom(cp)} aria-label={`Enable ${cp.label}`} />
                       </div>
                     </CardHeader>
                     <CardContent className="pt-0 space-y-2">
                       <div className="flex flex-wrap gap-1.5">
-                        <Badge variant="outline" className="text-[9px] font-mono px-1.5">{cp.see_model}</Badge>
+                        <Badge variant="outline" className="text-[9px] font-mono px-1.5 max-w-[160px] truncate">{cp.see_model}</Badge>
                         {cp.api_key_set && <Badge variant="outline" className="text-[9px] text-green-600 border-green-500/30 px-1.5"><Key className="size-2.5 mr-0.5" />Key set</Badge>}
                         {cp.enabled && <Badge variant="outline" className="text-[9px] text-primary border-primary/20 px-1.5">In fallback chain</Badge>}
                       </div>
                       <div className="flex items-center justify-between pt-1 border-t border-border/40">
                         <span className="text-[10px] text-muted-foreground font-mono">{cp.id}</span>
                         <div className="flex gap-1">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-6 text-[10px]"
-                            onClick={() => testCustom(cp)}
-                          >
-                            <Sparkles className="size-2.5 mr-1" />Test
+                          <Button size="sm" variant="outline" className="h-6 text-[10px]" onClick={() => testCustom(cp)}>
+                            {customForm.testing ? <Loader2 className="size-2.5 mr-1 animate-spin" /> : <Sparkles className="size-2.5 mr-1" />}Test
                           </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="h-6 text-[10px] text-red-500 hover:text-red-600 hover:bg-red-50/10"
-                            onClick={() => deleteCustom(cp.id, cp.label)}
-                          >
+                          <Button size="sm" variant="ghost" className="h-6 text-[10px] text-red-500 hover:text-red-600 hover:bg-red-50/10" onClick={() => deleteCustom(cp.id, cp.label)}>
                             <Trash2 className="size-2.5 mr-1" />Remove
                           </Button>
                         </div>
