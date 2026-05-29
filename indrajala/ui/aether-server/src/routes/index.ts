@@ -860,6 +860,34 @@ const CARD_STATUS_TRANSITIONS: Record<string, string> = {
   "request-approval":    "awaiting_approval",
 };
 
+api.patch("/cards/:id", async (req, res, _next) => {
+  const id = req.params.id ?? "";
+  const result = await forwardBackendJson(`/api/v1/cards/${id}`, "PATCH", req.body as Record<string, unknown>, bearer(req), true).catch(() => null);
+  if (isOk(result)) { res.json(result); return; }
+  const card = _localCards.get(id);
+  if (card) {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const editable = ["status", "risk_score", "severity", "suggested_fix", "root_cause_hypothesis", "rollback_plan", "title", "description"] as const;
+    for (const k of editable) { if (k in b) (card as unknown as Record<string, unknown>)[k] = b[k]; }
+    card.updated_at = new Date().toISOString();
+    res.json({ card: localCardToResponse(card) });
+    return;
+  }
+  res.status(404).json({ error: "Card not found" });
+});
+
+api.get("/cards/:id/timeline", async (req, res, _next) => {
+  const id = req.params.id ?? "";
+  const result = await forwardBackendJson(`/api/v1/cards/${id}/timeline`, "GET", undefined, bearer(req), true).catch(() => null);
+  if (isOk(result)) { res.json(result); return; }
+  // Build timeline from kanban story events
+  const story = _storyStore.get(id);
+  const card = _localCards.get(id);
+  if (!story && !card) { res.status(404).json({ error: "Card not found" }); return; }
+  const events = story?.timeline ?? [{ ts: card?.created_at ?? new Date().toISOString(), stage: "CREATED", message: "Card created", type: "info" }];
+  res.json({ timeline: events, count: events.length });
+});
+
 api.post("/cards/:id/:action", async (req, res, _next) => {
   const id = req.params.id ?? "";
   const action = req.params.action ?? "";
@@ -3039,7 +3067,7 @@ const knowledgeSourceBody = z.object({
 });
 api.get("/knowledge/sources", async (req, res, next) => {
   try {
-    const result = await forwardBackendJson("/api/v1/knowledge/sources", "GET", {}, bearer(req), true).catch(() => null);
+    const result = await forwardBackendJson("/api/v1/knowledge/sources", "GET", undefined, bearer(req), true).catch(() => null);
     if (result) { res.json(result); return; }
     res.json({ sources: [], count: 0 });
   } catch (err) { next(err); }
@@ -3071,7 +3099,7 @@ api.post("/knowledge/documents/upload", requireApiPermission("agents_manage"), a
 // ── Learning patterns ────────────────────────────────────────────────────────
 api.get("/learning/patterns", async (req, res, next) => {
   try {
-    const result = await forwardBackendJson("/api/v1/learning/patterns", "GET", {}, bearer(req), true).catch(() => null);
+    const result = await forwardBackendJson("/api/v1/learning/patterns", "GET", undefined, bearer(req), true).catch(() => null);
     if (result) { res.json(result); return; }
     res.json({ patterns: [], count: 0 });
   } catch (err) { next(err); }
@@ -3707,13 +3735,21 @@ api.post("/ai/orchestrator/trigger", async (req, res, next) => {
   try {
     const { card_id } = (req.body ?? {}) as { card_id?: string };
     if (!card_id) return res.status(400).json({ error: "card_id required" });
-    const BACKEND = process.env.BACKEND_URL ?? "https://localhost:8443";
+    // Check local store first (BFF-managed cards)
+    const localCard = _localCards.get(card_id);
+    if (localCard) {
+      orchAdvanceCard(localCard as Parameters<typeof orchAdvanceCard>[0]).catch(() => null);
+      res.json({ status: "triggered", card_id, source: "local" });
+      return;
+    }
+    // Fall back to Rust backend — use INDRAJALA_BACKEND_URL (http, not https)
+    const BACKEND = process.env.INDRAJALA_BACKEND_URL ?? process.env.BACKEND_URL ?? "http://127.0.0.1:8443";
     const r = await fetch(`${BACKEND}/api/v1/cards/${card_id}`, { signal: AbortSignal.timeout(5000) });
     if (!r.ok) return res.status(404).json({ error: "Card not found" });
     const body = await r.json() as { card?: Parameters<typeof orchAdvanceCard>[0] };
     if (!body.card) return res.status(404).json({ error: "Card not in response" });
     orchAdvanceCard(body.card).catch(() => null);
-    res.json({ status: "triggered", card_id });
+    res.json({ status: "triggered", card_id, source: "backend" });
   } catch (err) { next(err); }
 });
 
