@@ -146,8 +146,68 @@ function authHeaders(): Record<string, string> {
            : { "Content-Type": "application/json" };
 }
 
+// ── Static provider catalog (mirrors BFF PROVIDER_CATALOG) ───────────────────
+interface CatalogEntry { catalogId: string; label: string; endpoint: string; keyPlaceholder: string; needsCustomUrl: boolean; models: string[] }
+const CATALOG: CatalogEntry[] = [
+  { catalogId: "openai",      label: "OpenAI",           endpoint: "https://api.openai.com/v1/chat/completions",
+    keyPlaceholder: "sk-proj-...",    needsCustomUrl: false,
+    models: ["gpt-4o","gpt-4o-mini","gpt-4.1","gpt-4.1-mini","o3","o4-mini","gpt-3.5-turbo"] },
+  { catalogId: "google",      label: "Google Gemini",    endpoint: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    keyPlaceholder: "AIzaSy...",      needsCustomUrl: false,
+    models: ["gemini-2.5-pro","gemini-2.5-flash","gemini-2.0-flash","gemini-1.5-pro","gemini-1.5-flash"] },
+  { catalogId: "groq",        label: "Groq",             endpoint: "https://api.groq.com/openai/v1/chat/completions",
+    keyPlaceholder: "gsk_...",        needsCustomUrl: false,
+    models: ["openai/gpt-oss-120b","llama-3.3-70b-versatile","llama-3.1-8b-instant","qwen/qwen3-32b","mistral-saba-24b"] },
+  { catalogId: "cerebras",    label: "Cerebras",         endpoint: "https://api.cerebras.ai/v1/chat/completions",
+    keyPlaceholder: "csk-...",        needsCustomUrl: false,
+    models: ["gpt-oss-120b","zai-glm-4.7","qwen-3-235b-a22b-instruct-2507","llama3.1-8b"] },
+  { catalogId: "sambanova",   label: "SambaNova",        endpoint: "https://api.sambanova.ai/v1/chat/completions",
+    keyPlaceholder: "sapi_...",       needsCustomUrl: false,
+    models: ["gpt-oss-120b","DeepSeek-V3.1","Meta-Llama-3.3-70B-Instruct","Llama-4-Maverick-17B-128E-Instruct"] },
+  { catalogId: "openrouter",  label: "OpenRouter",       endpoint: "https://openrouter.ai/api/v1/chat/completions",
+    keyPlaceholder: "sk-or-v1-...",   needsCustomUrl: false,
+    models: ["deepseek/deepseek-r1","thudm/glm-4-5-air:free","anthropic/claude-opus-4","openai/gpt-4o","google/gemini-2.5-pro","meta-llama/llama-3.3-70b-instruct:free"] },
+  { catalogId: "together",    label: "Together AI",      endpoint: "https://api.together.xyz/v1/chat/completions",
+    keyPlaceholder: "...",            needsCustomUrl: false,
+    models: ["meta-llama/Llama-3.3-70B-Instruct-Turbo","deepseek-ai/DeepSeek-R1","Qwen/Qwen2.5-72B-Instruct-Turbo","mistralai/Mixtral-8x22B-Instruct-v0.1"] },
+  { catalogId: "fireworks",   label: "Fireworks AI",     endpoint: "https://api.fireworks.ai/inference/v1/chat/completions",
+    keyPlaceholder: "fw_...",         needsCustomUrl: false,
+    models: ["accounts/fireworks/models/llama-v3p3-70b-instruct","accounts/fireworks/models/deepseek-r1","accounts/fireworks/models/qwen2p5-72b-instruct"] },
+  { catalogId: "mistral",     label: "Mistral AI",       endpoint: "https://api.mistral.ai/v1/chat/completions",
+    keyPlaceholder: "...",            needsCustomUrl: false,
+    models: ["mistral-large-latest","mistral-small-latest","codestral-latest","open-mistral-nemo","open-mixtral-8x22b"] },
+  { catalogId: "perplexity",  label: "Perplexity AI",    endpoint: "https://api.perplexity.ai/chat/completions",
+    keyPlaceholder: "pplx-...",       needsCustomUrl: false,
+    models: ["sonar-pro","sonar","sonar-reasoning-pro","sonar-reasoning"] },
+  { catalogId: "deepseek",    label: "DeepSeek",         endpoint: "https://api.deepseek.com/v1/chat/completions",
+    keyPlaceholder: "sk-...",         needsCustomUrl: false,
+    models: ["deepseek-chat","deepseek-reasoner","deepseek-coder"] },
+  { catalogId: "xai",         label: "xAI (Grok)",       endpoint: "https://api.x.ai/v1/chat/completions",
+    keyPlaceholder: "xai-...",        needsCustomUrl: false,
+    models: ["grok-3","grok-3-mini","grok-2-1212","grok-beta"] },
+  { catalogId: "cohere",      label: "Cohere",           endpoint: "https://api.cohere.ai/compatibility/v1/chat/completions",
+    keyPlaceholder: "...",            needsCustomUrl: false,
+    models: ["command-r-plus-08-2024","command-r-08-2024","command-r7b-12-2024"] },
+  { catalogId: "azure-openai",label: "Azure OpenAI",     endpoint: "",
+    keyPlaceholder: "your-azure-key", needsCustomUrl: true,
+    models: ["gpt-4o","gpt-4o-mini","gpt-4-turbo","gpt-35-turbo"] },
+  { catalogId: "ollama",      label: "Ollama (local)",   endpoint: "http://localhost:11434/v1/chat/completions",
+    keyPlaceholder: "(no key needed)",needsCustomUrl: false,
+    models: ["llama3.1:70b","llama3.1:8b","mistral:7b","codellama:34b","phi3:14b","qwen2.5:72b","gemma2:27b"] },
+  { catalogId: "lmstudio",    label: "LM Studio",        endpoint: "http://localhost:1234/v1/chat/completions",
+    keyPlaceholder: "(no key needed)",needsCustomUrl: false,
+    models: [] },
+  { catalogId: "vllm",        label: "vLLM (self-hosted)",endpoint: "http://localhost:8000/v1/chat/completions",
+    keyPlaceholder: "(usually none)", needsCustomUrl: true,
+    models: [] },
+  { catalogId: "custom",      label: "Custom endpoint",  endpoint: "",
+    keyPlaceholder: "...",            needsCustomUrl: true,
+    models: [] },
+];
+
 // ── New Custom Provider form state ────────────────────────────────────────────
 interface NewCustomForm {
+  catalogId: string;
   id: string;
   label: string;
   endpoint: string;
@@ -155,13 +215,23 @@ interface NewCustomForm {
   model: string;
   saving: boolean;
   testing: boolean;
-  testResult: "idle" | "ok" | "fail";
 }
 
-const EMPTY_FORM: NewCustomForm = { id: "", label: "", endpoint: "", apiKey: "", model: "", saving: false, testing: false, testResult: "idle" };
+const EMPTY_FORM: NewCustomForm = { catalogId: "openai", id: "", label: "", endpoint: "", apiKey: "", model: "", saving: false, testing: false };
 
 function slugify(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+}
+
+function nextInstanceId(catalogId: string, existing: CustomProviderStatus[]): string {
+  const base = slugify(catalogId);
+  const taken = new Set(existing.map((c) => c.id));
+  if (!taken.has(base)) return base;
+  for (let i = 2; i < 100; i++) {
+    const candidate = `${base}-${i}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+  return `${base}-${Date.now()}`;
 }
 
 export default function ProvidersPage() {
