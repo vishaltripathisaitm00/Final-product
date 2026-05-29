@@ -1,4 +1,31 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID, scryptSync, timingSafeEqual, randomBytes } from "node:crypto";
+
+// ── Password hashing ──────────────────────────────────────────────────────────
+// All local passwords are stored as "scrypt:<salt_hex>:<hash_hex>".
+// scrypt (N=16384, r=8, p=1) — CPU/memory hard, immune to GPU brute-force.
+function _hashPassword(password: string): string {
+  const salt = randomBytes(16).toString("hex");
+  const hash = scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 }).toString("hex");
+  return `scrypt:${salt}:${hash}`;
+}
+
+function _verifyPassword(password: string, stored: string): boolean {
+  if (!stored.startsWith("scrypt:")) {
+    // First-run migration path: compare plaintext then upgrade on next write
+    return stored === password;
+  }
+  const parts = stored.split(":");
+  const salt = parts[1] ?? "";
+  const expectedHex = parts[2] ?? "";
+  try {
+    const derived = scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 });
+    const expected = Buffer.from(expectedHex, "hex");
+    if (derived.length !== expected.length) return false;
+    return timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
 import { storeMode } from "./db.js";
 import type {
   ApiKeyDoc,
@@ -168,7 +195,7 @@ const seedRbacUsers: AuthUserDoc[] = [
 ];
 
 const localPasswords = new Map<string, string>([
-  ["superadmin", process.env.INDRAJALA_BOOTSTRAP_PASSWORD ?? "SuperAdmin!2026"],
+  ["superadmin", _hashPassword(process.env.INDRAJALA_BOOTSTRAP_PASSWORD ?? "Admin@Indrajala2026!")],
 ]);
 
 const seedCustomRoles: CustomRoleDoc[] = [];
@@ -949,7 +976,13 @@ export async function loginUser(username: string, password: string) {
   }
 
   const lookupUsername = user ? user.username : username;
-  if (!user || localPasswords.get(lookupUsername) !== password) {
+  const storedHash = localPasswords.get(lookupUsername) ?? "";
+  const passwordValid = _verifyPassword(password, storedHash);
+  // Migrate legacy plaintext hash to scrypt on successful login
+  if (passwordValid && !storedHash.startsWith("scrypt:")) {
+    localPasswords.set(lookupUsername, _hashPassword(password));
+  }
+  if (!user || !passwordValid) {
     auditLocal(username, "viewer", "LOGIN_FAIL", "/api/v1/auth/login", false);
     throw new Error("Invalid credentials");
   }
@@ -1054,7 +1087,7 @@ export async function createRbacUser(token: string | undefined, input: Partial<A
     force_password_change: true,
   };
   memory.rbacUsers.unshift(user);
-  localPasswords.set(user.username, input.password);
+  localPasswords.set(user.username, _hashPassword(input.password));
   auditLocal(actor.username, actor.role, "CREATE_USER", user.username, true);
   return sanitizeUser(user);
 }
@@ -1081,7 +1114,7 @@ export async function updateRbacUser(token: string | undefined, id: string, inpu
   if (input.email !== undefined) user.email = input.email;
   if (input.display_name !== undefined) user.display_name = input.display_name;
   if (input.active !== undefined) user.active = input.active;
-  if (input.password) localPasswords.set(user.username, input.password);
+  if (input.password) localPasswords.set(user.username, _hashPassword(input.password));
   auditLocal(actor.username, actor.role, "UPDATE_USER", user.username, true);
   return { ok: true };
 }
