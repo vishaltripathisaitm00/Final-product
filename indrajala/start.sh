@@ -666,6 +666,10 @@ start_grafana() {
     fi
   fi
 
+  # Pull the latest Grafana image to ensure we always run the newest stable.
+  step "  Pulling latest Grafana image…"
+  _docker pull grafana/grafana:12.0.2 >/dev/null 2>&1 || true
+
   # Always force-remove any existing container so fresh env vars, provisioning,
   # and brand CSS are applied on every start. Reusing a stale container is the
   # root cause of wrong-port datasources and Grafana branding showing through.
@@ -757,7 +761,7 @@ start_grafana() {
       -e GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES=false \
       -e GF_NEWS_NEWS_FEED_ENABLED=false \
       -e GF_INSTALL_PLUGINS=yesoreyeram-infinity-datasource \
-      grafana/grafana:11.3.0 \
+      grafana/grafana:12.0.2 \
       >>"$GRAFANA_LOG" 2>&1; then
     warn "Grafana container failed to start — see $GRAFANA_LOG"
     return 1
