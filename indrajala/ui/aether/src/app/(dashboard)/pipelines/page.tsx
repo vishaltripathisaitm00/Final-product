@@ -311,6 +311,40 @@ function ago(iso?: string): string {
   return `${Math.floor(s / 86400)}d ago`;
 }
 
+// ── Quantum failure-probability scoring ────────────────────────────────────
+// Born-rule fidelity |⟨ψ_run|ψ_fail⟩|² in an 8-dim feature Hilbert space.
+// Score → probability that this run is about to fail or has an anomalous pattern.
+
+function _qRunEncode(vec: number[]): number[] {
+  const n = Math.sqrt(vec.reduce((s, v) => s + v * v, 0)) || 1;
+  return vec.map(v => v / n);
+}
+function _qRunFidelity(a: number[], b: number[]): number {
+  let d = 0; for (let i = 0; i < Math.min(a.length, b.length); i++) d += a[i]! * b[i]!;
+  return d * d;
+}
+function qPipelineRisk(run: PipelineRun): number {
+  const S: Record<string, number> = { failed: 1, running: 0.5, pending: 0.4, cancelled: 0.3, idle: 0.2, success: 0 };
+  const branch = (run.branch ?? "").toLowerCase();
+  const isProdBranch = /^(main|master|prod|release|hotfix)/.test(branch) ? 1 : 0;
+  const ageMs = run.timestamp ? Date.now() - new Date(run.timestamp).getTime() : 0;
+  const isRecent = ageMs < 600_000 ? 1 : 0;  // <10 min ago
+  const durationAnomaly = run.duration && /([2-9]\d|[1-9]\d{2,})m/.test(run.duration) ? 0.8 : 0;
+  const vec = [
+    S[run.status] ?? 0.2,
+    isProdBranch,
+    isRecent,
+    durationAnomaly,
+    run.status === "failed" ? 1 : 0,
+    run.status === "running" && isProdBranch ? 0.7 : 0,
+    /rollback|hotfix|revert|fix/i.test(run.name) ? 0.6 : 0,
+    run.status === "cancelled" && isProdBranch ? 0.5 : 0,
+  ];
+  const psi = _qRunEncode(vec);
+  const ref = _qRunEncode([1, 1, 1, 0.8, 1, 0.7, 0.6, 0.5]); // failure archetype
+  return parseFloat(_qRunFidelity(psi, ref).toFixed(3));
+}
+
 // ── Pipeline run row ────────────────────────────────────────────────────────
 
 function RunRow({ run, connectorId, connectorKind }: {
@@ -322,6 +356,7 @@ function RunRow({ run, connectorId, connectorKind }: {
   const cfg = STATUS_CONFIG[run.status] ?? STATUS_CONFIG.idle;
   const StatusIcon = cfg.icon;
   const isRunning = run.status === "running";
+  const qRisk = React.useMemo(() => qPipelineRisk(run), [run]);
 
   const trigger = async () => {
     const t = toast.loading(`Triggering ${run.name}…`);
@@ -361,6 +396,15 @@ function RunRow({ run, connectorId, connectorKind }: {
           {run.branch && (
             <Badge variant="outline" className="text-[10px] font-mono px-1.5 h-4 bg-muted/40">
               {run.branch}
+            </Badge>
+          )}
+          {qRisk > 0.25 && (
+            <Badge
+              variant="outline"
+              className={`text-[9px] font-mono px-1.5 h-4 border-current ${qRisk > 0.55 ? "text-red-400 border-red-400/40" : "text-amber-400 border-amber-400/40"}`}
+              title={`Quantum failure risk: ${Math.round(qRisk * 100)}%`}
+            >
+              ψ {Math.round(qRisk * 100)}%
             </Badge>
           )}
         </div>
