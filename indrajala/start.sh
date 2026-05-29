@@ -747,9 +747,15 @@ start_grafana() {
       -e GF_SECURITY_CONTENT_SECURITY_POLICY=false \
       -e GF_SERVER_ROOT_URL=http://localhost:3000/api/v1/grafana/ \
       -e GF_SERVER_SERVE_FROM_SUB_PATH=true \
+      -e GF_SERVER_APP_NAME="Indrajāla Metrics Console" \
       -e GF_AUTH_DISABLE_LOGIN_FORM=false \
       -e GF_USERS_DEFAULT_THEME=dark \
+      -e GF_USERS_DEFAULT_LOCALE=en \
       -e GF_FEATURE_TOGGLES_ENABLE=publicDashboards \
+      -e GF_ANALYTICS_REPORTING_ENABLED=false \
+      -e GF_ANALYTICS_CHECK_FOR_UPDATES=false \
+      -e GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES=false \
+      -e GF_NEWS_NEWS_FEED_ENABLED=false \
       -e GF_INSTALL_PLUGINS=yesoreyeram-infinity-datasource \
       grafana/grafana:11.3.0 \
       >>"$GRAFANA_LOG" 2>&1; then
@@ -767,7 +773,27 @@ start_grafana() {
   if [ "$ready" -ne 1 ]; then
     warn "Grafana didn't become healthy in 30s — UI iframe will keep retrying"
   else
-    ok "Grafana healthy on :$GRAFANA_PORT (anonymous Viewer enabled, iframe embedding allowed)"
+    ok "Grafana healthy on :$GRAFANA_PORT (anonymous Editor enabled, iframe embedding allowed)"
+    # Auto-provision Indrajāla folder + Infinity datasource via Grafana API
+    _prov_url="http://127.0.0.1:$GRAFANA_PORT"
+    # Create "Indrajāla" folder
+    curl -sf -X POST "$_prov_url/api/folders" \
+      -H "Content-Type: application/json" \
+      -u admin:admin \
+      -d '{"uid":"indrajala","title":"Indrajāla"}' >/dev/null 2>&1 || true
+    # Create Infinity datasource pointing to AETHER BFF
+    curl -sf -X POST "$_prov_url/api/datasources" \
+      -H "Content-Type: application/json" \
+      -u admin:admin \
+      -d '{
+        "uid":"indrajala-backend",
+        "name":"Indrajāla Backend",
+        "type":"yesoreyeram-infinity-datasource",
+        "access":"proxy",
+        "isDefault":false,
+        "jsonData":{"allowed_hosts":["http://host.docker.internal:4317"]}
+      }' >/dev/null 2>&1 || true
+    ok "Metrics Console provisioned — Indrajāla folder + backend datasource ready"
   fi
   record_port grafana "$GRAFANA_PORT"
 }

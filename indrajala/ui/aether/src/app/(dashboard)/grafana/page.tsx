@@ -136,8 +136,8 @@ export default function GrafanaPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Grafana Controller"
-        description="Embedded Grafana dashboards — observed inside Indrajāla, not a separate tab."
+        title="Metrics Console"
+        description="Embedded observability dashboards — metrics, logs, and traces inside Indrajāla."
         icon={LineChart}
         actions={
           <>

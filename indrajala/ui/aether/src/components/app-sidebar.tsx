@@ -74,7 +74,7 @@ const navData = {
       label: "Infrastructure",
       items: [
         { title: "Platforms", url: "/platforms", icon: Server },
-        { title: "Grafana Controller", url: "/grafana", icon: LineChart },
+        { title: "Metrics Console", url: "/grafana", icon: LineChart },
       ],
     },
     {
