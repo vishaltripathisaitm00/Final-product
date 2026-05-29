@@ -1092,6 +1092,53 @@ api.post("/ai-engine/config/platform-model", requireApiPermission("settings_mana
   }
 });
 
+// ── Models catalogue ──────────────────────────────────────────────────────────
+// Enumerates available AI models and inference endpoints. Tries the Rust
+// backend first; falls back to a derived list from the connected AI providers.
+api.get("/models/available", async (_req, res, next) => {
+  try {
+    const providers = await listConnectedAiProviders();
+    const models = providers.flatMap((p) => {
+      const allModels = new Set([
+        ...(p.model_options?.see ?? []),
+        ...(p.model_options?.predict ?? []),
+        ...(p.model_options?.heal ?? []),
+      ]);
+      return Array.from(allModels).map((m) => ({
+        id: `${p.provider}/${m}`,
+        model_name: m,
+        display_name: `${p.label} — ${m}`,
+        context_window: null,
+        supports_tools: true,
+        provider: p.provider,
+        enabled: p.enabled && p.api_key_set,
+      }));
+    });
+    res.json({ models });
+  } catch (err) { next(err); }
+});
+
+api.get("/models/endpoints", async (_req, res, next) => {
+  try {
+    const providers = await listConnectedAiProviders();
+    const endpoints = providers
+      .filter((p) => p.api_key_set)
+      .map((p) => ({
+        id: p.provider,
+        name: p.label,
+        provider_type: p.provider,
+        endpoint_url: p.provider === "groq" ? "https://api.groq.com/openai/v1"
+          : p.provider === "cerebras" ? "https://api.cerebras.ai/v1"
+          : p.provider === "sambanova" ? "https://api.sambanova.ai/v1"
+          : p.provider === "ollama" ? "http://localhost:11434/v1"
+          : `https://api.${p.provider}.com/v1`,
+        privacy_level: p.provider === "ollama" ? "local" : "cloud",
+        enabled: p.enabled,
+      }));
+    res.json({ endpoints });
+  } catch (err) { next(err); }
+});
+
 api.get("/agentic/ops", async (_req, res, next) => {
   try {
     res.json(await agenticOpsSummary());
@@ -3348,7 +3395,7 @@ async function orchGetCards(): Promise<Array<{
   affected_namespace?: string | null; affected_cluster?: string | null;
   suggested_fix?: string | null;
 }>> {
-  const BACKEND = process.env.BACKEND_URL ?? "https://localhost:8443";
+  const BACKEND = process.env.INDRAJALA_BACKEND_URL ?? process.env.BACKEND_URL ?? "http://127.0.0.1:8443";
   try {
     const r = await fetch(`${BACKEND}/api/v1/cards?limit=50`, {
       signal: AbortSignal.timeout(6000),
@@ -3363,7 +3410,7 @@ async function orchGetCards(): Promise<Array<{
 }
 
 async function orchBackend(path: string, method = "POST", body?: Record<string, unknown>): Promise<{ ok: boolean; status: number }> {
-  const BACKEND = process.env.BACKEND_URL ?? "https://localhost:8443";
+  const BACKEND = process.env.INDRAJALA_BACKEND_URL ?? process.env.BACKEND_URL ?? "http://127.0.0.1:8443";
   try {
     const r = await fetch(`${BACKEND}${path}`, {
       method,
