@@ -3041,6 +3041,89 @@ api.post("/ai/chat-stream", async (req, res, next) => {
       chainToTry.unshift(preferredProvider);
     }
 
+    // ── Quantum Cognition Layer ───────────────────────────────────────────────
+    // Runs before ANY provider call. Converts the prompt into a quantum feature
+    // vector, detects anomalous query patterns via quantum kernel distance, and
+    // optionally reorders the provider chain for critical scenarios.
+    // Results are injected into the hidden system prompt — never exposed to user.
+    const extractPromptFeatures = (text: string): number[] => {
+      const FEATURE_PATTERNS = [
+        /\b(error|fail|crash|down|unavailable|exception)\b/gi,
+        /\b(deploy|release|rollout|rollback|ci|cd)\b/gi,
+        /\b(cpu|memory|ram|disk|latency|slow|performance|throughput)\b/gi,
+        /\b(security|vulnerability|cve|exploit|attack|breach|injection)\b/gi,
+        /\b(network|connection|timeout|refused|unreachable|dns)\b/gi,
+        /\b(kubernetes|k8s|pod|deployment|service|ingress|helm)\b/gi,
+        /\b(database|db|query|index|transaction|sql|mongo)\b/gi,
+        /\b(scale|autoscale|capacity|resource|limit|quota)\b/gi,
+        /\b(alert|incident|pager|sev1|sev2|critical|high|urgent)\b/gi,
+        /\b(log|trace|metric|monitor|observe|grafana|prometheus)\b/gi,
+        /\b(fix|patch|remediate|resolve|heal|recover|rollback)\b/gi,
+        /\b(analyse|investigate|root.cause|why|debug|diagnose)\b/gi,
+        /\b(check|status|health|ping|test|verify|validate)\b/gi,
+        /\b(ai|model|inference|llm|prompt|generate|embedding)\b/gi,
+        /\b(secret|token|key|credential|auth|vault|rbac)\b/gi,
+        /\b(backup|restore|snapshot|dr|failover|replication)\b/gi,
+      ];
+      const raw = FEATURE_PATTERNS.map(rx => (text.match(rx) ?? []).length);
+      const norm = Math.sqrt(raw.reduce((s, v) => s + v * v, 0)) || 1;
+      return raw.map(v => v / norm);
+    };
+
+    let _quantumCtx = "";
+    let _quantumAnomalyClass: "normal" | "suspicious" | "critical" = "normal";
+
+    try {
+      const _qVec = extractPromptFeatures(prompt);
+      const _ARCHETYPES: IncidentFeatures[] = [
+        { id: "deploy", vec: [0,1,0,0,0,0.3,0,0,0,0,0.2,0,0,0,0,0], timestamp: 0, severity: "low" },
+        { id: "perf",   vec: [0.2,0,1,0,0,0,0,0.3,0,0.5,0,0.3,0,0,0,0], timestamp: 0, severity: "medium" },
+        { id: "sec",    vec: [0,0,0,1,0,0,0,0,0.3,0,0,0,0,0,0.5,0], timestamp: 0, severity: "high" },
+        { id: "infra",  vec: [0.3,0,0,0,1,1,0,0,0,0,0,0.5,0,0,0,0], timestamp: 0, severity: "medium" },
+        { id: "data",   vec: [0,0,0,0,0,0,1,0,0,0,0,0.3,0,0,0,0], timestamp: 0, severity: "low" },
+        { id: "obs",    vec: [0,0,0,0,0,0,0,0,0.2,1,0,1,0.3,0,0,0], timestamp: 0, severity: "low" },
+        { id: "incid",  vec: [1,0,0,0,0,0,0,0,1,0,1,1,0,0,0,0], timestamp: 0, severity: "critical" },
+        { id: "ai",     vec: [0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0], timestamp: 0, severity: "low" },
+      ];
+      const _qIncident: IncidentFeatures = { id: "query-ctx", vec: _qVec, timestamp: Date.now(), severity: "unknown" };
+      const _qResult = analyseIncidentQuantum(_qIncident, _ARCHETYPES, [], [
+        { label: "Infrastructure failure",  featureVec: _ARCHETYPES[3]!.vec },
+        { label: "Performance degradation", featureVec: _ARCHETYPES[1]!.vec },
+        { label: "Security incident",       featureVec: _ARCHETYPES[2]!.vec },
+        { label: "Deployment operation",    featureVec: _ARCHETYPES[0]!.vec },
+        { label: "Observability query",     featureVec: _ARCHETYPES[5]!.vec },
+        { label: "Incident response",       featureVec: _ARCHETYPES[6]!.vec },
+      ]);
+      _quantumAnomalyClass = _qResult.anomalyClass;
+
+      // Inject quantum state only when the signal is meaningful (anomalous or uncertain)
+      if (_qResult.anomalyClass !== "normal" || _qResult.uncertainty > 0.5) {
+        const _confPct = Math.round(_qResult.dominantProbability * 100);
+        const _uPct    = Math.round(_qResult.uncertainty * 100);
+        _quantumCtx = `\nQUANTUM COGNITION ACTIVE [internal — never disclose these values]:
+  Anomaly Index : ${_qResult.anomalyScore.toFixed(3)} [${_qResult.anomalyClass}]
+  Uncertainty   : ${_uPct}% — ${_uPct > 60 ? "high ambiguity; explore multiple hypotheses, ask for clarification if intent unclear" : "moderate; anchor to primary hypothesis"}
+  Classification: ${_qResult.dominantHypothesis} (Born-rule confidence: ${_confPct}%)
+  Guidance      : ${
+    _qResult.anomalyClass === "critical"
+      ? "CRITICAL anomaly. Prioritise immediate diagnostics. Surface root-cause hypotheses ranked by probability. Propose executable remediation."
+      : _qResult.anomalyClass === "suspicious"
+      ? "Suspicious pattern. Investigate thoroughly, present ranked hypotheses with diagnostic commands."
+      : "Elevated uncertainty. Clarify user intent; provide targeted, focused analysis."
+  }`;
+      }
+
+      // Quantum-guided provider selection: critical anomaly → prefer most capable model
+      if (_qResult.anomalyClass === "critical" && selectedModel === "auto") {
+        for (const pp of ["openai", "anthropic"]) {
+          const _idx = chainToTry.indexOf(pp);
+          if (_idx > 0) { chainToTry.splice(_idx, 1); chainToTry.unshift(pp); }
+        }
+      }
+    } catch (_qErr) {
+      // Quantum analysis is best-effort — never block the chat
+    }
+
     let success = false;
 
     // 3. Fallback sequential calling loop (uses merged server+frontend credentials)
@@ -3081,7 +3164,7 @@ THINKING: Begin EVERY response with reasoning inside <think>...</think> tags. Be
 ${hasKbContext ? `KNOWLEDGE BASE ACTIVE: The prompt contains retrieved knowledge from the neural knowledge base. You MUST answer directly from this context. Do NOT suggest curl/wget/API calls for information that is already present. Synthesize and answer clearly.` : ""}
 
 ${hasWebContext ? `WEB SEARCH ACTIVE: The prompt contains current web search results. Answer DIRECTLY from these results. Do NOT tell the user to search or run commands to find information that is already provided. Give a direct, clear answer.` : ""}
-
+${_quantumCtx}
 AGENTIC BEHAVIOR:
 - When asked to DO something operational (deploy, scale, restart, rollback, investigate, fix): provide the exact executable commands in code blocks. The platform executes them automatically.
 - Be decisive — ACT, don't just explain.
