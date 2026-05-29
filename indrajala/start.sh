@@ -871,15 +871,10 @@ stop_grafana() {
     | xargs -r $_stop_docker rm -f >/dev/null 2>&1 || true
 }
 
-if [ "${INDRAJALA_SKIP_GRAFANA:-0}" = "1" ]; then
-  warn "Grafana skipped (INDRAJALA_SKIP_GRAFANA=1)"
-else
-  start_grafana || true
-fi
-
 # ─── Built-in Observability: Prometheus + Node Exporter ───────────────────────
+# Prometheus MUST start before Grafana so the datasource registration succeeds.
 # prom/prometheus (Apache 2.0) — embedded metrics backend.  Scrapes the BFF,
-# Rust backend, and host node-exporter on a 15s interval. Grafana's Prometheus
+# Rust backend, and host node-exporter on a 10s interval. Grafana's Prometheus
 # datasource points here so all dashboards have live data without any manual
 # connector setup.
 #   Skip: INDRAJALA_SKIP_PROMETHEUS=1
@@ -946,9 +941,9 @@ start_prometheus() {
     return 1
   fi
 
-  # Wait up to 15s for Prometheus to be ready
+  # Wait up to 45s for Prometheus to be ready (image pull + JVM init can take time)
   local ready=0
-  for _ in $(seq 1 15); do
+  for _ in $(seq 1 45); do
     if curl -sf --max-time 2 "http://127.0.0.1:${PROM_PORT}/-/ready" >/dev/null 2>&1; then
       ready=1; break
     fi
@@ -957,11 +952,17 @@ start_prometheus() {
   if [ "$ready" -eq 1 ]; then
     ok "Prometheus ready on http://127.0.0.1:${PROM_PORT} — scraping BFF + backend + node"
   else
-    warn "Prometheus started but health check timed out — it will catch up shortly"
+    warn "Prometheus started but health check timed out — Grafana will retry datasource connection"
   fi
 }
 
 start_prometheus || true
+
+if [ "${INDRAJALA_SKIP_GRAFANA:-0}" = "1" ]; then
+  warn "Grafana skipped (INDRAJALA_SKIP_GRAFANA=1)"
+else
+  start_grafana || true
+fi
 
 # ─── Built-in SAST: Semgrep ────────────────────────────────────────────────
 # Semgrep is a production-grade open-source static analysis engine used by
