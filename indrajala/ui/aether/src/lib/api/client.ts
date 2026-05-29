@@ -388,6 +388,11 @@ export const api = {
   getJenkinsPipelines: (id: string) => request(`/devops/jenkins/${id}/pipelines`, z.any()),
   getSonarProjects: (id: string) => request(`/devops/sonarqube/${id}/projects`, z.any()),
   getVaultMounts: (id: string) => request(`/devops/vault/${id}/mounts`, z.any()),
+  getGitHubWorkflows: (id: string) => request(`/devops/github/${id}/workflows`, z.any()),
+  getGitLabPipelines: (id: string) => request(`/devops/gitlab/${id}/pipelines`, z.any()),
+  getCircleCIBuilds: (id: string) => request(`/devops/circleci/${id}/builds`, z.any()),
+  getAzureDevOpsBuilds: (id: string) => request(`/devops/azure-devops/${id}/builds`, z.any()),
+  getGCPCloudBuildRuns: (id: string) => request(`/devops/gcp-cloudbuild/${id}/builds`, z.any()),
   getDevOpsOrchestratorStatus: () => request("/devops/orchestrator/status", z.any()),
 
   /* ── Grafana Provisioning ────────────────────────────── */

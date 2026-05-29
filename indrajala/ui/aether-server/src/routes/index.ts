@@ -20,6 +20,11 @@ import {
   getJenkinsPipelines,
   getSonarProjects,
   getVaultSecrets,
+  getGitHubWorkflows,
+  getGitLabPipelines,
+  getCircleCIBuilds,
+  getAzureDevOpsPipelines,
+  getGCPCloudBuildRuns,
   type DevOpsKind,
 } from "../devopsConnectors.js";
 import { initDevOpsOrchestrator, devopsOrchestratorStatus } from "../devopsOrchestrator.js";
@@ -4249,6 +4254,46 @@ api.get("/devops/vault/:id/mounts", async (req, res, next) => {
     const c = getConnector(req.params.id ?? "");
     if (!c || c.kind !== "vault") return res.status(404).json({ error: "Vault connector not found" });
     res.json(await getVaultSecrets(c));
+  } catch (err) { next(err); }
+});
+
+api.get("/devops/github/:id/workflows", async (req, res, next) => {
+  try {
+    const c = getConnector(req.params.id ?? "");
+    if (!c || c.kind !== "github") return res.status(404).json({ error: "GitHub connector not found" });
+    res.json(await getGitHubWorkflows(c));
+  } catch (err) { next(err); }
+});
+
+api.get("/devops/gitlab/:id/pipelines", async (req, res, next) => {
+  try {
+    const c = getConnector(req.params.id ?? "");
+    if (!c || c.kind !== "gitlab") return res.status(404).json({ error: "GitLab connector not found" });
+    res.json(await getGitLabPipelines(c));
+  } catch (err) { next(err); }
+});
+
+api.get("/devops/circleci/:id/builds", async (req, res, next) => {
+  try {
+    const c = getConnector(req.params.id ?? "");
+    if (!c || c.kind !== "circleci") return res.status(404).json({ error: "CircleCI connector not found" });
+    res.json(await getCircleCIBuilds(c));
+  } catch (err) { next(err); }
+});
+
+api.get("/devops/azure-devops/:id/builds", async (req, res, next) => {
+  try {
+    const c = getConnector(req.params.id ?? "");
+    if (!c || c.kind !== "azure-devops") return res.status(404).json({ error: "Azure DevOps connector not found" });
+    res.json(await getAzureDevOpsPipelines(c));
+  } catch (err) { next(err); }
+});
+
+api.get("/devops/gcp-cloudbuild/:id/builds", async (req, res, next) => {
+  try {
+    const c = getConnector(req.params.id ?? "");
+    if (!c || c.kind !== "gcp-cloudbuild") return res.status(404).json({ error: "GCP CloudBuild connector not found" });
+    res.json(await getGCPCloudBuildRuns(c));
   } catch (err) { next(err); }
 });
 

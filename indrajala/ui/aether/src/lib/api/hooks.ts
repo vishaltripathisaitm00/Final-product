@@ -499,6 +499,60 @@ export const useSonarProjects = (id: string | null) =>
     staleTime: 20_000,
   });
 
+export const useVaultMounts = (id: string | null) =>
+  useQuery({
+    queryKey: ["devops", "vault", id],
+    queryFn: () => api.getVaultMounts(id!),
+    enabled: !!id,
+    refetchInterval: 60_000,
+    staleTime: 45_000,
+  });
+
+export const useGitHubWorkflows = (id: string | null) =>
+  useQuery({
+    queryKey: ["devops", "github", id],
+    queryFn: () => api.getGitHubWorkflows(id!),
+    enabled: !!id,
+    refetchInterval: 20_000,
+    staleTime: 10_000,
+  });
+
+export const useGitLabPipelines = (id: string | null) =>
+  useQuery({
+    queryKey: ["devops", "gitlab", id],
+    queryFn: () => api.getGitLabPipelines(id!),
+    enabled: !!id,
+    refetchInterval: 20_000,
+    staleTime: 10_000,
+  });
+
+export const useCircleCIBuilds = (id: string | null) =>
+  useQuery({
+    queryKey: ["devops", "circleci", id],
+    queryFn: () => api.getCircleCIBuilds(id!),
+    enabled: !!id,
+    refetchInterval: 25_000,
+    staleTime: 15_000,
+  });
+
+export const useAzureDevOpsBuilds = (id: string | null) =>
+  useQuery({
+    queryKey: ["devops", "azure-devops", id],
+    queryFn: () => api.getAzureDevOpsBuilds(id!),
+    enabled: !!id,
+    refetchInterval: 25_000,
+    staleTime: 15_000,
+  });
+
+export const useGCPCloudBuildRuns = (id: string | null) =>
+  useQuery({
+    queryKey: ["devops", "gcp-cloudbuild", id],
+    queryFn: () => api.getGCPCloudBuildRuns(id!),
+    enabled: !!id,
+    refetchInterval: 30_000,
+    staleTime: 20_000,
+  });
+
 export const useDevOpsOrchestratorStatus = () =>
   useQuery({
     queryKey: ["devops", "orchestrator"],
