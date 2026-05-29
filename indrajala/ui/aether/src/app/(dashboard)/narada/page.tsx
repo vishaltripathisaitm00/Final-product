@@ -43,6 +43,9 @@ import {
   XCircle,
   Loader2,
   ShieldAlert,
+  Database,
+  Upload,
+  BookOpen,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -274,7 +277,8 @@ export default function NaradaPage() {
     onReasoningChunk: (token: string) => void,
     onMeta: (provider: string, model: string) => void,
     onWebSources: (sources: Array<{ title: string; url: string; snippet: string }>) => void,
-    onActionProposals: (proposals: ActionProposal[]) => void
+    onActionProposals: (proposals: ActionProposal[]) => void,
+    onKbSources: (docs: string[]) => void
   ): Promise<boolean> => {
     try {
       // Always use relative paths so Next.js rewrites() proxy the request
@@ -420,6 +424,8 @@ export default function NaradaPage() {
               } else if (data.type === "tool_call") {
                 if (data.name === "web_search" && Array.isArray(data.result)) {
                   onWebSources(data.result as Array<{ title: string; url: string; snippet: string }>);
+                } else if (data.name === "knowledge_recall" && Array.isArray(data.result)) {
+                  onKbSources(data.result as string[]);
                 } else {
                   onReasoning(`⚙ Tool: ${data.name}${data.args ? ` → ${String(data.args).slice(0, 120)}` : ""}`);
                 }
@@ -589,8 +595,22 @@ export default function NaradaPage() {
       persist(updated);
     };
 
+    const setKbSourcesOnMsg = (docs: string[]) => {
+      updated = updated.map((c) =>
+        c.id !== conv!.id
+          ? c
+          : {
+              ...c,
+              messages: c.messages.map((m) =>
+                m.id === aiMsg.id ? { ...m, kbSources: docs } : m
+              ),
+            }
+      );
+      persist(updated);
+    };
+
     // 1. Attempt Vault SSE Streaming via BFF Proxy
-    const bffSuccess = await executeChatRequest(text, appendToken, appendReasoning, appendReasoningChunk, setMeta, setWebSources, appendActionProposals);
+    const bffSuccess = await executeChatRequest(text, appendToken, appendReasoning, appendReasoningChunk, setMeta, setWebSources, appendActionProposals, setKbSourcesOnMsg);
 
     if (bffSuccess) {
       updated = updated.map((c) =>
@@ -709,6 +729,46 @@ export default function NaradaPage() {
                   ))
                 )}
               </ul>
+            </div>
+
+            {/* Neural Knowledge Base panel */}
+            <div className="border-t shrink-0">
+              <button
+                type="button"
+                onClick={() => setKbPanelOpen(!kbPanelOpen)}
+                className="w-full flex items-center justify-between gap-2 px-3 py-2.5 hover:bg-accent/30 transition-colors"
+              >
+                <span className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
+                  <Brain className="size-3 text-primary/60" />
+                  Neural Knowledge
+                  {kbDocs.length > 0 && (
+                    <span className="ml-0.5 rounded-full bg-primary/15 text-primary text-[9px] px-1.5 py-0.5 font-mono leading-none">
+                      {kbDocs.length}
+                    </span>
+                  )}
+                </span>
+                <motion.span animate={{ rotate: kbPanelOpen ? 180 : 0 }} transition={{ duration: 0.15 }}>
+                  <ChevronDown className="size-3 text-muted-foreground" />
+                </motion.span>
+              </button>
+              <AnimatePresence initial={false}>
+                {kbPanelOpen && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                    className="overflow-hidden"
+                  >
+                    <KbSidebarPanel
+                      docs={kbDocs}
+                      uploading={kbUploading}
+                      onUpload={uploadKbFile}
+                      onDelete={deleteKbDoc}
+                    />
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </aside>
 
@@ -1155,6 +1215,25 @@ function Message({
             </div>
           );
         })()}
+
+        {/* KB recall citations */}
+        {(message.kbSources ?? []).length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[10px] text-muted-foreground flex items-center gap-1 font-mono shrink-0">
+              <Brain className="size-2.5 text-primary/60" />
+              Recalled from:
+            </span>
+            {(message.kbSources ?? []).map((src, i) => (
+              <span
+                key={i}
+                className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/8 px-2 py-0.5 text-[10px] text-primary font-mono"
+              >
+                <FileText className="size-2.5 shrink-0" />
+                <span className="truncate max-w-[140px]">{src}</span>
+              </span>
+            ))}
+          </div>
+        )}
 
         {/* Tool calls (non web_search) */}
         {message.toolCalls
