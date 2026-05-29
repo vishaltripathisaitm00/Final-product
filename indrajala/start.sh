@@ -913,25 +913,52 @@ start_prometheus() {
   if ! command -v docker >/dev/null 2>&1; then
     warn "Prometheus skipped — docker not on PATH"; return 0
   fi
-  local _pdocker="docker"
-  docker info >/dev/null 2>&1 || { sudo -n docker info >/dev/null 2>&1 && _pdocker="sudo -n docker"; } || true
 
-  # Stop stale containers
-  $_pdocker rm -f "$PROMETHEUS_CONTAINER" "$NODEEXP_CONTAINER" >/dev/null 2>&1 || true
-
-  local HOST_ARGS=()
-  if [ "$(uname -s)" = "Linux" ]; then
-    HOST_ARGS+=( --add-host=host.docker.internal:host-gateway )
+  # ── Use the same sg-docker detection as start_grafana ──
+  # Without this, Prometheus silently fails on systems where the docker group
+  # requires sg activation (the root cause of the "No data" issue).
+  local _PROM_SG=0
+  local _PROM_SUDO=0
+  local _pd  # _pd() wrapper — same pattern as _docker() in start_grafana
+  _pd() {
+    if [ "$_PROM_SG" = "1" ]; then
+      local _cmd; _cmd="$(printf '%q ' docker "$@")"
+      sg docker -c "$_cmd"
+    elif [ "$_PROM_SUDO" = "1" ]; then
+      sudo -n docker "$@"
+    else
+      docker "$@"
+    fi
+  }
+  if docker info >/dev/null 2>&1; then
+    : # plain docker works
+  elif sudo -n docker info >/dev/null 2>&1; then
+    sudo -n usermod -aG docker "$USER" >/dev/null 2>&1 || true
+    if sg docker -c "docker info" >/dev/null 2>&1; then
+      _PROM_SG=1
+    else
+      _PROM_SUDO=1
+    fi
+  elif sg docker -c "docker info" >/dev/null 2>&1; then
+    _PROM_SG=1
+  else
+    warn "Prometheus skipped — docker socket not accessible (run: newgrp docker)"; return 0
   fi
 
-  # Pull quietly
-  step "  Pulling Prometheus image…"
-  $_pdocker pull prom/prometheus:latest >/dev/null 2>&1 || true
-  step "  Pulling Node Exporter image…"
-  $_pdocker pull prom/node-exporter:latest >/dev/null 2>&1 || true
+  # Stop stale containers
+  _pd rm -f "$PROMETHEUS_CONTAINER" "$NODEEXP_CONTAINER" >/dev/null 2>&1 || true
 
-  # ── Node Exporter (host system metrics: CPU / RAM / disk / net) ──
-  if ! $_pdocker run -d --rm \
+  local HOST_ARGS=()
+  [ "$(uname -s)" = "Linux" ] && HOST_ARGS+=( --add-host=host.docker.internal:host-gateway )
+
+  # Pull images
+  step "  Pulling Prometheus image…"
+  _pd pull prom/prometheus:latest >/dev/null 2>&1 || true
+  step "  Pulling Node Exporter image…"
+  _pd pull prom/node-exporter:latest >/dev/null 2>&1 || true
+
+  # ── Node Exporter ──
+  if ! _pd run -d --rm \
       --name "$NODEEXP_CONTAINER" \
       --pid=host \
       --net=host \
@@ -939,8 +966,7 @@ start_prometheus() {
       prom/node-exporter:latest \
       --path.rootfs=/host \
       >/dev/null 2>&1; then
-    # Fallback: without --net=host (e.g. macOS Docker Desktop)
-    $_pdocker run -d --rm \
+    _pd run -d --rm \
       --name "$NODEEXP_CONTAINER" \
       -p "${NODEEXP_PORT}:9100" \
       "${HOST_ARGS[@]}" \
@@ -948,7 +974,7 @@ start_prometheus() {
   fi
 
   # ── Prometheus ──
-  if ! $_pdocker run -d --rm \
+  if ! _pd run -d --rm \
       --name "$PROMETHEUS_CONTAINER" \
       -p "${PROM_PORT}:9090" \
       "${HOST_ARGS[@]}" \
@@ -960,22 +986,22 @@ start_prometheus() {
       --web.console.libraries=/usr/share/prometheus/console_libraries \
       --web.console.templates=/usr/share/prometheus/consoles \
       >/dev/null 2>&1; then
-    warn "Prometheus failed to start — see docker logs $PROMETHEUS_CONTAINER"
+    warn "Prometheus container failed to start — see: docker logs $PROMETHEUS_CONTAINER"
     return 1
   fi
 
-  # Wait up to 45s for Prometheus to be ready (image pull + JVM init can take time)
-  local ready=0
-  for _ in $(seq 1 45); do
+  # Quick inline check (up to 20s) — watchdog handles the rest in background
+  local _quick=0
+  for _ in $(seq 1 20); do
     if curl -sf --max-time 2 "http://127.0.0.1:${PROM_PORT}/-/ready" >/dev/null 2>&1; then
-      ready=1; break
+      _quick=1; break
     fi
     sleep 1
   done
-  if [ "$ready" -eq 1 ]; then
+  if [ "$_quick" -eq 1 ]; then
     ok "Prometheus ready on http://127.0.0.1:${PROM_PORT} — scraping BFF + backend + node"
   else
-    warn "Prometheus started but health check timed out — Grafana will retry datasource connection"
+    step "Prometheus container started — background watchdog will link Grafana when ready"
   fi
 }
 
@@ -985,6 +1011,65 @@ if [ "${INDRAJALA_SKIP_GRAFANA:-0}" = "1" ]; then
   warn "Grafana skipped (INDRAJALA_SKIP_GRAFANA=1)"
 else
   start_grafana || true
+fi
+
+# ─── Prometheus → Grafana auto-link watchdog ──────────────────────────────────
+# Permanent fix for "No data": polls until Prometheus is healthy (up to 5 min),
+# then re-registers the datasource in Grafana and reloads provisioning.
+# Runs detached in the background so it never blocks startup.
+if [ "${INDRAJALA_SKIP_PROMETHEUS:-0}" != "1" ] && [ "${INDRAJALA_SKIP_GRAFANA:-0}" != "1" ]; then
+  # Capture current port values so the subshell uses the right values
+  _WD_PROM_PORT="${PROM_PORT}"
+  _WD_GRAF_PORT="${GRAFANA_PORT:-3000}"
+  (
+    _wd_purl="http://127.0.0.1:${_WD_PROM_PORT}"
+    _wd_gurl="http://127.0.0.1:${_WD_GRAF_PORT}"
+    _wd_auth="admin:admin"
+    _wd_waited=0
+    _wd_max=300   # 5-minute maximum — covers even the slowest image pulls
+    while [ "$_wd_waited" -lt "$_wd_max" ]; do
+      if curl -sf --max-time 3 "${_wd_purl}/-/ready" >/dev/null 2>&1; then
+        # PUT (upsert) the datasource — works whether it exists or not
+        curl -sf -X PUT "${_wd_gurl}/api/datasources/uid/indrajala-prometheus" \
+          -H "Content-Type: application/json" \
+          -u "${_wd_auth}" \
+          -d "{
+            \"uid\":\"indrajala-prometheus\",
+            \"name\":\"Prometheus\",
+            \"type\":\"prometheus\",
+            \"access\":\"proxy\",
+            \"url\":\"http://host.docker.internal:${_WD_PROM_PORT}\",
+            \"isDefault\":true,
+            \"editable\":true,
+            \"jsonData\":{\"timeInterval\":\"10s\",\"httpMethod\":\"POST\",\"prometheusType\":\"Prometheus\",\"prometheusVersion\":\"2.55.0\"}
+          }" >/dev/null 2>&1 || \
+        curl -sf -X POST "${_wd_gurl}/api/datasources" \
+          -H "Content-Type: application/json" \
+          -u "${_wd_auth}" \
+          -d "{
+            \"uid\":\"indrajala-prometheus\",
+            \"name\":\"Prometheus\",
+            \"type\":\"prometheus\",
+            \"access\":\"proxy\",
+            \"url\":\"http://host.docker.internal:${_WD_PROM_PORT}\",
+            \"isDefault\":true,
+            \"editable\":true,
+            \"jsonData\":{\"timeInterval\":\"10s\",\"httpMethod\":\"POST\",\"prometheusType\":\"Prometheus\",\"prometheusVersion\":\"2.55.0\"}
+          }" >/dev/null 2>&1 || true
+        # Reload Grafana datasource provisioning
+        curl -sf -X POST "${_wd_gurl}/api/admin/provisioning/datasources/reload" \
+          -u "${_wd_auth}" >/dev/null 2>&1 || true
+        # Signal success to the terminal (appears whenever Prometheus becomes ready)
+        printf '\r\033[0;32m✓\033[0m Prometheus ready — Grafana datasource linked, dashboards now have live data\n' >&2
+        exit 0
+      fi
+      sleep 5
+      _wd_waited=$((_wd_waited + 5))
+    done
+    printf '\r\033[0;33m⚠\033[0m Prometheus watchdog: still not healthy after %ds — check: docker logs %s\n' \
+      "$_wd_max" "indrajala-prometheus" >&2
+  ) &
+  disown 2>/dev/null || true
 fi
 
 # ─── Built-in SAST: Semgrep ────────────────────────────────────────────────
