@@ -747,8 +747,13 @@ start_grafana() {
       -e GF_SECURITY_CONTENT_SECURITY_POLICY=false \
       -e GF_SERVER_ROOT_URL=http://localhost:3000/api/v1/grafana/ \
       -e GF_SERVER_SERVE_FROM_SUB_PATH=true \
-      -e GF_SERVER_APP_NAME="Indrajāla Metrics Console" \
-      -e GF_AUTH_DISABLE_LOGIN_FORM=false \
+      -e GF_SERVER_APP_NAME="Indrajāla" \
+      -e GF_AUTH_PROXY_ENABLED=true \
+      -e GF_AUTH_PROXY_HEADER_NAME=X-WEBAUTH-USER \
+      -e GF_AUTH_PROXY_AUTO_SIGN_UP=true \
+      -e GF_AUTH_PROXY_WHITELIST=127.0.0.1,172.0.0.0/8,10.0.0.0/8 \
+      -e GF_AUTH_DISABLE_LOGIN_FORM=true \
+      -e GF_AUTH_DISABLE_SIGNOUT_MENU=true \
       -e GF_USERS_DEFAULT_THEME=dark \
       -e GF_USERS_DEFAULT_LOCALE=en \
       -e GF_FEATURE_TOGGLES_ENABLE=publicDashboards \

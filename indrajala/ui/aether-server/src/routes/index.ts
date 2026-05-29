@@ -711,9 +711,19 @@ const grafanaProxyHandler: RequestHandler = async (req, res) => {
   try {
     const ctrl = new AbortController();
     const tid = setTimeout(() => ctrl.abort(), 20000);
+    // Resolve the INDRAJĀLA user identity for Grafana auth proxy SSO.
+    // The BFF injects X-WEBAUTH-USER so Grafana auto-signs-in without a login form.
+    const indrajalaUser = await currentUser(bearer(req)).catch(() => null);
+    const grafanaUser = indrajalaUser
+      ? (indrajalaUser as { username?: string; email?: string }).username ??
+        (indrajalaUser as { username?: string; email?: string }).email ??
+        "indrajala-operator"
+      : "indrajala-anonymous";
     const reqHeaders: Record<string, string> = {
       "Accept": (req.headers["accept"] as string) || "*/*",
       "Accept-Encoding": "identity",
+      // Auth proxy header — Grafana trusts this and auto-creates/logs in the user
+      "X-WEBAUTH-USER": grafanaUser,
     };
     if (req.headers["cookie"]) reqHeaders["Cookie"] = req.headers["cookie"] as string;
     const upstream = await fetch(target, {

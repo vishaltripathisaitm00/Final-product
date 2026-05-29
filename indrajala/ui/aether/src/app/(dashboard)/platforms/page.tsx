@@ -670,6 +670,85 @@ const KINDS: PlatformKind[] = [
       { name: "token", label: "API token",         type: "password" },
     ],
   },
+  {
+    id: "azure-devops",
+    name: "Azure DevOps",
+    category: "devops",
+    description: "Azure Pipelines, Repos, Boards — full ALM on any cloud or on-premises.",
+    fields: [
+      { name: "name",   label: "Org label",          placeholder: "my-org",                       required: true },
+      { name: "url",    label: "Azure DevOps URL",   placeholder: "https://dev.azure.com/my-org", required: true },
+      { name: "token",  label: "Personal access token", type: "password",                         required: true },
+      { name: "project", label: "Default project",   placeholder: "my-project" },
+    ],
+  },
+  {
+    id: "aws-codepipeline",
+    name: "AWS CodePipeline",
+    category: "devops",
+    description: "Fully managed AWS CI/CD — CodeBuild + CodeDeploy + CodePipeline integration.",
+    fields: [
+      { name: "name",            label: "Account label",   placeholder: "prod-aws-cicd", required: true },
+      { name: "region",          label: "Region",           placeholder: "us-east-1",    required: true },
+      { name: "accessKeyId",     label: "Access key ID",    type: "password",             required: true },
+      { name: "secretAccessKey", label: "Secret access key", type: "password",            required: true },
+    ],
+  },
+  {
+    id: "gcp-cloudbuild",
+    name: "GCP Cloud Build",
+    category: "devops",
+    description: "Google Cloud Build CI/CD — serverless builds, artifact registry, Cloud Deploy.",
+    fields: [
+      { name: "name",      label: "Project label",       placeholder: "prod-gcp-cicd",   required: true },
+      { name: "projectId", label: "GCP project ID",      required: true },
+      { name: "saJson",    label: "Service-account JSON", type: "textarea",               required: true },
+    ],
+  },
+  {
+    id: "drone",
+    name: "Drone CI",
+    category: "devops",
+    description: "Container-native CI for Git-driven pipelines on any cloud or on-premises.",
+    fields: [
+      { name: "name",  label: "Instance label", placeholder: "drone-server",                required: true },
+      { name: "url",   label: "Drone URL",       placeholder: "https://drone.internal",     required: true },
+      { name: "token", label: "User token",       type: "password",                         required: true },
+    ],
+  },
+  {
+    id: "dagger",
+    name: "Dagger",
+    category: "devops",
+    description: "Portable CI/CD pipelines in code — runs locally and on any CI backend.",
+    fields: [
+      { name: "name",  label: "Project label",   placeholder: "my-project",                 required: true },
+      { name: "url",   label: "Dagger Cloud URL", placeholder: "https://dagger.cloud",      required: true },
+      { name: "token", label: "API token",         type: "password",                         required: true },
+    ],
+  },
+  {
+    id: "crossplane",
+    name: "Crossplane",
+    category: "devops",
+    description: "Universal control plane — provision any cloud resource via Kubernetes manifests.",
+    fields: [
+      { name: "name",  label: "Cluster label",         placeholder: "crossplane-cluster",       required: true },
+      { name: "url",   label: "K8s API URL",            placeholder: "https://kube.internal:6443", required: true },
+      { name: "token", label: "Service-account token",  type: "password",                         required: true },
+    ],
+  },
+  {
+    id: "backstage",
+    name: "Backstage",
+    category: "devops",
+    description: "Developer portal — service catalog, TechDocs, scaffolding, plugin ecosystem.",
+    fields: [
+      { name: "name",  label: "Instance label",  placeholder: "prod-backstage",                  required: true },
+      { name: "url",   label: "Backstage URL",    placeholder: "https://backstage.internal",     required: true },
+      { name: "token", label: "API token",         type: "password",                              required: true },
+    ],
+  },
 ];
 
 const CATEGORY_META: Record<PlatformKind["category"], { label: string; icon: React.ComponentType<{ className?: string }>; accent: string }> = {
