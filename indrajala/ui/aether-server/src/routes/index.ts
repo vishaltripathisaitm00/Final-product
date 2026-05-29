@@ -119,6 +119,12 @@ import {
   startLoraTrainingJob,
 } from "../agenticOps.js";
 import {
+  getSastFindings,
+  getDastFindings,
+  triggerSastScan,
+  triggerDastScan,
+} from "../securityScans.js";
+import {
   hostedAiStatus,
   listConnectedAiProviders,
   setConnectedAiProviderEnabled,
@@ -4412,6 +4418,45 @@ setImmediate(() => {
 });
 
 // ── Trigger Grafana bootstrap after any successful health check ──────────────
+// ── Built-in Security Scanning (Semgrep SAST + OWASP ZAP DAST) ────────────
+
+api.get("/security/sast", async (_req, res, next) => {
+  try { res.json(await getSastFindings()); } catch (err) { next(err); }
+});
+
+api.post("/security/sast/scan", requireApiPermission("settings_manage"), async (_req, res, next) => {
+  try { res.json(await triggerSastScan()); } catch (err) { next(err); }
+});
+
+api.get("/security/dast", async (_req, res, next) => {
+  try { res.json(await getDastFindings()); } catch (err) { next(err); }
+});
+
+api.post("/security/dast/scan", requireApiPermission("settings_manage"), async (req, res, next) => {
+  try {
+    const body = z.object({ target: z.string().url().optional() }).safeParse(req.body);
+    res.json(await triggerDastScan(body.success ? body.data.target : undefined));
+  } catch (err) { next(err); }
+});
+
+api.get("/security/overview", async (_req, res, next) => {
+  try {
+    const [sast, dast] = await Promise.all([getSastFindings(), getDastFindings()]);
+    const countBySeverity = (findings: typeof sast.findings) => ({
+      critical: findings.filter((f) => f.severity === "critical").length,
+      high:     findings.filter((f) => f.severity === "high").length,
+      medium:   findings.filter((f) => f.severity === "medium").length,
+      low:      findings.filter((f) => f.severity === "low").length,
+      info:     findings.filter((f) => f.severity === "info").length,
+    });
+    res.json({
+      sast: { ...sast.status, by_severity: countBySeverity(sast.findings) },
+      dast: { ...dast.status, by_severity: countBySeverity(dast.findings) },
+      total_findings: sast.findings.length + dast.findings.length,
+    });
+  } catch (err) { next(err); }
+});
+
 api.get("/grafana/health", async (_req, res) => {
   try {
     const grafanaUrl = _grafanaConfig.url || "http://127.0.0.1:3000";
