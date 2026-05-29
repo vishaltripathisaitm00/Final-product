@@ -1,270 +1,364 @@
 {
+  "__inputs": [],
+  "__elements": {},
   "annotations": { "list": [] },
+  "description": "INDRAJĀLA — Live operational metrics from embedded Prometheus",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
   "links": [],
-  "liveNow": true,
   "panels": [
+
     {
-      "type": "stat",
-      "title": "Active incidents",
-      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "id": 100,
+      "title": "Incidents & Severity",
+      "type": "row"
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null },
+            { "color": "red", "value": 1 }
+          ]},
+          "mappings": [{ "options": { "0": { "text": "None" } }, "type": "value" }],
+          "unit": "short"
+        }
+      },
+      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 1 },
       "id": 1,
-      "options": {
-        "reduceOptions": { "calcs": ["count"], "fields": "", "values": true },
-        "colorMode": "background",
-        "graphMode": "area",
-        "textMode": "value"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 3 }, { "color": "red", "value": 10 }] },
-          "mappings": []
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "type": "json",
-          "source": "url",
-          "format": "table",
-          "url": "http://host.docker.internal:4317/api/v1/incidents",
-          "url_options": { "method": "GET", "data": "" },
-          "root_selector": "items",
-          "columns": [{ "selector": "id", "text": "id", "type": "string" }],
-          "filters": [{ "field": "status", "operator": "!=", "value": ["resolved"] }],
-          "computed_columns": [],
-          "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
-        }
-      ],
-      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
-    },
-    {
-      "type": "stat",
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "auto", "textMode": "auto", "colorMode": "background", "graphMode": "none" },
       "title": "Critical severity",
-      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "type": "stat",
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" }, "expr": "sum(indrajala_cards_total{severity=\"critical\"}) or vector(0)", "legendFormat": "Critical", "instant": true }]
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null },
+            { "color": "orange", "value": 1 }
+          ]},
+          "unit": "short"
+        }
+      },
+      "gridPos": { "h": 4, "w": 4, "x": 4, "y": 1 },
       "id": 2,
-      "options": {
-        "reduceOptions": { "calcs": ["count"], "fields": "", "values": true },
-        "colorMode": "background"
-      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background", "graphMode": "none" },
+      "title": "High severity",
+      "type": "stat",
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" }, "expr": "sum(indrajala_cards_total{severity=\"high\"}) or vector(0)", "legendFormat": "High", "instant": true }]
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" },
       "fieldConfig": {
         "defaults": {
-          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 1 }] }
+          "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null },
+            { "color": "yellow", "value": 3 }
+          ]},
+          "unit": "short"
         }
       },
-      "targets": [
-        {
-          "refId": "A",
-          "type": "json",
-          "source": "url",
-          "format": "table",
-          "url": "http://host.docker.internal:4317/api/v1/incidents",
-          "root_selector": "items",
-          "columns": [{ "selector": "id", "text": "id", "type": "string" }],
-          "filters": [{ "field": "severity", "operator": "==", "value": ["critical"] }],
-          "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
-        }
-      ],
-      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
-    },
-    {
-      "type": "stat",
-      "title": "Active agents",
-      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "gridPos": { "h": 4, "w": 4, "x": 8, "y": 1 },
       "id": 3,
-      "options": {
-        "reduceOptions": { "calcs": ["count"], "fields": "/.*/", "values": true },
-        "colorMode": "value",
-        "graphMode": "area"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "type": "json",
-          "source": "url",
-          "format": "table",
-          "url": "http://host.docker.internal:4317/api/v1/agents/active",
-          "root_selector": "agents",
-          "columns": [
-            { "selector": "name", "text": "name", "type": "string" },
-            { "selector": "status", "text": "status", "type": "string" }
-          ],
-          "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
-        }
-      ],
-      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
-    },
-    {
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background", "graphMode": "none" },
+      "title": "Active incidents",
       "type": "stat",
-      "title": "AI models available",
-      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" }, "expr": "indrajala_active_incidents_total or vector(0)", "legendFormat": "Active", "instant": true }]
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "red", "value": null },
+            { "color": "green", "value": 1 }
+          ]},
+          "unit": "short"
+        }
+      },
+      "gridPos": { "h": 4, "w": 4, "x": 12, "y": 1 },
       "id": 4,
-      "options": {
-        "reduceOptions": { "calcs": ["count"], "fields": "/.*/", "values": true },
-        "colorMode": "value"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "type": "json",
-          "source": "url",
-          "format": "table",
-          "url": "http://host.docker.internal:4317/api/v1/models/available",
-          "root_selector": "models",
-          "columns": [{ "selector": "model_name", "text": "model_name", "type": "string" }],
-          "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
-        }
-      ],
-      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background", "graphMode": "none" },
+      "title": "Active agents",
+      "type": "stat",
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" }, "expr": "indrajala_agents_online_total or vector(0)", "legendFormat": "Agents", "instant": true }]
     },
+
     {
-      "type": "barchart",
-      "title": "Incidents by severity",
-      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "red", "value": null },
+            { "color": "green", "value": 1 }
+          ]},
+          "unit": "short"
+        }
+      },
+      "gridPos": { "h": 4, "w": 4, "x": 16, "y": 1 },
       "id": 5,
-      "options": {
-        "orientation": "horizontal",
-        "showValue": "always",
-        "stacking": "none",
-        "legend": { "displayMode": "list", "placement": "bottom", "calcs": [] }
-      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background", "graphMode": "none" },
+      "title": "AI providers enabled",
+      "type": "stat",
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" }, "expr": "indrajala_ai_providers_enabled_total or vector(0)", "legendFormat": "Providers", "instant": true }]
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" },
       "fieldConfig": {
         "defaults": {
-          "custom": { "lineWidth": 1, "fillOpacity": 80, "axisPlacement": "auto" },
-          "color": { "mode": "palette-classic" }
+          "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }]},
+          "unit": "s"
         }
       },
-      "targets": [
-        {
-          "refId": "A",
-          "type": "json",
-          "source": "url",
-          "format": "table",
-          "url": "http://host.docker.internal:4317/api/v1/incidents",
-          "root_selector": "items",
-          "columns": [
-            { "selector": "severity", "text": "severity", "type": "string" },
-            { "selector": "id", "text": "count", "type": "number" }
-          ],
-          "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
-        }
-      ],
-      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
-    },
-    {
-      "type": "piechart",
-      "title": "Incidents by status",
-      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 4 },
+      "gridPos": { "h": 4, "w": 4, "x": 20, "y": 1 },
       "id": 6,
-      "options": {
-        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "/.*/", "values": false },
-        "pieType": "donut",
-        "displayLabels": ["name", "percent"],
-        "legend": { "displayMode": "table", "placement": "right", "values": ["value", "percent"] }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "type": "json",
-          "source": "url",
-          "format": "table",
-          "url": "http://host.docker.internal:4317/api/v1/incidents",
-          "root_selector": "items",
-          "columns": [{ "selector": "status", "text": "status", "type": "string" }],
-          "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
-        }
-      ],
-      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "none" },
+      "title": "BFF uptime",
+      "type": "stat",
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" }, "expr": "indrajala_bff_uptime_seconds", "legendFormat": "Uptime", "instant": true }]
     },
+
     {
-      "type": "table",
-      "title": "Live agent fleet",
-      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 13 },
-      "id": 7,
-      "options": {
-        "showHeader": true,
-        "cellHeight": "sm",
-        "footer": { "show": false, "reducer": ["count"], "fields": [] }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "custom": { "align": "auto", "cellOptions": { "type": "auto" } },
-          "mappings": [
-            { "type": "value", "options": { "online": { "color": "green", "text": "online" }, "guarded": { "color": "blue", "text": "guarded" }, "offline": { "color": "red", "text": "offline" } } }
-          ]
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "type": "json",
-          "source": "url",
-          "format": "table",
-          "url": "http://host.docker.internal:4317/api/v1/agents/active",
-          "root_selector": "agents",
-          "columns": [
-            { "selector": "name",   "text": "Agent",  "type": "string" },
-            { "selector": "status", "text": "Status", "type": "string" },
-            { "selector": "mode",   "text": "Mode",   "type": "string" },
-            { "selector": "model",  "text": "Model",  "type": "string" }
-          ],
-          "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
-        }
-      ],
-      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 5 },
+      "id": 101,
+      "title": "Severity & Status Distribution",
+      "type": "row"
     },
+
     {
-      "type": "table",
-      "title": "Live incidents (top 20)",
-      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 13 },
-      "id": 8,
-      "options": {
-        "showHeader": true,
-        "cellHeight": "sm"
-      },
+      "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" },
       "fieldConfig": {
-        "defaults": {
-          "custom": { "align": "auto" },
-          "mappings": [
-            { "type": "value", "options": { "critical": { "color": "red" }, "high": { "color": "yellow" }, "medium": { "color": "blue" }, "low": { "color": "green" } } }
-          ]
-        },
+        "defaults": { "color": { "mode": "palette-classic" }, "unit": "short" },
         "overrides": [
-          { "matcher": { "id": "byName", "options": "severity" }, "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-background" } }] }
+          { "matcher": { "id": "byName", "options": "critical" }, "properties": [{ "id": "color", "value": { "fixedColor": "#F2495C", "mode": "fixed" } }] },
+          { "matcher": { "id": "byName", "options": "high" }, "properties": [{ "id": "color", "value": { "fixedColor": "#FF9830", "mode": "fixed" } }] },
+          { "matcher": { "id": "byName", "options": "medium" }, "properties": [{ "id": "color", "value": { "fixedColor": "#FADE2A", "mode": "fixed" } }] },
+          { "matcher": { "id": "byName", "options": "low" }, "properties": [{ "id": "color", "value": { "fixedColor": "#73BF69", "mode": "fixed" } }] }
         ]
       },
-      "targets": [
-        {
-          "refId": "A",
-          "type": "json",
-          "source": "url",
-          "format": "table",
-          "url": "http://host.docker.internal:4317/api/v1/incidents",
-          "root_selector": "items",
-          "columns": [
-            { "selector": "title",    "text": "Title",    "type": "string" },
-            { "selector": "severity", "text": "severity", "type": "string" },
-            { "selector": "status",   "text": "Status",   "type": "string" },
-            { "selector": "service",  "text": "Service",  "type": "string" },
-            { "selector": "owner",    "text": "Owner",    "type": "string" }
-          ],
-          "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 6 },
+      "id": 10,
+      "options": { "pieType": "donut", "displayLabels": ["percent", "name"], "legend": { "displayMode": "table", "placement": "right", "values": ["value"] } },
+      "title": "Incidents by severity",
+      "type": "piechart",
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" }, "expr": "indrajala_cards_total", "legendFormat": "{{severity}}", "instant": true }]
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" },
+      "fieldConfig": { "defaults": { "color": { "mode": "palette-classic" }, "unit": "short" } },
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 6 },
+      "id": 11,
+      "options": { "pieType": "pie", "displayLabels": ["percent", "name"], "legend": { "displayMode": "table", "placement": "right", "values": ["value"] } },
+      "title": "Incidents by status",
+      "type": "piechart",
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" }, "expr": "indrajala_cards_by_status_total", "legendFormat": "{{status}}", "instant": true }]
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" },
+      "fieldConfig": { "defaults": { "color": { "mode": "palette-classic" }, "unit": "short" } },
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 6 },
+      "id": 12,
+      "options": { "pieType": "donut", "displayLabels": ["percent", "name"], "legend": { "displayMode": "table", "placement": "right", "values": ["value"] } },
+      "title": "Agents by status",
+      "type": "piechart",
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" }, "expr": "indrajala_agents_total", "legendFormat": "{{status}}", "instant": true }]
+    },
+
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 14 },
+      "id": 102,
+      "title": "System Resources (Node Exporter)",
+      "type": "row"
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null },
+            { "color": "yellow", "value": 70 },
+            { "color": "red", "value": 90 }
+          ]},
+          "unit": "percent", "min": 0, "max": 100
         }
-      ],
-      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "indrajala-backend" }
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 15 },
+      "id": 20,
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "horizontal", "showThresholdLabels": false, "showThresholdMarkers": true },
+      "title": "CPU usage",
+      "type": "gauge",
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" }, "expr": "100 - (avg(rate(node_cpu_seconds_total{mode=\"idle\"}[2m])) * 100)", "legendFormat": "CPU %", "instant": true }]
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null },
+            { "color": "yellow", "value": 70 },
+            { "color": "red", "value": 90 }
+          ]},
+          "unit": "percent", "min": 0, "max": 100
+        }
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 15 },
+      "id": 21,
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "horizontal", "showThresholdLabels": false, "showThresholdMarkers": true },
+      "title": "RAM usage",
+      "type": "gauge",
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" }, "expr": "(1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100", "legendFormat": "RAM %", "instant": true }]
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null },
+            { "color": "yellow", "value": 70 },
+            { "color": "red", "value": 90 }
+          ]},
+          "unit": "percent", "min": 0, "max": 100
+        }
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 15 },
+      "id": 22,
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "orientation": "horizontal", "showThresholdLabels": false, "showThresholdMarkers": true },
+      "title": "Disk usage (/)",
+      "type": "gauge",
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" }, "expr": "(1 - node_filesystem_avail_bytes{mountpoint=\"/\",fstype!~\"tmpfs|fuse.lxcfs\"} / node_filesystem_size_bytes{mountpoint=\"/\",fstype!~\"tmpfs|fuse.lxcfs\"}) * 100", "legendFormat": "Disk %", "instant": true }]
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" },
+      "fieldConfig": { "defaults": { "unit": "bytes", "color": { "mode": "palette-classic" } } },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 15 },
+      "id": 23,
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "area" },
+      "title": "Total RAM",
+      "type": "stat",
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" }, "expr": "node_memory_MemTotal_bytes", "legendFormat": "Total RAM", "instant": true }]
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" },
+      "fieldConfig": {
+        "defaults": { "unit": "Bps", "color": { "mode": "palette-classic" } },
+        "overrides": [
+          { "matcher": { "id": "byRegexp", "options": "Receive.*" }, "properties": [{ "id": "color", "value": { "fixedColor": "#73BF69", "mode": "fixed" } }] },
+          { "matcher": { "id": "byRegexp", "options": "Transmit.*" }, "properties": [{ "id": "color", "value": { "fixedColor": "#5794F2", "mode": "fixed" } }] }
+        ]
+      },
+      "gridPos": { "h": 6, "w": 12, "x": 0, "y": 19 },
+      "id": 24,
+      "options": { "tooltip": { "mode": "multi" }, "legend": { "displayMode": "list", "placement": "bottom" } },
+      "title": "Network I/O",
+      "type": "timeseries",
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" }, "expr": "rate(node_network_receive_bytes_total{device!~\"lo|veth.*\"}[2m])", "legendFormat": "Receive {{device}}" },
+        { "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" }, "expr": "rate(node_network_transmit_bytes_total{device!~\"lo|veth.*\"}[2m])", "legendFormat": "Transmit {{device}}" }
+      ]
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" },
+      "fieldConfig": { "defaults": { "unit": "Bps", "color": { "mode": "palette-classic" } } },
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 19 },
+      "id": 25,
+      "options": { "tooltip": { "mode": "multi" }, "legend": { "displayMode": "list", "placement": "bottom" } },
+      "title": "Disk I/O",
+      "type": "timeseries",
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" }, "expr": "rate(node_disk_read_bytes_total[2m])", "legendFormat": "Read {{device}}" },
+        { "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" }, "expr": "rate(node_disk_written_bytes_total[2m])", "legendFormat": "Write {{device}}" }
+      ]
+    },
+
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 25 },
+      "id": 103,
+      "title": "AI & Security",
+      "type": "row"
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" },
+      "fieldConfig": { "defaults": { "unit": "reqps", "color": { "mode": "palette-classic" } } },
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 26 },
+      "id": 30,
+      "options": { "tooltip": { "mode": "multi" }, "legend": { "displayMode": "list", "placement": "bottom" } },
+      "title": "AI requests by provider (rate/5m)",
+      "type": "timeseries",
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" }, "expr": "rate(indrajala_ai_requests_total[5m])", "legendFormat": "{{provider}}" }]
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" },
+      "fieldConfig": {
+        "defaults": { "color": { "mode": "palette-classic" }, "unit": "short" },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "critical" }, "properties": [{ "id": "color", "value": { "fixedColor": "#F2495C", "mode": "fixed" } }] },
+          { "matcher": { "id": "byName", "options": "high" }, "properties": [{ "id": "color", "value": { "fixedColor": "#FF9830", "mode": "fixed" } }] },
+          { "matcher": { "id": "byName", "options": "medium" }, "properties": [{ "id": "color", "value": { "fixedColor": "#FADE2A", "mode": "fixed" } }] }
+        ]
+      },
+      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 26 },
+      "id": 31,
+      "options": { "pieType": "donut", "displayLabels": ["percent", "name"], "legend": { "displayMode": "table", "placement": "right", "values": ["value"] } },
+      "title": "Security findings (SAST + DAST)",
+      "type": "piechart",
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" }, "expr": "sum by (severity) (indrajala_security_findings_total)", "legendFormat": "{{severity}}", "instant": true }]
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" },
+      "fieldConfig": { "defaults": { "color": { "mode": "palette-classic" }, "unit": "short" } },
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 26 },
+      "id": 32,
+      "options": { "pieType": "donut", "displayLabels": ["percent", "name"], "legend": { "displayMode": "table", "placement": "right", "values": ["value"] } },
+      "title": "Security findings by tool",
+      "type": "piechart",
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "indrajala-prometheus" }, "expr": "sum by (tool) (indrajala_security_findings_total)", "legendFormat": "{{tool}}", "instant": true }]
     }
+
   ],
   "refresh": "10s",
   "schemaVersion": 39,
-  "tags": ["indrajala", "live", "auto-populated"],
+  "tags": ["indrajala", "live", "operations"],
   "templating": { "list": [] },
   "time": { "from": "now-1h", "to": "now" },
   "timepicker": {},
   "timezone": "browser",
   "title": "Indrajāla — Live Operations",
   "uid": "indrajala-live",
-  "version": 2
+  "version": 2,
+  "weekStart": ""
 }
