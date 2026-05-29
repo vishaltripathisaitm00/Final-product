@@ -808,6 +808,8 @@ api.post("/cards", async (req, res, _next) => {
     created_at: now, updated_at: now,
   };
   _localCards.set(id, card);
+  const _newStory = _createStory(card);
+  _storyStore.set(id, _newStory);
   orchBroadcast({ type: "pipeline", card_id: id, card_title: card.title, severity: card.severity,
     message: `[NEW CARD] "${card.title}" created — autonomous pipeline engaged` });
   setTimeout(() => orchAdvanceCard(card), 2000);
@@ -849,6 +851,35 @@ api.post("/cards/:id/:action", async (req, res, _next) => {
     return;
   }
   res.status(503).json({ error: "Backend offline and card not in local store" });
+});
+
+// ── Kanban Story REST endpoints ───────────────────────────────────────────
+api.get("/kanban/stories", (_req, res) => {
+  const stories = Array.from(_storyStore.values())
+    .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
+  res.json({ stories, count: stories.length });
+});
+
+api.get("/kanban/stories/:id", (req, res) => {
+  const story = _storyStore.get(req.params.id ?? "");
+  if (!story) { res.status(404).json({ error: "Story not found" }); return; }
+  res.json({ story });
+});
+
+api.patch("/kanban/stories/:id", (req, res) => {
+  const story = _storyStore.get(req.params.id ?? "");
+  if (!story) { res.status(404).json({ error: "Story not found" }); return; }
+  const b = req.body as Record<string, unknown>;
+  const editable: Array<keyof KanbanStory> = ["title", "description", "resolution", "status", "root_cause"];
+  for (const k of editable) { if (k in b) (story as Record<string, unknown>)[k] = b[k]; }
+  if (b.status) story.column = _statusToColumn(String(b.status));
+  story.updated_at = new Date().toISOString();
+  res.json({ story });
+});
+
+api.delete("/kanban/stories/:id", (req, res) => {
+  _storyStore.delete(req.params.id ?? "");
+  res.json({ ok: true });
 });
 
 const RUST_PROXY_PATHS = [
@@ -3174,6 +3205,89 @@ interface LocalCard {
   updated_at: string;
 }
 const _localCards = new Map<string, LocalCard>();
+
+// ── Kanban Story store ─────────────────────────────────────────────────────
+// Every card gets a rich story entry the moment it is created.
+// Stories persist across pipeline stages and accumulate a full audit timeline.
+// In full-autonomy mode approvals are bypassed but stories still capture the event.
+interface StoryEvent {
+  ts: string;
+  stage: string;
+  message: string;
+  type: "info" | "execute" | "approve" | "error" | "complete" | "rollback";
+}
+interface KanbanStory {
+  id: string;          // same as card_id for 1:1 mapping
+  card_id: string;
+  title: string;
+  description: string;
+  severity: string;
+  card_type: string;
+  status: string;
+  column: string;
+  affected_service: string | null;
+  affected_namespace: string | null;
+  root_cause: string | null;
+  resolution: string | null;
+  commands_executed: string[];
+  timeline: StoryEvent[];
+  auto_approved: boolean;
+  ai_analysis: string | null;
+  created_at: string;
+  updated_at: string;
+  resolved_at: string | null;
+}
+const _storyStore = new Map<string, KanbanStory>();
+
+function _statusToColumn(status: string): string {
+  const m: Record<string, string> = {
+    intake: "intake", triage: "intake",
+    investigating: "investigating", evidence: "investigating",
+    fix_design: "fix_design",
+    sandbox_validation: "sandbox_validation",
+    awaiting_approval: "awaiting_approval",
+    rollout: "rollout",
+    verifying: "verifying",
+    closed: "closed",
+    failed: "failed", rollback: "failed",
+  };
+  return m[status] ?? "intake";
+}
+
+function _createStory(card: LocalCard): KanbanStory {
+  const now = new Date().toISOString();
+  return {
+    id: card.id, card_id: card.id,
+    title: card.title,
+    description: card.description ?? `Autonomous incident detected — ${card.title}`,
+    severity: card.severity, card_type: card.card_type,
+    status: card.status, column: _statusToColumn(card.status),
+    affected_service: card.affected_service ?? null,
+    affected_namespace: card.affected_namespace ?? null,
+    root_cause: null, resolution: null,
+    commands_executed: [],
+    timeline: [{ ts: now, stage: "CREATED", message: `Incident detected: ${card.title}`, type: "info" }],
+    auto_approved: false, ai_analysis: null,
+    created_at: now, updated_at: now, resolved_at: null,
+  };
+}
+
+function _storyEvent(id: string, ev: Omit<StoryEvent, "ts">) {
+  const s = _storyStore.get(id);
+  if (!s) return;
+  s.timeline.push({ ts: new Date().toISOString(), ...ev });
+  s.updated_at = new Date().toISOString();
+  if (s.timeline.length > 120) s.timeline = s.timeline.slice(-120);
+}
+
+function _storyAdvance(id: string, status: string, extra?: Partial<KanbanStory>) {
+  const s = _storyStore.get(id);
+  if (!s) return;
+  s.status = status;
+  s.column = _statusToColumn(status);
+  s.updated_at = new Date().toISOString();
+  if (extra) Object.assign(s, extra);
+}
 
 async function orchGetCards(): Promise<Array<{
   id: string; status: string; title: string; severity: string;
