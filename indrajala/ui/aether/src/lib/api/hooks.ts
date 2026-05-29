@@ -371,6 +371,40 @@ export const useDisconnectPlatform = () => {
   });
 };
 
+// ── Kanban Stories ─────────────────────────────────────────────────────────
+export const useKanbanStories = () =>
+  useQuery({
+    queryKey: ["kanban", "stories"],
+    queryFn: api.listKanbanStories,
+    refetchInterval: 4_000,
+    staleTime: 2_000,
+  });
+
+export const useKanbanStory = (id: string) =>
+  useQuery({
+    queryKey: ["kanban", "story", id],
+    queryFn: () => api.getKanbanStory(id),
+    enabled: Boolean(id),
+    refetchInterval: 5_000,
+  });
+
+export const useUpdateKanbanStory = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: Record<string, unknown> }) =>
+      api.updateKanbanStory(id, patch),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["kanban"] }),
+  });
+};
+
+export const useDeleteKanbanStory = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.deleteKanbanStory(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["kanban"] }),
+  });
+};
+
 // ── Autonomous Orchestrator ────────────────────────────────────────────────
 export const useOrchestratorStatus = () =>
   useQuery({

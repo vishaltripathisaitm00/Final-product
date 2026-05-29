@@ -336,6 +336,14 @@ export const api = {
   getPlatformDashboard: (id: string) =>
     request(`/platforms/${id}/dashboard`, z.any()),
 
+  /* ── Kanban Stories ─────────────────────────────────── */
+  listKanbanStories: () => request("/kanban/stories", z.any()),
+  getKanbanStory: (id: string) => request(`/kanban/stories/${id}`, z.any()),
+  updateKanbanStory: (id: string, patch: Record<string, unknown>) =>
+    request(`/kanban/stories/${id}`, z.any(), { method: "PATCH", body: JSON.stringify(patch) }),
+  deleteKanbanStory: (id: string) =>
+    request(`/kanban/stories/${id}`, z.any(), { method: "DELETE" }),
+
   /* ── Autonomous Orchestrator ─────────────────────────── */
   getOrchestratorStatus: () => request("/ai/orchestrator/status", z.any()),
   pauseOrchestrator: () =>

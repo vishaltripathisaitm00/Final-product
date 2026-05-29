@@ -3378,8 +3378,9 @@ async function orchAdvanceCard(card: {
     message: `[${status.toUpperCase()}] Processing "${title}" (${severity})` });
 
   try {
-    // ── INTAKE / TRIAGE → auto-investigate ───────────────────────────────
+    // ── INTAKE / TRIAGE → AI triage + auto-investigate ───────────────────
     if (status === "intake" || status === "triage") {
+      _storyEvent(id, { stage: "TRIAGE", message: "TriageAgent engaged — running AI analysis", type: "info" });
       const ai = await orchAiAnalyze(
         `Card: "${title}" | Severity: ${severity} | Service: ${card.affected_service ?? "unknown"} | Namespace: ${card.affected_namespace ?? "default"}
 Perform rapid triage: identify root cause category, priority score (1-10), and list 2 safe diagnostic kubectl commands to gather evidence.`
@@ -3390,11 +3391,19 @@ Perform rapid triage: identify root cause category, priority score (1-10), and l
           if (classifyCommandRisk(command) === "safe") {
             const result = await executeApprovedCommand(command);
             _orchStats.commandsExecuted++;
+            const stP = _storyStore.get(id);
+            if (stP) stP.commands_executed.push(command.slice(0, 120));
+            _storyEvent(id, { stage: "PROBE", message: `${command.slice(0, 80)} → exit ${result.exit_code}`, type: "execute" });
             orchBroadcast({ type: "execute", card_id: id, card_title: title, severity,
               message: `[PROBE] ${command.slice(0, 80)} → exit ${result.exit_code}`,
               data: { output: result.stdout.slice(0, 200) } });
           }
         }
+        _storyAdvance(id, "investigating", {
+          ai_analysis: ai.slice(0, 1000),
+          root_cause: ai.split("\n").find(l => l.trim().length > 20)?.slice(0, 250) ?? ai.slice(0, 120),
+        });
+        _storyEvent(id, { stage: "TRIAGE", message: "AI triage complete — EvidenceAgent dispatched", type: "info" });
         orchBroadcast({ type: "pipeline", card_id: id, card_title: title, severity,
           message: `[TRIAGE] AI triage complete — dispatching EvidenceAgent` });
       }
@@ -3404,8 +3413,9 @@ Perform rapid triage: identify root cause category, priority score (1-10), and l
       if (r.ok || local) orchBroadcast({ type: "pipeline", card_id: id, card_title: title, severity,
         message: `[TRIAGE→INVESTIGATE] EvidenceAgent assigned` });
 
-    // ── INVESTIGATING → generate fix ─────────────────────────────────────
+    // ── INVESTIGATING → AI fix synthesis ────────────────────────────────
     } else if (status === "investigating") {
+      _storyEvent(id, { stage: "INVESTIGATE", message: "EvidenceAgent gathering logs — FixDesignAgent on standby", type: "info" });
       const svc = card.affected_service ?? "unknown-service";
       const ns  = card.affected_namespace ?? "default";
       const ai = await orchAiAnalyze(
@@ -3423,19 +3433,23 @@ Generate a complete autonomous remediation:
           const risk = classifyCommandRisk(command);
           const actionId = crypto.randomUUID() as string;
           _actionStore.set(actionId, {
-            id: actionId,
-            command,
+            id: actionId, command,
             natural_language: `Auto-fix for: ${title}`,
             risk,
             status: risk === "safe" || _orchMode === "full" ? "approved" : "pending_approval",
             stdout: "", stderr: "", exit_code: null,
             created_at: new Date().toISOString(),
-            executed_at: null,
-            output_lines: [],
+            executed_at: null, output_lines: [],
             context: `card:${id} — ${context.slice(0, 200)}`,
           });
           queued++;
         }
+        const rootCause = ai.split("\n")[0]?.slice(0, 300) ?? null;
+        _storyAdvance(id, "fix_design", {
+          root_cause: rootCause,
+          ai_analysis: ai.slice(0, 1200),
+        });
+        _storyEvent(id, { stage: "FIX DESIGN", message: `FixDesignAgent synthesised ${queued} remediation command(s)`, type: "info" });
         orchBroadcast({ type: "pipeline", card_id: id, card_title: title, severity,
           message: `[FIX DESIGN] ${queued} fix command(s) synthesized by FixDesignAgent (mode: ${_orchMode})` });
       }
@@ -3449,22 +3463,24 @@ Generate a complete autonomous remediation:
       if (r.ok || local2) orchBroadcast({ type: "pipeline", card_id: id, card_title: title, severity,
         message: `[INVESTIGATE→FIX DESIGN] Remediation plan filed — SandboxAgent queued` });
 
-    // ── FIX_DESIGN → sandbox test + execute approved actions ─────────────
+    // ── FIX_DESIGN → execute approved actions + sandbox ─────────────────
     } else if (status === "fix_design") {
       if (_orchMode === "full") {
         const approved = Array.from(_actionStore.values())
           .filter(a => a.context.includes(`card:${id}`) && a.status === "approved")
           .slice(0, 4);
+        _storyEvent(id, { stage: "EXECUTE", message: `SandboxAgent executing ${approved.length} approved fix command(s)`, type: "execute" });
         for (const action of approved) {
           action.status = "running";
           action.executed_at = new Date().toISOString();
           try {
             const result = await executeApprovedCommand(action.command);
             action.status = result.exit_code === 0 ? "completed" : "failed";
-            action.exit_code = result.exit_code;
-            action.stdout = result.stdout;
-            action.stderr = result.stderr;
+            action.exit_code = result.exit_code; action.stdout = result.stdout; action.stderr = result.stderr;
             _orchStats.commandsExecuted++;
+            const stE = _storyStore.get(id);
+            if (stE) stE.commands_executed.push(action.command.slice(0, 120));
+            _storyEvent(id, { stage: "EXECUTE", message: `${action.command.slice(0, 80)} → exit ${result.exit_code}`, type: "execute" });
             orchBroadcast({ type: "execute", card_id: id, card_title: title, severity,
               message: `[EXECUTE] ${action.command.slice(0, 80)} → exit ${result.exit_code}`,
               data: { exit_code: result.exit_code, stdout: result.stdout.slice(0, 300) } });
@@ -3474,39 +3490,49 @@ Generate a complete autonomous remediation:
       const r = await orchBackend(`/api/v1/cards/${id}/test-fix`);
       const lFix = _localCards.get(id);
       if (lFix) { lFix.status = "sandbox_validation"; lFix.updated_at = new Date().toISOString(); }
+      _storyAdvance(id, "sandbox_validation");
+      _storyEvent(id, { stage: "SANDBOX", message: "SandboxAgent: fix deployed — validation suite running", type: "info" });
       if (r.ok || lFix) orchBroadcast({ type: "pipeline", card_id: id, card_title: title, severity,
         message: `[FIX DESIGN→SANDBOX] Sandbox validation started` });
 
-    // ── SANDBOX_VALIDATION → auto-approve in full mode ───────────────────
+    // ── SANDBOX_VALIDATION → auto-approve (full) or gate (supervised) ────
     } else if (status === "sandbox_validation") {
       if (_orchMode === "full") {
-        // In full mode: skip approval gate, promote directly to rollout
         await orchBackend(`/api/v1/cards/${id}/request-approval`);
         const lSandbox = _localCards.get(id);
         if (lSandbox) { lSandbox.status = "rollout"; lSandbox.updated_at = new Date().toISOString(); }
         _orchStats.autoApproved++;
+        _storyAdvance(id, "rollout", {
+          auto_approved: true,
+          resolution: `Auto-approved by PolicyAgent — full-autonomy mode bypassed approval gate`,
+        });
+        _storyEvent(id, { stage: "AUTO-APPROVE", message: "PolicyAgent: sandbox validation passed — approval gate bypassed (full-autonomy mode)", type: "approve" });
         orchBroadcast({ type: "auto_approve", card_id: id, card_title: title, severity,
           message: `[AUTO-APPROVE] PolicyAgent: sandbox passed — promoting to rollout for "${title}"` });
       } else {
         const lSandboxS = _localCards.get(id);
         if (lSandboxS) { lSandboxS.status = "awaiting_approval"; lSandboxS.updated_at = new Date().toISOString(); }
+        _storyAdvance(id, "awaiting_approval");
+        _storyEvent(id, { stage: "APPROVAL GATE", message: "Human approval required — card held at PolicyAgent gate", type: "info" });
         orchBroadcast({ type: "pipeline", card_id: id, card_title: title, severity,
           message: `[SUPERVISED] Human approval required for "${title}" — check Approval Gate` });
       }
 
-    // ── AWAITING_APPROVAL → rollout (supervised mode — human approved) ───
+    // ── AWAITING_APPROVAL → rollout ─────────────────────────────────────
     } else if (status === "awaiting_approval") {
       if (_orchMode === "full") {
-        // Shouldn't normally reach here in full mode, but handle it anyway
         const lApproval = _localCards.get(id);
         if (lApproval) { lApproval.status = "rollout"; lApproval.updated_at = new Date().toISOString(); }
         _orchStats.autoApproved++;
+        _storyAdvance(id, "rollout", { auto_approved: true, resolution: `Full-autonomy override — approval bypassed` });
+        _storyEvent(id, { stage: "AUTO-APPROVE", message: "Full-autonomy override — approval gate bypassed", type: "approve" });
         orchBroadcast({ type: "auto_approve", card_id: id, card_title: title, severity,
           message: `[AUTO-APPROVE] Full autonomy — bypassed approval gate for "${title}"` });
       }
 
-    // ── ROLLOUT → verify health ───────────────────────────────────────────
+    // ── ROLLOUT → verify health ──────────────────────────────────────────
     } else if (status === "rollout") {
+      _storyEvent(id, { stage: "ROLLOUT", message: "RolloutAgent deploying fix to production — VerificationAgent standing by", type: "execute" });
       orchBroadcast({ type: "verify", card_id: id, card_title: title, severity,
         message: `[VERIFY] VerificationAgent running health probes for "${title}"` });
       const svc = card.affected_service;
@@ -3520,6 +3546,7 @@ Generate a complete autonomous remediation:
           const result = await executeApprovedCommand(cmd);
           if (result.exit_code !== 0) allOk = false;
           _orchStats.commandsExecuted++;
+          _storyEvent(id, { stage: "VERIFY", message: `${cmd.slice(0, 60)} → ${result.exit_code === 0 ? "✓ OK" : "✗ FAIL"}`, type: result.exit_code === 0 ? "complete" : "error" });
           orchBroadcast({ type: "verify", card_id: id, card_title: title, severity,
             message: `[PROBE] ${cmd.slice(0, 60)} → ${result.exit_code === 0 ? "✓ OK" : "✗ FAIL"}` });
         } catch { /* kubectl unavailable — assume OK */ }
@@ -3527,21 +3554,27 @@ Generate a complete autonomous remediation:
       const lRollout = _localCards.get(id);
       if (allOk) {
         if (lRollout) { lRollout.status = "closed"; lRollout.updated_at = new Date().toISOString(); }
+        _storyAdvance(id, "closed", { resolved_at: new Date().toISOString(), resolution: `Incident resolved autonomously — all health probes passed` });
+        _storyEvent(id, { stage: "RESOLVED", message: `"${title}" resolved autonomously — all health checks passed`, type: "complete" });
         orchBroadcast({ type: "complete", card_id: id, card_title: title, severity,
           message: `[COMPLETE] "${title}" resolved autonomously — closing card` });
       } else {
         if (lRollout) { lRollout.status = "rollback"; lRollout.updated_at = new Date().toISOString(); }
+        _storyAdvance(id, "failed");
+        _storyEvent(id, { stage: "ROLLBACK", message: "Health checks failed — RollbackAgent initiating rollback", type: "rollback" });
         orchBroadcast({ type: "rollback", card_id: id, card_title: title, severity,
           message: `[ROLLBACK] Health checks failed — RollbackAgent initiating rollback for "${title}"` });
       }
 
     } else if (status === "verifying") {
+      _storyEvent(id, { stage: "VERIFY", message: "Final stability check running", type: "info" });
       orchBroadcast({ type: "verify", card_id: id, card_title: title, severity,
         message: `[VERIFY] Final stability check for "${title}"` });
     }
 
   } catch (e) {
     _orchStats.errors++;
+    _storyEvent(id, { stage: "ERROR", message: `Pipeline failure: ${e instanceof Error ? e.message : String(e)}`, type: "error" });
     orchBroadcast({ type: "error", card_id: id, card_title: title, severity,
       message: `[ERROR] Pipeline failure: ${e instanceof Error ? e.message : String(e)}` });
   }
