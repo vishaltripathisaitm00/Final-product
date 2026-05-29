@@ -315,6 +315,82 @@ export default function ProvidersPage() {
     setDrafts((prev) => ({ ...prev, [pid]: { ...(prev[pid] ?? {} as Draft), ...patch } }));
   };
 
+  // ── Custom provider CRUD ──────────────────────────────────────────────────
+  const saveCustomProvider = async () => {
+    setCustomForm((f) => ({ ...f, saving: true }));
+    try {
+      const res = await fetch("/api/v1/ai-engine/custom-providers", {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          id: customForm.id || slugify(customForm.label),
+          label: customForm.label,
+          endpoint: customForm.endpoint,
+          apiKey: customForm.apiKey || undefined,
+          model: customForm.model,
+        }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({})) as Record<string, unknown>;
+        throw new Error(String(body.error ?? `HTTP ${res.status}`));
+      }
+      queryClient.invalidateQueries({ queryKey: ["ai-custom-providers"] });
+      setCustomForm(EMPTY_FORM);
+      toast.success("Custom provider saved");
+    } catch (e) {
+      toast.error(`Save failed: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setCustomForm((f) => ({ ...f, saving: false }));
+    }
+  };
+
+  const deleteCustom = async (id: string, label: string) => {
+    try {
+      const res = await fetch(`/api/v1/ai-engine/custom-providers/${id}`, { method: "DELETE", headers: authHeaders() });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      queryClient.invalidateQueries({ queryKey: ["ai-custom-providers"] });
+      toast.success(`${label} removed`);
+    } catch (e) {
+      toast.error(`Delete failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  const toggleCustom = async (cp: CustomProviderStatus) => {
+    try {
+      const res = await fetch(`/api/v1/ai-engine/custom-providers/${cp.id}/enabled`, {
+        method: "PATCH",
+        headers: authHeaders(),
+        body: JSON.stringify({ enabled: !cp.enabled }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      queryClient.invalidateQueries({ queryKey: ["ai-custom-providers"] });
+      toast.success(`${cp.label} ${!cp.enabled ? "enabled" : "disabled"}`);
+    } catch (e) {
+      toast.error(`Toggle failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  const testCustom = async (cp: CustomProviderStatus) => {
+    setCustomForm((f) => ({ ...f, testing: true, testResult: "idle" }));
+    try {
+      const res = await fetch(`/api/v1/ai-engine/custom-providers/${cp.id}/test`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ phase: "see" }),
+      });
+      const body = await res.json().catch(() => ({})) as Record<string, unknown>;
+      if (res.ok && body.ok) {
+        toast.success(`${cp.label} verified`, { description: `Model: ${body.model ?? "?"} · ${body.latency_ms ?? "?"}ms` });
+      } else {
+        throw new Error(String(body.error ?? `HTTP ${res.status}`));
+      }
+    } catch (e) {
+      toast.error("Connection failed", { description: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setCustomForm((f) => ({ ...f, testing: false }));
+    }
+  };
+
   const movePriority = (pid: string, dir: "up" | "down") => {
     setFallbackChain((prev) => {
       const arr = [...prev];
@@ -332,8 +408,8 @@ export default function ProvidersPage() {
     return m;
   }, [providers]);
 
-  const activeCount = providers.filter((p) => p.enabled && p.api_key_set).length;
-  const keySetCount = providers.filter((p) => p.api_key_set).length;
+  const activeCount = providers.filter((p) => p.enabled && p.api_key_set).length + customProviders.filter((c) => c.enabled).length;
+  const keySetCount = providers.filter((p) => p.api_key_set).length + customProviders.filter((c) => c.api_key_set).length;
   const totalModels = providers.reduce((n, p) => {
     const opts = p.model_options;
     return n + new Set([...(opts?.see ?? []), ...(opts?.predict ?? []), ...(opts?.heal ?? [])]).size;
@@ -401,6 +477,7 @@ export default function ProvidersPage() {
             <TabsTrigger value="providers"><Plug className="size-3.5 mr-1.5" />Providers</TabsTrigger>
             <TabsTrigger value="models"><Server className="size-3.5 mr-1.5" />Model Phases</TabsTrigger>
             <TabsTrigger value="priority"><Zap className="size-3.5 mr-1.5" />Fallback Chain</TabsTrigger>
+            <TabsTrigger value="custom"><Link2 className="size-3.5 mr-1.5" />Custom{customProviders.length > 0 && <span className="ml-1 rounded-full bg-primary/20 px-1.5 text-[9px] font-bold">{customProviders.length}</span>}</TabsTrigger>
             <TabsTrigger value="security"><Shield className="size-3.5 mr-1.5" />Security</TabsTrigger>
           </TabsList>
 
@@ -652,6 +729,142 @@ export default function ProvidersPage() {
                 </div>
               </CardContent>
             </Card>
+          </TabsContent>
+
+          {/* ── Custom Providers Tab ────────────────────────────────────────── */}
+          <TabsContent value="custom" className="mt-0 space-y-4">
+            {/* Add new custom provider form */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm flex items-center gap-2"><Plus className="size-4" />Add Custom Provider</CardTitle>
+                <CardDescription className="text-xs">
+                  Connect any OpenAI-compatible endpoint — Azure OpenAI, local vLLM, Together AI, Fireworks, Anyscale, or your own server. It will be used automatically in Nārada and the fallback chain.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Provider name *</Label>
+                    <Input
+                      placeholder="e.g. My Azure GPT-4"
+                      value={customForm.label}
+                      onChange={(e) => setCustomForm((f) => ({ ...f, label: e.target.value, id: f.id || slugify(e.target.value) }))}
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">ID (auto-slug) *</Label>
+                    <Input
+                      placeholder="my-azure-gpt4"
+                      value={customForm.id}
+                      onChange={(e) => setCustomForm((f) => ({ ...f, id: slugify(e.target.value) }))}
+                      className="h-8 text-xs font-mono"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Chat completions endpoint URL *</Label>
+                  <Input
+                    placeholder="https://your-host/v1/chat/completions"
+                    value={customForm.endpoint}
+                    onChange={(e) => setCustomForm((f) => ({ ...f, endpoint: e.target.value }))}
+                    className="h-8 text-xs font-mono"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label className="text-xs">API key (optional for local)</Label>
+                    <Input
+                      type="password"
+                      placeholder="sk-..."
+                      value={customForm.apiKey}
+                      onChange={(e) => setCustomForm((f) => ({ ...f, apiKey: e.target.value }))}
+                      className="h-8 text-xs font-mono"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Model name *</Label>
+                    <Input
+                      placeholder="gpt-4o / llama3:70b / ..."
+                      value={customForm.model}
+                      onChange={(e) => setCustomForm((f) => ({ ...f, model: e.target.value }))}
+                      className="h-8 text-xs font-mono"
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end">
+                  <Button
+                    size="sm"
+                    disabled={!customForm.label.trim() || !customForm.endpoint.trim() || !customForm.model.trim() || customForm.saving}
+                    onClick={saveCustomProvider}
+                    className="h-7 text-[11px]"
+                  >
+                    {customForm.saving ? <Loader2 className="size-3 mr-1 animate-spin" /> : <Plus className="size-3 mr-1" />}
+                    Add provider
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* List of existing custom providers */}
+            {customProviders.length === 0 ? (
+              <Card className="border-dashed">
+                <CardContent className="pt-8 pb-8 text-center text-muted-foreground text-xs">
+                  No custom providers yet. Add one above — it will appear in Nārada&apos;s fallback chain automatically.
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="grid gap-3 md:grid-cols-2">
+                {customProviders.map((cp) => (
+                  <Card key={cp.id} className={`transition-all ${cp.enabled ? "border-primary/20" : "opacity-60"}`}>
+                    <CardHeader className="pb-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <div className="p-1.5 rounded-lg bg-muted/50"><Link2 className="size-4 text-primary" /></div>
+                          <div>
+                            <CardTitle className="text-sm">{cp.label}</CardTitle>
+                            <p className="text-[10px] text-muted-foreground font-mono truncate max-w-[180px]">{cp.endpoint}</p>
+                          </div>
+                        </div>
+                        <Switch
+                          checked={cp.enabled}
+                          onCheckedChange={() => toggleCustom(cp)}
+                          aria-label={`Enable ${cp.label}`}
+                        />
+                      </div>
+                    </CardHeader>
+                    <CardContent className="pt-0 space-y-2">
+                      <div className="flex flex-wrap gap-1.5">
+                        <Badge variant="outline" className="text-[9px] font-mono px-1.5">{cp.see_model}</Badge>
+                        {cp.api_key_set && <Badge variant="outline" className="text-[9px] text-green-600 border-green-500/30 px-1.5"><Key className="size-2.5 mr-0.5" />Key set</Badge>}
+                        {cp.enabled && <Badge variant="outline" className="text-[9px] text-primary border-primary/20 px-1.5">In fallback chain</Badge>}
+                      </div>
+                      <div className="flex items-center justify-between pt-1 border-t border-border/40">
+                        <span className="text-[10px] text-muted-foreground font-mono">{cp.id}</span>
+                        <div className="flex gap-1">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-6 text-[10px]"
+                            onClick={() => testCustom(cp)}
+                          >
+                            <Sparkles className="size-2.5 mr-1" />Test
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-6 text-[10px] text-red-500 hover:text-red-600 hover:bg-red-50/10"
+                            onClick={() => deleteCustom(cp.id, cp.label)}
+                          >
+                            <Trash2 className="size-2.5 mr-1" />Remove
+                          </Button>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
           </TabsContent>
 
           {/* ── Security Tab ────────────────────────────────────────────────── */}
