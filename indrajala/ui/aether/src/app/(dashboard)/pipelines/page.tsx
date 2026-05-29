@@ -22,6 +22,9 @@ import {
   useCircleCIBuilds,
   useAzureDevOpsBuilds,
   useDevOpsAction,
+  useAWSCodePipelines,
+  useTektonPipelineRuns,
+  useSpinnakerPipelines,
 } from "@/lib/api";
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -54,21 +57,27 @@ const STATUS_CONFIG: Record<string, {
 };
 
 const KIND_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
-  jenkins:       Terminal,
-  github:        Github,
-  gitlab:        Gitlab,
-  circleci:      Circle,
-  "azure-devops": Cloud,
+  jenkins:          Terminal,
+  github:           Github,
+  gitlab:           Gitlab,
+  circleci:         Circle,
+  "azure-devops":   Cloud,
   "gcp-cloudbuild": Cloud,
+  "aws-codepipeline": Cloud,
+  tekton:           Zap,
+  spinnaker:        Cloud,
 };
 
 const KIND_COLOR: Record<string, string> = {
-  jenkins:        "text-red-400",
-  github:         "text-purple-400",
-  gitlab:         "text-orange-400",
-  circleci:       "text-teal-400",
-  "azure-devops": "text-blue-400",
-  "gcp-cloudbuild": "text-yellow-400",
+  jenkins:            "text-red-400",
+  github:             "text-purple-400",
+  gitlab:             "text-orange-400",
+  circleci:           "text-teal-400",
+  "azure-devops":     "text-blue-400",
+  "gcp-cloudbuild":   "text-yellow-400",
+  "aws-codepipeline": "text-amber-400",
+  tekton:             "text-blue-400",
+  spinnaker:          "text-sky-400",
 };
 
 // ── Normalizers ────────────────────────────────────────────────────────────
@@ -199,6 +208,88 @@ function normalizeAzureDevOps(data: unknown): PipelineRun[] {
       branch: build.sourceBranch?.replace("refs/heads/", ""),
       commit: build.sourceVersion?.slice(0, 8),
       triggeredBy: build.requestedFor?.displayName,
+    };
+  });
+}
+
+function normalizeAWSCodePipeline(data: unknown): PipelineRun[] {
+  const d = data as { pipelines?: Record<string, unknown>[] };
+  return (d?.pipelines ?? []).slice(0, 20).map((p) => {
+    const pl = p as {
+      name: string; status?: string; created?: string; updated?: string;
+      latestExecution?: { pipelineExecutionId?: string; status?: string; startTime?: string; lastUpdateTime?: string };
+    };
+    const exec = pl.latestExecution;
+    const st = (exec?.status ?? pl.status ?? "").toLowerCase();
+    let status: PipelineRun["status"] = "idle";
+    if (st === "inprogress" || st === "running") status = "running";
+    else if (st === "succeeded" || st === "success") status = "success";
+    else if (st === "failed") status = "failed";
+    else if (st === "stopped" || st === "cancelled") status = "cancelled";
+    const start = exec?.startTime ? new Date(exec.startTime).getTime() : null;
+    const end = exec?.lastUpdateTime ? new Date(exec.lastUpdateTime).getTime() : null;
+    return {
+      id: pl.name,
+      name: pl.name,
+      status,
+      duration: start && end && st !== "inprogress" ? formatDuration(end - start) : undefined,
+      timestamp: exec?.startTime ?? pl.updated,
+    };
+  });
+}
+
+function normalizeTekton(data: unknown): PipelineRun[] {
+  const d = data as { items?: Record<string, unknown>[] };
+  return (d?.items ?? []).slice(0, 20).map((item) => {
+    const run = item as {
+      metadata?: { name?: string; creationTimestamp?: string };
+      spec?: { pipelineRef?: { name?: string }; params?: Array<{ name: string; value?: unknown }> };
+      status?: {
+        conditions?: Array<{ type: string; status: string; reason?: string; lastTransitionTime?: string }>;
+        startTime?: string; completionTime?: string;
+      };
+    };
+    const cond = run.status?.conditions?.find((c) => c.type === "Succeeded");
+    let status: PipelineRun["status"] = "idle";
+    if (cond?.status === "True") status = "success";
+    else if (cond?.status === "False") status = "failed";
+    else if (cond?.status === "Unknown") status = cond.reason === "Running" ? "running" : "pending";
+    const start = run.status?.startTime ? new Date(run.status.startTime).getTime() : null;
+    const end = run.status?.completionTime ? new Date(run.status.completionTime).getTime() : null;
+    return {
+      id: run.metadata?.name ?? String(Math.random()),
+      name: run.spec?.pipelineRef?.name ?? run.metadata?.name ?? "PipelineRun",
+      status,
+      duration: start && end ? formatDuration(end - start) : undefined,
+      timestamp: run.status?.startTime ?? run.metadata?.creationTimestamp,
+    };
+  });
+}
+
+function normalizeSpinnaker(data: unknown): PipelineRun[] {
+  const d = data as { executions?: Record<string, unknown>[] };
+  return (d?.executions ?? []).slice(0, 20).map((exec) => {
+    const e = exec as {
+      id: string; name?: string; application?: string; pipelineConfigId?: string;
+      status?: string; startTime?: number; endTime?: number; buildTime?: number;
+      trigger?: { type?: string; user?: string };
+    };
+    const st = (e.status ?? "").toLowerCase();
+    let status: PipelineRun["status"] = "idle";
+    if (st === "running") status = "running";
+    else if (st === "succeeded") status = "success";
+    else if (st === "terminal" || st === "failed") status = "failed";
+    else if (st === "paused") status = "pending";
+    else if (st === "canceled") status = "cancelled";
+    const start = e.startTime ?? null;
+    const end = e.endTime ?? null;
+    return {
+      id: e.id,
+      name: e.name ?? `${e.application ?? "app"} pipeline`,
+      status,
+      duration: start && end ? formatDuration(end - start) : undefined,
+      timestamp: start ? new Date(start).toISOString() : undefined,
+      triggeredBy: e.trigger?.user,
     };
   });
 }
@@ -336,6 +427,24 @@ function CircleCIPanel({ connector }: { connector: { id: string; name: string; k
 function AzureDevOpsPanel({ connector }: { connector: { id: string; name: string; kind: string; status: string } }) {
   const q = useAzureDevOpsBuilds(connector.id);
   const runs = normalizeAzureDevOps(q.data);
+  return <ConnectorPanel connector={connector} runs={runs} loading={q.isLoading} error={q.isError} />;
+}
+
+function AWSCodePipelinePanel({ connector }: { connector: { id: string; name: string; kind: string; status: string } }) {
+  const q = useAWSCodePipelines(connector.id);
+  const runs = normalizeAWSCodePipeline(q.data);
+  return <ConnectorPanel connector={connector} runs={runs} loading={q.isLoading} error={q.isError} />;
+}
+
+function TektonPanel({ connector }: { connector: { id: string; name: string; kind: string; status: string } }) {
+  const q = useTektonPipelineRuns(connector.id);
+  const runs = normalizeTekton(q.data);
+  return <ConnectorPanel connector={connector} runs={runs} loading={q.isLoading} error={q.isError} />;
+}
+
+function SpinnakerPanel({ connector }: { connector: { id: string; name: string; kind: string; status: string } }) {
+  const q = useSpinnakerPipelines(connector.id);
+  const runs = normalizeSpinnaker(q.data);
   return <ConnectorPanel connector={connector} runs={runs} loading={q.isLoading} error={q.isError} />;
 }
 
