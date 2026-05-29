@@ -14,13 +14,14 @@ import {
   Wifi,
   WifiOff,
   RefreshCw,
+  GitMerge,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/lib/api";
-import { spawnPlatformDashboard } from "@/lib/grafana";
+import { spawnPlatformDashboard, provisionPrometheusDatasource, provisionLokiDatasource } from "@/lib/grafana";
 import { PageHeader } from "@/components/aether/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -49,7 +50,7 @@ import {
 interface PlatformKind {
   id: string;
   name: string;
-  category: "container" | "cloud" | "scm" | "observability" | "database";
+  category: "container" | "cloud" | "scm" | "observability" | "database" | "devops";
   description: string;
   fields: { name: string; label: string; placeholder?: string; type?: string; required?: boolean }[];
 }
