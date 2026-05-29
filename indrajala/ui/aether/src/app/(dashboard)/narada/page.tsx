@@ -1389,7 +1389,14 @@ const Message = React.memo(function Message({
       </div>
     </motion.div>
   );
-}
+}, (prev, next) =>
+  prev.message.id === next.message.id &&
+  prev.message.content === next.message.content &&
+  prev.message.streaming === next.message.streaming &&
+  prev.message.reasoning === next.message.reasoning &&
+  prev.message.kbSources === next.message.kbSources &&
+  prev.onRegenerate === next.onRegenerate
+);
 
 /* Inline agentic action card — shows a command proposal with risk classification,
    approve/execute controls, and streaming output. Self-contained local state. */
