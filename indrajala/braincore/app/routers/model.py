@@ -1,13 +1,42 @@
+from __future__ import annotations
+
 from fastapi import APIRouter, HTTPException
 import os
 import httpx
-from typing import Dict, Any, List
-from app.main import (
-    PromptCurrentResponse,
-    PredictRequest,
-    PredictResponse,
-    OllamaImportRequest,
-)
+from typing import Dict, Any, List, Optional
+from pydantic import BaseModel
+
+
+# ---------------------------------------------------------------------------
+# Local Pydantic stubs — mirror the models in app.main to break circular
+# import at module load time. Route functions use `import app.main as main`.
+# ---------------------------------------------------------------------------
+
+class PromptCurrentResponse(BaseModel):
+    prompt_name: str
+    prompt: str
+    source: str
+    version_hash: str
+    updated_at: str
+
+
+class PredictRequest(BaseModel):
+    cluster_id: str
+    metrics: List[List[float]]
+
+
+class PredictResponse(BaseModel):
+    cluster_id: str
+    anomaly_score: float
+    risk_level: str
+    predicted_failure_in_minutes: Optional[int] = None
+    contributing_factors: List[str]
+
+
+class OllamaImportRequest(BaseModel):
+    model: Optional[str] = None
+    models_path: Optional[str] = None
+    ollama_host: Optional[str] = None
 
 router = APIRouter()
 

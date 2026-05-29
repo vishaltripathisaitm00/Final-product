@@ -1,12 +1,28 @@
+from __future__ import annotations
+
 from fastapi import APIRouter, HTTPException
 import os
 import time
 from typing import List, Dict, Any
-from app.main import (
-    TTSRequest,
-    TTSResponse,
-    GenerateRequest,
-)
+from pydantic import BaseModel, Field
+
+# TTSRequest / TTSResponse / VoicePreset / AudioEncoding live in app.tts which
+# has no circular dependency with app.main, so it is safe to import directly.
+from app.tts import TTSRequest, TTSResponse, VoicePreset, AudioEncoding  # noqa: F401
+
+
+# ---------------------------------------------------------------------------
+# Local Pydantic stub — mirrors GenerateRequest from app.main.
+# ---------------------------------------------------------------------------
+
+class GenerateRequest(BaseModel):
+    prompt: str
+    system_prompt: str = "You are NARADA, INDRAJALA's intelligent AI assistant for Kubernetes infrastructure."
+    temperature: float = 0.7
+    top_p: float = 0.9
+    max_tokens: int = 2048
+    use_rag: bool = True
+    conversation_history: List[Dict[str, str]] = Field(default_factory=list)
 
 router = APIRouter()
 

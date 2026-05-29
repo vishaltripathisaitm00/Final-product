@@ -1,16 +1,63 @@
+from __future__ import annotations
+
 from fastapi import APIRouter, HTTPException
 import os
 import json
 import re
 import asyncio
-from typing import Any, List, Dict
-from app.main import (
-    TrainingCurationRequest,
-    TrainingCurationResponse,
-    PromptOptimizationRequest,
-    PromptOptimizationResponse,
-    FeedbackRequest,
-)
+from typing import Any, List, Dict, Optional
+from pydantic import BaseModel, Field
+
+
+# ---------------------------------------------------------------------------
+# Local Pydantic stubs — mirror the models in app.main to break circular
+# import at module load time. Route functions use `import app.main as main`.
+# ---------------------------------------------------------------------------
+
+class TrainingExample(BaseModel):
+    instruction: str
+    input: str
+    output: str
+    score: float
+    tags: List[str] = Field(default_factory=list)
+    source_episode_id: str
+
+
+class TrainingCurationRequest(BaseModel):
+    min_confidence: float = 72.0
+    max_examples: int = 128
+    include_failed: bool = False
+    require_user_approval: bool = True
+
+
+class TrainingCurationResponse(BaseModel):
+    examples: List[TrainingExample]
+    rejected: int
+    dataset_path: Optional[str] = None
+    completed_at: str
+
+
+class PromptOptimizationRequest(BaseModel):
+    prompt_name: str
+    baseline_prompt: str
+    metric: str = "task_completion"
+    max_examples: int = 128
+
+
+class PromptOptimizationResponse(BaseModel):
+    prompt_name: str
+    optimized_prompt: str
+    selected_examples: List[TrainingExample] = Field(default_factory=list)
+    metric: str
+    score: float
+    artifact_path: Optional[str] = None
+
+
+class FeedbackRequest(BaseModel):
+    original_query: str
+    ai_response: str
+    correct_response: str
+    cluster_id: Optional[str] = None
 
 router = APIRouter()
 

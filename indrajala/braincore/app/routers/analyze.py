@@ -1,8 +1,24 @@
+from __future__ import annotations
+
 from fastapi import APIRouter, HTTPException
 import hashlib
 import time
 from typing import Dict, Any, Optional
-from app.main import ReportAnalysisRequest
+from pydantic import BaseModel
+
+
+# ---------------------------------------------------------------------------
+# Local Pydantic stub — mirrors ReportAnalysisRequest from app.main.
+# ---------------------------------------------------------------------------
+
+class ReportAnalysisRequest(BaseModel):
+    source_name: str
+    source_type: str = "text"
+    content: str
+    content_base64: bool = False
+    platform_id: Optional[str] = None
+    platform_type: str = "kubernetes"
+    environment: str = "production"
 
 router = APIRouter()
 

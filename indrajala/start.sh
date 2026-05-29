@@ -46,6 +46,8 @@ BFF_PORT_PREF=4317
 UI_PORT_PREF=5173
 GRAFANA_PORT_PREF=3000
 GRAFANA_LOG="$LOG_DIR/grafana.log"
+PROM_PORT=9090
+NODEEXP_PORT=9100
 
 IJ_PASSPHRASE="${INDRAJALA_MASTER_PASSPHRASE:-indrajala-dev-2025}"
 
@@ -883,8 +885,7 @@ fi
 #   Skip: INDRAJALA_SKIP_PROMETHEUS=1
 PROMETHEUS_CONTAINER="indrajala-prometheus"
 NODEEXP_CONTAINER="indrajala-node-exporter"
-PROM_PORT=9090
-NODEEXP_PORT=9100
+# PROM_PORT and NODEEXP_PORT defined at top of script
 PROM_CONFIG="$REPO_ROOT/observability/prometheus/prometheus.yml"
 
 start_prometheus() {
