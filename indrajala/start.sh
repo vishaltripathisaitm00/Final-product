@@ -1019,6 +1019,21 @@ start_prometheus() {
   fi
 }
 
+# ── Runtime Prometheus config (port-accurate) ─────────────────────────────────
+# prometheus.yml has default port placeholders. Substitute actual allocated ports
+# so Prometheus scrapes the right BFF / backend endpoints even when ports shifted.
+_PROM_RUNTIME_CFG="${REPO_ROOT}/.aether-runtime/prometheus-runtime.yml"
+mkdir -p "$(dirname "$_PROM_RUNTIME_CFG")"
+if sed \
+    -e "s|host\.docker\.internal:4317|host.docker.internal:${BFF_PORT}|g" \
+    -e "s|host\.docker\.internal:8443|host.docker.internal:${BACKEND_PORT}|g" \
+    "$PROM_CONFIG" > "$_PROM_RUNTIME_CFG" 2>/dev/null \
+  && [ -s "$_PROM_RUNTIME_CFG" ]; then
+  chmod a+r "$_PROM_RUNTIME_CFG" 2>/dev/null || true
+  chcon -t container_file_t "$_PROM_RUNTIME_CFG" 2>/dev/null || true
+  PROM_CONFIG="$_PROM_RUNTIME_CFG"
+fi
+
 start_prometheus || true
 
 if [ "${INDRAJALA_SKIP_GRAFANA:-0}" = "1" ]; then
