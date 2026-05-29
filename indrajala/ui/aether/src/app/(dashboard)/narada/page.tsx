@@ -1016,6 +1016,8 @@ export default function NaradaPage() {
                   onToggleWebSearch={() => setWebSearch((v) => !v)}
                   attachments={attachments}
                   onAttachmentsChange={setAttachments}
+                  onTeachFile={uploadKbFile}
+                  kbUploading={kbUploading}
                 />
                 <p className="text-[10px] text-center text-muted-foreground mt-2 px-4">
                   Nārada may produce inaccurate intelligence. Verify before applying changes to production.
@@ -1025,6 +1027,75 @@ export default function NaradaPage() {
           </section>
         </div>
       </div>
+    </div>
+  );
+}
+
+/* KB Sidebar Panel — doc list with upload trigger and delete */
+function KbSidebarPanel({
+  docs,
+  uploading,
+  onUpload,
+  onDelete,
+}: {
+  docs: KbDoc[];
+  uploading: boolean;
+  onUpload: (file: File) => void;
+  onDelete: (id: string, name: string) => void;
+}) {
+  const ref = React.useRef<HTMLInputElement>(null);
+  return (
+    <div className="px-2 pb-2 space-y-1.5">
+      {docs.length === 0 ? (
+        <p className="text-[10px] text-muted-foreground text-center py-2 px-1 leading-relaxed">
+          No documents learned yet.<br />
+          <span className="text-primary/70">Tap the brain icon in the composer</span> to teach Nārada.
+        </p>
+      ) : (
+        <ul className="space-y-0.5 max-h-[160px] overflow-y-auto">
+          {docs.map((doc) => (
+            <li key={doc.id} className="flex items-center gap-1.5 rounded-lg px-2 py-1 hover:bg-accent/30 group transition-colors">
+              <FileText className="size-3 text-primary/50 shrink-0" />
+              <span className="text-[10px] truncate flex-1 text-foreground/80 font-mono">{doc.name}</span>
+              <span className="text-[9px] text-muted-foreground font-mono shrink-0 opacity-60">{doc.chunk_count}c</span>
+              <button
+                type="button"
+                onClick={() => onDelete(doc.id, doc.name)}
+                className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all shrink-0"
+                aria-label="Remove document"
+              >
+                <X className="size-3" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <input
+        ref={ref}
+        type="file"
+        multiple
+        hidden
+        accept=".txt,.md,.markdown,.pdf,.json,.csv,.yaml,.yml,.ts,.tsx,.js,.jsx,.py,.rs,.go,.java,.c,.cpp,.h"
+        onChange={(e) => {
+          if (e.target.files) Array.from(e.target.files).forEach((f) => onUpload(f));
+          e.target.value = "";
+        }}
+      />
+      <button
+        type="button"
+        onClick={() => ref.current?.click()}
+        disabled={uploading}
+        className={cn(
+          "w-full flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-primary/30 py-1.5 text-[10px] text-primary/70 hover:bg-primary/5 hover:text-primary transition-colors",
+          uploading && "opacity-50 cursor-wait"
+        )}
+      >
+        {uploading ? (
+          <><Loader2 className="size-3 animate-spin" /> Learning…</>
+        ) : (
+          <><Upload className="size-3" /> Add document</>
+        )}
+      </button>
     </div>
   );
 }
@@ -1522,6 +1593,8 @@ function Composer({
   onToggleWebSearch,
   attachments,
   onAttachmentsChange,
+  onTeachFile,
+  kbUploading,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -1532,9 +1605,12 @@ function Composer({
   onToggleWebSearch: () => void;
   attachments: Attachment[];
   onAttachmentsChange: (next: Attachment[]) => void;
+  onTeachFile: (file: File) => void;
+  kbUploading: boolean;
 }) {
   const ref = React.useRef<HTMLTextAreaElement>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
+  const teachRef = React.useRef<HTMLInputElement>(null);
   const [recording, setRecording] = React.useState(false);
 
   React.useEffect(() => {
@@ -1613,6 +1689,20 @@ function Composer({
                 e.target.value = "";
               }}
             />
+            {/* Hidden KB ingestion file input — text/doc/pdf/markdown */}
+            <input
+              ref={teachRef}
+              type="file"
+              multiple
+              hidden
+              accept=".txt,.md,.markdown,.pdf,.json,.csv,.yaml,.yml,.ts,.tsx,.js,.jsx,.py,.rs,.go,.java,.c,.cpp,.h"
+              onChange={(e) => {
+                if (e.target.files) {
+                  Array.from(e.target.files).forEach((f) => onTeachFile(f));
+                }
+                e.target.value = "";
+              }}
+            />
             <Button
               variant="ghost"
               size="icon"
@@ -1621,6 +1711,21 @@ function Composer({
               title="Attach file"
             >
               <Paperclip className="size-3.5" />
+            </Button>
+
+            {/* Teach neural knowledge base */}
+            <Button
+              variant="ghost"
+              size="icon"
+              className={cn(
+                "size-8 transition-colors",
+                kbUploading ? "text-primary animate-pulse" : "text-muted-foreground hover:text-primary"
+              )}
+              onClick={() => teachRef.current?.click()}
+              disabled={kbUploading}
+              title="Teach Nārada — add to neural knowledge base"
+            >
+              {kbUploading ? <Loader2 className="size-3.5 animate-spin" /> : <Brain className="size-3.5" />}
             </Button>
 
             {/* Web search toggle pill — Claude/ChatGPT-style */}
