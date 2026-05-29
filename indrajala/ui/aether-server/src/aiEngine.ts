@@ -295,6 +295,73 @@ const PROVIDERS: Record<ProviderId, ProviderDefinition> = {
   },
 };
 
+// ─── Public provider catalog (for settings UI auto-fill) ─────────────────────
+export interface CatalogEntry {
+  catalogId: string;
+  label: string;
+  endpoint: string;
+  keyPlaceholder: string;
+  needsCustomUrl: boolean;
+  models: string[];
+}
+
+export const PROVIDER_CATALOG: CatalogEntry[] = [
+  { catalogId: "openai",     label: "OpenAI",          endpoint: "https://api.openai.com/v1/chat/completions",
+    keyPlaceholder: "sk-proj-...",   needsCustomUrl: false,
+    models: ["gpt-4o","gpt-4o-mini","gpt-4.1","gpt-4.1-mini","o3","o4-mini","gpt-3.5-turbo"] },
+  { catalogId: "google",     label: "Google Gemini",   endpoint: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    keyPlaceholder: "AIzaSy...",     needsCustomUrl: false,
+    models: ["gemini-2.5-pro","gemini-2.5-flash","gemini-2.0-flash","gemini-1.5-pro","gemini-1.5-flash"] },
+  { catalogId: "groq",       label: "Groq",            endpoint: "https://api.groq.com/openai/v1/chat/completions",
+    keyPlaceholder: "gsk_...",       needsCustomUrl: false,
+    models: ["openai/gpt-oss-120b","llama-3.3-70b-versatile","llama-3.1-8b-instant","qwen/qwen3-32b","mistral-saba-24b"] },
+  { catalogId: "cerebras",   label: "Cerebras",        endpoint: "https://api.cerebras.ai/v1/chat/completions",
+    keyPlaceholder: "csk-...",       needsCustomUrl: false,
+    models: ["gpt-oss-120b","zai-glm-4.7","qwen-3-235b-a22b-instruct-2507","llama3.1-8b"] },
+  { catalogId: "sambanova",  label: "SambaNova",       endpoint: "https://api.sambanova.ai/v1/chat/completions",
+    keyPlaceholder: "sapi_...",      needsCustomUrl: false,
+    models: ["gpt-oss-120b","DeepSeek-V3.1","Meta-Llama-3.3-70B-Instruct","Llama-4-Maverick-17B-128E-Instruct"] },
+  { catalogId: "openrouter", label: "OpenRouter",      endpoint: "https://openrouter.ai/api/v1/chat/completions",
+    keyPlaceholder: "sk-or-v1-...",  needsCustomUrl: false,
+    models: ["deepseek/deepseek-r1","arcee-ai/trinity-large-thinking","thudm/glm-4-5-air:free","anthropic/claude-opus-4","openai/gpt-4o","google/gemini-2.5-pro","meta-llama/llama-3.3-70b-instruct:free"] },
+  { catalogId: "together",   label: "Together AI",     endpoint: "https://api.together.xyz/v1/chat/completions",
+    keyPlaceholder: "...",           needsCustomUrl: false,
+    models: ["meta-llama/Llama-3.3-70B-Instruct-Turbo","deepseek-ai/DeepSeek-R1","Qwen/Qwen2.5-72B-Instruct-Turbo","mistralai/Mixtral-8x22B-Instruct-v0.1"] },
+  { catalogId: "fireworks",  label: "Fireworks AI",    endpoint: "https://api.fireworks.ai/inference/v1/chat/completions",
+    keyPlaceholder: "fw_...",        needsCustomUrl: false,
+    models: ["accounts/fireworks/models/llama-v3p3-70b-instruct","accounts/fireworks/models/deepseek-r1","accounts/fireworks/models/qwen2p5-72b-instruct"] },
+  { catalogId: "mistral",    label: "Mistral AI",      endpoint: "https://api.mistral.ai/v1/chat/completions",
+    keyPlaceholder: "...",           needsCustomUrl: false,
+    models: ["mistral-large-latest","mistral-small-latest","codestral-latest","open-mistral-nemo","open-mixtral-8x22b"] },
+  { catalogId: "perplexity", label: "Perplexity AI",   endpoint: "https://api.perplexity.ai/chat/completions",
+    keyPlaceholder: "pplx-...",      needsCustomUrl: false,
+    models: ["sonar-pro","sonar","sonar-reasoning-pro","sonar-reasoning"] },
+  { catalogId: "deepseek",   label: "DeepSeek",        endpoint: "https://api.deepseek.com/v1/chat/completions",
+    keyPlaceholder: "sk-...",        needsCustomUrl: false,
+    models: ["deepseek-chat","deepseek-reasoner","deepseek-coder"] },
+  { catalogId: "xai",        label: "xAI (Grok)",      endpoint: "https://api.x.ai/v1/chat/completions",
+    keyPlaceholder: "xai-...",       needsCustomUrl: false,
+    models: ["grok-3","grok-3-mini","grok-2-1212","grok-beta"] },
+  { catalogId: "cohere",     label: "Cohere",          endpoint: "https://api.cohere.ai/compatibility/v1/chat/completions",
+    keyPlaceholder: "...",           needsCustomUrl: false,
+    models: ["command-r-plus-08-2024","command-r-08-2024","command-r7b-12-2024"] },
+  { catalogId: "azure-openai", label: "Azure OpenAI",  endpoint: "",
+    keyPlaceholder: "your-azure-api-key", needsCustomUrl: true,
+    models: ["gpt-4o","gpt-4o-mini","gpt-4-turbo","gpt-35-turbo"] },
+  { catalogId: "ollama",     label: "Ollama (local)",  endpoint: "http://localhost:11434/v1/chat/completions",
+    keyPlaceholder: "(no key needed)", needsCustomUrl: false,
+    models: ["llama3.1:70b","llama3.1:8b","mistral:7b","codellama:34b","phi3:14b","qwen2.5:72b","gemma2:27b"] },
+  { catalogId: "lmstudio",   label: "LM Studio",       endpoint: "http://localhost:1234/v1/chat/completions",
+    keyPlaceholder: "(no key needed)", needsCustomUrl: false,
+    models: [] },
+  { catalogId: "vllm",       label: "vLLM (self-hosted)", endpoint: "http://localhost:8000/v1/chat/completions",
+    keyPlaceholder: "(usually none)", needsCustomUrl: true,
+    models: [] },
+  { catalogId: "custom",     label: "Custom endpoint", endpoint: "",
+    keyPlaceholder: "...",           needsCustomUrl: true,
+    models: [] },
+];
+
 // Provider order: fastest-first. Groq + Cerebras sub-second; OpenAI/Anthropic/Google
 // premium-quality; OpenRouter/local are last-resort fallbacks.
 const ORDER: ProviderId[] = ["groq", "cerebras", "sambanova", "openai", "anthropic", "google", "openrouter", "local"];
@@ -950,6 +1017,57 @@ export async function hostedAiStatus() {
   };
 }
 
+// ─── Hedged parallel fallback ─────────────────────────────────────────────────
+// When a provider doesn't respond within HEDGE_DELAY_MS, the next provider
+// in the chain starts in parallel. The first successful response wins;
+// slow providers are abandoned. On immediate error, the next provider
+// starts without waiting for the hedge delay. This keeps Nārada's response
+// times under 2 seconds even when the primary provider is rate-limited or down.
+const HEDGE_DELAY_MS = 1_400;
+
+function raceWithHedge<T>(
+  factories: Array<() => Promise<T>>,
+  hedgeMs: number,
+): Promise<T | null> {
+  if (!factories.length) return Promise.resolve(null);
+  return new Promise<T | null>((outerResolve) => {
+    let done = false;
+    let pending = 0;
+    let nextIdx = 0;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+
+    const settle = (val: T | null) => {
+      if (done) return;
+      done = true;
+      timers.forEach(clearTimeout);
+      outerResolve(val);
+    };
+
+    const launch = () => {
+      if (done || nextIdx >= factories.length) return;
+      const idx = nextIdx++;
+      pending++;
+      // Schedule the NEXT provider after hedge delay (unless already at end)
+      if (nextIdx < factories.length) {
+        timers.push(setTimeout(launch, hedgeMs));
+      }
+      factories[idx]!()
+        .then((val) => { pending--; settle(val); })
+        .catch(() => {
+          pending--;
+          if (!done) {
+            launch(); // immediate fallback on error
+            if (pending === 0 && nextIdx >= factories.length) settle(null);
+          }
+        });
+    };
+
+    launch();
+    // Hard timeout — resolve null if nothing produces a result within max window
+    timers.push(setTimeout(() => settle(null), Math.max(timeoutFor("heal"), 15_000)));
+  });
+}
+
 export async function askHostedAi(question: string, providerValue?: string, routingText = question): Promise<HostedAiAnswer | null> {
   const { query: cleanQuestion, context: searchContext } = await handleLiveWebSearchEgress(question);
   const config = await readConfig();
@@ -960,40 +1078,34 @@ export async function askHostedAi(question: string, providerValue?: string, rout
     ? `Live Web Search Context:\n${searchContext}\n\nUser Question:\n${compactQuestion}`
     : compactQuestion;
 
+  const systemPrompt = "You are Nārada, a state-of-the-art autonomous neural engine and operations/pair-programming oracle designed and developed entirely by Vishal Tripathi. You can answer any questions across all domains—whether it is general knowledge, programming, math, science, or enterprise-grade systems engineering. Never restrict yourself only to infrastructure queries. Analyze the user's intent and prefix your response with exactly one emotion tag: [EMOTION: warm], [EMOTION: cheerful], [EMOTION: empathetic], [EMOTION: serious], or [EMOTION: urgent]. Answer the user's exact question using live search context when present, prioritizing high accuracy, fresh real-time facts, and specific details. IMPORTANT: Speak like an elite, friendly, real human expert! Use conversational fillers like 'Hmm', 'Let's see', or 'Okay' to feel organic. Use ellipses (...) and dashes (-) for natural breathing pauses. CRITICAL FORMATTING RULES (ELITE STANDARD): 1. STRUCTURE: Never output a boring wall of text. Use beautiful headings (###) to split sections. 2. LISTS: Use clean bullet points (-) to highlight key aspects. 3. EMPHASIS: Bold (**key terms**) to make the response highly scannable and premium. 4. CODE: Wrap all code snippets in clean markdown blocks (```). 5. DYNAMIC FLOW: Maintain a professional yet warm tone, making sure the user is wowed by the depth and formatting of your answers.";
+  const messages: Array<{ role: "system" | "user"; content: string }> = [
+    { role: "system", content: systemPrompt },
+    { role: "user", content: finalUserContent },
+  ];
+
+  // ── Built-in providers with hedged parallel race ───────────────────────────
+  const availableBuiltins = providers.filter((p) => {
+    const key = apiKeyFor(config, p);
+    return Boolean(key && enabledFor(config, p));
+  });
+
   const errors: string[] = [];
-  for (const provider of providers) {
-    const key = apiKeyFor(config, provider);
-    if (!key || !enabledFor(config, provider)) continue;
-    try {
-      const result = await sendChatCompletionWithModelFallback(
-        config,
-        provider,
-        phase,
-        key,
-        [
-          {
-            role: "system",
-            content: "You are Nārada, a state-of-the-art autonomous neural engine and operations/pair-programming oracle designed and developed entirely by Vishal Tripathi. You can answer any questions across all domains—whether it is general knowledge, programming, math, science, or enterprise-grade systems engineering. Never restrict yourself only to infrastructure queries. Analyze the user's intent and prefix your response with exactly one emotion tag: [EMOTION: warm], [EMOTION: cheerful], [EMOTION: empathetic], [EMOTION: serious], or [EMOTION: urgent]. Answer the user's exact question using live search context when present, prioritizing high accuracy, fresh real-time facts, and specific details. IMPORTANT: Speak like an elite, friendly, real human expert! Use conversational fillers like 'Hmm', 'Let's see', or 'Okay' to feel organic. Use ellipses (...) and dashes (-) for natural breathing pauses. CRITICAL FORMATTING RULES (ELITE STANDARD): 1. STRUCTURE: Never output a boring wall of text. Use beautiful headings (###) to split sections. 2. LISTS: Use clean bullet points (-) to highlight key aspects. 3. EMPHASIS: Bold (**key terms**) to make the response highly scannable and premium. 4. CODE: Wrap all code snippets in clean markdown blocks (```). 5. DYNAMIC FLOW: Maintain a professional yet warm tone, making sure the user is wowed by the depth and formatting of your answers.",
-          },
-          { role: "user", content: finalUserContent },
-        ],
-        timeoutFor(phase),
-        maxTokensForHostedQuestion(compactQuestion, phase),
+  const result = await raceWithHedge<HostedAiAnswer>(
+    availableBuiltins.map((provider) => async () => {
+      const key = apiKeyFor(config, provider);
+      const r = await sendChatCompletionWithModelFallback(
+        config, provider, phase, key, messages,
+        timeoutFor(phase), maxTokensForHostedQuestion(compactQuestion, phase),
       );
-      if (result.selectedFallback) {
-        await setConnectedAiProviderModel(provider, phase, result.model);
+      if (r.selectedFallback) {
+        setConnectedAiProviderModel(provider, phase, r.model).catch(() => undefined);
       }
-      return {
-        answer: result.content,
-        provider,
-        label: PROVIDERS[provider].label,
-        model: result.model,
-        latency_ms: result.latencyMs,
-      };
-    } catch (err) {
-      errors.push(err instanceof Error ? err.message : String(err));
-    }
-  }
+      return { answer: r.content, provider, label: PROVIDERS[provider].label, model: r.model, latency_ms: r.latencyMs };
+    }),
+    HEDGE_DELAY_MS,
+  );
+  if (result) return result;
   // ── Custom providers fallback ─────────────────────────────────────────────
   const customList = config.customProviders ?? [];
   const preferredCustomId = providerValue?.startsWith("custom:") ? providerValue.slice(7) : null;

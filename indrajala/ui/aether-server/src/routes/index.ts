@@ -131,6 +131,7 @@ import {
   setCustomProviderEnabled,
   deleteCustomProvider,
   testCustomProvider,
+  PROVIDER_CATALOG,
 } from "../aiEngine.js";
 import { synthesizeVoice, ttsEngineStatus } from "../tts.js";
 import { webSearchTool } from "../webTools.js";
@@ -1237,6 +1238,10 @@ const aiProviderModelBody = z.object({
   provider: z.enum(["groq", "cerebras", "sambanova", "openai", "anthropic", "google", "openrouter", "local"]),
   phase: z.enum(["see", "predict", "heal"]),
   model: z.string().max(220).default(""),
+});
+
+api.get("/ai-engine/provider-catalog", async (_req, res) => {
+  res.json(PROVIDER_CATALOG);
 });
 
 api.get("/ai-engine/providers", async (_req, res, next) => {
