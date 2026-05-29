@@ -345,6 +345,8 @@ const ACTION_FN: Partial<Record<DevOpsKind, Record<string, (c: DevOpsConnector, 
   jenkins:   { trigger: jenkinsTrigg },
   sonarqube: { issues: sonarIssues },
   vault:     { renew: vaultRenew },
+  github:    { trigger: githubTrigger },
+  gitlab:    { trigger: gitlabTrigger },
 };
 
 export async function executeAction(id: string, action: string, params: Record<string, unknown> = {}): Promise<ConnectorActionResult> {
@@ -392,5 +394,140 @@ export async function getVaultSecrets(c: DevOpsConnector): Promise<unknown> {
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`Vault HTTP ${res.status}`);
+  const raw = await res.json() as Record<string, unknown>;
+  // Normalise Vault's {path: {type, description, ...}} map into an array
+  const mounts = Object.entries(raw).map(([path, info]) => ({
+    path,
+    ...((info ?? {}) as Record<string, unknown>),
+  }));
+  return { mounts };
+}
+
+export async function getGitHubWorkflows(c: DevOpsConnector): Promise<unknown> {
+  const base = (c.url || "https://api.github.com").replace(/\/$/, "");
+  const ghHeaders = {
+    Authorization: `Bearer ${c.token ?? ""}`,
+    "X-GitHub-Api-Version": "2022-11-28",
+    Accept: "application/vnd.github+json",
+  };
+  const reposRes = await fetch(`${base}/user/repos?sort=pushed&per_page=15`, {
+    headers: ghHeaders,
+    signal: AbortSignal.timeout(12_000),
+  });
+  if (!reposRes.ok) throw new Error(`GitHub API HTTP ${reposRes.status}`);
+  const repos = await reposRes.json() as { full_name: string }[];
+  const runs: Record<string, unknown>[] = [];
+  await Promise.allSettled(
+    repos.slice(0, 8).map(async (repo) => {
+      const r = await fetch(`${base}/repos/${repo.full_name}/actions/runs?per_page=5`, {
+        headers: ghHeaders,
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (r.ok) {
+        const data = await r.json() as { workflow_runs?: Record<string, unknown>[] };
+        (data.workflow_runs ?? []).slice(0, 3).forEach((run) =>
+          runs.push({ ...run, _repo: repo.full_name })
+        );
+      }
+    })
+  );
+  return { workflow_runs: runs.slice(0, 30) };
+}
+
+export async function getGitLabPipelines(c: DevOpsConnector): Promise<unknown> {
+  const glHeaders = { "PRIVATE-TOKEN": c.token ?? "" };
+  const projectsRes = await fetch(
+    `${c.url}/api/v4/projects?membership=true&per_page=15&order_by=last_activity_at`,
+    { headers: glHeaders, signal: AbortSignal.timeout(12_000) }
+  );
+  if (!projectsRes.ok) throw new Error(`GitLab API HTTP ${projectsRes.status}`);
+  const projects = await projectsRes.json() as { id: number; path_with_namespace: string }[];
+  const pipelines: Record<string, unknown>[] = [];
+  await Promise.allSettled(
+    projects.slice(0, 8).map(async (project) => {
+      const r = await fetch(`${c.url}/api/v4/projects/${project.id}/pipelines?per_page=3`, {
+        headers: glHeaders,
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (r.ok) {
+        const data = await r.json() as Record<string, unknown>[];
+        data.forEach((p) =>
+          pipelines.push({ ...p, _project: project.path_with_namespace })
+        );
+      }
+    })
+  );
+  return { pipelines };
+}
+
+export async function getCircleCIBuilds(c: DevOpsConnector): Promise<unknown> {
+  const base = (c.url || "https://circleci.com").replace(/\/$/, "");
+  const res = await fetch(`${base}/api/v2/pipeline?per_page=20`, {
+    headers: { "Circle-Token": c.token ?? "" },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new Error(`CircleCI API HTTP ${res.status}`);
   return res.json();
 }
+
+export async function getAzureDevOpsPipelines(c: DevOpsConnector): Promise<unknown> {
+  const azHeaders = {
+    Authorization: "Basic " + Buffer.from(`:${c.token ?? ""}`).toString("base64"),
+    Accept: "application/json",
+  };
+  const res = await fetch(`${c.url}/_apis/build/builds?api-version=7.0&$top=20&statusFilter=all`, {
+    headers: azHeaders,
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new Error(`Azure DevOps API HTTP ${res.status}`);
+  return res.json();
+}
+
+export async function getGCPCloudBuildRuns(c: DevOpsConnector): Promise<unknown> {
+  const res = await fetch(`${c.url}/v1/projects/-/builds?pageSize=20`, {
+    headers: { Authorization: `Bearer ${c.token ?? ""}` },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new Error(`GCP CloudBuild API HTTP ${res.status}`);
+  return res.json();
+}
+
+// Trigger a GitHub Actions workflow run
+async function githubTrigger(c: DevOpsConnector, params: Record<string, unknown>): Promise<ConnectorActionResult> {
+  const repo = String(params.repo ?? "");
+  const workflow = String(params.workflow ?? "");
+  const ref = String(params.ref ?? "main");
+  if (!repo || !workflow) return { ok: false, error: "repo and workflow params required" };
+  const base = (c.url || "https://api.github.com").replace(/\/$/, "");
+  const res = await fetch(`${base}/repos/${repo}/actions/workflows/${workflow}/dispatches`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${c.token ?? ""}`,
+      "X-GitHub-Api-Version": "2022-11-28",
+      Accept: "application/vnd.github+json",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ ref }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  return res.ok || res.status === 204
+    ? { ok: true, data: { triggered: true, repo, workflow, ref } }
+    : { ok: false, error: `GitHub trigger failed: HTTP ${res.status}` };
+}
+
+// Trigger a GitLab CI pipeline
+async function gitlabTrigger(c: DevOpsConnector, params: Record<string, unknown>): Promise<ConnectorActionResult> {
+  const projectId = String(params.project_id ?? "");
+  const ref = String(params.ref ?? "main");
+  if (!projectId) return { ok: false, error: "project_id param required" };
+  const res = await fetch(`${c.url}/api/v4/projects/${projectId}/pipeline`, {
+    method: "POST",
+    headers: { "PRIVATE-TOKEN": c.token ?? "", "Content-Type": "application/json" },
+    body: JSON.stringify({ ref }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) return { ok: false, error: `GitLab trigger failed: HTTP ${res.status}` };
+  return { ok: true, data: await res.json() };
+}
+
+// Extend ACTION_FN with new kinds — done below after the original constant
