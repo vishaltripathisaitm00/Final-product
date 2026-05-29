@@ -4380,3 +4380,27 @@ async def _chat_stream_generator(req: ChatSidecarRequest):
         await asyncio.sleep(0.02)
 
 
+# Include modular routers (registered AFTER inline routes so they don't shadow)
+try:
+    from app.routers import chat as chat_router
+    from app.routers import knowledge as knowledge_router
+    from app.routers import memory as memory_router
+    from app.routers import voice as voice_router
+    from app.routers import training as training_router
+    from app.routers import analyze as analyze_router
+    from app.routers import model as model_router
+    from app.routers import system as system_router
+    from app.routers import agentic as agentic_router
+    # Register with /v2 prefix to avoid collisions with inline routes
+    app.include_router(chat_router.router, prefix="/v2")
+    app.include_router(knowledge_router.router, prefix="/v2")
+    app.include_router(memory_router.router, prefix="/v2")
+    app.include_router(voice_router.router, prefix="/v2")
+    app.include_router(training_router.router, prefix="/v2")
+    app.include_router(analyze_router.router, prefix="/v2")
+    app.include_router(model_router.router, prefix="/v2")
+    app.include_router(system_router.router, prefix="/v2")
+    app.include_router(agentic_router.router, prefix="/v2")
+except Exception as _e:
+    import logging
+    logging.getLogger(__name__).warning(f"[BrainCore] Router registration skipped: {_e}")

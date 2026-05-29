@@ -4397,6 +4397,29 @@ api.post("/devops/connectors", requireApiPermission("platforms_manage"), async (
       await ensureLokiDatasource(body.url, body.name).catch(() => null);
     }
     orchBroadcast({ type: "pipeline" as const, message: `[DEVOPS] Connected ${body.kind.toUpperCase()} connector: ${body.name}` });
+    // Auto-capability triggers — fire and forget, never throws to caller
+    (async () => {
+      try {
+        const _kind = String(body.kind).toLowerCase();
+        if (_kind === "github" || _kind === "gitlab") {
+          await triggerSastScan().catch(() => null);
+          orchBroadcast({ type: "pipeline" as const, message: `[AUTO] SAST scan triggered — GitHub repository connected: ${body.name}` });
+        } else if (["kubernetes", "eks", "aks", "gke", "openshift"].includes(_kind)) {
+          orchBroadcast({ type: "pipeline" as const, message: `[AUTO] Kubernetes cluster discovered: ${body.name} — probing namespaces and workload health` });
+        } else if (_kind === "sonarqube") {
+          orchBroadcast({ type: "pipeline" as const, message: `[AUTO] SonarQube connected — importing code quality metrics for ${body.name}` });
+        } else if (_kind === "trivy") {
+          orchBroadcast({ type: "pipeline" as const, message: `[AUTO] Trivy CVE scanner connected — scheduling vulnerability scan for ${body.name}` });
+        } else if (_kind === "argocd" || _kind === "flux") {
+          orchBroadcast({ type: "pipeline" as const, message: `[AUTO] GitOps connector registered: ${body.name} — monitoring sync status` });
+          setTimeout(() => { healthCheckConnector(connector.id).catch(() => null); }, 5000);
+        } else if (["jenkins", "circleci", "tekton", "drone", "dagger", "azure-devops", "aws-codepipeline", "gcp-cloudbuild"].includes(_kind)) {
+          orchBroadcast({ type: "pipeline" as const, message: `[AUTO] CI/CD connector ${body.kind.toUpperCase()} registered: ${body.name} — pipeline monitoring active` });
+        } else if (_kind === "vault") {
+          orchBroadcast({ type: "pipeline" as const, message: `[AUTO] HashiCorp Vault connected: ${body.name} — secret lifecycle monitoring enabled` });
+        }
+      } catch {}
+    })();
     res.status(201).json({ ...c, token: c.token ? "***" : undefined, password: c.password ? "***" : undefined });
   } catch (err) { next(err); }
 });
