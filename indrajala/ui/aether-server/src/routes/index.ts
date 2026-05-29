@@ -4457,6 +4457,140 @@ api.get("/security/overview", async (_req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// ── Prometheus metrics endpoint ────────────────────────────────────────────
+// Exposes all INDRAJĀLA operational metrics in Prometheus text format (0.0.4).
+// Scraped by the embedded prom/prometheus container every 10s.
+// No authentication — Prometheus must be able to reach this without a Bearer token.
+
+const _metricsCounters = {
+  aiRequestsTotal: new Map<string, number>(),
+  aiErrorsTotal: new Map<string, number>(),
+  startTime: Date.now(),
+};
+
+export function incrementAiCounter(provider: string, success: boolean) {
+  const key = provider || "unknown";
+  _metricsCounters.aiRequestsTotal.set(key, (_metricsCounters.aiRequestsTotal.get(key) ?? 0) + 1);
+  if (!success) _metricsCounters.aiErrorsTotal.set(key, (_metricsCounters.aiErrorsTotal.get(key) ?? 0) + 1);
+}
+
+api.get("/metrics", async (_req, res) => {
+  try {
+    const lines: string[] = [];
+    const g = (name: string, help: string, type: "gauge" | "counter" | "histogram" = "gauge") => {
+      lines.push(`# HELP ${name} ${help}`);
+      lines.push(`# TYPE ${name} ${type}`);
+    };
+
+    // ── Process uptime ──
+    g("indrajala_bff_uptime_seconds", "Seconds since the BFF process started");
+    lines.push(`indrajala_bff_uptime_seconds ${Math.floor((Date.now() - _metricsCounters.startTime) / 1000)}`);
+
+    // ── Cards / incidents ──
+    const rawCards = Array.from(_localCards.values());
+    const cardsBySeverity = new Map<string, number>();
+    const cardsByStatus = new Map<string, number>();
+    for (const c of rawCards) {
+      cardsBySeverity.set(c.severity, (cardsBySeverity.get(c.severity) ?? 0) + 1);
+      cardsByStatus.set(c.status, (cardsByStatus.get(c.status) ?? 0) + 1);
+    }
+
+    g("indrajala_cards_total", "Total infrastructure cards/incidents by severity");
+    for (const [sev, count] of cardsBySeverity) {
+      lines.push(`indrajala_cards_total{severity="${sev}"} ${count}`);
+    }
+    if (cardsBySeverity.size === 0) {
+      for (const sev of ["critical", "high", "medium", "low"]) {
+        lines.push(`indrajala_cards_total{severity="${sev}"} 0`);
+      }
+    }
+
+    g("indrajala_cards_by_status_total", "Total infrastructure cards/incidents by status");
+    for (const [status, count] of cardsByStatus) {
+      lines.push(`indrajala_cards_by_status_total{status="${status}"} ${count}`);
+    }
+
+    const activeStatuses = new Set(["intake", "open", "investigating", "healing"]);
+    const activeCards = rawCards.filter((c) => activeStatuses.has(c.status)).length;
+    g("indrajala_active_incidents_total", "Number of non-resolved incidents");
+    lines.push(`indrajala_active_incidents_total ${activeCards}`);
+
+    // ── Agents ──
+    try {
+      const agents = await listAgentControls().catch(() => []);
+      const agentsByStatus = new Map<string, number>();
+      for (const a of agents) {
+        const s = (a as Record<string, unknown>).status as string ?? "unknown";
+        agentsByStatus.set(s, (agentsByStatus.get(s) ?? 0) + 1);
+      }
+      g("indrajala_agents_total", "Agent count by status");
+      for (const [status, count] of agentsByStatus) {
+        lines.push(`indrajala_agents_total{status="${status}"} ${count}`);
+      }
+      const onlineCount = (agentsByStatus.get("online") ?? 0) + (agentsByStatus.get("guarded") ?? 0);
+      g("indrajala_agents_online_total", "Agents currently online or guarded");
+      lines.push(`indrajala_agents_online_total ${onlineCount}`);
+    } catch { /* skip */ }
+
+    // ── AI providers ──
+    try {
+      const providerStatuses = await listConnectedAiProviders().catch(() => []);
+      g("indrajala_ai_provider_enabled", "Whether an AI provider is enabled and has a key (1=yes)");
+      for (const p of providerStatuses) {
+        const isEnabled = p.enabled && !!p.has_key;
+        lines.push(`indrajala_ai_provider_enabled{provider="${p.provider}"} ${isEnabled ? 1 : 0}`);
+      }
+      const enabledCount = providerStatuses.filter((p) => p.enabled && p.has_key).length;
+      g("indrajala_ai_providers_enabled_total", "Total number of enabled AI providers with valid keys");
+      lines.push(`indrajala_ai_providers_enabled_total ${enabledCount}`);
+    } catch { /* skip */ }
+
+    // ── AI request counters ──
+    g("indrajala_ai_requests_total", "Total AI requests per provider", "counter");
+    for (const [provider, count] of _metricsCounters.aiRequestsTotal) {
+      lines.push(`indrajala_ai_requests_total{provider="${provider}"} ${count}`);
+    }
+    g("indrajala_ai_errors_total", "Total failed AI requests per provider", "counter");
+    for (const [provider, count] of _metricsCounters.aiErrorsTotal) {
+      lines.push(`indrajala_ai_errors_total{provider="${provider}"} ${count}`);
+    }
+
+    // ── Security findings ──
+    try {
+      const [sast, dast] = await Promise.all([
+        getSastFindings().catch(() => ({ findings: [], status: { findings_count: 0 } })),
+        getDastFindings().catch(() => ({ findings: [], status: { findings_count: 0 } })),
+      ]);
+      g("indrajala_security_findings_total", "Security findings by tool and severity");
+      for (const sev of ["critical", "high", "medium", "low", "info"]) {
+        const sCount = sast.findings.filter((f) => f.severity === sev).length;
+        const dCount = dast.findings.filter((f) => f.severity === sev).length;
+        lines.push(`indrajala_security_findings_total{tool="semgrep",severity="${sev}"} ${sCount}`);
+        lines.push(`indrajala_security_findings_total{tool="owasp-zap",severity="${sev}"} ${dCount}`);
+      }
+    } catch { /* skip */ }
+
+    // ── Connectors ──
+    try {
+      const connectors = await listConnectors().catch(() => [] as { kind: string; status: string }[]);
+      const connByKind = new Map<string, number>();
+      for (const c of connectors) {
+        const k = (c as Record<string, unknown>).kind as string ?? "unknown";
+        connByKind.set(k, (connByKind.get(k) ?? 0) + 1);
+      }
+      g("indrajala_connectors_total", "Connected platform connectors by kind");
+      for (const [kind, count] of connByKind) {
+        lines.push(`indrajala_connectors_total{kind="${kind}"} ${count}`);
+      }
+    } catch { /* skip */ }
+
+    res.set("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
+    res.send(lines.join("\n") + "\n");
+  } catch (err) {
+    res.status(500).send(`# Error generating metrics: ${err instanceof Error ? err.message : String(err)}\n`);
+  }
+});
+
 api.get("/grafana/health", async (_req, res) => {
   try {
     const grafanaUrl = _grafanaConfig.url || "http://127.0.0.1:3000";
