@@ -43,6 +43,7 @@ import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import { useAgents, useCards, useModels, api } from "@/lib/api";
 import { OrchestratorFeed } from "@/components/aether/orchestrator-feed";
+import { NeuralLattice3D, type LatticeNode, type LatticeEdge } from "@/components/aether/neural-lattice-3d";
 import type { ConnectedAiProviderStatus } from "@/lib/api/schemas";
 
 /* ── Types ──────────────────────────────────────────────────────────── */
@@ -595,6 +596,9 @@ export default function ControlCenterPage() {
 
         {/* ── Autonomous Neural Orchestrator ─────────────────────────────── */}
         <OrchestratorFeed maxHeight="420px" showControls={true} />
+
+        {/* ── Quantum Neural Lattice ────────────────────────────────────── */}
+        <QuantumSentinelPanel agents={agents} cards={cards} />
 
       </div>
     </div>
