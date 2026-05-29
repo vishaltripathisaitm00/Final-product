@@ -75,6 +75,43 @@ interface ActionProposal {
   context?: string;
 }
 
+// Internal model ID → branded display label. Internal IDs never appear in the UI.
+const _MODEL_LABEL: Record<string, string> = {
+  "auto":                               "Dynamic Routing",
+  "gpt-4o":                             "Neural Synthesis · Pro",
+  "gpt-4o-mini":                        "Neural Core · Lite",
+  "o1-preview":                         "Neural Ultra · Reasoning",
+  "o1-mini":                            "Neural Ultra · Compact",
+  "claude-3-5-sonnet-latest":           "Neural Synthesis · Deep",
+  "claude-3-5-haiku-latest":            "Neural Core · Swift",
+  "claude-3-opus-20240229":             "Neural Ultra · Opus",
+  "gemini-1.5-pro":                     "Neural Synthesis · Vision",
+  "gemini-1.5-flash":                   "Neural Core · Flash",
+  "gemini-2.0-flash-exp":               "Neural Ultra · Multimodal",
+  "llama-3.3-70b-versatile":            "Neural Synthesis · Versatile",
+  "llama-3.1-70b-versatile":            "Neural Synthesis · Broad",
+  "llama3-70b-8192":                    "Neural Core · LPU",
+  "mixtral-8x7b-32768":                 "Neural Synthesis · Sparse MoE",
+  "gemma2-9b-it":                       "Neural Core · Balanced",
+  "llama-3.3-70b":                      "Neural Synthesis · WSC",
+  "llama3.1-70b":                       "Neural Synthesis · WSC II",
+  "llama3.1-8b":                        "Neural Core · Compact",
+  "Meta-Llama-3.1-405B-Instruct":       "Neural Ultra · 405B",
+  "Meta-Llama-3.1-70B-Instruct":        "Neural Synthesis · 70B",
+  "Meta-Llama-3.1-8B-Instruct":        "Neural Core · 8B",
+  "Meta-Llama-3.2-3B-Instruct":        "Neural Core · 3B",
+  "deepseek/deepseek-r1:free":          "Neural Ultra · Research",
+  "meta-llama/llama-3.3-70b-instruct:free": "Neural Synthesis · Open",
+  "google/gemini-2.0-flash-exp:free":   "Neural Core · Multimodal",
+  "mistralai/mistral-7b-instruct:free": "Neural Core · Efficient",
+  "llama3":                             "Neural Local · On-Device",
+  "neural-react":                       "Neural Engine · ReAct",
+  "neural-reason":                      "Neural Engine · Reason",
+  "neural-society":                     "Neural Engine · Swarm",
+  "neural-self-heal":                   "Neural Engine · SRE",
+};
+const _modelLabel = (id: string) => _MODEL_LABEL[id] ?? "Neural Engine";
+
 interface ChatMessage {
   id: string;
   role: "user" | "assistant";
@@ -86,7 +123,7 @@ interface ChatMessage {
   modelUsed?: string;
   toolCalls?: { name: string; args: string; result?: string }[];
   actionProposals?: ActionProposal[];
-  kbSources?: string[];  // document names used by RAG
+  kbSources?: string[];
 }
 
 interface KbDoc { id: string; name: string; chunk_count: number; embed_model: string; created_at: string }
