@@ -934,15 +934,19 @@ export async function testConnectedAiProvider(providerValue: string, phaseValue:
 
 export async function hostedAiStatus() {
   const providers = await listConnectedAiProviders();
+  const custom = await listCustomProviders();
   const ready = providers.filter((provider) => provider.enabled && provider.api_key_set);
+  const readyCustom = custom.filter((c) => c.enabled);
+  const totalReady = ready.length + readyCustom.length;
   return {
-    active: ready.length > 0,
-    provider_name: ready[0]?.label ?? "BrainCore",
-    tier: ready.length > 0 ? "hosted-fallback" : "local",
-    provider_count: ready.length,
-    available_providers: ["braincore", ...ready.map((provider) => provider.provider)],
+    active: totalReady > 0,
+    provider_name: ready[0]?.label ?? readyCustom[0]?.label ?? "BrainCore",
+    tier: totalReady > 0 ? "hosted-fallback" : "local",
+    provider_count: totalReady,
+    available_providers: ["braincore", ...ready.map((provider) => provider.provider), ...readyCustom.map((c) => `custom:${c.id}`)],
     hosted_providers: providers,
-    fallback_enabled: ready.length > 1,
+    custom_providers: custom,
+    fallback_enabled: totalReady > 1,
   };
 }
 
@@ -990,12 +994,194 @@ export async function askHostedAi(question: string, providerValue?: string, rout
       errors.push(err instanceof Error ? err.message : String(err));
     }
   }
+  // ── Custom providers fallback ─────────────────────────────────────────────
+  const customList = config.customProviders ?? [];
+  const preferredCustomId = providerValue?.startsWith("custom:") ? providerValue.slice(7) : null;
+  const orderedCustom = preferredCustomId
+    ? [...customList.filter((c) => c.id === preferredCustomId), ...customList.filter((c) => c.id !== preferredCustomId)]
+    : customList;
+  for (const cp of orderedCustom) {
+    if (!cp.enabled) continue;
+    try {
+      const result = await sendCustomProviderCompletion(
+        cp,
+        phase,
+        [
+          {
+            role: "system",
+            content: "You are Nārada, a state-of-the-art autonomous neural engine and operations/pair-programming oracle designed and developed entirely by Vishal Tripathi. You can answer any questions across all domains—whether it is general knowledge, programming, math, science, or enterprise-grade systems engineering. Analyze the user's intent and prefix your response with exactly one emotion tag: [EMOTION: warm], [EMOTION: cheerful], [EMOTION: empathetic], [EMOTION: serious], or [EMOTION: urgent]. CRITICAL FORMATTING RULES: Use headings (###), bullet points (-), bold (**key terms**), and code blocks (```) where appropriate. Keep a professional yet warm tone.",
+          },
+          { role: "user", content: finalUserContent },
+        ],
+        timeoutFor(phase),
+        maxTokensForHostedQuestion(compactQuestion, phase),
+      );
+      return {
+        answer: result.content,
+        provider: `custom:${cp.id}`,
+        label: cp.label,
+        model: result.model,
+        latency_ms: result.latencyMs,
+      };
+    } catch (err) {
+      errors.push(err instanceof Error ? err.message : String(err));
+    }
+  }
+
   if (process.env.AETHER_DEBUG_AI_ROUTING === "1" && errors.length > 0) console.warn("Hosted AI fallback exhausted:", errors.join("; "));
   return null;
 }
 
 export function validateAiEngineValues(provider: string, phase?: string): { provider: ProviderId; phase?: Phase } {
   return { provider: parseProvider(provider), phase: phase === undefined ? undefined : parsePhase(phase) };
+}
+
+// ─── Custom Provider CRUD ─────────────────────────────────────────────────────
+
+function customProviderStatus(cp: StoredCustomProvider): CustomProviderStatus {
+  return {
+    id: cp.id,
+    label: cp.label,
+    endpoint: cp.endpoint,
+    enabled: cp.enabled,
+    api_key_set: Boolean(cp.apiKey?.trim()),
+    masked_key: maskKey(cp.apiKey?.trim() ?? ""),
+    see_model: cp.models.see,
+    predict_model: cp.models.predict,
+    heal_model: cp.models.heal,
+  };
+}
+
+function validateCustomProviderId(id: string): string {
+  const clean = id.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "-").slice(0, 64);
+  if (!clean) throw new AiEngineRequestError(400, "Custom provider id must be non-empty.");
+  return clean;
+}
+
+async function sendCustomProviderCompletion(
+  cp: StoredCustomProvider,
+  phase: Phase,
+  messages: Array<{ role: "system" | "user"; content: string }>,
+  timeoutMs: number,
+  maxTokens: number,
+): Promise<{ content: string; latencyMs: number; model: string }> {
+  const model = cp.models[phase];
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const started = Date.now();
+  try {
+    const response = await fetch(cp.endpoint, {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        ...(cp.apiKey?.trim() ? { authorization: `Bearer ${cp.apiKey.trim()}` } : {}),
+        "content-type": "application/json",
+        accept: "application/json",
+      },
+      body: JSON.stringify({ model, messages, temperature: 0.1, max_tokens: maxTokens, stream: false }),
+    });
+    const raw = await response.text();
+    if (!response.ok) throw new Error(`${cp.label} HTTP ${response.status}: ${raw.slice(0, 400)}`);
+    const parsed = JSON.parse(raw) as { choices?: Array<{ message?: { content?: unknown } }> };
+    const val = parsed.choices?.[0]?.message?.content;
+    const content = typeof val === "string" && val.trim() ? val.trim() : undefined;
+    if (!content) throw new Error(`${cp.label} returned an empty completion`);
+    return { content, latencyMs: Date.now() - started, model };
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") throw new Error(`${cp.label} timed out after ${timeoutMs}ms`);
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function listCustomProviders(): Promise<CustomProviderStatus[]> {
+  const config = await readConfig();
+  return (config.customProviders ?? []).map(customProviderStatus);
+}
+
+export async function upsertCustomProvider(data: {
+  id: string;
+  label: string;
+  endpoint: string;
+  apiKey?: string;
+  model: string;
+}): Promise<CustomProviderStatus> {
+  const id = validateCustomProviderId(data.id);
+  const label = data.label.trim().slice(0, 80);
+  const endpoint = data.endpoint.trim();
+  if (!label) throw new AiEngineRequestError(400, "Custom provider label is required.");
+  if (!endpoint.startsWith("http")) throw new AiEngineRequestError(400, "Endpoint must be an http(s) URL.");
+  const model = data.model.trim().slice(0, 220);
+  if (!model) throw new AiEngineRequestError(400, "Model name is required.");
+
+  return updateConfig((config) => {
+    const existing = config.customProviders ?? [];
+    const idx = existing.findIndex((cp) => cp.id === id);
+    const entry: StoredCustomProvider = idx >= 0
+      ? {
+        ...existing[idx],
+        label,
+        endpoint,
+        ...(data.apiKey?.trim() ? { apiKey: data.apiKey.trim() } : {}),
+        models: { see: model, predict: model, heal: model },
+      }
+      : {
+        id,
+        label,
+        endpoint,
+        apiKey: data.apiKey?.trim() || undefined,
+        models: { see: model, predict: model, heal: model },
+        enabled: true,
+      };
+    const next: StoredAiConfig = {
+      ...config,
+      customProviders: idx >= 0 ? existing.map((cp, i) => (i === idx ? entry : cp)) : [...existing, entry],
+    };
+    return { next, value: customProviderStatus(entry) };
+  });
+}
+
+export async function setCustomProviderEnabled(id: string, enabled: boolean): Promise<CustomProviderStatus> {
+  const cleanId = validateCustomProviderId(id);
+  return updateConfig((config) => {
+    const existing = config.customProviders ?? [];
+    const idx = existing.findIndex((cp) => cp.id === cleanId);
+    if (idx < 0) throw new AiEngineRequestError(404, `Custom provider '${cleanId}' not found.`);
+    const entry = { ...existing[idx], enabled };
+    const next: StoredAiConfig = { ...config, customProviders: existing.map((cp, i) => (i === idx ? entry : cp)) };
+    return { next, value: customProviderStatus(entry) };
+  });
+}
+
+export async function deleteCustomProvider(id: string): Promise<void> {
+  const cleanId = validateCustomProviderId(id);
+  await updateConfig((config) => {
+    const existing = config.customProviders ?? [];
+    const next: StoredAiConfig = { ...config, customProviders: existing.filter((cp) => cp.id !== cleanId) };
+    return { next, value: undefined as void };
+  });
+}
+
+export async function testCustomProvider(id: string, phaseValue: string): Promise<{
+  id: string; label: string; phase: Phase; model: string; ok: boolean; latency_ms: number; response_preview: string;
+}> {
+  const cleanId = validateCustomProviderId(id);
+  const phase = parsePhase(phaseValue);
+  const config = await readConfig();
+  const cp = (config.customProviders ?? []).find((c) => c.id === cleanId);
+  if (!cp) throw new AiEngineRequestError(404, `Custom provider '${cleanId}' not found.`);
+  const result = await sendCustomProviderCompletion(
+    cp,
+    phase,
+    [
+      { role: "system", content: "Reply with a short health check for the Indrajala AI engine." },
+      { role: "user", content: `Test the ${phase.toUpperCase()} phase. Keep it under 20 words.` },
+    ],
+    10_000,
+    256,
+  );
+  return { id: cleanId, label: cp.label, phase, model: result.model, ok: true, latency_ms: result.latencyMs, response_preview: result.content.slice(0, 160) };
 }
 
 // ─── Agentic tool-use loop (Phase 1: read-only kubectl) ──────────────────────

@@ -126,6 +126,11 @@ import {
   setConnectedAiProviderModel,
   testConnectedAiProvider,
   getStoredProviderCredentials,
+  listCustomProviders,
+  upsertCustomProvider,
+  setCustomProviderEnabled,
+  deleteCustomProvider,
+  testCustomProvider,
 } from "../aiEngine.js";
 import { synthesizeVoice, ttsEngineStatus } from "../tts.js";
 import { webSearchTool } from "../webTools.js";
