@@ -120,7 +120,7 @@ function tfidfToVec(tf: Record<string, number>, dim: number): number[] {
     let h = 2166136261;
     for (let c = 0; c < tok.length; c++) h = ((h ^ tok.charCodeAt(c)) * 16777619) >>> 0;
     const idx = h % dim;
-    vec[idx] += freq * (1 + Math.log(1 + tok.length));
+    vec[idx] = (vec[idx] ?? 0) + freq * (1 + Math.log(1 + tok.length));
   }
   return l2norm(Array.from(vec));
 }
