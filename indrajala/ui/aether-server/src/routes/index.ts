@@ -144,6 +144,15 @@ import { webSearchTool } from "../webTools.js";
 import {
   ingestDocument, listDocuments, deleteDocument, kbStats, retrieveContext,
 } from "../knowledgeBase.js";
+import {
+  analyseIncidentQuantum,
+  quantumAnomalyScore,
+  classifyAnomaly,
+  amplitudeEncode,
+  groverSearch,
+  type IncidentFeatures,
+  type EntangledPair,
+} from "../quantumCognition.js";
 
 export const api = Router();
 
