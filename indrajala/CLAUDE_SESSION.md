@@ -95,12 +95,10 @@
 | # | Task | Details |
 |---|---|---|
 | 1 | **Auto-capability detection** | When a connector (GitHub, K8s, Prometheus, Jira) is added via `POST /devops/connectors`, auto-trigger relevant actions: GitHub → SAST scan, K8s → namespace discovery, Prometheus → import alerts. Hook goes in `routes/index.ts` at the connector POST handler. |
-| 2 | **Execution auto-retry** | When a sandbox command fails (exit_code != 0), auto-retry with fixes: `curl` redirect → add `-L`; SSL error → add `-k`; command not found → try alternative. Currently the BFF just reports failure. Fix in `routes/index.ts` around `executeSandboxCommand()` call (line ~2824). |
-| 3 | **Web search answer quality** | System prompt still tells AI to "always provide executable commands" — AI gives curl commands for info queries even when web search already answered it. Need two fixes: (a) update system prompt to say "when web search context provided, answer DIRECTLY, never suggest curl/wget for info retrieval"; (b) web search context injection is correct but AI ignores it due to system prompt priority. |
-| 4 | **Model routing bug** | `llama-3.3-70b-versatile` routes to Cerebras instead of Groq. In `routes/index.ts` line ~2913: `selectedModel.startsWith("llama-3.3")` → cerebras. Fix: check for `-versatile` suffix → groq first. |
-| 5 | **NeuralLattice 3D (R3F)** | Current implementation is SVG-based. Spec requires Three.js/R3F canvas. |
-| 6 | **BrainCore Python split** | `braincore/app/main.py` is 4,806 LOC monolith. Split into `routers/chat.py`, `routers/knowledge.py`, `routers/memory.py`, `routers/voice.py`, `routers/training.py`. |
-| 7 | **GraphRAG SurrealDB persistence** | `crates/knowledge-graph` has in-memory bitemporal store but no DB persistence. |
+| 2 | **NeuralLattice 3D (R3F)** | Current implementation is SVG-based. Spec requires Three.js/R3F canvas. |
+| 3 | **BrainCore Python split** | `braincore/app/main.py` is 4,806 LOC monolith. Split into `routers/chat.py`, `routers/knowledge.py`, `routers/memory.py`, `routers/voice.py`, `routers/training.py`. |
+| 4 | **GraphRAG SurrealDB persistence** | `crates/knowledge-graph` has in-memory bitemporal store but no DB persistence. |
+| 5 | **Quantum cognition in Sovereign Shell UI** | `quantumCognition.ts` + API endpoints exist (`POST /quantum/analyse-incident`, `POST /quantum/search`). Wire up to the Sentinel mode panel to show live quantum anomaly scores and entanglement graph for incidents. |
 
 ---
 
@@ -143,10 +141,12 @@
 | File | Purpose |
 |---|---|
 | `indrajala/start.sh` | Startup: Rust backend, BFF, UI, Grafana, Prometheus, SAST, DAST |
-| `ui/aether-server/src/routes/index.ts` | All BFF API routes (~4500 lines) |
+| `ui/aether-server/src/routes/index.ts` | All BFF API routes (~4900 lines) |
 | `ui/aether-server/src/aiEngine.ts` | AI provider logic, fallback, custom providers |
+| `ui/aether-server/src/knowledgeBase.ts` | Document RAG: chunk → embed → quantum-retrieve → inject |
+| `ui/aether-server/src/quantumCognition.ts` | Quantum algorithms: Grover, density matrix, VQE, Zeno, QEC, anomaly |
 | `ui/aether-server/src/securityScans.ts` | Semgrep + ZAP result readers and scan triggers |
-| `ui/aether/src/app/(dashboard)/narada/page.tsx` | Chat UI (Narada) |
+| `ui/aether/src/app/(dashboard)/narada/page.tsx` | Chat UI (Narada) — KB panel, teach button, citations |
 | `ui/aether/src/app/(dashboard)/settings/providers/page.tsx` | AI provider settings UI |
 | `ui/aether/src/app/(dashboard)/security-gates/page.tsx` | Security gates page |
 | `ui/aether/src/app/(dashboard)/pipelines/page.tsx` | CI/CD pipelines page |
