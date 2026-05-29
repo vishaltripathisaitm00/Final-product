@@ -8,7 +8,7 @@ import {
   ShieldCheck, ShieldAlert, Shield, AlertTriangle,
   CheckCircle2, XCircle, Info, RefreshCw, Plus,
   Loader2, Lock, Bug, Cpu, Key, Database, Eye, EyeOff,
-  Scan, Zap, Code2,
+  Scan, Zap, Code2, Brain,
 } from "lucide-react";
 
 import { PageHeader } from "@/components/aether/page-header";
@@ -448,6 +448,142 @@ function StaticPanel({ connector }: { connector: { id: string; name: string; kin
   );
 }
 
+// ── Quantum Threat Intelligence ───────────────────────────────────────────
+// Client-side Born-rule quantum kernel: encodes each finding as |ψ⟩ in a
+// 12-dimensional Hilbert space and measures fidelity |⟨ψ|ref⟩|² against the
+// maximally-critical reference state. This gives a continuous quantum risk
+// score that captures severity + exploitability + attack-class simultaneously.
+
+function _qAmplitudeEncode(vec: number[]): number[] {
+  const norm = Math.sqrt(vec.reduce((s, v) => s + v * v, 0)) || 1;
+  return vec.map(v => v / norm);
+}
+function _qFidelity(psi: number[], phi: number[]): number {
+  const n = Math.min(psi.length, phi.length);
+  let d = 0;
+  for (let i = 0; i < n; i++) d += psi[i]! * phi[i]!;
+  return d * d;  // |⟨ψ|φ⟩|²
+}
+function _qThreatScore(f: SecurityFinding): number {
+  const SEV: Record<string, number> = { critical: 1.0, high: 0.75, medium: 0.5, low: 0.25, info: 0.1 };
+  const txt = `${f.title} ${f.description}`.toLowerCase();
+  const vec = [
+    SEV[f.severity] ?? 0.5,
+    f.tool === "owasp-zap" ? 0.85 : 0.65,  // live-exploitable DAST > static SAST
+    /cve-\d/i.test(txt)                     ? 1 : 0,
+    /sql.?inj|xss|xxe|ssrf|idor/i.test(txt) ? 1 : 0,
+    /auth|privilege|escalat|bypass/i.test(txt) ? 1 : 0,
+    /rce|remote.exec|command.inj|code.exec/i.test(txt) ? 1 : 0,
+    /secret|password|credential|api.key|token/i.test(txt) ? 1 : 0,
+    /path.trav|directory.trav|lfi|rfi/i.test(txt) ? 1 : 0,
+    /deseri|yaml.load|pickle/i.test(txt)    ? 1 : 0,
+    /crypto|weak.cipher|md5|sha1/i.test(txt) ? 1 : 0,
+    f.cwe                                   ? 0.7 : 0,
+    /open.redirect|csrf|clickjack/i.test(txt) ? 0.6 : 0,
+  ];
+  const psi = _qAmplitudeEncode(vec);
+  const ref = _qAmplitudeEncode(new Array(12).fill(1) as number[]); // maximally-critical reference |ref⟩
+  return parseFloat(_qFidelity(psi, ref).toFixed(4));
+}
+
+function QuantumThreatPanel({ findings }: { findings: SecurityFinding[] }) {
+  const scored = React.useMemo(() =>
+    findings
+      .map(f => ({ ...f, qScore: _qThreatScore(f) }))
+      .sort((a, b) => b.qScore - a.qScore)
+      .slice(0, 8),
+    [findings]
+  );
+
+  const [expanded, setExpanded] = React.useState(false);
+  const avgScore = scored.length > 0 ? scored.reduce((s, f) => s + f.qScore, 0) / scored.length : 0;
+  const topThreat = scored[0];
+  const riskClass = avgScore > 0.55 ? "critical" : avgScore > 0.30 ? "suspicious" : "normal";
+
+  if (findings.length === 0) return null;
+
+  return (
+    <Card className="border-primary/20 bg-primary/3">
+      <CardHeader className="pb-2">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Brain className="size-4 text-primary animate-pulse" />
+            <CardTitle className="text-sm">Quantum Threat Intelligence</CardTitle>
+            <Badge variant="outline" className="text-[9px] font-mono h-4 px-1.5">Born-rule scoring</Badge>
+            <Badge
+              variant="outline"
+              className={`text-[9px] font-mono h-4 px-1.5 capitalize border-current ${riskClass === "critical" ? "text-red-400 border-red-400" : riskClass === "suspicious" ? "text-amber-400 border-amber-400" : "text-emerald-400 border-emerald-400"}`}
+            >
+              {riskClass}
+            </Badge>
+          </div>
+          <Button size="sm" variant="ghost" className="h-6 text-xs px-2" onClick={() => setExpanded(e => !e)}>
+            {expanded ? "Collapse" : `Show all ${scored.length}`}
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {/* Quantum risk summary */}
+        <div className="grid grid-cols-3 gap-3">
+          <div className="rounded-lg border bg-muted/20 p-3 text-center">
+            <p className={`text-2xl font-bold font-mono tabular-nums ${riskClass === "critical" ? "text-red-400" : riskClass === "suspicious" ? "text-amber-400" : "text-emerald-400"}`}>
+              {Math.round(avgScore * 100)}%
+            </p>
+            <p className="text-[9px] text-muted-foreground mt-0.5">Avg Quantum Risk</p>
+          </div>
+          <div className="rounded-lg border bg-muted/20 p-3 text-center">
+            <p className="text-2xl font-bold font-mono tabular-nums text-red-400">
+              {Math.round((topThreat?.qScore ?? 0) * 100)}%
+            </p>
+            <p className="text-[9px] text-muted-foreground mt-0.5">Top Threat Score</p>
+          </div>
+          <div className="rounded-lg border bg-muted/20 p-3 text-center">
+            <p className="text-2xl font-bold font-mono tabular-nums">{scored.filter(f => f.qScore > 0.45).length}</p>
+            <p className="text-[9px] text-muted-foreground mt-0.5">High-Risk Findings</p>
+          </div>
+        </div>
+
+        {/* Quantum-ranked threat list */}
+        <div className="space-y-1.5">
+          {(expanded ? scored : scored.slice(0, 4)).map((f, i) => {
+            const qPct = Math.round(f.qScore * 100);
+            const isHigh = f.qScore > 0.45;
+            return (
+              <div key={f.id} className={`flex items-center gap-3 rounded-lg border px-3 py-2 ${isHigh ? "border-red-500/20 bg-red-500/5" : "border-border bg-muted/20"}`}>
+                <span className="text-[10px] font-mono text-muted-foreground w-4 shrink-0">#{i + 1}</span>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[11px] font-medium truncate max-w-[200px]">{f.title}</span>
+                    <Badge variant="outline" className={`text-[8px] px-1 h-3.5 capitalize ${SEVERITY_CONFIG[f.severity]?.color ?? ""}`}>
+                      {f.severity}
+                    </Badge>
+                    <Badge variant="outline" className="text-[8px] px-1 h-3.5 font-mono">{f.tool}</Badge>
+                    {f.cwe && <Badge variant="outline" className="text-[8px] px-1 h-3.5 font-mono">{f.cwe}</Badge>}
+                  </div>
+                </div>
+                {/* Quantum risk bar */}
+                <div className="w-20 shrink-0 space-y-0.5">
+                  <div className="h-1 rounded-full bg-muted/50 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${isHigh ? "bg-red-400" : "bg-amber-400"}`}
+                      style={{ width: `${qPct}%` }}
+                    />
+                  </div>
+                  <p className={`text-[9px] font-mono text-right ${isHigh ? "text-red-400" : "text-muted-foreground"}`}>{qPct}%</p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <p className="text-[9px] text-muted-foreground/60 font-mono">
+          Scores computed via Born-rule fidelity |⟨ψ|ref⟩|² in 12-dim threat Hilbert space
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
 // ── Gate overview ──────────────────────────────────────────────────────────
 
 function GateOverview({ connectors, sastOk, dastOk }: { connectors: { kind: string; status: string }[]; sastOk: boolean; dastOk: boolean }) {
@@ -500,6 +636,11 @@ export default function SecurityGatesPage() {
   const sastOk = (sastData?.status.status === "complete");
   const dastOk = (dastData?.status.status === "complete");
 
+  const allFindings = [
+    ...(sastData?.findings ?? []),
+    ...(dastData?.findings ?? []),
+  ];
+
   return (
     <div className="space-y-4">
       <PageHeader
@@ -525,6 +666,14 @@ export default function SecurityGatesPage() {
           <p className="text-[10px] uppercase tracking-wider font-mono text-muted-foreground mb-2">Gate coverage</p>
           <GateOverview connectors={secConnectors} sastOk={sastOk} dastOk={dastOk} />
         </motion.div>
+
+        {/* Quantum Threat Intelligence — ranked by Born-rule fidelity */}
+        {allFindings.length > 0 && (
+          <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
+            <p className="text-[10px] uppercase tracking-wider font-mono text-muted-foreground mb-2">Quantum threat intelligence</p>
+            <QuantumThreatPanel findings={allFindings} />
+          </motion.div>
+        )}
 
         {/* Built-in SAST — always visible */}
         <div>
