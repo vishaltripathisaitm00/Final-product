@@ -118,6 +118,7 @@ import {
 import {
   hostedAiStatus,
   listConnectedAiProviders,
+  setConnectedAiProviderEnabled,
   setConnectedAiProviderKey,
   setConnectedAiProviderModel,
   testConnectedAiProvider,
@@ -1225,7 +1226,7 @@ const aiProviderTestBody = z.object({
   phase: z.enum(["see", "predict", "heal"]).default("see"),
 });
 const aiProviderModelBody = z.object({
-  provider: z.enum(["groq", "cerebras", "sambanova"]),
+  provider: z.enum(["groq", "cerebras", "sambanova", "openai", "anthropic", "google", "openrouter", "local"]),
   phase: z.enum(["see", "predict", "heal"]),
   model: z.string().max(220).default(""),
 });
@@ -1242,6 +1243,15 @@ api.post("/ai-engine/providers/:provider/key", requireApiPermission("settings_ma
   try {
     const body = aiProviderKeyBody.parse(req.body);
     res.json(await setConnectedAiProviderKey(routeProvider(req), body.api_key, body.enabled ?? true));
+  } catch (err) {
+    next(err);
+  }
+});
+
+api.patch("/ai-engine/providers/:provider/enabled", requireApiPermission("settings_manage"), async (req, res, next) => {
+  try {
+    const { enabled } = z.object({ enabled: z.boolean() }).parse(req.body);
+    res.json(await setConnectedAiProviderEnabled(routeProvider(req), enabled));
   } catch (err) {
     next(err);
   }

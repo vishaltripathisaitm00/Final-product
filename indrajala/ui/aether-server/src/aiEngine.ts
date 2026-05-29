@@ -820,6 +820,20 @@ export async function getStoredProviderCredentials(): Promise<{
   return { keys, enabled, models };
 }
 
+export async function setConnectedAiProviderEnabled(
+  providerValue: string,
+  enabled: boolean,
+): Promise<ConnectedAiProviderStatus> {
+  const provider = parseProvider(providerValue);
+  return updateConfig((config) => {
+    const providers = { ...(config.providers ?? {}) };
+    const current = providers[provider] ?? {};
+    providers[provider] = { ...current, enabled };
+    const next = { ...config, providers };
+    return { next, value: statusFor(next, provider) };
+  });
+}
+
 export async function setConnectedAiProviderKey(
   providerValue: string,
   apiKey: string,
