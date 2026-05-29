@@ -4537,10 +4537,10 @@ api.get("/metrics", async (_req, res) => {
       const providerStatuses = await listConnectedAiProviders().catch(() => []);
       g("indrajala_ai_provider_enabled", "Whether an AI provider is enabled and has a key (1=yes)");
       for (const p of providerStatuses) {
-        const isEnabled = p.enabled && !!p.has_key;
+        const isEnabled = p.enabled && !!p.api_key_set;
         lines.push(`indrajala_ai_provider_enabled{provider="${p.provider}"} ${isEnabled ? 1 : 0}`);
       }
-      const enabledCount = providerStatuses.filter((p) => p.enabled && p.has_key).length;
+      const enabledCount = providerStatuses.filter((p) => p.enabled && p.api_key_set).length;
       g("indrajala_ai_providers_enabled_total", "Total number of enabled AI providers with valid keys");
       lines.push(`indrajala_ai_providers_enabled_total ${enabledCount}`);
     } catch { /* skip */ }
