@@ -696,27 +696,27 @@ const GRAFANA_STRIP_HEADERS = new Set([
   "x-frame-options", "content-security-policy", "transfer-encoding",
   "connection", "keep-alive",
 ]);
-api.use("/grafana", async (req: Request, res: Response) => {
+const grafanaProxyHandler: RequestHandler = async (req, res) => {
   const base = (_grafanaConfig.url || "http://localhost:3000").replace(/\/$/, "");
-  const qs = Object.keys(req.query as Record<string, string>).length
+  const qs = Object.keys(req.query).length
     ? "?" + new URLSearchParams(req.query as Record<string, string>).toString()
     : "";
-  // req.path is relative to /api/v1/grafana — reconstruct full Grafana sub-path
   const target = `${base}/api/v1/grafana${req.path}${qs}`;
   try {
     const ctrl = new AbortController();
     const tid = setTimeout(() => ctrl.abort(), 20000);
+    const reqHeaders: Record<string, string> = {
+      "Accept": (req.headers["accept"] as string) || "*/*",
+      "Accept-Encoding": "identity",
+    };
+    if (req.headers["cookie"]) reqHeaders["Cookie"] = req.headers["cookie"] as string;
     const upstream = await fetch(target, {
       method: req.method,
       signal: ctrl.signal,
-      headers: {
-        "Accept": (req.headers["accept"] as string) || "*/*",
-        "Accept-Encoding": "identity",
-        ...(req.headers["cookie"] ? { "Cookie": req.headers["cookie"] as string } : {}),
-      },
-      ...(["GET", "HEAD"].includes(req.method.toUpperCase())
-        ? {}
-        : { body: JSON.stringify(req.body), headers: { "Content-Type": "application/json" } }),
+      headers: reqHeaders,
+      ...(!["GET", "HEAD"].includes(req.method.toUpperCase())
+        ? { body: JSON.stringify(req.body) }
+        : {}),
       redirect: "follow",
     });
     clearTimeout(tid);
@@ -729,7 +729,8 @@ api.use("/grafana", async (req: Request, res: Response) => {
     const msg = err instanceof Error ? err.message : String(err);
     res.status(502).json({ error: `Grafana proxy unavailable: ${msg}` });
   }
-});
+};
+api.use("/grafana", grafanaProxyHandler);
 
 api.post("/braincore/voice/synthesize", async (req, res) => {
   try {
