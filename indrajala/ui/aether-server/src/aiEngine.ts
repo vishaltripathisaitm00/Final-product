@@ -71,7 +71,7 @@ async function handleLiveWebSearchEgress(question: string, emit?: AgenticStreamE
   return { query: question, context: "" };
 }
 
-type ProviderId = "groq" | "cerebras" | "sambanova" | "local" | "openrouter";
+type ProviderId = "groq" | "cerebras" | "sambanova" | "local" | "openrouter" | "openai" | "anthropic" | "google";
 type Phase = "see" | "predict" | "heal";
 type ModelMap = Record<Phase, string>;
 type ModelOptionsMap = Record<Phase, string[]>;
@@ -226,14 +226,59 @@ const PROVIDERS: Record<ProviderId, ProviderDefinition> = {
       ],
     },
   },
+  openai: {
+    label: "OpenAI",
+    endpoint: "https://api.openai.com/v1/chat/completions",
+    envKey: "OPENAI_API_KEY",
+    defaults: {
+      see: "gpt-4o-mini",
+      predict: "gpt-4o",
+      heal: "gpt-4o",
+    },
+    modelOptions: {
+      see: ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini"],
+      predict: ["gpt-4o", "gpt-4o-mini", "gpt-4.1"],
+      heal: ["gpt-4o", "gpt-4.1", "gpt-4o-mini"],
+    },
+  },
+  anthropic: {
+    label: "Anthropic",
+    endpoint: "https://api.anthropic.com/v1/messages",
+    envKey: "ANTHROPIC_API_KEY",
+    defaults: {
+      see: "claude-haiku-4-5-20251001",
+      predict: "claude-sonnet-4-6",
+      heal: "claude-sonnet-4-6",
+    },
+    modelOptions: {
+      see: ["claude-haiku-4-5-20251001", "claude-sonnet-4-6", "claude-opus-4-7"],
+      predict: ["claude-sonnet-4-6", "claude-opus-4-7", "claude-haiku-4-5-20251001"],
+      heal: ["claude-sonnet-4-6", "claude-opus-4-7", "claude-haiku-4-5-20251001"],
+    },
+  },
+  google: {
+    label: "Google Gemini",
+    endpoint: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    envKey: "GOOGLE_API_KEY",
+    defaults: {
+      see: "gemini-2.0-flash",
+      predict: "gemini-2.5-pro",
+      heal: "gemini-2.5-pro",
+    },
+    modelOptions: {
+      see: ["gemini-2.0-flash", "gemini-2.5-flash", "gemini-2.5-pro"],
+      predict: ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.0-flash"],
+      heal: ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.0-flash"],
+    },
+  },
 };
 
-// Provider order: fastest-first so the first enabled key wins quickly.
-// Groq + Cerebras are sub-second; OpenRouter/local are last-resort fallbacks.
-const ORDER: ProviderId[] = ["groq", "cerebras", "sambanova", "openrouter", "local"];
-const QUICK_ORDER: ProviderId[] = ["groq", "cerebras", "sambanova", "openrouter", "local"];
-const REASONING_ORDER: ProviderId[] = ["cerebras", "groq", "sambanova", "openrouter", "local"];
-const HEAL_ORDER: ProviderId[] = ["cerebras", "groq", "sambanova", "openrouter", "local"];
+// Provider order: fastest-first. Groq + Cerebras sub-second; OpenAI/Anthropic/Google
+// premium-quality; OpenRouter/local are last-resort fallbacks.
+const ORDER: ProviderId[] = ["groq", "cerebras", "sambanova", "openai", "anthropic", "google", "openrouter", "local"];
+const QUICK_ORDER: ProviderId[] = ["groq", "cerebras", "sambanova", "openai", "google", "anthropic", "openrouter", "local"];
+const REASONING_ORDER: ProviderId[] = ["anthropic", "cerebras", "openai", "groq", "sambanova", "google", "openrouter", "local"];
+const HEAL_ORDER: ProviderId[] = ["anthropic", "cerebras", "openai", "groq", "sambanova", "google", "openrouter", "local"];
 const MODEL_REPLACEMENTS: Partial<Record<ProviderId, Record<string, string>>> = {
   groq: {
     "gemma2-9b-it": "llama-3.1-8b-instant",

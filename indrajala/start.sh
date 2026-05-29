@@ -814,6 +814,38 @@ start_grafana() {
       }' >/dev/null 2>&1 || true
 
     ok "Metrics Console provisioned — folder + backend datasource on :4317 ready"
+
+    # 5. Set home dashboard to "Indrajāla — Live Operations" for the org
+    #    so users never land on "Welcome to Grafana"
+    curl -sf -X PUT "$_prov_url/api/org/preferences" \
+      -H "Content-Type: application/json" \
+      -u "$_gauth" \
+      -d '{"homeDashboardUID":"indrajala-live","theme":"dark","timezone":"browser"}' \
+      >/dev/null 2>&1 || true
+
+    # 6. Set admin user preferences to the same home dashboard
+    curl -sf -X PUT "$_prov_url/api/user/preferences" \
+      -H "Content-Type: application/json" \
+      -u "$_gauth" \
+      -d '{"homeDashboardUID":"indrajala-live","theme":"dark","timezone":"browser"}' \
+      >/dev/null 2>&1 || true
+
+    # 7. Inject INDRAJĀLA brand CSS directly into Grafana's static HTML so it
+    #    applies whether accessed via BFF proxy or directly on port 3000.
+    #    We wait briefly for the plugin to be downloaded + Grafana to be fully ready.
+    local _css_src="$REPO_ROOT/observability/grafana/indrajala-brand.css"
+    if [ -f "$_css_src" ]; then
+      _docker cp "$_css_src" \
+        "$GRAFANA_CONTAINER:/usr/share/grafana/public/css/indrajala.css" >/dev/null 2>&1 || true
+      # Inject <link> into Grafana's main index.html (idempotent — checks before inserting)
+      _docker exec "$GRAFANA_CONTAINER" sh -c \
+        'grep -q "indrajala.css" /usr/share/grafana/public/views/index.html 2>/dev/null \
+         || sed -i "s|</head>|<link rel=\"stylesheet\" href=\"public/css/indrajala.css\" />\n</head>|" \
+              /usr/share/grafana/public/views/index.html' >/dev/null 2>&1 || true
+      ok "  ▸ Brand CSS injected into Grafana static files"
+    fi
+
+    ok "Grafana fully provisioned — dashboards, datasource, brand, home → :$GRAFANA_PORT"
   fi
   record_port grafana "$GRAFANA_PORT"
 }
