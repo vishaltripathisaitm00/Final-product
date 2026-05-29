@@ -3250,7 +3250,7 @@ api.post("/ai/chat-stream", async (req, res, next) => {
         const openCards = allCards.filter(c => c.status !== "resolved" && c.status !== "closed");
         const critCards = openCards.filter(c => c.severity === "critical" || c.severity === "high");
         const topTitle = critCards[0]?.title ?? openCards[0]?.title;
-        const activeAgents = agentControls.filter(a => a.enabled);
+        const activeAgents = agentControls.filter(a => a.status === "online" || a.status === "guarded");
         return [
           `Open incidents: ${openCards.length} (${critCards.length} critical/high)`,
           `Agents: ${activeAgents.length}/${agentControls.length} active`,
