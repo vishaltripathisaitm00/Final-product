@@ -2942,6 +2942,8 @@ api.post("/ai/chat-stream", async (req, res, next) => {
         preferredProvider = "google";
       } else if (selectedModel.startsWith("Meta-Llama-")) {
         preferredProvider = "sambanova";
+      } else if (selectedModel.includes("-versatile") || selectedModel.includes("llama3-") || selectedModel.includes("mixtral-") || selectedModel.includes("gemma2-")) {
+        preferredProvider = "groq";
       } else if (selectedModel.startsWith("llama-3.3") || /^llama3\.\d/.test(selectedModel)) {
         preferredProvider = "cerebras";
       } else if (selectedModel.includes("llama") || selectedModel.includes("mixtral") || selectedModel.includes("gemma")) {
