@@ -1,0 +1,45 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  scrape_timeout: 10s
+  external_labels:
+    cluster: 'indrajala'
+    environment: 'production'
+
+# ── Alerting (optional: wire to Alertmanager when added) ──────────────────────
+# alerting:
+#   alertmanagers:
+#     - static_configs:
+#         - targets: ['host.docker.internal:9093']
+
+# ── Scrape targets ────────────────────────────────────────────────────────────
+scrape_configs:
+
+  # Prometheus itself
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # INDRAJĀLA BFF (Express/TypeScript on port 4317)
+  # Exposes all operational metrics: cards, agents, AI providers, security findings
+  - job_name: indrajala-bff
+    static_configs:
+      - targets: ['host.docker.internal:4317']
+    metrics_path: /api/v1/metrics
+    scrape_interval: 10s
+
+  # INDRAJĀLA Rust backend (port 8443, TLS)
+  - job_name: indrajala-backend
+    static_configs:
+      - targets: ['host.docker.internal:8443']
+    metrics_path: /api/v1/metrics
+    scheme: https
+    tls_config:
+      insecure_skip_verify: true
+    scrape_interval: 15s
+
+  # Node Exporter — host system metrics (CPU, RAM, disk, network)
+  - job_name: node
+    static_configs:
+      - targets: ['host.docker.internal:9100']
+    scrape_interval: 15s

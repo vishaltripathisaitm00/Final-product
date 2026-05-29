@@ -881,6 +881,93 @@ else
   start_grafana || true
 fi
 
+# ─── Built-in Observability: Prometheus + Node Exporter ───────────────────────
+# prom/prometheus (Apache 2.0) — embedded metrics backend.  Scrapes the BFF,
+# Rust backend, and host node-exporter on a 15s interval. Grafana's Prometheus
+# datasource points here so all dashboards have live data without any manual
+# connector setup.
+#   Skip: INDRAJALA_SKIP_PROMETHEUS=1
+PROMETHEUS_CONTAINER="indrajala-prometheus"
+NODEEXP_CONTAINER="indrajala-node-exporter"
+PROM_PORT=9090
+NODEEXP_PORT=9100
+PROM_CONFIG="$REPO_ROOT/observability/prometheus/prometheus.yml"
+
+start_prometheus() {
+  if [ "${INDRAJALA_SKIP_PROMETHEUS:-0}" = "1" ]; then
+    warn "Prometheus skipped (INDRAJALA_SKIP_PROMETHEUS=1)"; return 0
+  fi
+  if ! command -v docker >/dev/null 2>&1; then
+    warn "Prometheus skipped — docker not on PATH"; return 0
+  fi
+  local _pdocker="docker"
+  docker info >/dev/null 2>&1 || { sudo -n docker info >/dev/null 2>&1 && _pdocker="sudo -n docker"; } || true
+
+  # Stop stale containers
+  $_pdocker rm -f "$PROMETHEUS_CONTAINER" "$NODEEXP_CONTAINER" >/dev/null 2>&1 || true
+
+  local HOST_ARGS=()
+  if [ "$(uname -s)" = "Linux" ]; then
+    HOST_ARGS+=( --add-host=host.docker.internal:host-gateway )
+  fi
+
+  # Pull quietly
+  step "  Pulling Prometheus image…"
+  $_pdocker pull prom/prometheus:latest >/dev/null 2>&1 || true
+  step "  Pulling Node Exporter image…"
+  $_pdocker pull prom/node-exporter:latest >/dev/null 2>&1 || true
+
+  # ── Node Exporter (host system metrics: CPU / RAM / disk / net) ──
+  if ! $_pdocker run -d --rm \
+      --name "$NODEEXP_CONTAINER" \
+      --pid=host \
+      --net=host \
+      -v /:/host:ro,rslave \
+      prom/node-exporter:latest \
+      --path.rootfs=/host \
+      >/dev/null 2>&1; then
+    # Fallback: without --net=host (e.g. macOS Docker Desktop)
+    $_pdocker run -d --rm \
+      --name "$NODEEXP_CONTAINER" \
+      -p "${NODEEXP_PORT}:9100" \
+      "${HOST_ARGS[@]}" \
+      prom/node-exporter:latest >/dev/null 2>&1 || warn "Node Exporter failed to start"
+  fi
+
+  # ── Prometheus ──
+  if ! $_pdocker run -d --rm \
+      --name "$PROMETHEUS_CONTAINER" \
+      -p "${PROM_PORT}:9090" \
+      "${HOST_ARGS[@]}" \
+      -v "${PROM_CONFIG}:/etc/prometheus/prometheus.yml:ro" \
+      prom/prometheus:latest \
+      --config.file=/etc/prometheus/prometheus.yml \
+      --storage.tsdb.retention.time=30d \
+      --web.enable-lifecycle \
+      --web.console.libraries=/usr/share/prometheus/console_libraries \
+      --web.console.templates=/usr/share/prometheus/consoles \
+      >/dev/null 2>&1; then
+    warn "Prometheus failed to start — see docker logs $PROMETHEUS_CONTAINER"
+    return 1
+  fi
+
+  # Wait up to 15s for Prometheus to be ready
+  local ready=0
+  for _ in $(seq 1 15); do
+    if curl -sf --max-time 2 "http://127.0.0.1:${PROM_PORT}/-/ready" >/dev/null 2>&1; then
+      ready=1; break
+    fi
+    sleep 1
+  done
+  if [ "$ready" -eq 1 ]; then
+    ok "Prometheus ready on http://127.0.0.1:${PROM_PORT} — scraping BFF + backend + node"
+  else
+    warn "Prometheus started but health check timed out — it will catch up shortly"
+  fi
+}
+
+start_prometheus || true
+
 # ─── Built-in SAST: Semgrep ────────────────────────────────────────────────
 # Semgrep is a production-grade open-source static analysis engine used by
 # major security teams (Semgrep OSS — Apache 2.0). It scans the BFF source
