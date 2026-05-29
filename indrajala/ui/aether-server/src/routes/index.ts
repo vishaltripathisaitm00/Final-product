@@ -1492,16 +1492,31 @@ function _makePlatformMeta(type: string) {
     aks:        { status: "healthy", tags: ["aks", "azure", "kubernetes", "connected"] },
     gke:        { status: "healthy", tags: ["gke", "gcp", "kubernetes", "connected"] },
     openshift:  { status: "healthy", tags: ["openshift", "okd", "connected"] },
-    argocd:     { status: "healthy", tags: ["argocd", "gitops", "connected"] },
-    grafana:    { status: "healthy", tags: ["grafana", "observability", "connected"] },
-    prometheus: { status: "healthy", tags: ["prometheus", "metrics", "connected"] },
-    jenkins:    { status: "healthy", tags: ["jenkins", "ci", "connected"] },
-    gitlab:     { status: "healthy", tags: ["gitlab", "scm", "connected"] },
-    github:     { status: "healthy", tags: ["github", "scm", "connected"] },
-    datadog:    { status: "healthy", tags: ["datadog", "observability", "connected"] },
-    pagerduty:  { status: "healthy", tags: ["pagerduty", "alerting", "connected"] },
-    slack:      { status: "healthy", tags: ["slack", "notifications", "connected"] },
-    jira:       { status: "healthy", tags: ["jira", "ticketing", "connected"] },
+    argocd:           { status: "healthy", tags: ["argocd", "gitops", "devops", "connected"] },
+    flux:             { status: "healthy", tags: ["flux", "gitops", "devops", "connected"] },
+    grafana:          { status: "healthy", tags: ["grafana", "observability", "connected"] },
+    prometheus:       { status: "healthy", tags: ["prometheus", "metrics", "connected"] },
+    jenkins:          { status: "healthy", tags: ["jenkins", "ci", "devops", "connected"] },
+    gitlab:           { status: "healthy", tags: ["gitlab", "scm", "ci", "devops", "connected"] },
+    github:           { status: "healthy", tags: ["github", "scm", "ci", "devops", "connected"] },
+    circleci:         { status: "healthy", tags: ["circleci", "ci", "devops", "connected"] },
+    tekton:           { status: "healthy", tags: ["tekton", "ci", "kubernetes", "devops", "connected"] },
+    spinnaker:        { status: "healthy", tags: ["spinnaker", "cd", "devops", "connected"] },
+    "azure-devops":   { status: "healthy", tags: ["azure-devops", "cicd", "devops", "connected"] },
+    "aws-codepipeline": { status: "healthy", tags: ["aws", "codepipeline", "cicd", "devops", "connected"] },
+    "gcp-cloudbuild": { status: "healthy", tags: ["gcp", "cloudbuild", "cicd", "devops", "connected"] },
+    drone:            { status: "healthy", tags: ["drone", "ci", "devops", "connected"] },
+    sonarqube:        { status: "healthy", tags: ["sonarqube", "security", "quality", "connected"] },
+    trivy:            { status: "healthy", tags: ["trivy", "security", "scanner", "connected"] },
+    harbor:           { status: "healthy", tags: ["harbor", "registry", "security", "connected"] },
+    vault:            { status: "healthy", tags: ["vault", "secrets", "security", "connected"] },
+    backstage:        { status: "healthy", tags: ["backstage", "portal", "devops", "connected"] },
+    crossplane:       { status: "healthy", tags: ["crossplane", "iac", "devops", "connected"] },
+    dagger:           { status: "healthy", tags: ["dagger", "ci", "devops", "connected"] },
+    datadog:          { status: "healthy", tags: ["datadog", "observability", "connected"] },
+    pagerduty:        { status: "healthy", tags: ["pagerduty", "alerting", "connected"] },
+    slack:            { status: "healthy", tags: ["slack", "notifications", "connected"] },
+    jira:             { status: "healthy", tags: ["jira", "ticketing", "connected"] },
   };
   return labels[type] ?? { status: "healthy", tags: [type, "connected"] };
 }
@@ -4023,7 +4038,12 @@ api.post("/grafana/provision/init", async (_req, res, next) => {
 // ══════════════════════════════════════════════════════════════════════════════
 
 const devopsConnectorBody = z.object({
-  kind: z.enum(["argocd", "flux", "jenkins", "gitlab", "github", "circleci", "tekton", "spinnaker", "sonarqube", "trivy", "harbor", "vault"]),
+  kind: z.enum([
+    "argocd", "flux", "jenkins", "gitlab", "github", "circleci",
+    "tekton", "spinnaker", "azure-devops", "aws-codepipeline", "gcp-cloudbuild",
+    "drone", "dagger", "crossplane", "backstage",
+    "sonarqube", "trivy", "harbor", "vault",
+  ]),
   name: z.string().min(1).max(120),
   url:  z.string().url(),
   token:    z.string().optional(),
@@ -4031,7 +4051,7 @@ const devopsConnectorBody = z.object({
   password: z.string().optional(),
 });
 
-api.get("/devops/connectors", (_req, res) => {
+api.get("/devops/connectors", requireApiPermission("platforms_view"), (_req, res) => {
   const list = listConnectors_devops().map((c) => ({
     ...c,
     token: c.token ? "***" : undefined,
@@ -4040,7 +4060,7 @@ api.get("/devops/connectors", (_req, res) => {
   res.json({ connectors: list });
 });
 
-api.post("/devops/connectors", async (req, res, next) => {
+api.post("/devops/connectors", requireApiPermission("platforms_manage"), async (req, res, next) => {
   try {
     const body = devopsConnectorBody.parse(req.body);
     const connector = registerConnector(body.kind as DevOpsKind, body.name, body.url, {
@@ -4067,19 +4087,19 @@ api.get("/devops/connectors/:id", (req, res) => {
   res.json({ ...c, token: c.token ? "***" : undefined, password: c.password ? "***" : undefined });
 });
 
-api.delete("/devops/connectors/:id", (req, res) => {
+api.delete("/devops/connectors/:id", requireApiPermission("platforms_manage"), (req, res) => {
   const ok = removeConnector(req.params.id ?? "");
   res.json({ ok });
 });
 
-api.post("/devops/connectors/:id/health", async (req, res, next) => {
+api.post("/devops/connectors/:id/health", requireApiPermission("platforms_view"), async (req, res, next) => {
   try {
     const c = await healthCheckConnector(req.params.id ?? "");
     res.json({ ...c, token: c.token ? "***" : undefined, password: c.password ? "***" : undefined });
   } catch (err) { next(err); }
 });
 
-api.post("/devops/connectors/:id/action", async (req, res, next) => {
+api.post("/devops/connectors/:id/action", requireApiPermission("platforms_manage"), async (req, res, next) => {
   try {
     const { action, params } = z.object({
       action: z.string().min(1),

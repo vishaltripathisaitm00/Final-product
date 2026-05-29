@@ -3,18 +3,25 @@
    The store is in-memory; credentials are never persisted to disk. */
 
 export type DevOpsKind =
-  | "argocd"       // GitOps CD
-  | "flux"         // GitOps CD (Flux v2)
-  | "jenkins"      // CI
-  | "gitlab"       // SCM + CI
-  | "github"       // SCM + GitHub Actions
-  | "circleci"     // CI
-  | "tekton"       // Cloud-native CI
-  | "spinnaker"    // Multi-cloud CD
-  | "sonarqube"    // Code quality
-  | "trivy"        // CVE scanner
-  | "harbor"       // Container registry
-  | "vault";       // Secrets management
+  | "argocd"           // GitOps CD
+  | "flux"             // GitOps CD (Flux v2)
+  | "jenkins"          // CI
+  | "gitlab"           // SCM + CI
+  | "github"           // SCM + GitHub Actions
+  | "circleci"         // CI
+  | "tekton"           // Cloud-native CI
+  | "spinnaker"        // Multi-cloud CD
+  | "azure-devops"     // Azure Pipelines + Boards + Repos
+  | "aws-codepipeline" // AWS CodePipeline + CodeBuild
+  | "gcp-cloudbuild"   // Google Cloud Build
+  | "drone"            // Drone CI
+  | "dagger"           // Dagger pipelines
+  | "crossplane"       // Universal control plane
+  | "backstage"        // Developer portal
+  | "sonarqube"        // Code quality
+  | "trivy"            // CVE scanner
+  | "harbor"           // Container registry
+  | "vault";           // Secrets management
 
 export interface DevOpsConnector {
   id: string;
