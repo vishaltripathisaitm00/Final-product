@@ -135,7 +135,7 @@ function EventRow({ event, isNew }: { event: OrchestratorEvent; isNew: boolean }
         <p className="text-xs mt-0.5 font-mono leading-snug text-foreground/80 break-words">
           {event.message}
         </p>
-        {event.data?.output && (
+        {event.data?.output != null && (
           <p className="text-[10px] font-mono text-muted-foreground mt-0.5 bg-muted/30 px-2 py-1 rounded truncate">
             {String(event.data.output).slice(0, 120)}
           </p>
