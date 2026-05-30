@@ -653,9 +653,21 @@ export default function NaradaPage() {
       persist(updated);
     };
 
+    const appendImages = (urls: string[]) => {
+      updated = updated.map((c) =>
+        c.id !== conv!.id ? c : {
+          ...c,
+          messages: c.messages.map((m) =>
+            m.id === aiMsg.id ? { ...m, imageUrls: [...(m.imageUrls ?? []), ...urls] } : m
+          ),
+        }
+      );
+      persist(updated);
+    };
+
     const bffSuccess = await executeChatRequest(
       text, appendToken, appendReasoning, appendReasoningChunk,
-      setMeta, setWebSources, appendActionProposals, setKbSourcesOnMsg, setSuggestions
+      setMeta, setWebSources, appendActionProposals, setKbSourcesOnMsg, setSuggestions, appendImages
     );
 
     if (bffSuccess) {
@@ -1494,6 +1506,46 @@ const Message = React.memo(function Message({
           </div>
         ) : null}
 
+        {/* Generated images */}
+        {(message.imageUrls ?? []).length > 0 && (
+          <div className="space-y-3 mt-1">
+            {(message.imageUrls ?? []).map((url, i) => (
+              <motion.div
+                key={i}
+                initial={{ opacity: 0, scale: 0.97 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                className="rounded-2xl overflow-hidden border border-primary/25 bg-card/60 backdrop-blur-sm max-w-lg shadow-lg"
+              >
+                <div className="relative group/img">
+                  <img
+                    src={url}
+                    alt="AI-generated image"
+                    className="w-full object-cover block"
+                    loading="lazy"
+                    onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover/img:opacity-100 transition-opacity flex items-end justify-end p-3">
+                    <a
+                      href={url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white/20 backdrop-blur-md border border-white/30 px-3 py-1.5 text-[11px] text-white font-medium hover:bg-white/30 transition-colors"
+                    >
+                      <Wand2 className="size-3" />
+                      View full
+                    </a>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 px-3 py-2 border-t border-primary/10">
+                  <Wand2 className="size-3 text-primary/50" />
+                  <span className="text-[10px] text-muted-foreground font-mono flex-1">AI generated image</span>
+                </div>
+              </motion.div>
+            ))}
+          </div>
+        )}
+
         {/* Agentic action proposals */}
         {(message.actionProposals ?? []).length > 0 && (
           <div className="space-y-2 mt-1">
@@ -1577,6 +1629,7 @@ const Message = React.memo(function Message({
   prev.message.reasoning === next.message.reasoning &&
   prev.message.kbSources === next.message.kbSources &&
   prev.message.suggestions === next.message.suggestions &&
+  prev.message.imageUrls === next.message.imageUrls &&
   prev.showSuggestions === next.showSuggestions &&
   prev.onRegenerate === next.onRegenerate
 );
