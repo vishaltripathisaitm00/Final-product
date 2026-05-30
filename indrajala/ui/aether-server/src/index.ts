@@ -11,7 +11,7 @@ async function main() {
 
   const app = createAetherApp();
 
-  app.listen(env.port, () => {
+  const server = app.listen(env.port, () => {
     logger.info(`AETHER server listening on http://127.0.0.1:${env.port}`);
   });
 
@@ -36,6 +36,20 @@ async function main() {
   setInterval(() => {
     void syncClusterPanels().catch(() => { /* best-effort */ });
   }, 5 * 60_000).unref();
+
+  // Graceful shutdown — close HTTP server, then exit. Lets in-flight requests
+  // drain before the process dies, and ensures OS releases FDs cleanly.
+  const shutdown = (signal: string) => {
+    logger.info(`Received ${signal} — shutting down gracefully`);
+    server.close(() => {
+      logger.info("HTTP server closed — bye");
+      process.exit(0);
+    });
+    // Force-exit after 10s if connections are still draining
+    setTimeout(() => { process.exit(0); }, 10_000).unref();
+  };
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT",  () => shutdown("SIGINT"));
 }
 
 main().catch((err) => {
