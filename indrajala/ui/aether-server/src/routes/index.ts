@@ -5762,6 +5762,51 @@ api.post("/ai/integrations/tools/:name/execute", requireApiPermission("settings_
   } catch (err) { next(err); }
 });
 
+// ════════════════════════════════════════════════════════════════════════════
+//  NEURAL ENGINE ROUTES
+// ════════════════════════════════════════════════════════════════════════════
+
+/** Dedicated neural engine SSE stream — no external AI model required */
+api.post("/ai/neural-stream", async (req, res, next) => {
+  try {
+    const body = z.object({
+      prompt: z.string().min(1).max(32_000),
+      conversationHistory: z.array(z.object({
+        role: z.enum(["user", "assistant"]),
+        content: z.string().max(8_000),
+      })).max(20).optional(),
+      sessionId: z.string().max(128).optional(),
+    }).parse(req.body);
+
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    res.flushHeaders();
+
+    const events = processNeural({
+      query: body.prompt,
+      history: body.conversationHistory ?? [],
+      sessionId: body.sessionId,
+    });
+
+    for await (const ev of events) {
+      res.write(`data: ${JSON.stringify(ev)}\n\n`);
+      if (res.flush) res.flush();
+    }
+    res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
+    res.end();
+  } catch (err) { next(err); }
+});
+
+/** Pre-flight: what will the neural engine do for this query? */
+api.post("/ai/neural-assess", async (req, res, next) => {
+  try {
+    const { prompt } = z.object({ prompt: z.string().min(1).max(4_000) }).parse(req.body);
+    const assessment = assessCapability(prompt);
+    res.json(assessment);
+  } catch (err) { next(err); }
+});
+
 api.get("/grafana/health", async (_req, res) => {
   try {
     const grafanaUrl = _grafanaConfig.url || "http://127.0.0.1:3000";

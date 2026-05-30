@@ -958,79 +958,54 @@ async function* _process(input: CognitionInput): AsyncGenerator<NeuralEvent> {
 
   yield { type: "reasoning", token: `Plan: ${tasks.length} tasks to execute\n` };
 
-  // ── PHASE 5: Execution ────────────────────────────────────────────────────
+  // ── PHASE 5: Execution — sequential per batch, yields inside the generator ──
   const toolResults: Array<{ task: Task; data: unknown }> = [];
-  const MAX_PARALLEL = 3;
+  const BATCH_SIZE = 3;
 
-  // Execute in batches, respecting dependencies
   const pending = [...tasks];
   while (pending.length > 0) {
-    const batch = pending.splice(0, MAX_PARALLEL);
+    const batch = pending.splice(0, BATCH_SIZE);
 
-    const execPromises = batch.map(async (task) => {
+    for (const task of batch) {
       task.status = "running";
-      yield { type: "neural_task_start" as const, id: task.id, description: task.description, tool: task.tool };
+      yield { type: "neural_task_start", id: task.id, description: task.description, tool: task.tool } as NeuralEvent;
+      stepCount++;
 
-      if (!task.tool) {
-        task.status = "done";
-        return;
-      }
+      if (!task.tool) { task.status = "done"; continue; }
 
       try {
-        let data: unknown;
-
         if (task.tool === "__kb_retrieve__") {
-          data = { context: kbContext, ok: true };
           task.status = "done";
           task.confidence = kbContext ? 0.85 : 0.1;
-          toolResults.push({ task, data });
-          return;
+          toolResults.push({ task, data: { context: kbContext, ok: true } });
+          yield { type: "neural_task_done", id: task.id, summary: "KB context loaded", confidence: task.confidence } as NeuralEvent;
+          stepCount++;
+          continue;
         }
 
         const result = await executeAgenticTool(task.tool, task.toolArgs ?? {});
-        data = result.ok ? result.data : null;
+        const data = result.ok ? result.data : null;
         task.status = result.ok ? "done" : "failed";
         task.confidence = result.ok ? 0.90 : 0.0;
+
         if (result.ok && data != null) {
           toolResults.push({ task, data });
           toolsUsed++;
           wm.add(`tool_result_${task.tool}`, 0.95, "tool", data);
         }
 
-        const summary = result.ok
-          ? `${task.tool}: success`
-          : `${task.tool}: ${result.error?.slice(0, 60) ?? "failed"}`;
-
-        yield {
-          type: result.ok ? ("neural_task_done" as const) : ("neural_task_fail" as const),
-          id: task.id,
-          ...(result.ok ? { summary, confidence: task.confidence } : { error: result.error ?? "Unknown error", replanning: false }),
-        };
-
-        // Emit tool_call SSE for UI rendering
-        if (result.ok && data != null && task.tool !== "__kb_retrieve__") {
-          yield {
-            type: "tool_call" as const,
-            name: task.tool,
-            args: JSON.stringify(task.toolArgs ?? {}),
-            result: data,
-          };
+        if (result.ok) {
+          yield { type: "neural_task_done", id: task.id, summary: `${task.tool}: completed`, confidence: task.confidence ?? 0.9 } as NeuralEvent;
+          if (data != null) {
+            yield { type: "tool_call", name: task.tool, args: JSON.stringify(task.toolArgs ?? {}), result: data } as NeuralEvent;
+          }
+        } else {
+          yield { type: "neural_task_fail", id: task.id, error: result.error ?? "failed", replanning: false } as NeuralEvent;
         }
+        stepCount++;
       } catch (e) {
         task.status = "failed";
-        yield {
-          type: "neural_task_fail" as const,
-          id: task.id,
-          error: e instanceof Error ? e.message : String(e),
-          replanning: false,
-        };
-      }
-    });
-
-    // Drain all generators from batch sequentially (they're already async)
-    for (const genFn of execPromises) {
-      for await (const ev of genFn) {
-        yield ev as NeuralEvent;
+        yield { type: "neural_task_fail", id: task.id, error: e instanceof Error ? e.message : String(e), replanning: false } as NeuralEvent;
         stepCount++;
       }
     }
