@@ -54,6 +54,16 @@ import {
   Layers,
   Zap,
   Check,
+  Calculator,
+  Languages,
+  Bug,
+  ListChecks,
+  Link2,
+  GitBranch,
+  Lightbulb,
+  FileSearch,
+  ExternalLink,
+  Hash,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -122,12 +132,20 @@ const _modelLabel = (id: string) => _MODEL_LABEL[id] ?? "Neural Engine";
 
 // Slash commands available in the composer
 const SLASH_COMMANDS = [
-  { cmd: "/deep",    label: "Deep Research",     desc: "Multi-angle web research + structured report", icon: Microscope,  accent: "var(--chart-2)" },
-  { cmd: "/search",  label: "Web Search",        desc: "Targeted live web search for any topic",       icon: Globe,       accent: "var(--chart-1)" },
-  { cmd: "/imagine", label: "Generate Image",    desc: "AI image generation — any scene, 3D, art",     icon: Wand2,       accent: "var(--chart-3)" },
-  { cmd: "/analyze", label: "Analyze",           desc: "Structured analysis with strengths & risks",   icon: BarChart2,   accent: "var(--chart-3)" },
-  { cmd: "/code",    label: "Generate Code",     desc: "Production-quality code for any task",         icon: Code2,       accent: "var(--chart-5)" },
-  { cmd: "/compare", label: "Compare",           desc: "Side-by-side comparison table",                icon: Layers,      accent: "var(--chart-4)" },
+  { cmd: "/deep",      label: "Deep Research",     desc: "Multi-angle web research + structured report",      icon: Microscope,  accent: "var(--chart-2)" },
+  { cmd: "/search",    label: "Web Search",        desc: "Targeted live web search for any topic",            icon: Globe,       accent: "var(--chart-1)" },
+  { cmd: "/imagine",   label: "Generate Image",    desc: "AI image generation — any scene, 3D, art",          icon: Wand2,       accent: "var(--chart-3)" },
+  { cmd: "/explain",   label: "Explain",           desc: "3-level explanation: simple → expert",              icon: Lightbulb,   accent: "var(--chart-1)" },
+  { cmd: "/analyze",   label: "Analyze",           desc: "Structured analysis with strengths & risks",        icon: BarChart2,   accent: "var(--chart-3)" },
+  { cmd: "/code",      label: "Generate Code",     desc: "Production-quality code for any task",              icon: Code2,       accent: "var(--chart-5)" },
+  { cmd: "/debug",     label: "Debug",             desc: "Root-cause analysis + fix for any code or error",   icon: Bug,         accent: "var(--destructive)" },
+  { cmd: "/plan",      label: "Action Plan",       desc: "Multi-phase plan with rollback and risk analysis",  icon: ListChecks,  accent: "var(--chart-4)" },
+  { cmd: "/math",      label: "Solve Math",        desc: "Step-by-step math solver with verification",        icon: Calculator,  accent: "var(--chart-2)" },
+  { cmd: "/translate", label: "Translate",         desc: "Translate to any language with cultural notes",     icon: Languages,   accent: "var(--chart-3)" },
+  { cmd: "/summarize", label: "Summarize",         desc: "Condense any text into key points",                 icon: FileSearch,  accent: "var(--chart-5)" },
+  { cmd: "/diagram",   label: "Diagram",           desc: "Generate Mermaid diagrams — flow, sequence, ER",    icon: GitBranch,   accent: "var(--chart-1)" },
+  { cmd: "/fetch",     label: "Fetch URL",         desc: "Fetch and analyze any web page or resource",        icon: Link2,       accent: "var(--chart-2)" },
+  { cmd: "/compare",   label: "Compare",           desc: "Side-by-side comparison table",                     icon: Layers,      accent: "var(--chart-4)" },
 ];
 
 interface ChatMessage {
@@ -338,7 +356,8 @@ export default function NaradaPage() {
     onActionProposals: (proposals: ActionProposal[]) => void,
     onKbSources: (docs: string[]) => void,
     onSuggestions: (chips: string[]) => void,
-    onImages: (urls: string[]) => void
+    onImages: (urls: string[]) => void,
+    onToolCall: (tc: { name: string; args: string; result?: string }) => void
   ): Promise<boolean> => {
     try {
       const token = typeof window !== "undefined"
@@ -472,6 +491,12 @@ export default function NaradaPage() {
                   onKbSources(data.result as string[]);
                 } else if (data.name === "image_generate" && data.result && typeof (data.result as Record<string, unknown>).url === "string") {
                   onImages([(data.result as Record<string, unknown>).url as string]);
+                } else if (data.name === "math_eval" || data.name === "web_fetch") {
+                  onToolCall({
+                    name: String(data.name),
+                    args: String(data.args ?? ""),
+                    result: data.result ? JSON.stringify(data.result) : undefined,
+                  });
                 } else {
                   onReasoning(`⚙ Tool: ${data.name}${data.args ? ` → ${String(data.args).slice(0, 120)}` : ""}`);
                 }
@@ -665,9 +690,23 @@ export default function NaradaPage() {
       persist(updated);
     };
 
+    const appendToolCall = (tc: { name: string; args: string; result?: string }) => {
+      updated = updated.map((c) =>
+        c.id !== conv!.id ? c : {
+          ...c,
+          messages: c.messages.map((m) =>
+            m.id === aiMsg.id
+              ? { ...m, toolCalls: [...(m.toolCalls ?? []).filter((x) => x.name !== tc.name), tc] }
+              : m
+          ),
+        }
+      );
+      persist(updated);
+    };
+
     const bffSuccess = await executeChatRequest(
       text, appendToken, appendReasoning, appendReasoningChunk,
-      setMeta, setWebSources, appendActionProposals, setKbSourcesOnMsg, setSuggestions, appendImages
+      setMeta, setWebSources, appendActionProposals, setKbSourcesOnMsg, setSuggestions, appendImages, appendToolCall
     );
 
     if (bffSuccess) {
