@@ -911,32 +911,38 @@ export default function NaradaPage() {
 
   return (
     <div className="flex flex-col h-[calc(100dvh-64px)]">
-      {/* Top bar — minimal, like Claude */}
-      <div className="flex items-center gap-2 px-4 py-2 border-b bg-background/80 backdrop-blur-sm shrink-0">
+      {/* Top bar — minimal chrome */}
+      <div className="flex items-center gap-1.5 px-3 py-2 border-b bg-background/90 backdrop-blur-sm shrink-0 h-12">
+        {/* Sidebar toggle */}
         <button
           type="button"
           onClick={() => setSidebarOpen((o) => !o)}
-          className="p-1.5 rounded-lg hover:bg-accent/50 text-muted-foreground transition-colors"
+          className="p-1.5 rounded-lg hover:bg-accent/60 text-muted-foreground hover:text-foreground transition-colors"
           title={sidebarOpen ? "Collapse sidebar" : "Open sidebar"}
         >
           <MessageSquare className="size-4" />
         </button>
+        {/* New conversation */}
         <button
           type="button"
           onClick={() => { abortRef.current.aborted = false; newConvo(); }}
-          className="p-1.5 rounded-lg hover:bg-accent/50 text-muted-foreground transition-colors"
+          className="p-1.5 rounded-lg hover:bg-accent/60 text-muted-foreground hover:text-foreground transition-colors"
           title="New conversation"
         >
           <Plus className="size-4" />
         </button>
-        <div className="flex-1" />
-        <span className="text-xs font-medium text-muted-foreground">Nārada</span>
-        <div className="flex-1" />
-        {/* Model indicator — no internal IDs exposed */}
-        <span className="text-[10px] font-mono text-muted-foreground/60 flex items-center gap-1">
-          <ShieldCheck className="size-3 text-emerald-500" />
-          Online
-        </span>
+
+        {/* Logo + name — centered */}
+        <div className="flex-1 flex items-center justify-center gap-2">
+          <Logo size={22} />
+          <span className="text-sm font-semibold tracking-wide">Nārada</span>
+        </div>
+
+        {/* Current engine indicator — no internal IDs shown */}
+        <div className="flex items-center gap-1.5 text-[10px] font-mono text-muted-foreground/70">
+          <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
+          <span className="hidden sm:inline">{_modelLabel(selectedModel)}</span>
+        </div>
       </div>
 
       <div className="flex flex-1 min-h-0">
@@ -1222,12 +1228,12 @@ export default function NaradaPage() {
           <div
             ref={scrollRef}
             onScroll={onScroll}
-            className="flex-1 overflow-y-auto min-h-0 relative"
+            className="flex-1 overflow-y-auto min-h-0 relative scroll-smooth"
             style={{ overscrollBehavior: "contain" }}
           >
             {(!active || active.messages.length === 0) ? (
-              <div className="flex items-center justify-center h-full min-h-[400px]">
-                <div className="w-full max-w-2xl px-6">
+              <div className="flex items-center justify-center h-full min-h-[440px] px-4">
+                <div className="w-full max-w-2xl">
                   <EmptyState onPick={(p) => { abortRef.current.aborted = false; send(p); }} />
                 </div>
               </div>
@@ -1494,64 +1500,56 @@ function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 12 }}
+      initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-      className="flex flex-col items-center justify-center min-h-full py-16 px-4 text-center"
+      transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+      className="flex flex-col items-center py-12 px-4 text-center"
     >
-      {/* Logo + greeting */}
+      {/* Logo — explicit background so it shows on any theme */}
       <motion.div
-        initial={{ scale: 0.85, opacity: 0 }}
+        initial={{ scale: 0.8, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         transition={{ delay: 0.05, duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-        className="mb-6"
+        className="mb-8 flex flex-col items-center gap-4"
       >
-        <Logo size={56} className="mx-auto mb-5 opacity-90" />
-        <h1 className="text-3xl font-semibold tracking-tight">
-          {greeting}.
-        </h1>
-        <p className="text-2xl font-semibold tracking-tight text-muted-foreground mt-1">
-          I&apos;m Nārada. How can I help you?
-        </p>
+        <div className="size-20 rounded-2xl bg-gradient-to-br from-primary/10 to-info/10 border border-primary/20 flex items-center justify-center shadow-xl">
+          <Logo size={52} />
+        </div>
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">{greeting}.</h1>
+          <p className="text-xl font-medium text-muted-foreground mt-0.5">
+            I&apos;m Nārada. How can I help you?
+          </p>
+        </div>
       </motion.div>
 
-      {/* Capabilities intro */}
-      <motion.p
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.15 }}
-        className="text-sm text-muted-foreground max-w-lg leading-relaxed mb-8"
-      >
-        I reason, plan, and execute — diagnosing infrastructure, searching the web,
-        running security analysis, and orchestrating your tools. Type <span className="font-mono text-primary">/</span> to see all capabilities.
-      </motion.p>
-
-      {/* Starter cards — 2 columns */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 w-full max-w-3xl">
+      {/* Starter cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 w-full max-w-2xl">
         {starters.map((s, i) => {
           const Icon = s.icon;
           return (
             <motion.button
               key={s.label}
-              initial={{ opacity: 0, y: 8 }}
+              initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.1 + i * 0.05, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ delay: 0.08 + i * 0.04, ease: [0.16, 1, 0.3, 1] }}
               onClick={() => onPick(s.prompt)}
-              className="group relative text-left rounded-xl border border-border/50 bg-card/40 hover:bg-card/70 hover:border-primary/20 backdrop-blur-sm p-3.5 transition-all duration-200 hover:shadow-md"
+              className="group text-left rounded-xl border border-border/60 bg-card/50 hover:bg-card hover:border-primary/30 p-3 transition-all duration-150 hover:shadow-sm"
             >
-              <div
-                className="size-7 rounded-lg flex items-center justify-center mb-2.5 transition-transform group-hover:scale-110"
-                style={{ background: `color-mix(in oklch, ${s.accent} 12%, transparent)`, color: s.accent }}
-              >
-                <Icon className="size-3.5" />
+              <div className="flex items-center gap-2 mb-1.5">
+                <div
+                  className="size-6 rounded-md flex items-center justify-center shrink-0"
+                  style={{ background: `color-mix(in oklch, ${s.accent} 14%, transparent)`, color: s.accent }}
+                >
+                  <Icon className="size-3" />
+                </div>
+                <p className="text-xs font-medium text-foreground group-hover:text-primary transition-colors leading-tight line-clamp-1">
+                  {s.label}
+                </p>
               </div>
-              <p className="text-xs font-medium text-foreground group-hover:text-primary transition-colors line-clamp-1">
-                {s.label}
-              </p>
-              <p className="text-[10px] text-muted-foreground mt-0.5 line-clamp-2 leading-relaxed">
+              <p className="text-[10px] text-muted-foreground leading-relaxed line-clamp-2 pl-8">
                 {s.prompt.replace(/^\/\w+\s+/, "")}
               </p>
-              <ArrowRight className="absolute bottom-3 right-3 size-3 text-muted-foreground/30 group-hover:text-primary/50 transition-colors" />
             </motion.button>
           );
         })}
@@ -1559,11 +1557,11 @@ function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {
 
       <motion.p
         initial={{ opacity: 0 }}
-        animate={{ opacity: 0.5 }}
-        transition={{ delay: 0.5 }}
-        className="text-[10px] text-muted-foreground mt-8"
+        animate={{ opacity: 1 }}
+        transition={{ delay: 0.45 }}
+        className="text-[10px] text-muted-foreground/50 mt-8"
       >
-        Type <span className="font-mono">/</span> for slash commands · Shift+Enter for new line · Enter to send
+        Type <kbd className="font-mono bg-muted/50 rounded px-1">/</kbd> for commands · Shift+Enter for new line
       </motion.p>
     </motion.div>
   );
