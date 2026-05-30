@@ -1209,6 +1209,22 @@ if [ "$_ui_need_install" -eq 1 ]; then
     || { err "npm install failed — see $LOG_DIR/npm-install.log"; exit 1; }
 fi
 
+# ─── Raise inotify limits for this session ──────────────────────────────
+# tsx, Next.js, and many dev tools each create inotify instances. The default
+# max_user_instances=128 is too low when VS Code, file-sync, and multiple Node
+# processes are running simultaneously. Raise both limits non-destructively.
+_raise_inotify() {
+  local cur_inst; cur_inst="$(cat /proc/sys/fs/inotify/max_user_instances 2>/dev/null || echo 0)"
+  local cur_watch; cur_watch="$(cat /proc/sys/fs/inotify/max_user_watches 2>/dev/null || echo 0)"
+  [ "$cur_inst" -lt 8192 ] && sudo -n sysctl -w fs.inotify.max_user_instances=8192 >/dev/null 2>&1 || \
+    { [ "$cur_inst" -lt 8192 ] && sysctl -w fs.inotify.max_user_instances=8192 >/dev/null 2>&1 || true; }
+  [ "$cur_watch" -lt 524288 ] && sudo -n sysctl -w fs.inotify.max_user_watches=524288 >/dev/null 2>&1 || \
+    { [ "$cur_watch" -lt 524288 ] && sysctl -w fs.inotify.max_user_watches=524288 >/dev/null 2>&1 || true; }
+}
+_raise_inotify
+# Raise per-shell FD limit — each service (tsx, Next.js, Rust) opens many FDs.
+ulimit -n 65536 2>/dev/null || true
+
 # ─── 2. AETHER BFF ─────────────────────────────────────────────────────
 step "Starting AETHER BFF on http://127.0.0.1:$BFF_PORT…"
 # Derive a stable encryption key from the master passphrase so API keys are
@@ -1219,13 +1235,14 @@ if [ "${INDRAJALA_ENCRYPTION_KEY:-}" = "" ]; then
 fi
 (
   cd "$UI_DIR/aether-server"
+  ulimit -n 65536 2>/dev/null || true
   NODE_ENV=production \
   INDRAJALA_BACKEND_URL="http://127.0.0.1:$BACKEND_PORT" \
   PORT="$BFF_PORT" \
   BFF_SELF_URL="http://host.docker.internal:${BFF_PORT}" \
   CORS_ORIGIN="http://localhost:$UI_PORT,http://127.0.0.1:$UI_PORT,http://localhost:3000,http://127.0.0.1:3000" \
   INDRAJALA_ENCRYPTION_KEY="$_BFF_ENC_KEY" \
-  npm run dev
+  node_modules/.bin/tsx src/index.ts
 ) > "$BFF_LOG" 2>&1 &
 BFF_PID=$!
 record_pid "$BFF_PID"
@@ -1248,6 +1265,7 @@ fi
 step "Starting AETHER UI on http://localhost:$UI_PORT…"
 (
   cd "$UI_DIR/aether"
+  ulimit -n 65536 2>/dev/null || true
   NEXT_PUBLIC_API_BASE_URL="http://127.0.0.1:$BFF_PORT/api/v1" \
   NEXT_PUBLIC_BFF_URL="http://127.0.0.1:$BFF_PORT" \
   NEXT_PUBLIC_GRAFANA_URL="http://127.0.0.1:$GRAFANA_PORT" \
