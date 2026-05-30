@@ -1271,83 +1271,139 @@ export default function NaradaPage() {
             </AnimatePresence>
           </div>
 
-            {/* Composer */}
-            <div className="border-t bg-background/60 backdrop-blur-md p-3 relative">
-              {/* Slash command popup */}
-              <AnimatePresence>
-                {slashOpen && filteredSlashCommands.length > 0 && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 8, scale: 0.97 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 8, scale: 0.97 }}
-                    transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                    className="slash-popup absolute left-3 right-3 bottom-full mb-2 rounded-xl z-50 overflow-hidden"
-                  >
-                    <div className="px-2 py-1.5 border-b border-border/50">
-                      <p className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-                        <Zap className="size-2.5 text-primary" />
-                        Slash Commands
-                      </p>
-                    </div>
-                    <div className="p-1.5 space-y-0.5">
-                      {filteredSlashCommands.map((c) => {
-                        const Icon = c.icon;
-                        return (
-                          <button
-                            key={c.cmd}
-                            type="button"
-                            onClick={() => applySlashCommand(c.cmd)}
-                            className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 hover:bg-accent/60 transition-colors text-left group"
+          {/* Composer — Claude-style clean bottom bar */}
+          <div className="border-t bg-background/80 backdrop-blur-md px-4 pt-3 pb-4 relative shrink-0">
+            {/* Slash command popup — anchored above composer */}
+            <AnimatePresence>
+              {slashOpen && filteredSlashCommands.length > 0 && (
+                <motion.div
+                  initial={{ opacity: 0, y: 6, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 6, scale: 0.97 }}
+                  transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                  className="slash-popup absolute left-4 right-4 bottom-full mb-2 rounded-xl z-50 overflow-hidden shadow-xl border border-border/60 bg-card/95 backdrop-blur-xl"
+                >
+                  <div className="px-3 py-2 border-b border-border/50 flex items-center gap-1.5">
+                    <Zap className="size-3 text-primary" />
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground">Slash Commands</span>
+                  </div>
+                  <div className="p-1.5 max-h-[280px] overflow-y-auto space-y-0.5">
+                    {filteredSlashCommands.map((c) => {
+                      const Icon = c.icon;
+                      return (
+                        <button
+                          key={c.cmd}
+                          type="button"
+                          onClick={() => applySlashCommand(c.cmd)}
+                          className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 hover:bg-accent/60 transition-colors text-left group"
+                        >
+                          <div
+                            className="size-7 rounded-lg flex items-center justify-center shrink-0"
+                            style={{ background: `color-mix(in oklch, ${c.accent} 16%, transparent)`, color: c.accent }}
                           >
-                            <div
-                              className="size-7 rounded-lg flex items-center justify-center shrink-0"
-                              style={{ background: `color-mix(in oklch, ${c.accent} 16%, transparent)`, color: c.accent }}
-                            >
-                              <Icon className="size-3.5" />
+                            <Icon className="size-3.5" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-mono font-medium">{c.cmd}</span>
+                              <span className="text-[10px] text-muted-foreground">{c.label}</span>
                             </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-xs font-mono font-medium">{c.cmd}</span>
-                                <span className="text-[10px] text-muted-foreground">{c.label}</span>
-                              </div>
-                              <p className="text-[10px] text-muted-foreground/70 truncate">{c.desc}</p>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+                            <p className="text-[10px] text-muted-foreground/70 truncate">{c.desc}</p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
-              <div className="max-w-3xl mx-auto">
-                <Composer
-                  value={input}
-                  onChange={handleInputChange}
-                  onSend={() => {
-                    abortRef.current.aborted = false;
-                    setSlashOpen(false);
-                    send(input);
-                  }}
-                  onStop={stopGeneration}
-                  streaming={streaming}
-                  webSearch={webSearch}
-                  onToggleWebSearch={() => setWebSearch((v) => !v)}
-                  attachments={attachments}
-                  onAttachmentsChange={setAttachments}
-                  onTeachFile={uploadKbFile}
-                  kbUploading={kbUploading}
-                  onKeyDown={(e) => {
-                    if (e.key === "Escape") setSlashOpen(false);
-                  }}
-                />
-                <p className="text-[10px] text-center text-muted-foreground mt-2 px-4">
-                  Nārada may produce inaccurate intelligence. Verify before applying changes to production. Type <kbd className="rounded border px-1 font-mono text-[9px]">/</kbd> for slash commands.
-                </p>
+            <div className="max-w-3xl mx-auto">
+              {/* Model selector — inside composer bar, minimal */}
+              <div className="flex items-center gap-2 mb-2">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button type="button" className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[10px] font-mono text-muted-foreground hover:text-foreground hover:bg-accent/40 transition-colors border border-transparent hover:border-border/40">
+                      <Sparkles className="size-3 text-primary/60" />
+                      {_modelLabel(selectedModel)}
+                      <ChevronDown className="size-2.5 opacity-50" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" side="top" className="w-64 max-h-[380px] overflow-y-auto">
+                    <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Engine</DropdownMenuLabel>
+                    <DropdownMenuItem onClick={() => setSelectedModel("auto")} className="gap-2">
+                      <Sparkles className="size-3.5 text-primary" />
+                      <div>
+                        <p className="text-xs font-medium">Dynamic Routing</p>
+                        <p className="text-[10px] text-muted-foreground">Selects best-fit engine automatically</p>
+                      </div>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setSelectedModel("neural")} className="gap-2">
+                      <Brain className="size-3.5 text-violet-400" />
+                      <div>
+                        <p className="text-xs font-medium">{_modelLabel("neural")}</p>
+                        <p className="text-[10px] text-muted-foreground">Sovereign AI — no external models</p>
+                      </div>
+                    </DropdownMenuItem>
+                    {Object.entries(vaultEnabled).filter(([, v]) => v).length > 0 && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Connected Engines</DropdownMenuLabel>
+                        {vaultEnabled["openai"] && <DropdownMenuItem onClick={() => setSelectedModel("gpt-4o")} className="gap-2"><Cpu className="size-3.5 text-blue-400" /><span className="text-xs font-mono">{_modelLabel("gpt-4o")}</span></DropdownMenuItem>}
+                        {vaultEnabled["openai"] && <DropdownMenuItem onClick={() => setSelectedModel("gpt-4o-mini")} className="gap-2"><Cpu className="size-3.5 text-blue-400" /><span className="text-xs font-mono">{_modelLabel("gpt-4o-mini")}</span></DropdownMenuItem>}
+                        {vaultEnabled["anthropic"] && <DropdownMenuItem onClick={() => setSelectedModel("claude-3-5-sonnet-latest")} className="gap-2"><Cpu className="size-3.5 text-orange-400" /><span className="text-xs font-mono">{_modelLabel("claude-3-5-sonnet-latest")}</span></DropdownMenuItem>}
+                        {vaultEnabled["anthropic"] && <DropdownMenuItem onClick={() => setSelectedModel("claude-3-5-haiku-latest")} className="gap-2"><Cpu className="size-3.5 text-orange-400" /><span className="text-xs font-mono">{_modelLabel("claude-3-5-haiku-latest")}</span></DropdownMenuItem>}
+                        {vaultEnabled["google"] && <DropdownMenuItem onClick={() => setSelectedModel("gemini-1.5-pro")} className="gap-2"><Cpu className="size-3.5 text-violet-400" /><span className="text-xs font-mono">{_modelLabel("gemini-1.5-pro")}</span></DropdownMenuItem>}
+                        {vaultEnabled["google"] && <DropdownMenuItem onClick={() => setSelectedModel("gemini-1.5-flash")} className="gap-2"><Cpu className="size-3.5 text-violet-400" /><span className="text-xs font-mono">{_modelLabel("gemini-1.5-flash")}</span></DropdownMenuItem>}
+                        {vaultEnabled["groq"] && <DropdownMenuItem onClick={() => setSelectedModel("llama-3.3-70b-versatile")} className="gap-2"><Cpu className="size-3.5 text-emerald-400" /><span className="text-xs font-mono">{_modelLabel("llama-3.3-70b-versatile")}</span></DropdownMenuItem>}
+                        {vaultEnabled["cerebras"] && <DropdownMenuItem onClick={() => setSelectedModel("llama3.1-70b")} className="gap-2"><Cpu className="size-3.5 text-orange-400" /><span className="text-xs font-mono">{_modelLabel("llama3.1-70b")}</span></DropdownMenuItem>}
+                        {vaultEnabled["sambanova"] && <DropdownMenuItem onClick={() => setSelectedModel("Meta-Llama-3.1-405B-Instruct")} className="gap-2"><Cpu className="size-3.5 text-rose-400" /><span className="text-xs font-mono">{_modelLabel("Meta-Llama-3.1-405B-Instruct")}</span></DropdownMenuItem>}
+                        {vaultEnabled["openrouter"] && <DropdownMenuItem onClick={() => setSelectedModel("deepseek/deepseek-r1:free")} className="gap-2"><Cpu className="size-3.5 text-teal-400" /><span className="text-xs font-mono">{_modelLabel("deepseek/deepseek-r1:free")}</span></DropdownMenuItem>}
+                      </>
+                    )}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Agentic Modes</DropdownMenuLabel>
+                    {[
+                      { id: "neural-react", color: "text-violet-400", desc: "ReAct agent" },
+                      { id: "neural-reason", color: "text-indigo-400", desc: "Reasoning" },
+                      { id: "neural-society", color: "text-pink-400", desc: "Swarm debate" },
+                      { id: "neural-self-heal", color: "text-red-400", desc: "SRE mode" },
+                    ].map((n) => (
+                      <DropdownMenuItem key={n.id} onClick={() => setSelectedModel(n.id)} className="gap-2">
+                        <Sparkles className={cn("size-3.5", n.color)} />
+                        <div><p className="text-xs font-mono">{_modelLabel(n.id)}</p><p className="text-[10px] text-muted-foreground">{n.desc}</p></div>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
+
+              <Composer
+                value={input}
+                onChange={handleInputChange}
+                onSend={() => {
+                  abortRef.current.aborted = false;
+                  setSlashOpen(false);
+                  send(input);
+                }}
+                onStop={stopGeneration}
+                streaming={streaming}
+                webSearch={webSearch}
+                onToggleWebSearch={() => setWebSearch((v) => !v)}
+                attachments={attachments}
+                onAttachmentsChange={setAttachments}
+                onTeachFile={uploadKbFile}
+                kbUploading={kbUploading}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setSlashOpen(false);
+                }}
+              />
+              <p className="text-[10px] text-center text-muted-foreground/50 mt-2">
+                Nārada may produce inaccurate intelligence. Verify before applying changes to production.
+              </p>
             </div>
-          </section>
-        </div>
+          </div>
+        </section>
       </div>
     </div>
   );
