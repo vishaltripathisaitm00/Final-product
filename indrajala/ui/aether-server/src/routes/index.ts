@@ -6014,6 +6014,108 @@ api.post("/ai/neural-assess", async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// ════════════════════════════════════════════════════════════════════════════
+//  SELF-HEALING MONITOR ROUTES
+// ════════════════════════════════════════════════════════════════════════════
+
+/** Full monitor status — all component health + healing history */
+api.get("/ai/neural/monitor/status", async (_req, res, next) => {
+  try {
+    res.json(getMonitorStatus());
+  } catch (err) { next(err); }
+});
+
+/** Force an immediate health cycle across all components */
+api.post("/ai/neural/monitor/force-check", async (_req, res, next) => {
+  try {
+    const status = await forceHealthCheck();
+    res.json(status);
+  } catch (err) { next(err); }
+});
+
+/** Heal a specific component by name */
+api.post("/ai/neural/heal/:component", async (req, res, next) => {
+  try {
+    const component = z.string().min(1).max(80).parse(req.params.component);
+    const result = await healComponent(component);
+    res.json(result);
+  } catch (err) { next(err); }
+});
+
+/** Healing history log */
+api.get("/ai/neural/monitor/healings", async (req, res, next) => {
+  try {
+    const limit = Math.min(200, Number(req.query.limit ?? 50));
+    res.json({ healings: getHealingHistory(limit) });
+  } catch (err) { next(err); }
+});
+
+// ════════════════════════════════════════════════════════════════════════════
+//  CYBER DEFENSE ROUTES
+// ════════════════════════════════════════════════════════════════════════════
+
+/** Security status — attackers, events, anomaly detection state */
+api.get("/security/status", requireApiPermission("settings_manage"), async (_req, res, next) => {
+  try {
+    res.json(getSecurityStatus());
+  } catch (err) { next(err); }
+});
+
+/** Recent security events */
+api.get("/security/events", requireApiPermission("settings_manage"), async (req, res, next) => {
+  try {
+    const limit = Math.min(500, Number(req.query.limit ?? 100));
+    res.json({ events: getRecentEvents(limit) });
+  } catch (err) { next(err); }
+});
+
+/** Manually ban an IP */
+api.post("/security/ban", requireApiPermission("settings_manage"), async (req, res, next) => {
+  try {
+    const body = z.object({
+      ip: z.string().min(7).max(45),
+      durationMs: z.number().min(60_000).max(86_400_000).optional(),
+    }).parse(req.body);
+    banIpManual(body.ip, body.durationMs);
+    res.json({ ok: true, ip: body.ip });
+  } catch (err) { next(err); }
+});
+
+/** Unban an IP */
+api.post("/security/unban", requireApiPermission("settings_manage"), async (req, res, next) => {
+  try {
+    const { ip } = z.object({ ip: z.string().min(7).max(45) }).parse(req.body);
+    unbanIp(ip);
+    res.json({ ok: true, ip });
+  } catch (err) { next(err); }
+});
+
+/** Add a honeypot path */
+api.post("/security/honeypot/add", requireApiPermission("settings_manage"), async (req, res, next) => {
+  try {
+    const { path } = z.object({ path: z.string().min(1).max(200).startsWith("/") }).parse(req.body);
+    addHoneypotPath(path);
+    res.json({ ok: true, path });
+  } catch (err) { next(err); }
+});
+
+/** Remove a honeypot path */
+api.post("/security/honeypot/remove", requireApiPermission("settings_manage"), async (req, res, next) => {
+  try {
+    const { path } = z.object({ path: z.string().min(1).max(200) }).parse(req.body);
+    removeHoneypotPath(path);
+    res.json({ ok: true, path });
+  } catch (err) { next(err); }
+});
+
+/** Reset CUSUM anomaly detector */
+api.post("/security/anomaly/reset", requireApiPermission("settings_manage"), async (_req, res, next) => {
+  try {
+    resetAnomaly();
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+});
+
 api.get("/grafana/health", async (_req, res) => {
   try {
     const grafanaUrl = _grafanaConfig.url || "http://127.0.0.1:3000";

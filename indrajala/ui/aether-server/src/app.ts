@@ -9,6 +9,7 @@ import { BackendHttpError } from "./backendClient.js";
 import { env } from "./env.js";
 import { httpLogger, logger } from "./logger.js";
 import { api } from "./routes/index.js";
+import { cyberDefenseMiddleware, bodyScanner } from "./cyberDefense.js";
 
 // Scrub prototype-pollution keys from any parsed object (recursive, max 5 levels)
 function _sanitizeBody(obj: unknown, depth = 0): unknown {
@@ -69,6 +70,10 @@ export function createAetherApp() {
 
   // Global ceiling — prevents flooding across all routes
   app.use(rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: "draft-7", legacyHeaders: false }));
+
+  // Cyber Defense Engine — runs before all routes
+  app.use(cyberDefenseMiddleware);
+  app.use(bodyScanner);
 
   // Tight per-route limits applied before the router
   app.use("/api/v1/auth/login", _authLimiter);
