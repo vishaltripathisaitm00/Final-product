@@ -172,6 +172,16 @@ interface ChatMessage {
   suggestions?: string[];
   isDeepResearch?: boolean;
   imageUrls?: string[];
+  neuralSteps?: NeuralStep[];
+  isNeural?: boolean;
+}
+
+interface NeuralStep {
+  type: string;
+  label: string;
+  detail?: string;
+  confidence?: number;
+  done: boolean;
 }
 
 interface KbDoc { id: string; name: string; chunk_count: number; embed_model: string; created_at: string }
@@ -521,6 +531,39 @@ export default function NaradaPage() {
                 }
               } else if (data.type === "action_proposals") {
                 onActionProposals(data.proposals as ActionProposal[]);
+              } else if (data.type === "suggestions" && Array.isArray(data.items)) {
+                onSuggestions(data.items as string[]);
+              } else if (data.type === "neural_perception") {
+                onReasoning(`[Neural] Perception: ${String(data.summary ?? "")}`);
+                onNeuralStep({ type: "perception", label: `Intent: ${String(data.intent ?? "")}`, detail: String(data.summary ?? ""), confidence: Number(data.confidence ?? 0), done: true });
+              } else if (data.type === "neural_memory") {
+                const concepts = (data.concepts as string[] | undefined ?? []).slice(0, 4).join(", ");
+                onNeuralStep({ type: "memory", label: `Memory activated: ${concepts}`, confidence: Number(data.activation ?? 0), done: true });
+              } else if (data.type === "neural_reasoning") {
+                onReasoning(`[Neural] ${String(data.inference ?? "")}`);
+                onNeuralStep({ type: "reasoning", label: String(data.inference ?? ""), confidence: Number(data.confidence ?? 0), done: true });
+              } else if (data.type === "neural_plan") {
+                const taskList = (data.tasks as string[] | undefined ?? []).slice(0, 3).join(" → ");
+                onNeuralStep({ type: "plan", label: `Plan: ${taskList}`, done: false });
+              } else if (data.type === "neural_task_start") {
+                onNeuralStep({ type: "task", label: `Executing: ${String(data.description ?? data.tool ?? "")}`, done: false });
+              } else if (data.type === "neural_task_done") {
+                onNeuralStep({ type: "task_done", label: String(data.summary ?? "done"), confidence: Number(data.confidence ?? 0), done: true });
+              } else if (data.type === "neural_task_fail") {
+                onNeuralStep({ type: "task_fail", label: `Failed: ${String(data.error ?? "")}`, done: true });
+              } else if (data.type === "neural_synthesis") {
+                onNeuralStep({ type: "synthesis", label: `Synthesizing (${String(data.evidence_count ?? 0)} evidence sources)`, done: false });
+              } else if (data.type === "neural_done") {
+                onNeuralStep({ type: "done", label: `Neural complete: ${String(data.steps ?? 0)} steps, ${String(data.tools_used ?? 0)} tools`, confidence: Number(data.confidence ?? 0), done: true });
+              } else if (data.type === "tool_call" && data.name) {
+                // Already handled above for special cases — catch-all for integration tools
+                if (!["web_search","image_generate","math_eval","web_fetch","knowledge_recall"].includes(String(data.name))) {
+                  onToolCall({
+                    name: String(data.name),
+                    args: typeof data.args === "string" ? data.args : JSON.stringify(data.args ?? {}),
+                    result: data.result ? JSON.stringify(data.result) : undefined,
+                  });
+                }
               } else if (data.type === "error") {
                 throw new Error(data.detail || "Server stream pipeline error.");
               }
