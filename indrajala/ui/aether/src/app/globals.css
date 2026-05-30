@@ -61,9 +61,9 @@
 
   --background:             #f9f9f9;
   --foreground:             #1a1a1a;
-  --card:                   rgba(255, 255, 255, 0.95);
+  --card:                   rgba(255, 255, 255, 0.72);
   --card-foreground:        #1a1a1a;
-  --popover:                rgba(255, 255, 255, 0.98);
+  --popover:                rgba(255, 255, 255, 0.95);
   --popover-foreground:     #1a1a1a;
   --primary:                #0071E3;
   --primary-foreground:     #ffffff;
@@ -88,7 +88,7 @@
   --chart-4: #34C759;
   --chart-5: #FF3B30;
 
-  --sidebar:                    rgba(255, 255, 255, 0.80);
+  --sidebar:                    rgba(255, 255, 255, 0.60);
   --sidebar-foreground:         #1a1a1a;
   --sidebar-primary:            #0071E3;
   --sidebar-primary-foreground: #ffffff;
@@ -125,9 +125,9 @@
   /* ─── DARK MODE — gui-design OLED midnight, electric neon aurora ── */
   --background:             #0a0a0a;
   --foreground:             #f5f5f5;
-  --card:                   rgba(42, 42, 46, 0.70);
+  --card:                   rgba(22, 22, 28, 0.62);
   --card-foreground:        #f5f5f5;
-  --popover:                rgba(28, 28, 30, 0.92);
+  --popover:                rgba(18, 18, 22, 0.94);
   --popover-foreground:     #f5f5f5;
   --primary:                #00B4FF;
   --primary-foreground:     #0a0a0a;
@@ -153,7 +153,7 @@
   --chart-4: #00FF88;
   --chart-5: #FF453F;
 
-  --sidebar:                    rgba(42, 42, 46, 0.50);
+  --sidebar:                    rgba(18, 18, 24, 0.55);
   --sidebar-foreground:         #f5f5f5;
   --sidebar-primary:            #00B4FF;
   --sidebar-primary-foreground: #0a0a0a;
@@ -657,6 +657,8 @@ button:focus-visible,
 
 /* Card → glass surface harmonization */
 [data-slot="card"] {
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
   transition:
     box-shadow 320ms cubic-bezier(0.16, 1, 0.3, 1),
     border-color 320ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -665,7 +667,25 @@ button:focus-visible,
 
 /* Sidebar menu item glow on active */
 [data-sidebar="menu-button"][data-active="true"] {
-  box-shadow: inset 2px 0 0 0 var(--sidebar-primary);
+  background: linear-gradient(135deg, rgba(0,113,227,0.12) 0%, rgba(0,113,227,0.06) 100%) !important;
+  border-left: 2px solid var(--sidebar-primary);
+  box-shadow: 0 0 16px -4px rgba(0,113,227,0.20);
+  color: var(--sidebar-primary) !important;
+}
+.dark [data-sidebar="menu-button"][data-active="true"] {
+  background: linear-gradient(135deg, rgba(0,180,255,0.14) 0%, rgba(0,180,255,0.06) 100%) !important;
+  border-left: 2px solid #00B4FF;
+  box-shadow: 0 0 20px -4px rgba(0,180,255,0.25), inset 0 0 12px -6px rgba(0,180,255,0.12);
+  color: #00B4FF !important;
+}
+/* Sidebar group label — premium style */
+[data-sidebar="group-label"] {
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.10em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  opacity: 0.7;
 }
 
 /* Smoother dialog/overlay transitions */
