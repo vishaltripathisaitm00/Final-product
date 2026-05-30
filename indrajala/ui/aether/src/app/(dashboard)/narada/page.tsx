@@ -1619,7 +1619,7 @@ const Message = React.memo(function Message({
               let parsed: Record<string, unknown> = {};
               try { parsed = tc.result ? JSON.parse(tc.result) : {}; } catch { /* raw */ }
               const action = tc.name.replace("github_", "").replace(/_/g, " ");
-              const items = (parsed.repos as unknown[] | undefined) ?? (parsed as unknown[] | undefined) ?? [];
+              const items = (parsed.repos as unknown[] | undefined) ?? [];
               return (
                 <div key={i} className="rounded-xl border border-slate-500/20 bg-slate-500/5 overflow-hidden">
                   <div className="flex items-center gap-2 px-3 py-2 border-b border-slate-500/15">
@@ -1637,7 +1637,7 @@ const Message = React.memo(function Message({
                       </div>
                     );
                   })}
-                  {parsed.content && (
+                  {parsed.content != null && (
                     <div className="px-3 py-2">
                       <code className="text-[10px] text-muted-foreground line-clamp-4 whitespace-pre-wrap">{String(parsed.content).slice(0, 300)}</code>
                     </div>
@@ -1689,7 +1689,7 @@ const Message = React.memo(function Message({
                     <span className="text-[10px] font-mono uppercase tracking-wider text-violet-400/70">Linear · {action}</span>
                     {nodes.length > 0 && <span className="ml-auto text-[10px] bg-violet-500/20 text-violet-300 px-1.5 rounded-full">{nodes.length}</span>}
                   </div>
-                  {created?.issue && (
+                  {created?.issue != null && (
                     <div className="px-3 py-2 flex items-center gap-2">
                       <span className="text-[10px] bg-violet-500/20 text-violet-300 px-1.5 rounded font-mono">{String((created.issue as Record<string, unknown>).identifier ?? "")}</span>
                       <span className="text-[11px] text-foreground/80 truncate">{String((created.issue as Record<string, unknown>).title ?? "")}</span>
