@@ -273,6 +273,39 @@ const INTENTS: IntentDef[] = [
     weight: 0.9, tools: ["web_fetch", "web_search"],
     responseShape: "summary",
   },
+  // ── Security & Cyber Defense ─────────────────────────────────────────────
+  {
+    name: "security_query",
+    patterns: [
+      /\b(security|attack|threat|vulnerability|cve|exploit|ddos|dos|breach|hack|intrusion|sqli|xss|ssrf|rce|lfi|csrf)\b/i,
+      /\b(block|ban|firewall|rate.limit|intrusion.*detect|anomaly|suspicious|malicious)\b/i,
+      /\b(owasp|pen.test|pentest|audit.*security|security.*scan)\b/i,
+    ],
+    weight: 1.5, tools: ["web_search"],
+    responseShape: "security_analysis",
+  },
+  // ── Platform Healing / Self-Repair ────────────────────────────────────────
+  {
+    name: "product_heal",
+    patterns: [
+      /\b(heal|fix|repair|restore|recover)\b.{0,40}\b(product|component|service|system|platform)\b/i,
+      /\b(self.heal|auto.fix|remediat|self.repair)\b/i,
+      /\b(component|service)\b.{0,30}\b(down|fail|broken|crash|offline)\b/i,
+    ],
+    weight: 1.6, tools: [],
+    responseShape: "healing_report",
+  },
+  // ── Monitor Status ────────────────────────────────────────────────────────
+  {
+    name: "monitor_status",
+    patterns: [
+      /\b(monitor|health|status)\b.{0,30}\b(check|status|ok|down|running|component)\b/i,
+      /\b(system.*health|platform.*health|component.*health|service.*status)\b/i,
+      /\b(is.*running|is.*up|is.*down|check.*component)\b/i,
+    ],
+    weight: 1.4, tools: [],
+    responseShape: "monitor_status",
+  },
   // ── Grafana / Observability ───────────────────────────────────────────────
   {
     name: "grafana_dashboard",
@@ -462,27 +495,76 @@ interface Rule {
 }
 
 const RULES: Rule[] = [
-  // DevOps / Kubernetes
-  { id: "r1", premise: /crash.*loop|crashloopback/i, conclusion: "check_container_logs", inference: "CrashLoopBackOff → examine last container logs for exit reason", confidence: 0.95 },
-  { id: "r2", premise: /oomkill|out.of.memory|memory.*pressure/i, conclusion: "increase_memory_limit", inference: "OOMKilled → container exceeded memory limit; raise limit or fix leak", confidence: 0.90 },
-  { id: "r3", premise: /pod.*pending|pending.*pod/i, conclusion: "check_node_resources", inference: "Pending pod → scheduler cannot place it; check node capacity and taints", confidence: 0.88 },
-  { id: "r4", premise: /disk.*pressure|no space left/i, conclusion: "prune_images_and_logs", inference: "DiskPressure → remove unused images and rotate logs", confidence: 0.85 },
-  { id: "r5", premise: /high.*latency|slow.*response|timeout/i, conclusion: "profile_database_queries", inference: "High latency → most common cause is unindexed DB queries or N+1 pattern", confidence: 0.75 },
-  { id: "r6", premise: /high cpu|cpu.*throttl/i, conclusion: "check_cpu_limits_and_profiling", inference: "High CPU → check resource limits and run profiling to find hot path", confidence: 0.80 },
-  // Project management
-  { id: "r7", premise: /sprint.*blocked|blocked.*issue/i, conclusion: "escalate_and_remove_blocker", inference: "Blocked issues → need dependency resolution or escalation", confidence: 0.85 },
-  { id: "r8", premise: /many.*open.*issue|issue.*pil/i, conclusion: "triage_and_prioritize", inference: "Growing issue backlog → triage by impact×effort, cut scope if needed", confidence: 0.80 },
-  // Security
-  { id: "r9", premise: /cve|vulnerability|exploit|security/i, conclusion: "patch_immediately_and_scan", inference: "Security vulnerability detected → prioritize patching and run full dependency scan", confidence: 0.95 },
-  { id: "r10", premise: /privilege.*escalat|hostPath|cluster.admin/i, conclusion: "remove_overprivileged_rbac", inference: "Overprivileged access → apply least-privilege; use service accounts with minimal permissions", confidence: 0.92 },
-  // Performance
-  { id: "r11", premise: /n\+1|n plus 1|lazy.load/i, conclusion: "add_eager_loading", inference: "N+1 query → replace lazy loading with eager loading (JOIN or include)", confidence: 0.90 },
-  { id: "r12", premise: /cache.*miss|no.*cache|missing.*cache/i, conclusion: "add_caching_layer", inference: "Cache miss → introduce Redis/Memcached layer for frequent read patterns", confidence: 0.82 },
-  // Code quality
-  { id: "r13", premise: /race.*condition|concurrent.*access|data.*race/i, conclusion: "add_synchronization", inference: "Race condition → add mutex/lock or use atomic operations; run -race detector", confidence: 0.88 },
-  { id: "r14", premise: /memory.*leak|growing.*heap|rss.*grow/i, conclusion: "heap_profiling", inference: "Memory leak → run heap profiler (pprof, heapdump); look for unclosed streams/listeners", confidence: 0.87 },
-  // Business
-  { id: "r15", premise: /cost.*spike|billing.*increas|spend.*up/i, conclusion: "analyze_resource_utilization", inference: "Cost increase → audit resource utilization; look for idle machines and over-provisioned services", confidence: 0.78 },
+  // ── DevOps / Kubernetes (r1–r10) ─────────────────────────────────────────
+  { id: "r1",  premise: /crash.*loop|crashloopback/i,                   conclusion: "check_container_logs",            inference: "CrashLoopBackOff → examine last container logs for exit reason", confidence: 0.95 },
+  { id: "r2",  premise: /oomkill|out.of.memory|memory.*pressure/i,       conclusion: "increase_memory_limit",           inference: "OOMKilled → container exceeded memory limit; raise limit or fix leak", confidence: 0.90 },
+  { id: "r3",  premise: /pod.*pending|pending.*pod/i,                    conclusion: "check_node_resources",            inference: "Pending pod → scheduler cannot place it; check node capacity and taints", confidence: 0.88 },
+  { id: "r4",  premise: /disk.*pressure|no space left/i,                 conclusion: "prune_images_and_logs",           inference: "DiskPressure → remove unused images and rotate logs", confidence: 0.85 },
+  { id: "r5",  premise: /high.*latency|slow.*response|timeout/i,         conclusion: "profile_database_queries",        inference: "High latency → most common cause is unindexed DB queries or N+1 pattern", confidence: 0.75 },
+  { id: "r6",  premise: /high cpu|cpu.*throttl/i,                        conclusion: "check_cpu_limits_and_profiling",  inference: "High CPU → check resource limits and run profiling to find hot path", confidence: 0.80 },
+  { id: "r7",  premise: /node.*not.*ready|notready|kubelet.*not/i,       conclusion: "check_kubelet_and_node_health",   inference: "NodeNotReady → inspect kubelet logs, system load, and network connectivity", confidence: 0.92 },
+  { id: "r8",  premise: /image.*pull.*error|imagepullbackoff|errimagepull/i, conclusion: "verify_image_registry_credentials", inference: "ImagePullBackOff → check registry credentials, image name, and network egress", confidence: 0.91 },
+  { id: "r9",  premise: /evict|pod.*evict|node.*pressure.*evict/i,       conclusion: "address_resource_pressure",       inference: "Pod eviction → node under resource pressure; add capacity or reduce requests", confidence: 0.87 },
+  { id: "r10", premise: /liveness.*fail|readiness.*fail|probe.*fail/i,   conclusion: "fix_health_probe_config",         inference: "Probe failure → check probe endpoint, initialDelaySeconds, and timeoutSeconds", confidence: 0.88 },
+
+  // ── Security (r11–r22) ────────────────────────────────────────────────────
+  { id: "r11", premise: /cve|vulnerability|exploit|zero.day/i,            conclusion: "patch_immediately_and_scan",      inference: "CVE/vulnerability → prioritize patching; run dependency scan immediately", confidence: 0.95 },
+  { id: "r12", premise: /privilege.*escalat|hostPath|cluster.admin/i,     conclusion: "remove_overprivileged_rbac",      inference: "Overprivileged access → apply least-privilege RBAC; restrict hostPath mounts", confidence: 0.92 },
+  { id: "r13", premise: /sql.*inject|sqli|union.*select/i,                conclusion: "sanitize_inputs_parameterize_queries", inference: "SQL injection detected → parameterize all queries; enable WAF rules", confidence: 0.97 },
+  { id: "r14", premise: /xss|cross.site.script|script.*inject/i,          conclusion: "apply_csp_and_output_encoding",   inference: "XSS attack → enforce CSP headers; HTML-encode all user-controlled output", confidence: 0.94 },
+  { id: "r15", premise: /ddos|denial.of.service|traffic.*spike|flood/i,   conclusion: "activate_ddos_mitigation",        inference: "DDoS pattern → activate rate limiting, CUSUM detection, and IP banning", confidence: 0.96 },
+  { id: "r16", premise: /brute.*force|credential.*stuff|login.*fail/i,    conclusion: "block_ip_and_enable_mfa",         inference: "Brute force → auto-block IP; enforce MFA; add CAPTCHA to login flow", confidence: 0.93 },
+  { id: "r17", premise: /ssrf|server.side.*request|internal.*ip.*access/i, conclusion: "block_ssrf_and_restrict_egress", inference: "SSRF → block internal IP ranges; enforce egress allowlist in security policy", confidence: 0.96 },
+  { id: "r18", premise: /lfi|path.*travers|directory.*travers|\.\.\/\.\.\//i, conclusion: "sandbox_file_access",          inference: "LFI/path traversal → sandbox file access; validate and canonicalize all paths", confidence: 0.95 },
+  { id: "r19", premise: /rce|remote.*code.*exec|command.*inject/i,         conclusion: "isolate_and_patch_immediately",   inference: "RCE detected → immediate isolation required; patch vector and audit all access logs", confidence: 0.98 },
+  { id: "r20", premise: /secret.*leak|api.*key.*exposed|credential.*exposed/i, conclusion: "rotate_all_secrets_immediately", inference: "Credential exposure → rotate all secrets immediately; audit access history", confidence: 0.97 },
+  { id: "r21", premise: /tls.*error|cert.*expired|ssl.*invalid/i,          conclusion: "renew_certificate_immediately",   inference: "TLS/cert error → renew certificate; check chain and SNI configuration", confidence: 0.93 },
+  { id: "r22", premise: /unauthorized|403|forbidden|access.*denied/i,      conclusion: "audit_rbac_and_permissions",      inference: "Access denial pattern → audit RBAC policies; check token expiry and scopes", confidence: 0.82 },
+
+  // ── Performance (r23–r30) ─────────────────────────────────────────────────
+  { id: "r23", premise: /n\+1|n plus 1|lazy.load/i,                       conclusion: "add_eager_loading",               inference: "N+1 query → replace lazy loading with eager loading (JOIN or include)", confidence: 0.90 },
+  { id: "r24", premise: /cache.*miss|no.*cache|missing.*cache/i,           conclusion: "add_caching_layer",               inference: "Cache miss → introduce Redis/Memcached layer for frequent read patterns", confidence: 0.82 },
+  { id: "r25", premise: /p99|tail.*latency|p95.*high/i,                    conclusion: "optimize_tail_latency",           inference: "High tail latency → check for lock contention, GC pauses, or slow external deps", confidence: 0.80 },
+  { id: "r26", premise: /connection.*pool.*exhaust|max.*connection/i,       conclusion: "tune_connection_pool",            inference: "Connection pool exhaustion → increase pool size; add connection wait timeout", confidence: 0.88 },
+  { id: "r27", premise: /slow.*query|query.*time.*exceed|index.*missing/i,  conclusion: "add_database_index",              inference: "Slow query → add index on filter/sort columns; analyze query plan with EXPLAIN", confidence: 0.86 },
+  { id: "r28", premise: /throughput.*low|req.*per.*sec.*drop|rps.*fall/i,   conclusion: "scale_horizontally",             inference: "Low throughput → horizontal scaling or load balancer optimization needed", confidence: 0.78 },
+  { id: "r29", premise: /goroutine.*leak|thread.*leak|fd.*leak/i,           conclusion: "fix_resource_leak",              inference: "Resource leak → add defer close(); check goroutine/thread lifecycle management", confidence: 0.87 },
+  { id: "r30", premise: /gc.*pressure|garbage.*collect.*pause|heap.*alloc/i, conclusion: "reduce_allocation_rate",        inference: "GC pressure → use sync.Pool; reduce short-lived allocations; tune GOGC", confidence: 0.83 },
+
+  // ── Code Quality (r31–r36) ────────────────────────────────────────────────
+  { id: "r31", premise: /race.*condition|concurrent.*access|data.*race/i,   conclusion: "add_synchronization",            inference: "Race condition → add mutex/lock or use atomic operations; run -race detector", confidence: 0.88 },
+  { id: "r32", premise: /memory.*leak|growing.*heap|rss.*grow/i,            conclusion: "heap_profiling",                 inference: "Memory leak → run heap profiler (pprof, heapdump); find unclosed streams", confidence: 0.87 },
+  { id: "r33", premise: /deadlock|lock.*wait.*timeout|mutex.*block/i,       conclusion: "resolve_deadlock",               inference: "Deadlock → enforce consistent lock ordering; use lock-free data structures where possible", confidence: 0.90 },
+  { id: "r34", premise: /type.*error|null.*reference|undefined.*cannot/i,   conclusion: "add_null_checks",                inference: "Null reference → add defensive null checks; use optional types; validate inputs", confidence: 0.82 },
+  { id: "r35", premise: /stack.*overflow|recursion.*too.*deep|max.*call/i,  conclusion: "convert_to_iterative",           inference: "Stack overflow → convert recursive function to iterative; add depth limit", confidence: 0.86 },
+  { id: "r36", premise: /circular.*depend|import.*cycle/i,                  conclusion: "refactor_dependency_graph",      inference: "Circular dependency → extract shared interface; apply dependency inversion principle", confidence: 0.84 },
+
+  // ── Project Management (r37–r40) ──────────────────────────────────────────
+  { id: "r37", premise: /sprint.*blocked|blocked.*issue/i,                  conclusion: "escalate_and_remove_blocker",    inference: "Blocked issues → dependency resolution or escalation needed", confidence: 0.85 },
+  { id: "r38", premise: /many.*open.*issue|issue.*pil/i,                    conclusion: "triage_and_prioritize",          inference: "Growing issue backlog → triage by impact×effort; cut scope if needed", confidence: 0.80 },
+  { id: "r39", premise: /deadline.*miss|delivery.*risk|behind.*schedule/i,  conclusion: "scope_cut_or_escalate",          inference: "Delivery risk → re-estimate; cut lower-priority scope; escalate to stakeholders", confidence: 0.83 },
+  { id: "r40", premise: /tech.*debt|refactor.*urgnt|legacy.*code/i,         conclusion: "schedule_dedicated_refactor_sprint", inference: "Tech debt accumulation → dedicate 20% capacity to debt reduction; track as issues", confidence: 0.76 },
+
+  // ── Infrastructure / Cost (r41–r45) ───────────────────────────────────────
+  { id: "r41", premise: /cost.*spike|billing.*increas|spend.*up/i,          conclusion: "analyze_resource_utilization",   inference: "Cost increase → audit resource utilization; look for idle machines and over-provisioned services", confidence: 0.78 },
+  { id: "r42", premise: /node.*down|host.*unreachable|server.*offline/i,    conclusion: "failover_and_investigate",       inference: "Node/host down → trigger failover; check hardware, network, hypervisor", confidence: 0.91 },
+  { id: "r43", premise: /network.*partition|split.*brain|quorum.*lost/i,    conclusion: "restore_network_connectivity",   inference: "Network partition → check switch/router config; restore quorum before writes", confidence: 0.88 },
+  { id: "r44", premise: /backup.*fail|restore.*fail|data.*loss/i,           conclusion: "verify_backup_integrity",        inference: "Backup failure → verify backup job logs; test restore; check storage quota", confidence: 0.90 },
+  { id: "r45", premise: /storage.*full|pvc.*full|volume.*full/i,            conclusion: "expand_storage_or_purge",        inference: "Storage full → expand PVC capacity; archive old data; enable log rotation", confidence: 0.87 },
+
+  // ── AI / ML Ops (r46–r50) ────────────────────────────────────────────────
+  { id: "r46", premise: /model.*drift|prediction.*accuracy.*drop/i,         conclusion: "retrain_or_recalibrate_model",   inference: "Model drift → collect fresh labels; retrain; evaluate on held-out set", confidence: 0.85 },
+  { id: "r47", premise: /embedding.*stale|vector.*out.*of.*date/i,          conclusion: "re_embed_knowledge_base",        inference: "Stale embeddings → re-run embedding pipeline; clear vector store and re-index", confidence: 0.88 },
+  { id: "r48", premise: /context.*window.*exceed|token.*limit/i,            conclusion: "chunk_and_summarize_input",      inference: "Context limit → chunk large inputs; use sliding window or hierarchical summarization", confidence: 0.84 },
+  { id: "r49", premise: /hallucin|fabricat|made.*up.*answer/i,              conclusion: "ground_with_retrieval",          inference: "Hallucination risk → enforce RAG retrieval; reject answers without source evidence", confidence: 0.90 },
+  { id: "r50", premise: /api.*rate.*limit|429|quota.*exceed/i,              conclusion: "implement_exponential_backoff",  inference: "API rate limit → add exponential backoff with jitter; cache frequently fetched data", confidence: 0.88 },
+
+  // ── Self-healing / Platform (r51–r55) ─────────────────────────────────────
+  { id: "r51", premise: /service.*down|component.*fail|health.*check.*fail/i, conclusion: "trigger_self_heal_monitor",   inference: "Service failure → trigger SHM cycle; classify and execute remediation plan", confidence: 0.93 },
+  { id: "r52", premise: /heal.*fail|remediat.*fail|fix.*attempt.*fail/i,    conclusion: "escalate_to_operator",          inference: "Auto-heal failure → notify operator; log failure context for manual intervention", confidence: 0.88 },
+  { id: "r53", premise: /port.*conflict|address.*in.*use|bind.*fail/i,      conclusion: "resolve_port_conflict",         inference: "Port conflict → check listening processes; update config to use available port", confidence: 0.86 },
+  { id: "r54", premise: /config.*invalid|yaml.*error|parse.*error/i,        conclusion: "validate_and_fix_config",       inference: "Config error → validate YAML/JSON schema; check for syntax errors and missing required fields", confidence: 0.89 },
+  { id: "r55", premise: /dependency.*missing|module.*not.*found|import.*fail/i, conclusion: "reinstall_dependencies",    inference: "Missing dependency → run package install; check lock file consistency", confidence: 0.88 },
 ];
 
 function runForwardChain(workingMemoryConcepts: string[]): Array<{ rule: Rule; activated: boolean }> {
@@ -1174,6 +1256,47 @@ async function executeGrafanaTool(
     return { ok: false, error: `Unknown Grafana tool: ${tool}` };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  AI MODEL BRIDGE — augment reasoning via any connected AI provider
+//  Called when NCE confidence < threshold; delegates to the Rust backend which
+//  routes to whichever AI provider the operator has connected.
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const _AI_BRIDGE_CONFIDENCE_THRESHOLD = 0.55;
+const _AI_BRIDGE_TIMEOUT_MS = 12_000;
+
+interface AiBridgeResult { ok: boolean; content: string; provider?: string }
+
+async function callAiBridge(
+  query: string,
+  context: string,
+  bffBase = "http://localhost:4317",
+): Promise<AiBridgeResult> {
+  try {
+    const payload = {
+      prompt: query.slice(0, 4_000),
+      system: `You are INDRAJĀLA's cognitive augmentation layer. Respond concisely and factually.\n\nContext:\n${context.slice(0, 2_000)}`,
+      max_tokens: 800,
+    };
+
+    // Try BFF's AI endpoint which routes to the best available provider
+    const r = await fetch(`${bffBase}/api/v1/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(_AI_BRIDGE_TIMEOUT_MS),
+    }).catch(() => null);
+
+    if (!r?.ok) return { ok: false, content: "" };
+
+    const data = await r.json() as Record<string, unknown>;
+    const content = String(data.content ?? data.text ?? data.response ?? "");
+    return { ok: content.length > 10, content: content.slice(0, 2_000) };
+  } catch {
+    return { ok: false, content: "" };
   }
 }
 
