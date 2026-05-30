@@ -108,6 +108,23 @@ const PROVIDERS_CATALOG = [
     placeholderKey: "<sambanova-api-key>",
   },
   {
+    id: "openrouter",
+    name: "OpenRouter",
+    description: "Unified gateway to 300+ frontier models — one key, every provider. Free tier available.",
+    models: [
+      { id: "deepseek/deepseek-r1:free",                   name: "DeepSeek R1 (Free · Deep reasoning)" },
+      { id: "meta-llama/llama-3.3-70b-instruct:free",      name: "Llama 3.3 70B (Free · Frontier agentic)" },
+      { id: "thudm/glm-4-5-air:free",                      name: "GLM-4.5 Air (Free · Fast conversational)" },
+      { id: "mistralai/mistral-7b-instruct:free",          name: "Mistral 7B (Free · Efficient)" },
+      { id: "deepseek/deepseek-r1",                        name: "DeepSeek R1 (Premium · Supreme reasoning)" },
+      { id: "anthropic/claude-opus-4",                     name: "Claude Opus 4 (Premium · Elite)" },
+      { id: "openai/gpt-4o",                               name: "GPT-4o (Premium · Tool-calling)" },
+      { id: "google/gemini-2.5-pro",                       name: "Gemini 2.5 Pro (Premium · 2M context)" },
+    ],
+    defaultUrl: "https://openrouter.ai/api/v1/chat/completions",
+    placeholderKey: "sk-or-v1-...",
+  },
+  {
     id: "ollama",
     name: "Ollama (Local LLM)",
     description: "Fully disconnected local inference hosting, 100% private.",
@@ -144,6 +161,7 @@ export default function SettingsPage() {
     "cerebras",
     "groq",
     "sambanova",
+    "openrouter",
     "ollama",
   ]);
 
@@ -202,7 +220,7 @@ export default function SettingsPage() {
       // vault so other operator sessions and headless agents share the same
       // configuration. Best-effort: a backend that's offline shouldn't block
       // the local-only mirror.
-      const eligibleProviders = ["groq", "cerebras", "sambanova"] as const;
+      const eligibleProviders = ["groq", "cerebras", "sambanova", "openrouter"] as const;
       const mirrored: string[] = [];
       const failed: string[] = [];
       for (const id of eligibleProviders) {
@@ -267,7 +285,7 @@ export default function SettingsPage() {
     // For backend-managed providers, push the key first and ask the BFF to
     // run a real connectivity check. For the rest, fall back to a heuristic
     // since browser-side CORS would block direct provider hits anyway.
-    const backendManaged = new Set(["groq", "cerebras", "sambanova"]);
+    const backendManaged = new Set(["groq", "cerebras", "sambanova", "openrouter"]);
 
     try {
       if (backendManaged.has(id)) {
