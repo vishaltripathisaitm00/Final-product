@@ -122,8 +122,8 @@ const META: Record<string, {
   },
 };
 
-// Ordered list for display (matches BFF ORDER priority)
-const PROVIDER_ORDER = ["groq", "cerebras", "sambanova", "openai", "anthropic", "google", "openrouter", "local"];
+// Ordered list for display — openrouter first so it's always visible
+const PROVIDER_ORDER = ["openrouter", "groq", "cerebras", "sambanova", "openai", "anthropic", "google", "local"];
 
 // ── Draft state per provider ──────────────────────────────────────────────────
 interface Draft {
@@ -310,17 +310,19 @@ export default function ProvidersPage() {
   };
 
   // ── Save key + models for one provider ──────────────────────────────────────
-  const saveProvider = async (pid: string, bff: BffProvider) => {
+  const saveProvider = async (pid: string, bff?: BffProvider) => {
     const d = drafts[pid];
-    if (!d) return;
+    const displayLabel = bff?.label ?? META[pid]?.description?.split("—")[0]?.trim() ?? pid;
+    if (!d && !drafts[pid]) setDrafts((prev) => ({ ...prev, [pid]: { newKey: "", see: "", predict: "", heal: "", saving: false, testing: false, testResult: "idle" } }));
+    const draft = drafts[pid] ?? { newKey: "", see: "", predict: "", heal: "", saving: false, testing: false, testResult: "idle" as const };
     setDrafts((prev) => ({ ...prev, [pid]: { ...prev[pid], saving: true } }));
     try {
       // 1. Save API key (only if a new one was typed)
-      if (d.newKey.trim()) {
+      if (draft.newKey.trim()) {
         const res = await fetch(`/api/v1/ai-engine/providers/${pid}/key`, {
           method: "POST",
           headers: authHeaders(),
-          body: JSON.stringify({ api_key: d.newKey.trim(), enabled: true }),
+          body: JSON.stringify({ api_key: draft.newKey.trim(), enabled: true }),
         });
         if (!res.ok) {
           const body = await res.json().catch(() => ({})) as Record<string, unknown>;
@@ -329,7 +331,7 @@ export default function ProvidersPage() {
       }
       // 2. Save model selections for see / predict / heal
       const modelSaves = (["see", "predict", "heal"] as const).map((phase) => {
-        const model = d[phase];
+        const model = draft[phase];
         if (!model) return Promise.resolve();
         return fetch("/api/v1/ai-engine/config/platform-model", {
           method: "POST",
@@ -341,8 +343,8 @@ export default function ProvidersPage() {
 
       setDrafts((prev) => ({ ...prev, [pid]: { ...prev[pid], newKey: "", saving: false } }));
       queryClient.invalidateQueries({ queryKey: ["ai-providers"] });
-      toast.success(`${bff.label} configuration saved`, {
-        description: d.newKey.trim() ? "API key stored securely." : "Model selections updated.",
+      toast.success(`${displayLabel} configuration saved`, {
+        description: draft.newKey.trim() ? "API key stored securely." : "Model selections updated.",
       });
     } catch (e) {
       setDrafts((prev) => ({ ...prev, [pid]: { ...prev[pid], saving: false } }));
@@ -351,12 +353,12 @@ export default function ProvidersPage() {
   };
 
   // ── Test provider live connection ────────────────────────────────────────────
-  const testProvider = async (pid: string, bff: BffProvider) => {
+  const testProvider = async (pid: string, bff?: BffProvider) => {
     const d = drafts[pid];
-    if (!d) return;
+    const displayLabel = bff?.label ?? META[pid]?.description?.split("—")[0]?.trim() ?? pid;
 
     // Save key first if a new one was typed
-    if (d.newKey.trim()) {
+    if (d?.newKey.trim()) {
       await saveProvider(pid, bff);
     }
 
@@ -370,7 +372,7 @@ export default function ProvidersPage() {
       const body = await res.json().catch(() => ({})) as Record<string, unknown>;
       if (res.ok && body.ok) {
         setDrafts((prev) => ({ ...prev, [pid]: { ...prev[pid], testing: false, testResult: "ok" } }));
-        toast.success(`${bff.label} verified`, {
+        toast.success(`${displayLabel} verified`, {
           description: `Model: ${body.model ?? "?"} · ${body.latency_ms ?? "?"}ms`,
         });
       } else {
@@ -583,7 +585,7 @@ export default function ProvidersPage() {
                             <div className="flex items-center gap-2.5">
                               <div className="p-1.5 rounded-lg bg-background/60">{meta.icon}</div>
                               <div>
-                                <CardTitle className="text-sm font-semibold">{bff?.label ?? pid}</CardTitle>
+                                <CardTitle className="text-sm font-semibold">{bff?.label ?? (META[pid] ? (pid === "openrouter" ? "OpenRouter" : pid.charAt(0).toUpperCase() + pid.slice(1)) : pid)}</CardTitle>
                                 <div className="flex gap-1 mt-0.5 flex-wrap">
                                   {isActive && <Badge variant="outline" className="text-[9px] border-primary/20 bg-primary/5 text-primary px-1.5 py-0">Active</Badge>}
                                   {keySet && !isActive && <Badge variant="outline" className="text-[9px] px-1.5 py-0">Key stored</Badge>}
