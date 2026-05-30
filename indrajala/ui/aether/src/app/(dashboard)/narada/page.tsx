@@ -64,6 +64,13 @@ import {
   FileSearch,
   ExternalLink,
   Hash,
+  Database,
+  MessageCircle,
+  FolderOpen,
+  FileEdit,
+  Users,
+  Image,
+  ArrowRight,
 } from "lucide-react";
 import { toast } from "sonner";
 
