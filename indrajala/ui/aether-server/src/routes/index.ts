@@ -107,6 +107,7 @@ import { getEmbeddedVectorMemory } from "../embeddedMemory.js";
 import { buildReportHtml } from "../reports/html.js";
 import { buildReportPdf } from "../reports/pdf.js";
 import { buildReportXlsx } from "../reports/excel.js";
+import { buildDashboardHtml } from "../reports/dashboard.js";
 import {
   agenticOpsSummary,
   createAgenticExecution,
@@ -2104,10 +2105,29 @@ async function gatherReportData() {
   };
 }
 
+// Interactive enterprise HTML dashboard (full page with Chart.js)
+api.get("/reports/dashboard", async (req, res, next) => {
+  try {
+    const data = await gatherReportData();
+    const metrics = await metricsSnapshot();
+    const title = String(req.query["title"] ?? "Enterprise Operational Dashboard");
+    const html = buildDashboardHtml({
+      title,
+      subtitle: `Live snapshot · ${new Date().toISOString()}`,
+      generatedAt: new Date().toISOString(),
+      incidents: data.incidents,
+      events: data.events,
+      healings: data.healings,
+      metrics,
+    });
+    res.type("html").send(html);
+  } catch (err) { next(err); }
+});
+
 const reportGenerateBody = z.object({
   title: z.string().min(1).max(160).default("Operational report"),
   subtitle: z.string().max(240).optional(),
-  format: z.enum(["pdf", "xlsx", "html"]).default("pdf"),
+  format: z.enum(["pdf", "xlsx", "html", "dashboard"]).default("pdf"),
 });
 
 api.post("/reports/generate", async (req, res, next) => {
@@ -2124,6 +2144,13 @@ api.post("/reports/generate", async (req, res, next) => {
     };
     if (body.format === "html") {
       res.type("html").send(buildReportHtml(baseCtx));
+      return;
+    }
+    if (body.format === "dashboard") {
+      const metrics = await metricsSnapshot();
+      const html = buildDashboardHtml({ ...baseCtx, metrics });
+      res.setHeader("content-disposition", `attachment; filename="indrajala-dashboard-${Date.now()}.html"`);
+      res.type("html").send(html);
       return;
     }
     if (body.format === "xlsx") {
