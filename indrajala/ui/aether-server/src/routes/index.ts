@@ -3077,6 +3077,110 @@ Briefly (1-2 sentences) acknowledge the image was created and describe what the 
 Do NOT mention technical details, URLs, or the service used.`;
     }
 
+    // ── /translate — multilingual AI translation ───────────────────────────
+    const translateMatch = rawPrompt.trim().match(SLASH_TRANSLATE_RE);
+    if (translateMatch && !isDeepResearch) {
+      const targetLang = translateMatch[1]?.trim() ?? "English";
+      const textToTranslate = translateMatch[2]?.trim() ?? rawPrompt;
+      res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Translating to ${targetLang}…` })}\n\n`);
+      if (res.flush) res.flush();
+      prompt = `You are a world-class translator. Translate the following text to ${targetLang}.\n\n## Translation\n[Provide the clean translation here]\n\n## Notes\n[Pronunciation guide for non-Latin scripts, cultural nuances, or alternate phrasings if relevant — omit if none]\n\nSource text:\n${textToTranslate}`;
+    }
+
+    // ── /explain — layered conceptual explanation (3 levels) ──────────────
+    const explainMatch = !translateMatch && rawPrompt.trim().match(SLASH_EXPLAIN_RE);
+    if (explainMatch && !isDeepResearch) {
+      const concept = explainMatch[1]?.trim() ?? rawPrompt;
+      res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Building layered explanation of "${concept}"…` })}\n\n`);
+      if (res.flush) res.flush();
+      prompt = `Explain "${concept}" at three levels. Be concrete and use real examples.\n\n## Simple (anyone can understand)\n[Real-world analogy, 2-3 sentences maximum]\n\n## Technical (for engineers)\n[Precise definition, how it works mechanically, with code or technical examples]\n\n## Advanced (for experts)\n[Edge cases, performance trade-offs, design patterns, common pitfalls]\n\n## One-line takeaway\n[The single most important thing to remember about "${concept}"]`;
+    }
+
+    // ── /debug — intelligent code and error root-cause analysis ───────────
+    const debugMatch = !translateMatch && !explainMatch && rawPrompt.trim().match(SLASH_DEBUG_RE);
+    if (debugMatch && !isDeepResearch) {
+      const debugContent = debugMatch[1]?.trim() ?? rawPrompt;
+      res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Analyzing root cause…` })}\n\n`);
+      if (res.flush) res.flush();
+      prompt = `You are a senior debugging specialist. Diagnose:\n\n\`\`\`\n${debugContent}\n\`\`\`\n\n## Root Cause\n[Precise WHY this fails — not just what]\n\n## The Fix\n[Complete corrected code or command — ready to run]\n\n## Why This Happened\n[Common pattern or misconception that leads to this]\n\n## Prevention\n[How to detect or prevent this class of bug in future]`;
+    }
+
+    // ── /plan — multi-phase action plan with rollback ──────────────────────
+    const planMatch = !translateMatch && !explainMatch && !debugMatch && rawPrompt.trim().match(SLASH_PLAN_RE);
+    if (planMatch && !isDeepResearch) {
+      const objective = planMatch[1]?.trim() ?? rawPrompt;
+      res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Designing action plan for: "${objective}"…` })}\n\n`);
+      if (res.flush) res.flush();
+      prompt = `Create a precise, executable action plan for: "${objective}"\n\n## Goal\n[Clear success criteria]\n\n## Prerequisites\n[What must be in place — tools, access, knowledge]\n\n## Phase 1 — Preparation\n- [ ] [concrete action]\n- [ ] [concrete action]\n\n## Phase 2 — Execution\n- [ ] [action with exact command if applicable]\n- [ ] [action]\n\n## Phase 3 — Verification\n- [ ] [how to confirm success]\n- [ ] [validation command]\n\n## Rollback\n[Exact steps to undo if something goes wrong]\n\n## Time Estimate\n[Realistic end-to-end estimate]\n\n## Top Risks\n[2-3 things that could go wrong and mitigations]`;
+    }
+
+    // ── /math — step-by-step math solver with safe arithmetic eval ────────
+    const mathMatch = !translateMatch && !explainMatch && !debugMatch && !planMatch && rawPrompt.trim().match(SLASH_MATH_RE);
+    if (mathMatch && !isDeepResearch) {
+      const mathProblem = mathMatch[1]?.trim() ?? rawPrompt;
+      let evalAnswer: number | null = null;
+      try {
+        const sanitized = mathProblem.replace(/[^0-9+\-*/.()%\s]/g, "").trim();
+        if (sanitized && sanitized.length < 300 && /^[\d\s.+\-*/.()%]+$/.test(sanitized)) {
+          // eslint-disable-next-line no-new-func
+          const val = new Function(`"use strict"; return (${sanitized})`)() as unknown;
+          if (typeof val === "number" && isFinite(val)) evalAnswer = val;
+        }
+      } catch { /* non-arithmetic — LLM handles */ }
+
+      if (evalAnswer !== null) {
+        res.write(`data: ${JSON.stringify({ type: "tool_call", name: "math_eval", args: mathProblem, result: { expression: mathProblem, answer: evalAnswer } })}\n\n`);
+        if (res.flush) res.flush();
+      }
+      res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Solving: "${mathProblem}"…` })}\n\n`);
+      if (res.flush) res.flush();
+      prompt = `Solve this with full step-by-step working:\n\n${mathProblem}${evalAnswer !== null ? `\n\n(Computed numerical answer: ${evalAnswer})` : ""}\n\n## Problem\n[Restate precisely]\n\n## Solution\nStep 1: [show your work]\nStep 2: ...\n(every meaningful step)\n\n## Answer\n**= [final result with units if applicable]**\n\n## Verification\n[Substitute back or use alternate method to cross-check]`;
+    }
+
+    // ── /summarize — intelligent condensation ─────────────────────────────
+    const summarizeMatch = !translateMatch && !explainMatch && !debugMatch && !planMatch && !mathMatch && rawPrompt.trim().match(SLASH_SUMMARIZE_RE);
+    if (summarizeMatch && !isDeepResearch) {
+      const toSummarize = summarizeMatch[1]?.trim() ?? rawPrompt;
+      res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Summarizing…` })}\n\n`);
+      if (res.flush) res.flush();
+      prompt = `Summarize the following into its essential points:\n\n${toSummarize}\n\n## TL;DR\n[1-2 sentence executive summary — the most important thing]\n\n## Key Points\n- [most critical]\n- [second most important]\n- [continue for all significant points]\n\n## What Was Omitted\n[What existed in original but isn't critical — or "Nothing significant"]`;
+    }
+
+    // ── /diagram — Mermaid diagram generator ─────────────────────────────
+    const diagramMatch = !translateMatch && !explainMatch && !debugMatch && !planMatch && !mathMatch && !summarizeMatch && rawPrompt.trim().match(SLASH_DIAGRAM_RE);
+    if (diagramMatch && !isDeepResearch) {
+      const diagramDesc = diagramMatch[1]?.trim() ?? rawPrompt;
+      const diagType = /sequence|seq/.test(diagramDesc) ? "sequence" : /class/.test(diagramDesc) ? "class" : /entity|er\b/.test(diagramDesc) ? "ER" : /state/.test(diagramDesc) ? "state" : /gantt/.test(diagramDesc) ? "Gantt" : /pie/.test(diagramDesc) ? "pie" : /git/.test(diagramDesc) ? "git" : "flow";
+      res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Generating ${diagType} diagram…` })}\n\n`);
+      if (res.flush) res.flush();
+      prompt = `Create a Mermaid diagram for: "${diagramDesc}"\n\nRules:\n- Output a single fenced \`\`\`mermaid code block\n- Choose the best type: flowchart LR/TD, sequenceDiagram, classDiagram, erDiagram, stateDiagram-v2, gantt, pie, gitGraph\n- Labels must be concise — avoid special characters that break the parser\n- No quotes needed for simple node labels\n- After the code block, one sentence explaining what it shows\n\nCreate the diagram:`;
+    }
+
+    // ── /fetch — fetch and analyze a URL ─────────────────────────────────
+    const fetchURLMatch = !translateMatch && !explainMatch && !debugMatch && !planMatch && !mathMatch && !summarizeMatch && !diagramMatch && rawPrompt.trim().match(SLASH_FETCH_RE);
+    if (fetchURLMatch && !isDeepResearch) {
+      const targetUrl = fetchURLMatch[1]?.trim() ?? "";
+      res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Fetching: ${targetUrl}…` })}\n\n`);
+      if (res.flush) res.flush();
+      try {
+        const urlObj = new URL(targetUrl);
+        const searchQ = `${urlObj.hostname} ${urlObj.pathname.replace(/[\/-]/g, " ").trim()}`.trim().slice(0, 120);
+        const searchResult = await webSearchTool({ query: searchQ, limit: 4 });
+        if (searchResult.ok && searchResult.results && searchResult.results.length > 0) {
+          const snippets = searchResult.results.slice(0, 4);
+          res.write(`data: ${JSON.stringify({ type: "tool_call", name: "web_fetch", args: targetUrl, result: { url: targetUrl, snippets } })}\n\n`);
+          if (res.flush) res.flush();
+          const fmt = snippets.map((r, i) => `[${i + 1}] ${r.title}\n${r.snippet}`).join("\n\n");
+          prompt = `The user requested analysis of: ${targetUrl}\n\nSearch engine returned these related results:\n\n${fmt}\n\nProvide:\n## What This URL Is About\n[Domain, purpose, likely content]\n\n## Key Information\n[What can be determined from these results]\n\n## Summary\n[Concise assessment — who it's for and what value it provides]`;
+        } else {
+          const urlObj2 = new URL(targetUrl);
+          prompt = `Analyze this URL: ${targetUrl}\n\nBased on domain (${urlObj2.hostname}) and path (${urlObj2.pathname}), provide:\n## What This Likely Is\n## Who It's For\n## What to Expect`;
+        }
+      } catch {
+        prompt = `Analyze and describe what you would expect at: ${targetUrl}`;
+      }
+    }
+
     // ── Smart follow-up suggestion generator ─────────────────────────────────
     function _buildSuggestions(userPrompt: string, history: Array<{role: string; content: string}>): string[] {
       const p = userPrompt.toLowerCase();
@@ -3106,6 +3210,30 @@ Do NOT mention technical details, URLs, or the service used.`;
       }
       if (/\/deep\s|research|latest|news|trend|2025/.test(p)) {
         return ["Go deeper on this topic", "Compare with alternatives", "What are the risks?"];
+      }
+      if (/\/translate\s|translation|translate/.test(p)) {
+        return ["Translate to Spanish", "Translate to Hindi", "What's the formal version?"];
+      }
+      if (/\/explain\s|explain|understand|concept/.test(p)) {
+        return ["Give me a code example", "What are the trade-offs?", "Compare with alternatives"];
+      }
+      if (/\/debug\s|debug|error|exception|fix/.test(p)) {
+        return ["Are there related bugs?", "Write a unit test for this", "How to prevent this next time?"];
+      }
+      if (/\/plan\s|plan|roadmap|steps|how to|implement/.test(p)) {
+        return ["Break down Phase 1", "What could go wrong?", "Estimate the timeline more precisely"];
+      }
+      if (/\/math\s|calculat|equation|formula|solve/.test(p)) {
+        return ["Show me the formula", "Solve a related problem", "Visualize this as a graph"];
+      }
+      if (/\/summarize\s|summarize|summary|condense/.test(p)) {
+        return ["Extract action items", "What's the most important point?", "Expand on a key section"];
+      }
+      if (/\/diagram\s|diagram|chart|graph|flow/.test(p)) {
+        return ["Add more detail to the diagram", "Change diagram type", "Explain each component"];
+      }
+      if (/\/fetch\s|fetch|url|website|page/.test(p)) {
+        return ["Summarize this page", "Extract key data points", "Compare with similar resources"];
       }
       if (/how|what|why|when|where|explain/.test(p)) {
         return ["Give me a practical example", "What are the tradeoffs?", "Show me the implementation"];
