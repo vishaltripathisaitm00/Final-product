@@ -376,12 +376,74 @@ export default function NaradaPage() {
     onKbSources: (docs: string[]) => void,
     onSuggestions: (chips: string[]) => void,
     onImages: (urls: string[]) => void,
-    onToolCall: (tc: { name: string; args: string; result?: string }) => void
+    onToolCall: (tc: { name: string; args: string; result?: string }) => void,
+    onNeuralStep: (step: NeuralStep) => void
   ): Promise<boolean> => {
     try {
       const token = typeof window !== "undefined"
         ? window.localStorage.getItem("aether.token") ?? ""
         : "";
+
+      // ── Sovereign Neural Engine — no external LLM ──────────────────────────
+      if (selectedModel === "neural" || /^\/neural\s*/i.test(prompt.trim())) {
+        onMeta("Indrajāla", "Sovereign Neural Engine");
+        onNeuralStep({ type: "start", label: "Neural Cognition Engine activated", done: false });
+
+        const historyMessages = (active?.messages ?? [])
+          .filter((m) => !m.streaming && m.content.trim())
+          .slice(-6)
+          .map((m) => ({ role: m.role as "user" | "assistant", content: m.content.slice(0, 2000) }));
+
+        const response = await fetch("/api/v1/ai/neural-stream", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          body: JSON.stringify({
+            prompt: prompt.replace(/^\/neural\s*/i, "").trim() || prompt,
+            conversationHistory: historyMessages,
+          }),
+        });
+
+        if (!response.ok || !response.body) throw new Error(`Neural engine error: HTTP ${response.status}`);
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = "";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const lines = buf.split("\n");
+          buf = lines.pop() ?? "";
+          for (const line of lines) {
+            const clean = line.trim();
+            if (!clean.startsWith("data: ")) continue;
+            try {
+              const ev = JSON.parse(clean.slice(6)) as Record<string, unknown>;
+              if (ev.type === "token") onToken(String(ev.token ?? ""));
+              else if (ev.type === "reasoning") onReasoning(String(ev.token ?? ""));
+              else if (ev.type === "suggestions" && Array.isArray(ev.items)) onSuggestions(ev.items as string[]);
+              else if (ev.type === "tool_call") {
+                const name = String(ev.name ?? "");
+                if (name === "image_generate" && (ev.result as Record<string,unknown>)?.url) {
+                  onImages([(ev.result as Record<string,unknown>).url as string]);
+                } else {
+                  onToolCall({ name, args: JSON.stringify(ev.toolArgs ?? ev.args ?? {}), result: ev.result ? JSON.stringify(ev.result) : undefined });
+                }
+              }
+              else if (ev.type === "neural_perception") onNeuralStep({ type: "perception", label: `Intent: ${String(ev.intent ?? "")}`, detail: String(ev.summary ?? ""), confidence: Number(ev.confidence ?? 0), done: true });
+              else if (ev.type === "neural_memory")    onNeuralStep({ type: "memory",    label: `Memory: ${(ev.concepts as string[] ?? []).slice(0,3).join(", ")}`,       confidence: Number(ev.activation ?? 0), done: true });
+              else if (ev.type === "neural_reasoning") onNeuralStep({ type: "reasoning", label: String(ev.inference ?? ""), confidence: Number(ev.confidence ?? 0), done: true });
+              else if (ev.type === "neural_plan")      onNeuralStep({ type: "plan",      label: `Plan: ${(ev.tasks as string[] ?? []).slice(0,2).join(" → ")}`, done: false });
+              else if (ev.type === "neural_task_start") onNeuralStep({ type: "task",     label: `Running: ${String(ev.description ?? ev.tool ?? "")}`, done: false });
+              else if (ev.type === "neural_task_done")  onNeuralStep({ type: "task_done",label: String(ev.summary ?? "done"), confidence: Number(ev.confidence ?? 0.9), done: true });
+              else if (ev.type === "neural_task_fail")  onNeuralStep({ type: "task_fail",label: `Failed: ${String(ev.error ?? "")}`, done: true });
+              else if (ev.type === "neural_synthesis")  onNeuralStep({ type: "synthesis",label: `Synthesizing (${String(ev.evidence_count ?? 0)} sources)`, done: false });
+              else if (ev.type === "neural_done")       onNeuralStep({ type: "done",     label: `Done: ${String(ev.steps ?? 0)} steps · ${String(ev.tools_used ?? 0)} tools`, confidence: Number(ev.confidence ?? 0.9), done: true });
+            } catch { /* ignore parse errors */ }
+          }
+        }
+        return true;
+      }
 
       if (selectedModel.startsWith("neural-")) {
         const sub = selectedModel.slice("neural-".length);
@@ -756,9 +818,23 @@ export default function NaradaPage() {
       persist(updated);
     };
 
+    const appendNeuralStep = (step: NeuralStep) => {
+      updated = updated.map((c) =>
+        c.id !== conv!.id ? c : {
+          ...c,
+          messages: c.messages.map((m) =>
+            m.id === aiMsg.id
+              ? { ...m, neuralSteps: [...(m.neuralSteps ?? []), step], isNeural: true }
+              : m
+          ),
+        }
+      );
+      persist(updated);
+    };
+
     const bffSuccess = await executeChatRequest(
       text, appendToken, appendReasoning, appendReasoningChunk,
-      setMeta, setWebSources, appendActionProposals, setKbSourcesOnMsg, setSuggestions, appendImages, appendToolCall
+      setMeta, setWebSources, appendActionProposals, setKbSourcesOnMsg, setSuggestions, appendImages, appendToolCall, appendNeuralStep
     );
 
     if (bffSuccess) {
@@ -1564,6 +1640,11 @@ const Message = React.memo(function Message({
               </span>
             ))}
           </div>
+        )}
+
+        {/* Neural Thinking Panel */}
+        {message.isNeural && (message.neuralSteps ?? []).length > 0 && (
+          <NeuralThinkingPanel steps={message.neuralSteps ?? []} streaming={message.streaming ?? false} />
         )}
 
         {/* Tool calls (non web_search) — rich renderers per tool type */}
