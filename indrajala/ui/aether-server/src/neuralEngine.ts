@@ -859,6 +859,270 @@ function buildFallbackResponse(
 //  MAIN PROCESS GENERATOR — streaming neural cognition
 // ═══════════════════════════════════════════════════════════════════════════════
 
+// ═══════════════════════════════════════════════════════════════════════════════
+//  REINFORCEMENT LEARNING — rule weight adaptation from outcomes
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const _ruleWeights = new Map<string, number>(RULES.map((r) => [r.id, r.confidence]));
+
+function rlUpdateRule(ruleId: string, success: boolean): { old: number; updated: number } {
+  const current = _ruleWeights.get(ruleId) ?? 0.5;
+  const lr = 0.04;
+  const updated = Math.max(0.05, Math.min(0.99, current + (success ? lr : -lr)));
+  _ruleWeights.set(ruleId, updated);
+  return { old: current, updated };
+}
+
+function getRuleConfidence(ruleId: string): number {
+  return _ruleWeights.get(ruleId) ?? 0.5;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  CAUSAL INFERENCE ENGINE — build causal chains from concepts + rules
+// ═══════════════════════════════════════════════════════════════════════════════
+
+interface CausalChain {
+  chain: string[];      // [symptom, intermediate, ..., root_cause]
+  rootCause: string;
+  confidence: number;
+}
+
+function buildCausalChains(concepts: string[], activatedRules: Array<{ rule: Rule }>): CausalChain[] {
+  const chains: CausalChain[] = [];
+  const conceptStr = concepts.join(" ").toLowerCase();
+
+  // Map symptoms to root causes via rules + concept graph edges
+  const symptomRootMap: Array<{ symptom: string; root: string; via: string; confidence: number }> = [
+    { symptom: "crashloop", root: "container_exit_code", via: "check_container_logs", confidence: 0.93 },
+    { symptom: "oomkilled", root: "memory_leak", via: "heap_profile", confidence: 0.85 },
+    { symptom: "high_latency", root: "n+1_query", via: "db_profiling", confidence: 0.80 },
+    { symptom: "high_latency", root: "missing_cache", via: "cache_analysis", confidence: 0.72 },
+    { symptom: "cpu_throttle", root: "hot_function", via: "cpu_profiling", confidence: 0.78 },
+    { symptom: "disk_pressure", root: "log_accumulation", via: "log_audit", confidence: 0.82 },
+    { symptom: "security", root: "unpatched_dependency", via: "dependency_scan", confidence: 0.91 },
+    { symptom: "blocked_sprint", root: "unclear_requirements", via: "stakeholder_sync", confidence: 0.70 },
+    { symptom: "cost_spike", root: "idle_resources", via: "utilization_audit", confidence: 0.75 },
+  ];
+
+  for (const { symptom, root, via, confidence } of symptomRootMap) {
+    if (conceptStr.includes(symptom.replace(/_/g, " ")) || conceptStr.includes(symptom.replace(/_/g, ""))) {
+      const boostedConf = confidence * (activatedRules.length > 0 ? 1.1 : 0.9);
+      chains.push({ chain: [symptom, via, root], rootCause: root, confidence: Math.min(0.99, boostedConf) });
+    }
+  }
+
+  // Follow EDGES from concept graph
+  for (const edge of EDGES) {
+    if (conceptStr.includes(edge.from.replace(/_/g, " ")) && edge.confidence > 0.55) {
+      chains.push({ chain: [edge.from, edge.rel, edge.to], rootCause: edge.to, confidence: edge.confidence });
+    }
+  }
+
+  return chains.sort((a, b) => b.confidence - a.confidence).slice(0, 3);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  UNCERTAINTY QUANTIFIER — meta-cognition: what we know vs. don't know
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function assessUncertainty(
+  intent: IntentDef,
+  entities: Entity[],
+  toolResults: Array<{ task: Task; data: unknown }>,
+  kbContext: string,
+): { known: string[]; unknown: string[]; knowledgeGaps: string[] } {
+  const known: string[] = [];
+  const unknown: string[] = [];
+  const gaps: string[] = [];
+
+  const hasWebData = toolResults.some((r) => r.task.tool === "web_search" && r.data != null);
+  const hasKbData  = kbContext.length > 10;
+  const hasToolData = toolResults.filter((r) => r.task.tool && r.task.tool !== "__kb_retrieve__" && r.data != null).length > 0;
+  const failedTools = toolResults.filter((r) => r.task.status === "failed").map((r) => r.task.tool ?? "unknown");
+
+  if (hasWebData)  known.push("Web search results retrieved");
+  if (hasKbData)   known.push("Knowledge base context available");
+  if (hasToolData) known.push(`${toolResults.filter((r) => r.data != null).length} tool result(s) grounded in live data`);
+  if (entities.length > 0) known.push(`${entities.length} entities identified in query`);
+
+  if (!hasWebData && intent.tools.includes("web_search")) unknown.push("Real-time web search unavailable");
+  if (!hasKbData)  unknown.push("No KB context for this query");
+  if (failedTools.length > 0) unknown.push(`Failed tools: ${failedTools.join(", ")}`);
+
+  if (intent.name === "research" && !hasWebData) gaps.push("Deeper research requires web access");
+  if (intent.name === "code_debug" && entities.filter((e) => e.type === "error").length === 0) gaps.push("No error message extracted — provide stack trace for precise diagnosis");
+  if (intent.name === "math_compute" && !hasToolData) gaps.push("Mathematical result could not be verified by calculator");
+  if (["linear_list_issues", "jira_search_issues"].some((t) => intent.tools.includes(t)) && !hasToolData) gaps.push("Project management integration not connected — configure in Settings → Integrations");
+
+  return { known, unknown, knowledgeGaps: gaps };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  SELF-CRITIQUE MODULE — evaluate response quality before delivery
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function selfCritique(
+  response: string,
+  toolResults: Array<{ task: Task; data: unknown }>,
+  intent: IntentDef,
+  kbContext: string,
+): { score: number; strengths: string[]; gaps: string[] } {
+  const strengths: string[] = [];
+  const gaps: string[] = [];
+  let score = 0.5;
+
+  // Grounding check
+  const groundedResults = toolResults.filter((r) => r.data != null && r.task.status === "done");
+  if (groundedResults.length > 0) { strengths.push(`${groundedResults.length} tool result(s) grounding the response`); score += 0.1; }
+  if (kbContext.length > 10) { strengths.push("KB context integrated"); score += 0.05; }
+
+  // Completeness check
+  if (response.length > 200) { strengths.push("Comprehensive response generated"); score += 0.1; }
+  else { gaps.push("Response may be brief — consider requesting more detail"); score -= 0.05; }
+
+  // Intent alignment check
+  if (intent.name === "math_compute" && response.includes("=")) { strengths.push("Mathematical result present"); score += 0.1; }
+  if (intent.name === "code_generate" && response.includes("```")) { strengths.push("Code block included"); score += 0.1; }
+  if (intent.name === "comparison" && response.includes("|")) { strengths.push("Comparison table or structure present"); score += 0.08; }
+
+  // Hallucination risk check
+  if (groundedResults.length === 0 && kbContext.length === 0) {
+    gaps.push("No tool data or KB context — response is knowledge-base-only");
+    score -= 0.1;
+  }
+
+  // Uncertainty signals
+  if (response.toLowerCase().includes("i'm not sure") || response.toLowerCase().includes("may vary")) {
+    strengths.push("Appropriate epistemic humility expressed");
+    score += 0.03;
+  }
+
+  return { score: Math.max(0.1, Math.min(1.0, score)), strengths, gaps };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  DYNAMIC RULE INDUCTION — learn new rules from successful patterns
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const _inducedRules: Rule[] = [];
+
+function induceRuleFromPattern(query: string, successfulConclusion: string, confidence: number) {
+  if (_inducedRules.length >= 50) return; // cap learned rules
+  const tokens = query.toLowerCase().split(/\s+/).filter((w) => w.length > 4).slice(0, 4);
+  if (tokens.length < 2) return;
+  const pattern = new RegExp(tokens.join(".*"), "i");
+  const existing = _inducedRules.find((r) => r.premise.source === pattern.source);
+  if (existing) {
+    existing.confidence = Math.min(0.95, existing.confidence + 0.02);
+    return;
+  }
+  _inducedRules.push({
+    id: `ri${_inducedRules.length + 1}`,
+    premise: pattern,
+    conclusion: successfulConclusion,
+    inference: `Learned from successful execution: ${successfulConclusion.replace(/_/g, " ")}`,
+    confidence,
+  });
+}
+
+function runForwardChainWithInduced(concepts: string[]): Array<{ rule: Rule; activated: boolean }> {
+  const all = [...RULES, ..._inducedRules];
+  const wmStr = concepts.join(" ");
+  return all.map((r) => ({ rule: r, activated: r.premise.test(wmStr) })).filter((x) => x.activated);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  PARALLEL EXECUTION ENGINE — dependency-aware parallel tool batches
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function groupByDependencyLevel(tasks: Task[]): Task[][] {
+  const levels: Task[][] = [];
+  const resolved = new Set<string>();
+
+  let remaining = [...tasks];
+  while (remaining.length > 0) {
+    const ready = remaining.filter((t) => t.dependencies.every((d) => resolved.has(d)));
+    if (ready.length === 0) {
+      // Break cycle — take first unresolved task
+      levels.push([remaining[0]!]);
+      resolved.add(remaining[0]!.id);
+      remaining = remaining.slice(1);
+      continue;
+    }
+    levels.push(ready);
+    for (const t of ready) resolved.add(t.id);
+    remaining = remaining.filter((t) => !resolved.has(t.id));
+  }
+  return levels;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  GRAFANA AI TOOLS — neural engine can create & manage dashboards
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const _grafanaNeuralTools = new Set([
+  "grafana_create_dashboard", "grafana_list_dashboards", "grafana_import_catalog",
+  "grafana_search_catalog", "grafana_describe_dashboard",
+]);
+
+async function executeGrafanaTool(
+  tool: string,
+  args: Record<string, string>,
+  bffBase = "http://localhost:4317",
+): Promise<{ ok: boolean; data?: unknown; error?: string }> {
+  try {
+    if (tool === "grafana_list_dashboards") {
+      const r = await fetch(`${bffBase}/api/v1/grafana/dashboards`, { signal: AbortSignal.timeout(8_000) }).catch(() => null);
+      if (!r?.ok) return { ok: false, error: "Grafana unreachable" };
+      return { ok: true, data: await r.json() };
+    }
+    if (tool === "grafana_search_catalog") {
+      const q = encodeURIComponent(args.query ?? "kubernetes");
+      const r = await fetch(`${bffBase}/api/v1/grafana/catalog/search?q=${q}&pageSize=10`, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
+      if (!r?.ok) return { ok: false, error: "Catalog unavailable" };
+      return { ok: true, data: await r.json() };
+    }
+    if (tool === "grafana_import_catalog") {
+      const id = args.dashboard_id ?? "";
+      if (!id) return { ok: false, error: "dashboard_id required" };
+      const r = await fetch(`${bffBase}/api/v1/grafana/catalog/import/${id}`, { method: "POST", signal: AbortSignal.timeout(15_000) }).catch(() => null);
+      if (!r?.ok) return { ok: false, error: "Import failed" };
+      return { ok: true, data: await r.json() };
+    }
+    return { ok: false, error: `Unknown Grafana tool: ${tool}` };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  GOAL DECOMPOSITION — multi-step goal tracking with sub-goals
+// ═══════════════════════════════════════════════════════════════════════════════
+
+interface GoalState {
+  goal: string;
+  subGoals: string[];
+  completedSubGoals: string[];
+}
+
+function decomposeGoal(intent: IntentDef, query: string, entities: Entity[]): GoalState {
+  const techList = entities.filter((e) => e.type === "tech").map((e) => e.text).slice(0, 3);
+  const subGoals: string[] = [];
+
+  subGoals.push("Retrieve relevant context and knowledge");
+
+  if (intent.tools.includes("web_search")) subGoals.push("Search for current information");
+  if (intent.name === "research") subGoals.push("Synthesize research from multiple sources", "Identify key findings and trends");
+  if (intent.name === "code_debug") subGoals.push("Identify error pattern", "Find root cause", "Suggest fix");
+  if (intent.name === "project_status") subGoals.push("Fetch current issues", "Summarize status by priority");
+  if (intent.name === "math_compute") subGoals.push("Parse mathematical expression", "Compute result exactly");
+  if (intent.name === "image_generate") subGoals.push("Formulate image prompt", "Generate and return image URL");
+  if (techList.length > 0) subGoals.push(`Contextualize for: ${techList.join(", ")}`);
+  subGoals.push("Synthesize evidence-grounded response");
+
+  return { goal: query.slice(0, 100), subGoals, completedSubGoals: [] };
+}
+
 async function* _process(input: CognitionInput): AsyncGenerator<NeuralEvent> {
   const { query, history } = input;
   const wm = new WorkingMemory();
