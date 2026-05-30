@@ -5069,6 +5069,121 @@ api.post("/grafana/provision/init", async (_req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// ── Grafana Community Dashboard Catalog ───────────────────────────────────────
+// Proxies grafana.com/api/dashboards so the UI can browse community dashboards
+// without CORS issues. Results are filtered to useful dashboard categories.
+api.get("/grafana/catalog/search", async (req, res, next) => {
+  try {
+    const q = String(req.query["q"] ?? "");
+    const page = Number(req.query["page"] ?? 1);
+    const pageSize = Math.min(24, Number(req.query["pageSize"] ?? 12));
+    const orderBy = String(req.query["orderBy"] ?? "downloads");
+
+    const qs = new URLSearchParams({
+      search: q || "kubernetes",
+      orderBy,
+      direction: "desc",
+      page: String(page),
+      pageSize: String(pageSize),
+    });
+    const r = await fetch(`https://grafana.com/api/dashboards?${qs}`, {
+      headers: { "Accept": "application/json" },
+      signal: AbortSignal.timeout(10_000),
+    }).catch(() => null);
+
+    if (!r?.ok) return res.status(502).json({ error: "grafana.com catalog unavailable" });
+    const data = await r.json() as { items?: unknown[]; totalCount?: number };
+    res.json({ ok: true, items: data.items ?? [], totalCount: data.totalCount ?? 0 });
+  } catch (err) { next(err); }
+});
+
+// Download + provision a community dashboard by its grafana.com ID
+api.post("/grafana/catalog/import/:dashId", async (req, res, next) => {
+  try {
+    const { dashId } = req.params;
+    if (!dashId || !/^\d+$/.test(dashId)) return res.status(400).json({ error: "invalid dashboard id" });
+
+    // Fetch dashboard JSON from Grafana community
+    const r = await fetch(`https://grafana.com/api/dashboards/${dashId}/revisions/latest/download`, {
+      headers: { "Accept": "application/json" },
+      signal: AbortSignal.timeout(15_000),
+    }).catch(() => null);
+    if (!r?.ok) return res.status(502).json({ error: "failed to fetch dashboard from grafana.com" });
+
+    const dashboard = await r.json() as Record<string, unknown>;
+
+    // Remove id so Grafana creates a new one; keep uid so re-import is idempotent
+    dashboard["id"] = null;
+
+    await maybBootstrapGrafana();
+    const result = await provisionDashboard(dashboard);
+    if (!result.ok) return res.status(502).json({ error: result.error });
+    res.json({ ok: true, uid: result.uid, url: result.url, community_id: dashId });
+  } catch (err) { next(err); }
+});
+
+// AI-powered dashboard creation — natural language → Grafana dashboard JSON
+const aiDashboardBody = z.object({
+  description: z.string().min(4).max(1000),
+  title: z.string().min(1).max(160).optional(),
+  tags: z.array(z.string()).max(8).optional(),
+});
+api.post("/grafana/ai/create-dashboard", async (req, res, next) => {
+  try {
+    const body = aiDashboardBody.parse(req.body);
+    const { processNeural } = await import("../neuralEngine.js");
+    // Build the response as SSE so the UI can stream reasoning steps
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("X-Accel-Buffering", "no");
+
+    const neuralQuery = `Create a Grafana dashboard for: ${body.description}. The dashboard should use the Infinity datasource (uid: indrajala-backend) pointing at the BFF API (base URL: /api/v1). Return a complete Grafana dashboard JSON with panels, gridPos, and targets.`;
+
+    let dashboardJson: Record<string, unknown> | null = null;
+    let fullResponse = "";
+
+    const stream = processNeural({ query: neuralQuery, history: [], sessionId: "grafana-ai" });
+    for await (const ev of stream) {
+      res.write(`data: ${JSON.stringify(ev)}\n\n`);
+      if (ev.type === "token") fullResponse += ev.token;
+    }
+
+    // Try to extract JSON from the response
+    const jsonMatch = fullResponse.match(/```(?:json)?\s*(\{[\s\S]+?\})\s*```/);
+    if (jsonMatch?.[1]) {
+      try { dashboardJson = JSON.parse(jsonMatch[1]) as Record<string, unknown>; } catch { /* not valid JSON */ }
+    }
+
+    if (dashboardJson) {
+      dashboardJson["title"] = body.title ?? dashboardJson["title"] ?? body.description.slice(0, 80);
+      dashboardJson["tags"] = body.tags ?? ["indrajala", "ai-generated"];
+      dashboardJson["id"] = null;
+      await maybBootstrapGrafana();
+      const result = await provisionDashboard(dashboardJson);
+      res.write(`data: ${JSON.stringify({ type: "grafana_dashboard_provisioned", ok: result.ok, uid: result.uid, url: result.url })}\n\n`);
+    } else {
+      res.write(`data: ${JSON.stringify({ type: "grafana_dashboard_provisioned", ok: false, error: "Could not extract dashboard JSON from AI response" })}\n\n`);
+    }
+
+    res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
+    res.end();
+  } catch (err) { next(err); }
+});
+
+// List all dashboards currently in Grafana
+api.get("/grafana/dashboards", async (req, res, next) => {
+  try {
+    const grafanaUrl = (_grafanaConfig.url || "http://localhost:3000").replace(/\/$/, "");
+    const r = await fetch(`${grafanaUrl}/api/search?type=dash-db&limit=100`, {
+      headers: { Authorization: "Basic " + Buffer.from("admin:admin").toString("base64"), "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(8_000),
+    }).catch(() => null);
+    if (!r?.ok) return res.status(502).json({ error: "grafana unreachable" });
+    const data = await r.json() as unknown[];
+    res.json({ ok: true, dashboards: data });
+  } catch (err) { next(err); }
+});
+
 // ══════════════════════════════════════════════════════════════════════════════
 // DEVOPS CONNECTORS
 // Register/list/remove DevOps tool connections (ArgoCD, Jenkins, SonarQube,

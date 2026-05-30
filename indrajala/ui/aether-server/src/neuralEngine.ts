@@ -46,6 +46,13 @@ export type NeuralEvent =
   | { type: "neural_task_done"; id: string; summary: string; confidence: number }
   | { type: "neural_task_fail"; id: string; error: string; replanning: boolean }
   | { type: "neural_synthesis"; approach: string; evidence_count: number }
+  | { type: "neural_parallel"; batch: string[]; strategy: string }
+  | { type: "neural_critique"; score: number; strengths: string[]; gaps: string[] }
+  | { type: "neural_causal"; chain: string[]; root_cause: string; confidence: number }
+  | { type: "neural_uncertainty"; known: string[]; unknown: string[]; knowledge_gaps: string[] }
+  | { type: "neural_goal"; goal: string; sub_goals: string[]; progress: number }
+  | { type: "neural_rl_update"; rule_id: string; old_confidence: number; new_confidence: number }
+  | { type: "neural_grafana"; action: string; dashboard_uid?: string; dashboard_url?: string; ok: boolean }
   | { type: "token"; token: string }
   | { type: "reasoning"; token: string }
   | { type: "tool_call"; name: string; args: string; result?: unknown }
