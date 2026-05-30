@@ -3078,40 +3078,68 @@ api.post("/ai/chat-stream", async (req, res, next) => {
       if (res.flush) res.flush();
     }
 
-    // 1b. Web Search grounding check — skip for short conversational messages
+    // 1b. Web Search grounding — skip for pure conversational pings
+    // Detect follow-up "do search" commands that reference a prior topic
+    const SEARCH_REDIRECT_RE = /^(do\s+)?(check|search|look|find)\s+(on\s+)?(the\s+)?(web|internet|google|online)\s*[.!?]?$|^(search|look)\s+(it|that|this)\s+up\s*[.!?]?$|^go\s+(search|check)\s*[.!?]?$|^web\s+search\s*[.!?]?$/i;
+    const isRedirectCommand = SEARCH_REDIRECT_RE.test(rawPrompt.trim());
+
+    // Extract a focused search query — strip natural language scaffolding
+    function _cleanQuery(text: string): string {
+      return text
+        .replace(/^(can\s+you\s+|could\s+you\s+|please\s+|would\s+you\s+|tell\s+me\s+|i\s+want\s+to\s+know\s+|find\s+out\s+|search\s+for\s+|look\s+up\s+|do\s+you\s+know\s+|what\s+is\s+the\s+|what\s+are\s+the\s+|how\s+to\s+|how\s+do\s+i\s+|get\s+me\s+|give\s+me\s+)/i, "")
+        .replace(/\s*\?$/, "")
+        .trim()
+        .slice(0, 200);
+    }
+
+    // If it's a redirect command, find the last real user question from history
+    let searchQuery = _cleanQuery(rawPrompt);
+    let searchTopic = rawPrompt; // used in prompt framing
+    if (isRedirectCommand && conversationHistory.length > 0) {
+      for (let i = conversationHistory.length - 1; i >= 0; i--) {
+        const h = conversationHistory[i];
+        if (h.role === "user" && !SEARCH_REDIRECT_RE.test(h.content.trim())) {
+          searchQuery = _cleanQuery(h.content);
+          searchTopic = h.content;
+          break;
+        }
+      }
+    }
+
     const wordCount = rawPrompt.trim().split(/\s+/).length;
-    const shouldWebSearch = webSearch && wordCount >= 4 && !CONVERSATIONAL_RE.test(rawPrompt.trim());
+    const shouldWebSearch = webSearch && (isRedirectCommand || wordCount >= 4) && !CONVERSATIONAL_RE.test(rawPrompt.trim());
 
     if (shouldWebSearch) {
-      res.write(`data: ${JSON.stringify({ type: "reasoning", token: "Searching the web for current information..." })}\n\n`);
+      res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Searching: "${searchQuery}"…` })}\n\n`);
       if (res.flush) res.flush();
 
       try {
-        const searchResult = await webSearchTool({ query: rawPrompt, limit: 5 });
+        const searchResult = await webSearchTool({ query: searchQuery, limit: 6 });
         if (searchResult.ok && searchResult.results && searchResult.results.length > 0) {
           const results = searchResult.results;
           res.write(`data: ${JSON.stringify({
             type: "tool_call",
             name: "web_search",
-            args: rawPrompt,
+            args: searchQuery,
             result: results
           })}\n\n`);
-          res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Found ${results.length} sources. Grounding response with live data...` })}\n\n`);
+          res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Found ${results.length} sources — synthesizing answer…` })}\n\n`);
           if (res.flush) res.flush();
 
           const formattedResults = results
-            .map((r, i) => `[Source ${i + 1}] Title: ${r.title}\nURL: ${r.url}\nSnippet: ${r.snippet}`)
-            .join("\n\n");
+            .map((r, i) => `[Source ${i + 1}]\nTitle: ${r.title}\nURL: ${r.url}\nSnippet: ${r.snippet}`)
+            .join("\n\n---\n\n");
 
-          prompt = `Here is live web search data for context:\n\n${formattedResults}\n\n[End of Search Context]\n\nUsing the above search results as context, answer the following:\n\n${rawPrompt}`;
+          // Use standardised tag so hasWebContext reliably triggers
+          prompt = `[WEB SEARCH RESULTS]\nQuery: ${searchQuery}\n\n${formattedResults}\n[END WEB SEARCH RESULTS]\n\nUser question: ${isRedirectCommand ? searchTopic : rawPrompt}`;
         } else {
-          const detail = !searchResult.ok ? (searchResult.detail || searchResult.error) : "No results returned.";
-          res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Web search returned no results (${detail}). Answering from knowledge...` })}\n\n`);
+          const detail = !searchResult.ok ? ((searchResult as Record<string, unknown>).detail ?? (searchResult as Record<string, unknown>).error) : "No results returned.";
+          res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Web search returned no results (${String(detail)}). Answering from knowledge…` })}\n\n`);
           if (res.flush) res.flush();
         }
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : String(err);
-        res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Web search unavailable (${errMsg}). Answering from knowledge...` })}\n\n`);
+        res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Web search unavailable (${errMsg}). Answering from knowledge…` })}\n\n`);
         if (res.flush) res.flush();
       }
     }
@@ -3338,8 +3366,14 @@ After </think>, give your response directly. Do not mention the thinking block o
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       let body: Record<string, unknown> = {};
 
+      // Build multi-turn message list: system + history (last 10 turns) + current
+      const historyTurns = conversationHistory.slice(-10).map((h) => ({
+        role: h.role as "user" | "assistant",
+        content: h.content.slice(0, 4000), // cap each history message to save tokens
+      }));
       const chatMessages = [
         { role: "system", content: SYSTEM_PROMPT },
+        ...historyTurns,
         { role: "user", content: prompt },
       ];
 
@@ -3366,7 +3400,7 @@ After </think>, give your response directly. Do not mention the thinking block o
         body = {
           model: modelToUse,
           system: SYSTEM_PROMPT,
-          messages: [{ role: "user", content: prompt }],
+          messages: [...historyTurns, { role: "user", content: prompt }],
           max_tokens: 2048,
           stream: true,
         };

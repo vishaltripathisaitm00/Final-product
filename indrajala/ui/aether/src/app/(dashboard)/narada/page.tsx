@@ -402,6 +402,12 @@ export default function NaradaPage() {
         ? window.localStorage.getItem("aether.sandbox.session") ?? undefined
         : undefined;
 
+      // Build conversation history (last 12 turns, exclude the current pending AI msg)
+      const historyMessages = (active?.messages ?? [])
+        .filter((m) => !m.streaming && m.content.trim())
+        .slice(-12)
+        .map((m) => ({ role: m.role as "user" | "assistant", content: m.content.slice(0, 4000) }));
+
       const response = await fetch(`/api/v1/ai/chat-stream`, {
         method: "POST",
         headers: {
@@ -419,6 +425,7 @@ export default function NaradaPage() {
           vaultModels,
           vaultUrls,
           vaultChain,
+          conversationHistory: historyMessages,
         }),
       });
 
