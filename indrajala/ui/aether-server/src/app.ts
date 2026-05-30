@@ -10,14 +10,52 @@ import { env } from "./env.js";
 import { httpLogger, logger } from "./logger.js";
 import { api } from "./routes/index.js";
 
+// Scrub prototype-pollution keys from any parsed object (recursive, max 5 levels)
+function _sanitizeBody(obj: unknown, depth = 0): unknown {
+  if (depth > 5 || obj === null || typeof obj !== "object") return obj;
+  if (Array.isArray(obj)) return obj.map((v) => _sanitizeBody(v, depth + 1));
+  const clean: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+    if (k === "__proto__" || k === "constructor" || k === "prototype") continue;
+    clean[k] = _sanitizeBody(v, depth + 1);
+  }
+  return clean;
+}
+
+// Per-route tight limiters
+const _authLimiter = rateLimit({
+  windowMs: 5 * 60_000, // 5 minutes
+  limit: 10,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { error: "too_many_requests", message: "Too many auth attempts — try again shortly." },
+});
+
+const _chatLimiter = rateLimit({
+  windowMs: 60_000, // 1 minute
+  limit: 40,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { error: "too_many_requests", message: "Chat rate limit reached — slow down." },
+});
+
 export function createAetherApp() {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
   app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
   app.use(compression());
-  app.use(express.json({ limit: "1mb" }));
+  app.use(express.json({ limit: "2mb" }));
   app.use(httpLogger);
+
+  // Prototype pollution shield — must run after body parsing
+  app.use((req, _res, next) => {
+    if (req.body && typeof req.body === "object") {
+      req.body = _sanitizeBody(req.body);
+    }
+    next();
+  });
+
   app.use(
     cors({
       origin: (origin, cb) => {
@@ -28,7 +66,14 @@ export function createAetherApp() {
       credentials: true,
     }),
   );
+
+  // Global ceiling — prevents flooding across all routes
   app.use(rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: "draft-7", legacyHeaders: false }));
+
+  // Tight per-route limits applied before the router
+  app.use("/api/v1/auth/login", _authLimiter);
+  app.use("/api/v1/auth/register", _authLimiter);
+  app.use("/api/v1/ai/chat-stream", _chatLimiter);
 
   app.get("/", (_req, res) =>
     res.json({
@@ -54,7 +99,8 @@ export function createAetherApp() {
     }
     const e = err as Error;
     logger.error({ err: e?.message, stack: e?.stack }, "request failed");
-    res.status(500).json({ error: "internal", message: e?.message ?? "unknown" });
+    const isProd = process.env.NODE_ENV === "production";
+    res.status(500).json({ error: "internal", message: isProd ? "An error occurred." : (e?.message ?? "unknown") });
   });
 
   return app;

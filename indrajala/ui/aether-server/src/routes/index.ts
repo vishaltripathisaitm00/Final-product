@@ -2515,16 +2515,16 @@ function wrapInSneSchema(doc: import("../types.js").OracleQueryDoc) {
 }
 
 const chatStreamBody = z.object({
-  prompt: z.string(),
-  selectedModel: z.string(),
+  prompt: z.string().min(1).max(32_000),
+  selectedModel: z.string().min(1).max(200),
   webSearch: z.boolean().optional(),
-  toolUse: z.boolean().optional(),      // enable agentic tool execution
-  sessionId: z.string().optional(),     // reuse existing sandbox session
-  vaultKeys: z.record(z.string()).optional(),
+  toolUse: z.boolean().optional(),
+  sessionId: z.string().max(128).optional(),
+  vaultKeys: z.record(z.string().max(20_000)).optional(),
   vaultEnabled: z.record(z.boolean()).optional(),
-  vaultModels: z.record(z.string()).optional(),
-  vaultUrls: z.record(z.string()).optional(),
-  vaultChain: z.array(z.string()).optional(),
+  vaultModels: z.record(z.string().max(200)).optional(),
+  vaultUrls: z.record(z.string().max(500)).optional(),
+  vaultChain: z.array(z.string().max(80)).max(20).optional(),
 });
 
 // Patterns that indicate a direct command the agentic engine should execute
