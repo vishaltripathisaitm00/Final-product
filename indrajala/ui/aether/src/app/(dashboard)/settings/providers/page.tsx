@@ -595,7 +595,7 @@ export default function ProvidersPage() {
                             </div>
                             <Switch
                               checked={isActive}
-                              onCheckedChange={() => bff && toggleEnabled(pid, bff)}
+                              onCheckedChange={() => { if (bff) toggleEnabled(pid, bff); }}
                               aria-label={`Enable ${pid}`}
                             />
                           </div>
@@ -670,7 +670,7 @@ export default function ProvidersPage() {
                                 size="sm"
                                 variant="outline"
                                 disabled={(!d?.newKey && !keySet) || d?.testing}
-                                onClick={() => bff && testProvider(pid, bff)}
+                                onClick={() => testProvider(pid, bff)}
                                 className="h-7 text-[11px]"
                               >
                                 {d?.testing ? <Loader2 className="size-3 mr-1 animate-spin" /> : <Sparkles className="size-3 mr-1" />}
@@ -679,7 +679,7 @@ export default function ProvidersPage() {
                               <Button
                                 size="sm"
                                 disabled={(!d?.newKey?.trim() && pid !== "local") || d?.saving}
-                                onClick={() => bff && saveProvider(pid, bff)}
+                                onClick={() => saveProvider(pid, bff)}
                                 className="h-7 text-[11px]"
                               >
                                 {d?.saving ? <Loader2 className="size-3 mr-1 animate-spin" /> : <Save className="size-3 mr-1" />}
