@@ -232,6 +232,15 @@ const memory = {
   audit: [] as typeof seedAudit,
 };
 
+// Prune expired local sessions every 5 minutes to prevent unbounded growth.
+const _sessionPruner = setInterval(() => {
+  const now = Date.now();
+  memory.localSessions = memory.localSessions.filter(
+    (s) => new Date(s.expiresAt).getTime() > now,
+  );
+}, 5 * 60_000);
+_sessionPruner.unref?.();
+
 // Synthetic event/metric ticker disabled: real data must come from the Rust
 // backend (live platform sync) or stay empty. No fake events on an empty
 // memory.platforms list.

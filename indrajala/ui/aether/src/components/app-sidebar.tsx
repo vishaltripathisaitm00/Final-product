@@ -43,12 +43,25 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 
+function useCurrentUser() {
+  const [user, setUser] = React.useState({ name: "Operator", email: "operator@indrajala.dev", avatar: "" });
+  React.useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem("aether.user");
+      if (raw) {
+        const parsed = JSON.parse(raw) as { username?: string; display_name?: string; email?: string };
+        setUser({
+          name: parsed.display_name ?? parsed.username ?? "Operator",
+          email: parsed.email ?? "operator@indrajala.dev",
+          avatar: "",
+        });
+      }
+    } catch { /* ignore */ }
+  }, []);
+  return user;
+}
+
 const navData = {
-  user: {
-    name: "Operator",
-    email: "operator@indrajala.dev",
-    avatar: "",
-  },
   navGroups: [
     {
       label: "Command Center",
@@ -114,6 +127,7 @@ const navData = {
 };
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
+  const user = useCurrentUser();
   return (
     <Sidebar {...props}>
       <SidebarHeader>
@@ -136,7 +150,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         ))}
       </SidebarContent>
       <SidebarFooter>
-        <NavUser user={navData.user} />
+        <NavUser user={user} />
       </SidebarFooter>
     </Sidebar>
   );

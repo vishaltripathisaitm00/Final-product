@@ -233,7 +233,7 @@ Be decisive. Provide exact executable commands in bash code blocks. Think step b
       </div>
 
       {/* Dispatch dialog */}
-      <Dialog open={!!dialogRole} onOpenChange={(o) => { if (!o) setDialogRole(null); }}>
+      <Dialog open={!!dialogRole} onOpenChange={(o) => { if (!o) { setDialogRole(null); setTaskInput(""); setDispatch(null); } }}>
         <DialogContent className="sm:max-w-2xl max-h-[90dvh] flex flex-col">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
