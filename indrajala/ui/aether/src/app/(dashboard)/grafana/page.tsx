@@ -117,6 +117,22 @@ export default function GrafanaPage() {
     }
   };
 
+  const [provisioning, setProvisioning] = React.useState(false);
+  const reprovision = async () => {
+    setProvisioning(true);
+    try {
+      const r = await fetch("/api/v1/grafana/provision/init", { method: "POST" });
+      const d = await r.json() as { ok?: boolean; message?: string };
+      if (r.ok) toast.success(d.message ?? "Dashboards provisioned");
+      else toast.error("Provision failed — check BFF logs");
+    } catch {
+      toast.error("Could not reach BFF");
+    } finally {
+      setProvisioning(false);
+      setReloadKey((k) => k + 1);
+    }
+  };
+
   const reload = () => setReloadKey((k) => k + 1);
 
   const copyCmd = () => {
@@ -141,6 +157,12 @@ export default function GrafanaPage() {
         icon={LineChart}
         actions={
           <>
+            <Button variant="outline" size="sm" onClick={reprovision} disabled={provisioning}>
+              {provisioning
+                ? <><RefreshCw className="size-3.5 animate-spin" /><span className="ml-1.5 hidden sm:inline">Provisioning…</span></>
+                : <><CheckCircle2 className="size-3.5" /><span className="ml-1.5 hidden sm:inline">Re-Provision</span></>
+              }
+            </Button>
             <Button variant="outline" size="sm" onClick={reload}>
               <RefreshCw className="size-3.5" />
               <span className="ml-1.5 hidden sm:inline">Reload</span>

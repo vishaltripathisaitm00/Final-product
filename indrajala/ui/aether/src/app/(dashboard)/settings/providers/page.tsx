@@ -508,8 +508,8 @@ export default function ProvidersPage() {
         icon={Plug}
       />
 
-      {/* Quick link to Integrations */}
-      <div className="px-4 lg:px-6">
+      {/* Quick links */}
+      <div className="px-4 lg:px-6 flex flex-col gap-2">
         <a href="/settings/integrations" className="flex items-center gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 hover:bg-primary/10 transition-colors">
           <Link2 className="size-4 text-primary shrink-0" />
           <div className="flex-1 min-w-0">
@@ -517,6 +517,14 @@ export default function ProvidersPage() {
             <p className="text-xs text-muted-foreground">Connect Notion, GitHub, Slack, Linear, Figma, Jira, Airtable and more for agentic tool use.</p>
           </div>
           <span className="text-xs text-primary font-medium shrink-0">Configure →</span>
+        </a>
+        <a href="/settings/reports" className="flex items-center gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-4 py-3 hover:bg-emerald-500/10 transition-colors">
+          <Brain className="size-4 text-emerald-400 shrink-0" />
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-medium text-foreground">Reports & Export</p>
+            <p className="text-xs text-muted-foreground">Download PDF/Excel/HTML reports, configure SMTP delivery, and send incident alerts.</p>
+          </div>
+          <span className="text-xs text-emerald-400 font-medium shrink-0">Configure →</span>
         </a>
       </div>
 
