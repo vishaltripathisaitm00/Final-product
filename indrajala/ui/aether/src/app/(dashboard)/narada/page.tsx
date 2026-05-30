@@ -1277,16 +1277,17 @@ function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {
         Diagnose, summarize, plan, or query your infrastructure conversationally.
       </p>
 
-      {/* Slash command hints */}
-      <div className="flex flex-wrap items-center justify-center gap-1.5 mt-5">
-        {SLASH_COMMANDS.map((c) => {
+      {/* Slash command hints — show top 10, rest on hover */}
+      <div className="flex flex-wrap items-center justify-center gap-1.5 mt-5 max-w-2xl">
+        {SLASH_COMMANDS.slice(0, 10).map((c) => {
           const Icon = c.icon;
           return (
             <div
               key={c.cmd}
-              className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-mono text-muted-foreground"
+              className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-mono text-muted-foreground hover:text-foreground hover:border-primary/30 transition-colors"
+              style={{ color: undefined }}
             >
-              <Icon className="size-2.5" />
+              <Icon className="size-2.5" style={{ color: c.accent }} />
               {c.cmd}
             </div>
           );
@@ -1513,18 +1514,68 @@ const Message = React.memo(function Message({
           </div>
         )}
 
-        {/* Tool calls (non web_search) */}
+        {/* Tool calls (non web_search) — rich renderers per tool type */}
         {message.toolCalls
           ?.filter((tc) => tc.name !== "web_search")
-          .map((tc, i) => (
-            <div key={i} className="rounded-lg border bg-card/50 px-3 py-2 text-xs space-y-1">
-              <div className="flex items-center gap-1.5 text-muted-foreground font-mono uppercase tracking-wider text-[10px]">
-                <Cpu className="size-3" />
-                {tc.name}
+          .map((tc, i) => {
+            // Math result card
+            if (tc.name === "math_eval") {
+              let parsed: { expression?: string; answer?: number | string } = {};
+              try { parsed = tc.result ? JSON.parse(tc.result) : {}; } catch { /* raw */ }
+              return (
+                <div key={i} className="rounded-xl border border-primary/20 bg-gradient-to-br from-primary/5 to-primary/10 backdrop-blur-sm overflow-hidden">
+                  <div className="flex items-center gap-2 px-3 py-2 border-b border-primary/15">
+                    <Calculator className="size-3.5 text-primary" />
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-primary/70">Calculator</span>
+                  </div>
+                  <div className="px-4 py-3">
+                    <p className="text-xs font-mono text-muted-foreground mb-1">{parsed.expression ?? tc.args}</p>
+                    {parsed.answer !== undefined && (
+                      <div className="flex items-baseline gap-2">
+                        <Hash className="size-3 text-primary/60 shrink-0" />
+                        <span className="text-2xl font-bold font-mono text-primary">{String(parsed.answer)}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            }
+
+            // Web fetch result card
+            if (tc.name === "web_fetch") {
+              let parsed: { url?: string; snippets?: Array<{ title: string; snippet: string; url?: string }> } = {};
+              try { parsed = tc.result ? JSON.parse(tc.result) : {}; } catch { /* raw */ }
+              const targetUrl = parsed.url ?? tc.args;
+              let hostname = targetUrl;
+              try { hostname = new URL(targetUrl).hostname; } catch { /* keep raw */ }
+              return (
+                <div key={i} className="rounded-xl border border-border/60 bg-card/50 overflow-hidden">
+                  <div className="flex items-center gap-2 px-3 py-2 border-b bg-muted/20">
+                    <ExternalLink className="size-3.5 text-muted-foreground" />
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground">Web Fetch</span>
+                    <a href={targetUrl} target="_blank" rel="noreferrer" className="text-[10px] text-primary font-mono truncate flex-1 hover:underline">{hostname}</a>
+                  </div>
+                  {(parsed.snippets ?? []).slice(0, 3).map((s, si) => (
+                    <div key={si} className="px-3 py-2 border-b last:border-0 border-border/30">
+                      <p className="text-[11px] font-medium text-foreground/80 truncate">{s.title}</p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5 line-clamp-2">{s.snippet}</p>
+                    </div>
+                  ))}
+                </div>
+              );
+            }
+
+            // Execute command card (other tool calls)
+            return (
+              <div key={i} className="rounded-lg border bg-card/50 px-3 py-2 text-xs space-y-1">
+                <div className="flex items-center gap-1.5 text-muted-foreground font-mono uppercase tracking-wider text-[10px]">
+                  <Cpu className="size-3" />
+                  {tc.name.replace(/_/g, " ")}
+                </div>
+                {tc.args && <code className="block text-[11px] text-foreground/80 truncate">{tc.args}</code>}
               </div>
-              <code className="block text-[11px] text-foreground/80">{tc.args}</code>
-            </div>
-          ))}
+            );
+          })}
 
         {/* Assistant content — full markdown rendering */}
         {message.content ? (
@@ -1669,6 +1720,7 @@ const Message = React.memo(function Message({
   prev.message.kbSources === next.message.kbSources &&
   prev.message.suggestions === next.message.suggestions &&
   prev.message.imageUrls === next.message.imageUrls &&
+  prev.message.toolCalls === next.message.toolCalls &&
   prev.showSuggestions === next.showSuggestions &&
   prev.onRegenerate === next.onRegenerate
 );
