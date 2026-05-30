@@ -170,6 +170,7 @@ import {
   executeAgenticTool,
   ALL_TOOLS,
 } from "../agenticTools.js";
+import { processNeural, assessCapability } from "../neuralEngine.js";
 
 export const api = Router();
 
@@ -2952,6 +2953,31 @@ api.post("/ai/chat-stream", async (req, res, next) => {
 
     const effectiveVaultKeys = mergedKeys;
     const effectiveVaultEnabled = mergedEnabled;
+
+    // ── NEURAL ENGINE MODE — fully autonomous, no external LLM ────────────────
+    // Activated when selectedModel === "neural" OR /neural prefix
+    const isNeuralMode = selectedModel === "neural" || /^\/neural\s*/i.test(rawPrompt.trim());
+    if (isNeuralMode) {
+      const neuralQuery = rawPrompt.replace(/^\/neural\s*/i, "").trim();
+      try {
+        const events = processNeural({
+          query: neuralQuery || rawPrompt,
+          history: conversationHistory,
+          sessionId: incomingSessionId,
+        });
+        for await (const ev of events) {
+          res.write(`data: ${JSON.stringify(ev)}\n\n`);
+          if (res.flush) res.flush();
+        }
+        res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
+        res.end();
+        return;
+      } catch (err) {
+        res.write(`data: ${JSON.stringify({ type: "error", message: String(err) })}\n\n`);
+        res.end();
+        return;
+      }
+    }
 
     let prompt = rawPrompt;
 
