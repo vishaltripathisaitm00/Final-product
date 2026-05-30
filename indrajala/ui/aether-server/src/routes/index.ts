@@ -2947,9 +2947,18 @@ api.post("/ai/chat-stream", async (req, res, next) => {
     const SLASH_ANALYZE_RE = /^\/analyze\s+(.+)$/i;
     const SLASH_CODE_RE    = /^\/code\s+(.+)$/i;
     const SLASH_COMPARE_RE = /^\/compare\s+(.+)$/i;
-    const SLASH_IMAGINE_RE = /^\/imagine\s+(.+)$/i;
+    const SLASH_IMAGINE_RE   = /^\/imagine\s+(.+)$/i;
     // Also detect natural-language image requests
-    const IMAGE_NATURAL_RE = /\b(generate|create|draw|make|show|render|paint|design|visualize)\b.{0,60}\b(image|picture|photo|illustration|art|3d|render|visual|drawing|painting)\b/i;
+    const IMAGE_NATURAL_RE   = /\b(generate|create|draw|make|show|render|paint|design|visualize)\b.{0,60}\b(image|picture|photo|illustration|art|3d|render|visual|drawing|painting)\b/i;
+    // ── Advanced slash commands ────────────────────────────────────────────
+    const SLASH_TRANSLATE_RE  = /^\/translate\s+(\w[\w-]*)\s+(.+)$/is;
+    const SLASH_EXPLAIN_RE    = /^\/explain\s+(.+)$/is;
+    const SLASH_DEBUG_RE      = /^\/debug\s+(.+)$/is;
+    const SLASH_PLAN_RE       = /^\/plan\s+(.+)$/is;
+    const SLASH_MATH_RE       = /^\/math\s+(.+)$/is;
+    const SLASH_SUMMARIZE_RE  = /^\/summarize\s+(.+)$/is;
+    const SLASH_DIAGRAM_RE    = /^\/diagram\s+(.+)$/is;
+    const SLASH_FETCH_RE      = /^\/fetch\s+(https?:\/\/\S+)/is;
 
     const isDeepResearch = SLASH_DEEP_RE.test(rawPrompt.trim());
     const deepMatch      = rawPrompt.trim().match(SLASH_DEEP_RE);
