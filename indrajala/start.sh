@@ -1211,12 +1211,20 @@ fi
 
 # ─── 2. AETHER BFF ─────────────────────────────────────────────────────
 step "Starting AETHER BFF on http://127.0.0.1:$BFF_PORT…"
+# Derive a stable encryption key from the master passphrase so API keys are
+# always decryptable on restart as long as the passphrase doesn't change.
+_BFF_ENC_KEY="${INDRAJALA_ENCRYPTION_KEY:-${IJ_PASSPHRASE}-enc-v1}"
+if [ "${INDRAJALA_ENCRYPTION_KEY:-}" = "" ]; then
+  warn "INDRAJALA_ENCRYPTION_KEY not set — using passphrase-derived key (set it explicitly for production)"
+fi
 (
   cd "$UI_DIR/aether-server"
+  NODE_ENV=production \
   INDRAJALA_BACKEND_URL="http://127.0.0.1:$BACKEND_PORT" \
   PORT="$BFF_PORT" \
   BFF_SELF_URL="http://host.docker.internal:${BFF_PORT}" \
   CORS_ORIGIN="http://localhost:$UI_PORT,http://127.0.0.1:$UI_PORT,http://localhost:3000,http://127.0.0.1:3000" \
+  INDRAJALA_ENCRYPTION_KEY="$_BFF_ENC_KEY" \
   npm run dev
 ) > "$BFF_LOG" 2>&1 &
 BFF_PID=$!
@@ -1272,7 +1280,7 @@ say "${GR}  ▸ Backend   ${NC}http://127.0.0.1:$BACKEND_PORT     · $BACKEND_LO
 [ -n "$BRAINCORE_PID" ] && say "${GR}  ▸ BrainCore ${NC}http://127.0.0.1:$BRAINCORE_PORT     · $BRAINCORE_LOG"
 say "${GR}  ▸ Grafana   ${NC}http://127.0.0.1:$GRAFANA_PORT     · $GRAFANA_LOG ${DI}(embedded at /grafana)${NC}"
 say "${GR}  ▸ UI log    ${NC}$UI_LOG"
-say "${GR}  ▸ Login     ${NC}admin / Admin!2026   ${DI}(superadmin / SuperAdmin!2026)${NC}"
+say "${GR}  ▸ Login     ${NC}Use credentials set via INDRAJALA_BOOTSTRAP_PASSWORD (default: see docs)"
 say "${GR}══════════════════════════════════════════════${NC}\n"
 
 # Open browser (best-effort, never blocks)
