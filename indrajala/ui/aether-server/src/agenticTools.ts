@@ -709,11 +709,11 @@ export async function executeAgenticTool(
 async function _dispatch(name: string, args: Record<string, string>): Promise<unknown> {
   // ── Core tools ────────────────────────────────────────────────────────────
   if (name === "web_search") {
-    return webSearchTool(args.query ?? "");
+    return webSearchTool({ query: args.query ?? "" });
   }
 
   if (name === "web_fetch") {
-    return webFetchTool(args.url ?? "");
+    return webFetchTool({ url: args.url ?? "" });
   }
 
   if (name === "calculator") {
@@ -808,9 +808,10 @@ async function _notion(name: string, args: Record<string, string>): Promise<unkn
   }
 
   if (name === "notion_create_page") {
-    const parent = args.parent_id.length === 32
-      ? { database_id: args.parent_id }
-      : { page_id: args.parent_id };
+    const parentId = args.parent_id ?? "";
+    const parent = parentId.length === 32
+      ? { database_id: parentId }
+      : { page_id: parentId };
     const children = args.content ? _notionMarkdownBlocks(args.content) : [];
     const body = {
       parent,
@@ -1042,7 +1043,7 @@ async function _figma(name: string, args: Record<string, string>): Promise<unkno
   }
 
   if (name === "figma_export_node") {
-    const params = new URLSearchParams({ ids: args.node_id, format: args.format ?? "png", scale: args.scale ?? "1" });
+    const params = new URLSearchParams({ ids: args.node_id ?? "", format: args.format ?? "png", scale: args.scale ?? "1" });
     const res = await fetch(`https://api.figma.com/v1/images/${args.file_key}?${params}`, { headers: h });
     return res.json();
   }
@@ -1093,11 +1094,12 @@ async function _jira(name: string, args: Record<string, string>): Promise<unknow
     if (args.priority) fields.priority = { name: args.priority };
     await fetch(`${base}/issue/${args.issue_key}`, { method: "PUT", headers: h, body: JSON.stringify({ fields }) });
 
-    if (args.status_name) {
+    const statusName = args.status_name;
+    if (statusName) {
       const transRes = await fetch(`${base}/issue/${args.issue_key}/transitions`, { headers: h });
       const transData = await transRes.json() as { transitions?: Array<{ id: string; name: string }> };
       const transition = (transData.transitions ?? []).find(
-        (t) => t.name.toLowerCase() === args.status_name.toLowerCase(),
+        (t) => t.name.toLowerCase() === statusName.toLowerCase(),
       );
       if (transition) {
         await fetch(`${base}/issue/${args.issue_key}/transitions`, {
@@ -1166,7 +1168,8 @@ async function _confluence(name: string, args: Record<string, string>): Promise<
   const base = `https://${domain.replace(/https?:\/\//, "").replace(/\/$/, "")}/wiki/rest/api`;
 
   if (name === "confluence_search") {
-    const cql = args.query.includes("=") ? args.query : `text ~ "${args.query}"`;
+    const rawQuery = args.query ?? "";
+    const cql = rawQuery.includes("=") ? rawQuery : `text ~ "${rawQuery}"`;
     const params = new URLSearchParams({ cql, limit: args.limit ?? "10" });
     const res = await fetch(`${base}/content/search?${params}`, { headers: h });
     return res.json();
