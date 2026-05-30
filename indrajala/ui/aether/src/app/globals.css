@@ -1707,3 +1707,94 @@ a:focus-visible {
   background: oklch(0.55 0.14 270 / 0.32);
   background-clip: padding-box;
 }
+
+/* ── TRANSPARENCY FIX — let aurora show through the entire layout ─ */
+body {
+  background: transparent !important;
+}
+/* Override SidebarInset bg-background (line 317 of sidebar.tsx) */
+[data-slot="sidebar-inset"],
+main[class*="bg-background"] {
+  background: transparent !important;
+}
+/* Override the sidebar wrapper background */
+[data-slot="sidebar-wrapper"],
+[class*="has-data-"][class*="bg-sidebar"] {
+  background: transparent !important;
+}
+
+/* ── material-chrome — premium frosted glass for header ─────────── */
+.material-chrome {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  box-shadow: 0 1px 0 rgba(255,255,255,0.6) inset;
+}
+.dark .material-chrome {
+  background: rgba(18, 18, 22, 0.75);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 1px 0 rgba(255,255,255,0.04) inset;
+}
+
+/* ── quantum-panel — world-class glass cards ─────────────────────── */
+.quantum-panel {
+  background: rgba(255, 255, 255, 0.70);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid rgba(0, 0, 0, 0.07);
+  border-radius: 1.25rem;
+  box-shadow: 0 8px 32px -8px rgba(0,0,0,0.12), 0 2px 8px -2px rgba(0,0,0,0.06);
+  transition: transform 300ms cubic-bezier(0.23,1,0.32,1), box-shadow 300ms cubic-bezier(0.23,1,0.32,1);
+}
+.quantum-panel:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 24px 48px -12px rgba(0,113,227,0.18), 0 8px 24px -8px rgba(0,0,0,0.10);
+}
+.dark .quantum-panel {
+  background: rgba(30, 30, 36, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 8px 32px -8px rgba(0,0,0,0.5), 0 0 0 0.5px rgba(0,180,255,0.12);
+}
+.dark .quantum-panel:hover {
+  box-shadow: 0 24px 48px -12px rgba(0,180,255,0.20), 0 0 0 1px rgba(0,180,255,0.25);
+}
+
+/* ── float-panel utility ─────────────────────────────────────────── */
+.float-panel {
+  background: rgba(255,255,255,0.75);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid rgba(0,0,0,0.06);
+  border-radius: 1.25rem;
+}
+.dark .float-panel {
+  background: rgba(28, 28, 34, 0.70);
+  border: 1px solid rgba(255,255,255,0.09);
+}
+.float-panel:hover {
+  border-color: rgba(0, 113, 227, 0.35);
+}
+.dark .float-panel:hover {
+  border-color: rgba(0, 180, 255, 0.35);
+}
+
+/* ── Card override — force glass everywhere ──────────────────────── */
+[data-slot="card"] {
+  background: rgba(255, 255, 255, 0.75) !important;
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid rgba(0, 0, 0, 0.07) !important;
+}
+.dark [data-slot="card"] {
+  background: rgba(30, 30, 36, 0.65) !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+}
+
+/* ── Sidebar glass override ──────────────────────────────────────── */
+[data-slot="sidebar"] {
+  backdrop-filter: blur(24px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
+}

@@ -153,7 +153,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Gauge row — health, autonomy, resolution */}
-      <div className="rounded-2xl border bg-card/40 backdrop-blur-md p-6 z-2">
+      <div className="quantum-panel p-6 z-2">
         <div className="section-header mb-4">
           <span className="eyebrow">Live signals</span>
           <span className="title">Operational gauges</span>
