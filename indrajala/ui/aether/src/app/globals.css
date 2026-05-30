@@ -279,6 +279,94 @@ html { scroll-behavior: smooth; }
 }
 
 /* ═══════════════════════════════════════════════════════════════════
+   GUI-DESIGN PREMIUM ANIMATIONS
+   Glassmorphism glow borders, neon pulse, animated gradient border.
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* Premium panel hover lift — matches gui-design PremiumPanel */
+.premium-panel {
+  transition: transform 300ms cubic-bezier(0.23, 1, 0.32, 1),
+              box-shadow 300ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.premium-panel:hover {
+  transform: translateY(-6px);
+  box-shadow: 0 24px 48px -16px color-mix(in oklch, var(--primary) 28%, transparent);
+}
+
+/* Animated border glow — light mode */
+@keyframes border-glow-light {
+  0%, 100% { border-color: color-mix(in oklch, var(--primary) 20%, transparent); }
+  50%       { border-color: color-mix(in oklch, var(--primary) 55%, transparent); }
+}
+/* Animated border glow — dark mode */
+@keyframes border-glow-dark {
+  0%, 100% { border-color: rgba(0, 180, 255, 0.20); box-shadow: 0 0 0px rgba(0,180,255,0); }
+  50%       { border-color: rgba(0, 180, 255, 0.70); box-shadow: 0 0 20px rgba(0,180,255,0.18), 0 0 40px rgba(255,0,255,0.08); }
+}
+
+.glow-border {
+  animation: border-glow-light 3s ease-in-out infinite;
+  border-width: 1px;
+  border-style: solid;
+}
+.dark .glow-border {
+  animation: border-glow-dark 3s ease-in-out infinite;
+}
+
+/* Neon glow pulse for active elements in dark mode */
+@keyframes neon-pulse {
+  0%, 100% { box-shadow: 0 0 8px rgba(0,180,255,0.3), 0 0 20px rgba(0,180,255,0.10); }
+  50%       { box-shadow: 0 0 16px rgba(0,180,255,0.6), 0 0 40px rgba(0,180,255,0.20); }
+}
+.dark .neon-active {
+  animation: neon-pulse 2.5s ease-in-out infinite;
+}
+
+/* Suggestion chip hover lift */
+.suggestion-chip {
+  transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1),
+              box-shadow 200ms cubic-bezier(0.23, 1, 0.32, 1),
+              border-color 200ms ease;
+}
+.suggestion-chip:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in oklch, var(--primary) 60%, transparent);
+  box-shadow: 0 4px 16px -4px color-mix(in oklch, var(--primary) 25%, transparent);
+}
+
+/* Slash command popup */
+.slash-popup {
+  background: color-mix(in oklch, var(--popover) 96%, transparent);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid color-mix(in oklch, var(--border) 180%, transparent);
+  box-shadow: 0 16px 48px -12px rgba(0,0,0,0.25), 0 4px 16px -4px rgba(0,0,0,0.12);
+}
+
+/* Animated entrance for suggestion chips */
+@keyframes chip-enter {
+  from { opacity: 0; transform: translateY(6px) scale(0.96); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.chip-enter { animation: chip-enter 0.28s cubic-bezier(0.23, 1, 0.32, 1) both; }
+
+/* Deep research mode indicator */
+@keyframes research-scan {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.research-scanning {
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklch, var(--primary) 0%, transparent) 0%,
+    color-mix(in oklch, var(--primary) 30%, transparent) 50%,
+    color-mix(in oklch, var(--primary) 0%, transparent) 100%
+  );
+  background-size: 200% 100%;
+  animation: research-scan 1.6s ease-in-out infinite;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
    STITCH-GRADE FLUID WALLPAPER
    6 vivid organic blobs create a living colour-mesh backdrop.
    Glass panels catch the colour through backdrop-filter blur.
