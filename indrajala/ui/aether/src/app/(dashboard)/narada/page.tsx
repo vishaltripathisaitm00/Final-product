@@ -244,8 +244,8 @@ export default function NaradaPage() {
   const [slashOpen, setSlashOpen] = React.useState(false);
   const [slashFilter, setSlashFilter] = React.useState("");
 
-  // Sidebar collapse
-  const [sidebarOpen, setSidebarOpen] = React.useState(true);
+  // Sidebar — starts collapsed; user toggles it open
+  const [sidebarOpen, setSidebarOpen] = React.useState(false);
 
   const stopGeneration = () => {
     abortRef.current.aborted = true;
@@ -950,7 +950,7 @@ export default function NaradaPage() {
               animate={{ width: 260, opacity: 1 }}
               exit={{ width: 0, opacity: 0 }}
               transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              className="hidden lg:flex flex-col border-r bg-card/20 backdrop-blur-sm overflow-hidden shrink-0"
+              className="flex flex-col border-r bg-card/30 backdrop-blur-sm overflow-hidden shrink-0"
               style={{ minWidth: 0 }}
             >
               <div className="p-3 border-b flex flex-col gap-2">
