@@ -51,10 +51,14 @@ export default function DashboardPage() {
   const modelCount = models.data?.models?.length ?? 0;
   const patternCount = patterns.data?.patterns?.length ?? 0;
 
-  const spark = (seed: number) =>
-    Array.from({ length: 18 }, (_, i) =>
-      Math.round(20 + Math.sin(i * 0.6 + seed) * 14 + Math.cos(i * 0.3 + seed) * 6 + 20)
-    );
+  // Memoize — these are pure functions of seed; recalculating 4× on every
+  // render (Framer Motion re-paints + polling refetches) wastes CPU for nothing.
+  const sparkData = React.useMemo(() => ({
+    s1: Array.from({ length: 18 }, (_, i) => Math.round(20 + Math.sin(i * 0.6 + 1) * 14 + Math.cos(i * 0.3 + 1) * 6 + 20)),
+    s2: Array.from({ length: 18 }, (_, i) => Math.round(20 + Math.sin(i * 0.6 + 2) * 14 + Math.cos(i * 0.3 + 2) * 6 + 20)),
+    s3: Array.from({ length: 18 }, (_, i) => Math.round(20 + Math.sin(i * 0.6 + 3) * 14 + Math.cos(i * 0.3 + 3) * 6 + 20)),
+    s4: Array.from({ length: 18 }, (_, i) => Math.round(20 + Math.sin(i * 0.6 + 4) * 14 + Math.cos(i * 0.3 + 4) * 6 + 20)),
+  }), []);
 
   return (
     <div className="px-4 lg:px-6 space-y-6">
@@ -93,7 +97,7 @@ export default function DashboardPage() {
           icon={Layers}
           accent="primary"
           loading={cards.isLoading}
-          sparklineData={spark(1)}
+          sparklineData={sparkData.s1}
           delta={openCards > 0 ? { value: 12.4, positive: false } : undefined}
           description="Workflow cards that haven't reached closed status. Each card represents one incident, drift, or remediation in flight."
           breakdown={[
@@ -109,7 +113,7 @@ export default function DashboardPage() {
           icon={AlertTriangle}
           accent="destructive"
           loading={cards.isLoading}
-          sparklineData={spark(2)}
+          sparklineData={sparkData.s2}
           description="Severity=critical cards. These should always be the smallest number — if it grows, the swarm is falling behind."
           breakdown={[
             { label: "Critical", value: criticalCards, accent: "var(--destructive)" },
