@@ -88,7 +88,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Logo } from "@/components/logo";
 import { MarkdownRenderer } from "@/components/aether/markdown-renderer";
 import { cn } from "@/lib/utils";
 
@@ -932,9 +931,9 @@ export default function NaradaPage() {
           <Plus className="size-4" />
         </button>
 
-        {/* Logo + name — centered */}
+        {/* Narada title — centered */}
         <div className="flex-1 flex items-center justify-center gap-2">
-          <Logo size={22} />
+          <Brain className="size-4 text-primary" />
           <span className="text-sm font-semibold tracking-wide">Nārada</span>
         </div>
 
@@ -1712,8 +1711,8 @@ const Message = React.memo(function Message({
       animate={{ opacity: 1, y: 0 }}
       className="flex gap-3 group"
     >
-      <div className="size-7 rounded-full bg-gradient-to-br from-primary/15 to-info/15 border border-primary/25 flex items-center justify-center overflow-hidden shrink-0 shadow-[0_0_10px_rgba(14,165,233,0.18)] neon-active">
-        <Logo size={18} />
+      <div className="size-7 rounded-full bg-gradient-to-br from-primary/15 to-violet-500/15 border border-primary/25 flex items-center justify-center overflow-hidden shrink-0 shadow-[0_0_10px_rgba(14,165,233,0.18)] neon-active">
+        <Brain className="size-3.5 text-primary" />
       </div>
       <div className="flex-1 min-w-0 space-y-2">
 
