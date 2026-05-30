@@ -1815,6 +1815,77 @@ main[class*="bg-background"] {
 
 /* ── Sidebar glass override ──────────────────────────────────────── */
 [data-slot="sidebar"] {
-  backdrop-filter: blur(24px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
+  backdrop-filter: blur(28px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
+}
+
+/* ── Animated gradient border on KPI card hover ──────────────────── */
+@keyframes gradient-border-spin {
+  0%   { background-position: 0% 50%; }
+  50%  { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+.kpi-glow {
+  position: relative;
+}
+.kpi-glow::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: calc(var(--radius) + 1px);
+  background: linear-gradient(135deg, var(--primary), var(--accent), var(--chart-4), var(--primary));
+  background-size: 300% 300%;
+  animation: gradient-border-spin 4s ease-in-out infinite;
+  z-index: -1;
+  opacity: 0;
+  transition: opacity 350ms ease;
+}
+.kpi-glow:hover::before { opacity: 0.55; }
+.dark .kpi-glow:hover::before { opacity: 0.75; }
+
+/* ── Premium hero heading style ──────────────────────────────────── */
+.hero-heading {
+  background: linear-gradient(135deg, var(--foreground) 0%, color-mix(in srgb, var(--foreground) 65%, var(--primary)) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+.dark .hero-heading {
+  background: linear-gradient(135deg, #ffffff 0%, #00B4FF 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* ── World-class page padding wrapper ────────────────────────────── */
+.page-wrapper {
+  padding: 1.5rem 1rem;
+}
+@media (min-width: 1024px) {
+  .page-wrapper { padding: 2rem 1.5rem; }
+}
+
+/* ── Neon accent line — dark mode top border on cards ────────────── */
+.dark .card-neon-top {
+  border-top: 1px solid rgba(0,180,255,0.35);
+  box-shadow: 0 -1px 12px -2px rgba(0,180,255,0.15);
+}
+
+/* ── Frosted badge ────────────────────────────────────────────────── */
+.badge-frosted {
+  background: rgba(255,255,255,0.18);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255,255,255,0.25);
+}
+.dark .badge-frosted {
+  background: rgba(255,255,255,0.10);
+  border: 1px solid rgba(255,255,255,0.15);
+}
+
+/* ── Ensure header always frosted ────────────────────────────────── */
+header.material-chrome {
+  position: sticky;
+  top: 0;
+  z-index: 30;
 }
