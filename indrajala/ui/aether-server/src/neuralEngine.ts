@@ -273,6 +273,25 @@ const INTENTS: IntentDef[] = [
     weight: 0.9, tools: ["web_fetch", "web_search"],
     responseShape: "summary",
   },
+  // ── Grafana / Observability ───────────────────────────────────────────────
+  {
+    name: "grafana_dashboard",
+    patterns: [/\b(grafana|dashboard|panel|datasource|metric|visualize|chart|graph)\b/i, /^\/grafana\b/i],
+    weight: 1.3, tools: ["grafana_list_dashboards", "grafana_search_catalog"],
+    responseShape: "grafana_result",
+  },
+  {
+    name: "grafana_create",
+    patterns: [/\b(create|build|make|generate|design)\b.{0,40}\b(dashboard|panel|grafana)\b/i],
+    weight: 1.4, tools: ["grafana_create_dashboard"],
+    responseShape: "grafana_result",
+  },
+  {
+    name: "grafana_import",
+    patterns: [/\b(import|fetch|download|add)\b.{0,40}\b(dashboard|grafana|community)\b/i],
+    weight: 1.3, tools: ["grafana_import_catalog", "grafana_search_catalog"],
+    responseShape: "grafana_result",
+  },
   // ── Greeting / Chit-chat ──────────────────────────────────────────────────
   {
     name: "greeting",
@@ -563,6 +582,24 @@ function decomposePlan(intent: IntentDef, entities: Entity[], query: string): Ta
       tool: "image_generate", toolArgs: { prompt, model: "flux" },
       dependencies: [], status: "pending",
     });
+  }
+
+  // Grafana-specific tasks
+  if (preferredTools.includes("grafana_list_dashboards")) {
+    tasks.push({ id: mkId(), description: "List existing Grafana dashboards", tool: "grafana_list_dashboards", toolArgs: {}, dependencies: [], status: "pending" });
+  }
+  if (preferredTools.includes("grafana_search_catalog")) {
+    const searchQ = techEntities[0] ?? query.replace(/\b(import|create|find|search|grafana|dashboard)\b/gi, "").trim().slice(0, 60);
+    tasks.push({ id: mkId(), description: `Search Grafana community catalog: "${searchQ}"`, tool: "grafana_search_catalog", toolArgs: { query: searchQ }, dependencies: [], status: "pending" });
+  }
+  if (preferredTools.includes("grafana_import_catalog")) {
+    const idMatch = query.match(/\b(\d{4,6})\b/);
+    if (idMatch?.[1]) {
+      tasks.push({ id: mkId(), description: `Import community dashboard #${idMatch[1]}`, tool: "grafana_import_catalog", toolArgs: { dashboard_id: idMatch[1] }, dependencies: [], status: "pending" });
+    } else {
+      const sq = techEntities[0] ?? "kubernetes";
+      tasks.push({ id: mkId(), description: `Search catalog for: ${sq}`, tool: "grafana_search_catalog", toolArgs: { query: sq }, dependencies: [], status: "pending" });
+    }
   }
 
   // Integration-specific tools (only those that can be called without complex args)
@@ -1129,26 +1166,33 @@ async function* _process(input: CognitionInput): AsyncGenerator<NeuralEvent> {
   let stepCount = 0;
   let toolsUsed = 0;
 
-  // ── PHASE 1: Perception ───────────────────────────────────────────────────
+  // ── PHASE 1: Perception + Goal Decomposition ──────────────────────────────
   const entities = extractEntities(query);
   const { intent, confidence: intentConf } = classifyIntent(query);
 
-  // Seed working memory with entities
   for (const e of entities) wm.add(e.text, e.confidence, "entity");
-  // Seed from conversation history (last 3 turns)
-  for (const h of history.slice(-3)) {
+  for (const h of history.slice(-4)) {
     const histEntities = extractEntities(h.content);
-    for (const e of histEntities) wm.add(e.text, e.confidence * 0.6, "entity");
+    for (const e of histEntities) wm.add(e.text, e.confidence * 0.55, "entity");
   }
+
+  const goalState = decomposeGoal(intent, query, entities);
 
   yield {
     type: "neural_perception",
     intent: intent.name,
-    entities: entities.slice(0, 8),
+    entities: entities.slice(0, 10),
     confidence: intentConf,
-    summary: `Intent: ${intent.name} (${Math.round(intentConf * 100)}%) · ${entities.length} entities detected`,
+    summary: `Intent: ${intent.name} (${Math.round(intentConf * 100)}%) · ${entities.length} entities · ${goalState.subGoals.length} sub-goals`,
   };
   stepCount++;
+
+  yield {
+    type: "neural_goal",
+    goal: goalState.goal,
+    sub_goals: goalState.subGoals,
+    progress: 0,
+  };
 
   yield { type: "reasoning", token: `Perception complete — intent: ${intent.name}, ${entities.length} entities\n` };
 
@@ -1156,17 +1200,18 @@ async function* _process(input: CognitionInput): AsyncGenerator<NeuralEvent> {
   const semanticConcepts = traverseGraph(entities.map((e) => e.text.toLowerCase()), 2);
   for (const c of semanticConcepts) wm.add(c.id, 0.7, "semantic", c.properties);
 
-  // KB retrieval
   let kbContext = "";
   try {
-    const kb = await retrieveContext(query, undefined, 3, 0.3);
+    const kb = await retrieveContext(query, undefined, 4, 0.28);
     kbContext = kb.context ?? "";
-    if (kbContext) wm.add("kb_context", 0.9, "episodic", kbContext);
+    if (kbContext) wm.add("kb_context", 0.92, "episodic", kbContext);
   } catch { /* KB not populated */ }
+
+  goalState.completedSubGoals.push("Retrieve relevant context and knowledge");
 
   yield {
     type: "neural_memory",
-    concepts: wm.concepts().slice(0, 10),
+    concepts: wm.concepts().slice(0, 12),
     activation: wm.top(4).reduce((s, x) => s + x.activation, 0) / 4,
     episodic_hits: kbContext ? 1 : 0,
   };
@@ -1174,24 +1219,38 @@ async function* _process(input: CognitionInput): AsyncGenerator<NeuralEvent> {
 
   wm.decay();
 
-  // ── PHASE 3: Reasoning ─────────────────────────────────────────────────────
-  const activatedRules = runForwardChain(wm.concepts());
+  // ── PHASE 3: Reasoning — forward chain + induced rules + Quantum Bayes ────
+  const activatedRules = runForwardChainWithInduced(wm.concepts());
   const reasoningSteps: Array<{ inference: string; confidence: number }> = [];
 
   for (const { rule } of activatedRules) {
-    wm.add(rule.conclusion, rule.confidence, "rule");
-    reasoningSteps.push({ inference: rule.inference, confidence: rule.confidence });
+    const adjustedConf = getRuleConfidence(rule.id);
+    wm.add(rule.conclusion, adjustedConf, "rule");
+    reasoningSteps.push({ inference: rule.inference, confidence: adjustedConf });
     yield {
       type: "neural_reasoning",
       step: rule.id,
       inference: rule.inference,
-      confidence: rule.confidence,
+      confidence: adjustedConf,
       depth: 1,
     };
     stepCount++;
   }
 
-  // Quantum Bayesian belief update — build hypotheses from activated rules
+  // Causal inference
+  const causalChains = buildCausalChains(wm.concepts(), activatedRules);
+  for (const cc of causalChains.slice(0, 2)) {
+    yield {
+      type: "neural_causal",
+      chain: cc.chain,
+      root_cause: cc.rootCause,
+      confidence: cc.confidence,
+    };
+    stepCount++;
+    reasoningSteps.push({ inference: `Root cause: ${cc.rootCause} (via ${cc.chain.join(" → ")})`, confidence: cc.confidence });
+  }
+
+  // Quantum Bayesian belief update
   if (activatedRules.length > 0) {
     const hyps = wm.concepts().slice(0, 4).map((c) => ({
       hypothesis: c,
@@ -1200,7 +1259,6 @@ async function* _process(input: CognitionInput): AsyncGenerator<NeuralEvent> {
 
     const evidenceVec = amplitudeEncode(entities.map((e) => e.confidence).slice(0, 8).concat(Array(8).fill(0)));
     const hypsVecs = hyps.map((_, i) => amplitudeEncode(Array(16).fill(0).map((_, j) => j === i ? 1 : 0)));
-
     const updated = quantumBayesUpdate(hyps, evidenceVec, hypsVecs);
     const topHyp = updated.reduce((best, b) => beliefProbability(b) > beliefProbability(best) ? b : best, updated[0]!);
 
@@ -1208,7 +1266,7 @@ async function* _process(input: CognitionInput): AsyncGenerator<NeuralEvent> {
       yield {
         type: "neural_reasoning",
         step: "quantum_bayesian",
-        inference: `Quantum Bayesian update: dominant hypothesis "${topHyp.hypothesis}" — Born-rule probability ${(beliefProbability(topHyp) * 100).toFixed(1)}%`,
+        inference: `Quantum Bayesian: dominant hypothesis "${topHyp.hypothesis}" — Born-rule P=${(beliefProbability(topHyp) * 100).toFixed(1)}%`,
         confidence: beliefProbability(topHyp),
         depth: 2,
       };
@@ -1216,8 +1274,9 @@ async function* _process(input: CognitionInput): AsyncGenerator<NeuralEvent> {
     }
   }
 
-  // ── PHASE 4: Planning ─────────────────────────────────────────────────────
+  // ── PHASE 4: Planning — dependency-aware goal decomposition ───────────────
   const tasks = decomposePlan(intent, entities, query);
+  const dependencyLevels = groupByDependencyLevel(tasks);
 
   yield {
     type: "neural_plan",
@@ -1227,64 +1286,145 @@ async function* _process(input: CognitionInput): AsyncGenerator<NeuralEvent> {
   };
   stepCount++;
 
-  yield { type: "reasoning", token: `Plan: ${tasks.length} tasks to execute\n` };
+  yield {
+    type: "neural_parallel",
+    batch: dependencyLevels[0]?.map((t) => t.id) ?? [],
+    strategy: `${dependencyLevels.length} dependency levels · max ${Math.max(...dependencyLevels.map((l) => l.length))} parallel`,
+  };
 
-  // ── PHASE 5: Execution — sequential per batch, yields inside the generator ──
+  yield { type: "reasoning", token: `Plan: ${tasks.length} tasks across ${dependencyLevels.length} levels\n` };
+
+  // ── PHASE 5: Parallel Execution ───────────────────────────────────────────
   const toolResults: Array<{ task: Task; data: unknown }> = [];
-  const BATCH_SIZE = 3;
+  const bffBase = process.env.BFF_SELF_URL ?? "http://localhost:4317";
 
-  const pending = [...tasks];
-  while (pending.length > 0) {
-    const batch = pending.splice(0, BATCH_SIZE);
-
-    for (const task of batch) {
+  for (const levelTasks of dependencyLevels) {
+    // Signal start of all tasks in this level
+    for (const task of levelTasks) {
       task.status = "running";
       yield { type: "neural_task_start", id: task.id, description: task.description, tool: task.tool } as NeuralEvent;
       stepCount++;
+    }
 
-      if (!task.tool) { task.status = "done"; continue; }
+    // Execute independent tasks in parallel
+    const levelResults = await Promise.allSettled(
+      levelTasks.map(async (task): Promise<{ task: Task; data: unknown; ok: boolean; error?: string }> => {
+        if (!task.tool) { task.status = "done"; return { task, data: null, ok: true }; }
 
-      try {
         if (task.tool === "__kb_retrieve__") {
           task.status = "done";
           task.confidence = kbContext ? 0.85 : 0.1;
-          toolResults.push({ task, data: { context: kbContext, ok: true } });
-          yield { type: "neural_task_done", id: task.id, summary: "KB context loaded", confidence: task.confidence } as NeuralEvent;
-          stepCount++;
-          continue;
+          return { task, data: { context: kbContext, ok: true }, ok: true };
+        }
+
+        // Grafana AI tools
+        if (_grafanaNeuralTools.has(task.tool)) {
+          const r = await executeGrafanaTool(task.tool, task.toolArgs ?? {}, bffBase);
+          task.status = r.ok ? "done" : "failed";
+          task.confidence = r.ok ? 0.88 : 0;
+          return { task, data: r.data ?? null, ok: r.ok, error: r.error };
         }
 
         const result = await executeAgenticTool(task.tool, task.toolArgs ?? {});
-        const data = result.ok ? result.data : null;
         task.status = result.ok ? "done" : "failed";
-        task.confidence = result.ok ? 0.90 : 0.0;
+        task.confidence = result.ok ? 0.90 : 0;
+        return { task, data: result.ok ? (result.data ?? null) : null, ok: result.ok, error: result.error };
+      }),
+    );
 
-        if (result.ok && data != null) {
-          toolResults.push({ task, data });
-          toolsUsed++;
-          wm.add(`tool_result_${task.tool}`, 0.95, "tool", data);
-        }
+    // Process results and yield events
+    for (const settled of levelResults) {
+      if (settled.status === "rejected") continue;
+      const { task, data, ok, error } = settled.value;
 
-        if (result.ok) {
-          yield { type: "neural_task_done", id: task.id, summary: `${task.tool}: completed`, confidence: task.confidence ?? 0.9 } as NeuralEvent;
-          if (data != null) {
-            yield { type: "tool_call", name: task.tool, args: JSON.stringify(task.toolArgs ?? {}), result: data } as NeuralEvent;
+      if (ok && data != null) {
+        toolResults.push({ task, data });
+        toolsUsed++;
+        wm.add(`tool_result_${task.tool}`, 0.95, "tool", data);
+
+        // RL: reward successful rule executions that triggered this tool
+        for (const { rule } of activatedRules) {
+          if (task.tool && intent.tools.includes(task.tool)) {
+            const update = rlUpdateRule(rule.id, true);
+            if (Math.abs(update.updated - update.old) > 0.01) {
+              yield { type: "neural_rl_update", rule_id: rule.id, old_confidence: update.old, new_confidence: update.updated } as NeuralEvent;
+            }
           }
-        } else {
-          yield { type: "neural_task_fail", id: task.id, error: result.error ?? "failed", replanning: false } as NeuralEvent;
         }
-        stepCount++;
-      } catch (e) {
-        task.status = "failed";
-        yield { type: "neural_task_fail", id: task.id, error: e instanceof Error ? e.message : String(e), replanning: false } as NeuralEvent;
-        stepCount++;
+
+        // Grafana-specific events
+        if (_grafanaNeuralTools.has(task.tool ?? "")) {
+          const d = data as Record<string, unknown>;
+          yield {
+            type: "neural_grafana",
+            action: task.tool ?? "",
+            dashboard_uid: String(d["uid"] ?? ""),
+            dashboard_url: String(d["url"] ?? ""),
+            ok: true,
+          } as NeuralEvent;
+        }
+
+        yield { type: "neural_task_done", id: task.id, summary: `${task.tool}: success`, confidence: task.confidence ?? 0.9 } as NeuralEvent;
+        if (data != null) {
+          yield { type: "tool_call", name: task.tool ?? "tool", args: JSON.stringify(task.toolArgs ?? {}), result: data } as NeuralEvent;
+        }
+      } else {
+        // RL: penalize if a high-confidence rule triggered this and failed
+        for (const { rule } of activatedRules) {
+          if (getRuleConfidence(rule.id) > 0.8) rlUpdateRule(rule.id, false);
+        }
+        yield { type: "neural_task_fail", id: task.id, error: error ?? "failed", replanning: false } as NeuralEvent;
+
+        // Replanning: if a critical tool failed, add a fallback web search
+        if (task.tool && !["__kb_retrieve__", "web_search"].includes(task.tool) && !tasks.find((t) => t.tool === "web_search" && t.status === "done")) {
+          const fallbackTask: Task = {
+            id: `fb_${task.id}`,
+            description: `Fallback search for: ${task.description}`,
+            tool: "web_search",
+            toolArgs: { query: `${intent.name} ${query.slice(0, 100)}` },
+            dependencies: [],
+            status: "pending",
+          };
+          // Execute fallback immediately (sequential since it's a recovery)
+          try {
+            const fb = await executeAgenticTool("web_search", fallbackTask.toolArgs!);
+            if (fb.ok && fb.data) {
+              toolResults.push({ task: fallbackTask, data: fb.data });
+              toolsUsed++;
+              yield { type: "neural_task_done", id: fallbackTask.id, summary: "Fallback web search succeeded", confidence: 0.75 } as NeuralEvent;
+              yield { type: "tool_call", name: "web_search", args: JSON.stringify(fallbackTask.toolArgs), result: fb.data } as NeuralEvent;
+            }
+          } catch { /* fallback also failed */ }
+        }
       }
+      stepCount++;
     }
 
     wm.decay();
   }
 
-  // ── PHASE 6: Synthesis ────────────────────────────────────────────────────
+  // Dynamic rule induction from successful patterns
+  for (const { task } of toolResults) {
+    if (task.tool && task.status === "done") {
+      induceRuleFromPattern(query, task.tool.replace(/_/g, " "), 0.60);
+    }
+  }
+
+  goalState.completedSubGoals.push(...goalState.subGoals.filter((g) => g.includes("search") || g.includes("context")));
+
+  // ── PHASE 6: Uncertainty Quantification ───────────────────────────────────
+  const uncertainty = assessUncertainty(intent, entities, toolResults, kbContext);
+  if (uncertainty.unknown.length > 0 || uncertainty.knowledgeGaps.length > 0) {
+    yield {
+      type: "neural_uncertainty",
+      known: uncertainty.known,
+      unknown: uncertainty.unknown,
+      knowledge_gaps: uncertainty.knowledgeGaps,
+    };
+    stepCount++;
+  }
+
+  // ── PHASE 7: Synthesis ────────────────────────────────────────────────────
   yield {
     type: "neural_synthesis",
     approach: intent.responseShape,
@@ -1292,27 +1432,38 @@ async function* _process(input: CognitionInput): AsyncGenerator<NeuralEvent> {
   };
   stepCount++;
 
-  const finalResponse = synthesizeResponse(
-    intent, query, entities, reasoningSteps, toolResults, kbContext,
-  );
+  goalState.completedSubGoals.push("Synthesize evidence-grounded response");
+  yield {
+    type: "neural_goal",
+    goal: goalState.goal,
+    sub_goals: goalState.subGoals,
+    progress: Math.round((goalState.completedSubGoals.length / goalState.subGoals.length) * 100),
+  };
 
-  // Stream response as tokens (word by word for smooth UX)
+  const finalResponse = synthesizeResponse(intent, query, entities, reasoningSteps, toolResults, kbContext);
+
+  // ── PHASE 8: Self-Critique ────────────────────────────────────────────────
+  const critique = selfCritique(finalResponse, toolResults, intent, kbContext);
+  yield {
+    type: "neural_critique",
+    score: critique.score,
+    strengths: critique.strengths,
+    gaps: critique.gaps,
+  };
+  stepCount++;
+
+  // Stream response as tokens
   const words = finalResponse.split(/(\s+)/);
-  for (const chunk of words) {
-    yield { type: "token", token: chunk };
-  }
+  for (const chunk of words) yield { type: "token", token: chunk };
 
-  // Smart suggestions based on intent
   const suggestions = buildSuggestions(intent, query, toolResults);
-  if (suggestions.length > 0) {
-    yield { type: "suggestions", items: suggestions };
-  }
+  if (suggestions.length > 0) yield { type: "suggestions", items: suggestions };
 
   yield {
     type: "neural_done",
     steps: stepCount,
     tools_used: toolsUsed,
-    confidence: intentConf * (toolsUsed > 0 ? 0.95 : 0.70),
+    confidence: intentConf * (toolsUsed > 0 ? 0.96 : 0.72) * critique.score,
   };
 }
 
