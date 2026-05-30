@@ -19,6 +19,12 @@ export async function connectDb(): Promise<StoreMode> {
   return storeMode;
 }
 
+export async function closeDb(): Promise<void> {
+  if (storeMode === "surreal") {
+    try { await db.close(); } catch { /* best-effort */ }
+  }
+}
+
 function redact(uri: string): string {
   return uri.replace(/\/\/([^:@/]+):([^@]+)@/, "//$1:***@");
 }
