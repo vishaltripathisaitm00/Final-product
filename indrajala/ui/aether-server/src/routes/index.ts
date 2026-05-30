@@ -3032,6 +3032,12 @@ api.post("/ai/chat-stream", async (req, res, next) => {
     res.setHeader("Connection", "keep-alive");
     res.flushHeaders();
 
+    // Abort all upstream AI fetches immediately when the client disconnects.
+    // Without this, a closed tab leaves active provider fetches running until
+    // the per-provider 15s timeout, burning credits and server bandwidth.
+    const clientAbort = new AbortController();
+    req.on("close", () => clientAbort.abort());
+
     // Merge stored server-side provider credentials so the chat stream works
     // even when the frontend localStorage is empty or has sentinel placeholders.
     const storedCreds = await getStoredProviderCredentials().catch(() => ({ keys: {}, enabled: {}, models: {} as Record<string, string> }));
@@ -3905,6 +3911,7 @@ After </think>, give your response directly. Do not mention the thinking block o
       try {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 15000); // 15s timeout per provider
+        clientAbort.signal.addEventListener("abort", () => controller.abort(), { once: true });
 
         const response = await fetch(endpoint, {
           method: "POST",
