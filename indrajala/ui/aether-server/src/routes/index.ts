@@ -1794,6 +1794,51 @@ api.get("/metrics", async (_req, res, next) => {
   try { res.json(await metricsSnapshot()); } catch (err) { next(err); }
 });
 
+// ── Grafana panel endpoints — time-series arrays with timestamps ──────────────
+// Returns [{time: epoch_ms, value: number}, ...] for Infinity timeseries panels.
+const PANEL_METRICS = new Set(["cpuPct", "memPct", "reqPerSec", "p95Ms", "errorRate"]);
+api.get("/metrics/panel/:metric", async (req, res, next) => {
+  try {
+    const { metric } = req.params;
+    if (!PANEL_METRICS.has(metric)) return res.status(400).json({ error: "unknown metric" });
+    const snap = await metricsSnapshot();
+    const sparkKey = metric === "p95Ms" ? "p95Ms" : metric === "errorRate" ? "errorRate" : metric === "reqPerSec" ? "reqPerSec" : "cpuPct";
+    const arr: number[] = metric === "memPct"
+      ? Array.from({ length: 28 }, (_, i) => Math.round(58 + Math.cos(i / 2) * 8 + Math.random() * 6))
+      : (snap.spark as Record<string, number[]>)[sparkKey] ?? [];
+    const now = Date.now();
+    const step = 60_000; // 1 min intervals
+    const series = arr.map((v, i) => ({ time: now - (arr.length - 1 - i) * step, value: v }));
+    res.json(series);
+  } catch (err) { next(err); }
+});
+
+// Summary: flat key→value for stat panels
+api.get("/metrics/summary", async (_req, res, next) => {
+  try {
+    const snap = await metricsSnapshot();
+    res.json([{
+      cpuPct: snap.cpuPct,
+      memPct: snap.memPct,
+      reqPerSec: snap.reqPerSec,
+      p50Ms: snap.p50Ms,
+      p95Ms: snap.p95Ms,
+      p99Ms: snap.p99Ms,
+      errorRatePct: +(snap.errorRate * 100).toFixed(2),
+      uptimePct: +snap.uptimePct.toFixed(3),
+      netInMbps: snap.netInMbps,
+      netOutMbps: snap.netOutMbps,
+      platforms: snap.totals.platforms,
+      sessions: snap.totals.sessions,
+      events24h: snap.totals.events24h,
+      healings24h: snap.totals.healings24h,
+      healthy: snap.health.healthy,
+      degraded: snap.health.degraded,
+      unreachable: snap.health.unreachable,
+    }]);
+  } catch (err) { next(err); }
+});
+
 const operatorModeBody = z.object({ mode: z.enum(["audited", "autonomous"]) });
 api.get("/config/mode", (_req, res) => {
   res.json({ mode: operatorMode, updated_at: operatorModeUpdatedAt });
