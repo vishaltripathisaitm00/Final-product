@@ -579,7 +579,7 @@ export default function ProvidersPage() {
                       exit={{ opacity: 0, y: -16 }}
                       transition={{ duration: 0.18 }}
                     >
-                      <Card className={`transition-all duration-200 ${isActive ? "border-primary/30 shadow-md" : "opacity-70"} bg-gradient-to-br ${meta.color}`}>
+                      <Card className={`transition-all duration-200 ${isActive ? "border-primary/40 shadow-lg shadow-primary/10" : "border-border/60"} bg-gradient-to-br ${meta.color}`}>
                         <CardHeader className="pb-3">
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex items-center gap-2.5">
@@ -589,6 +589,7 @@ export default function ProvidersPage() {
                                 <div className="flex gap-1 mt-0.5 flex-wrap">
                                   {isActive && <Badge variant="outline" className="text-[9px] border-primary/20 bg-primary/5 text-primary px-1.5 py-0">Active</Badge>}
                                   {keySet && !isActive && <Badge variant="outline" className="text-[9px] px-1.5 py-0">Key stored</Badge>}
+                                  {!keySet && pid !== "local" && <Badge variant="outline" className="text-[9px] border-amber-400/40 bg-amber-400/10 text-amber-600 dark:text-amber-400 px-1.5 py-0">Add key to activate</Badge>}
                                   {testResult === "ok" && <Badge variant="outline" className="text-[9px] border-green-500/30 bg-green-500/10 text-green-600 px-1.5 py-0"><Check className="size-2.5 mr-0.5" />Verified</Badge>}
                                 </div>
                               </div>
