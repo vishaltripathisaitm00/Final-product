@@ -1219,53 +1219,57 @@ export default function NaradaPage() {
           </div>
 
           {/* Messages Stream */}
-            <div
-              ref={scrollRef}
-              onScroll={onScroll}
-              className="flex-1 overflow-y-auto min-h-0 relative bg-background/10"
-              style={{ overscrollBehavior: "contain" }}
-            >
-              <div className="px-4 py-6 max-w-3xl mx-auto w-full">
-                {!active || active.messages.length === 0 ? (
-                  <EmptyState onPick={(p) => send(p)} />
-                ) : (
-                  <div className="space-y-6">
-                    {active.messages.map((m, i) => {
-                      const isLastAssistant =
-                        m.role === "assistant" &&
-                        i === active.messages.length - 1 &&
-                        !m.streaming;
-                      return (
-                        <Message
-                          key={m.id}
-                          message={m}
-                          onRegenerate={isLastAssistant ? regenerateLast : undefined}
-                          onSuggestionClick={(s) => { abortRef.current.aborted = false; send(s); }}
-                          showSuggestions={isLastAssistant}
-                        />
-                      );
-                    })}
-                    <div aria-hidden className="h-1" />
-                  </div>
-                )}
+          <div
+            ref={scrollRef}
+            onScroll={onScroll}
+            className="flex-1 overflow-y-auto min-h-0 relative"
+            style={{ overscrollBehavior: "contain" }}
+          >
+            {(!active || active.messages.length === 0) ? (
+              <div className="flex items-center justify-center h-full min-h-[400px]">
+                <div className="w-full max-w-2xl px-6">
+                  <EmptyState onPick={(p) => { abortRef.current.aborted = false; send(p); }} />
+                </div>
               </div>
+            ) : (
+              <div className="px-4 py-6 max-w-3xl mx-auto w-full">
+                <div className="space-y-6">
+                  {active.messages.map((m, i) => {
+                    const isLastAssistant =
+                      m.role === "assistant" &&
+                      i === active.messages.length - 1 &&
+                      !m.streaming;
+                    return (
+                      <Message
+                        key={m.id}
+                        message={m}
+                        onRegenerate={isLastAssistant ? regenerateLast : undefined}
+                        onSuggestionClick={(s) => { abortRef.current.aborted = false; send(s); }}
+                        showSuggestions={isLastAssistant}
+                      />
+                    );
+                  })}
+                  <div aria-hidden className="h-4" />
+                </div>
+              </div>
+            )}
 
-              <AnimatePresence>
-                {!atBottom && active && active.messages.length > 0 && (
-                  <motion.button
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 8 }}
-                    onClick={jumpToBottom}
-                    className="sticky bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1.5 rounded-full border bg-card/90 backdrop-blur-md px-3 py-1.5 text-xs shadow-lg hover:bg-card transition-colors z-10 font-medium"
-                    style={{ marginInline: "auto", width: "fit-content" }}
-                  >
-                    <ChevronDown className="size-3 animate-bounce" />
-                    Jump to latest
-                  </motion.button>
-                )}
-              </AnimatePresence>
-            </div>
+            <AnimatePresence>
+              {!atBottom && active && active.messages.length > 0 && (
+                <motion.button
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 8 }}
+                  onClick={jumpToBottom}
+                  className="sticky bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1.5 rounded-full border bg-card/90 backdrop-blur-md px-3 py-1.5 text-xs shadow-lg hover:bg-card transition-colors z-10 font-medium"
+                  style={{ marginInline: "auto", width: "fit-content" }}
+                >
+                  <ChevronDown className="size-3 animate-bounce" />
+                  Jump to latest
+                </motion.button>
+              )}
+            </AnimatePresence>
+          </div>
 
             {/* Composer */}
             <div className="border-t bg-background/60 backdrop-blur-md p-3 relative">
