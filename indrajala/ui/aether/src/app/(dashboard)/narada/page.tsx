@@ -244,6 +244,9 @@ export default function NaradaPage() {
   const [slashOpen, setSlashOpen] = React.useState(false);
   const [slashFilter, setSlashFilter] = React.useState("");
 
+  // Sidebar collapse
+  const [sidebarOpen, setSidebarOpen] = React.useState(true);
+
   const stopGeneration = () => {
     abortRef.current.aborted = true;
     setStreaming(false);
@@ -907,122 +910,139 @@ export default function NaradaPage() {
   );
 
   return (
-    <div className="space-y-4">
-      <PageHeader
-        title="Nārada"
-        description="Your AI co-pilot for infrastructure intelligence and real-time swarm orchestration."
-        icon={Sparkles}
-      />
+    <div className="flex flex-col h-[calc(100dvh-64px)]">
+      {/* Top bar — minimal, like Claude */}
+      <div className="flex items-center gap-2 px-4 py-2 border-b bg-background/80 backdrop-blur-sm shrink-0">
+        <button
+          type="button"
+          onClick={() => setSidebarOpen((o) => !o)}
+          className="p-1.5 rounded-lg hover:bg-accent/50 text-muted-foreground transition-colors"
+          title={sidebarOpen ? "Collapse sidebar" : "Open sidebar"}
+        >
+          <MessageSquare className="size-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => { abortRef.current.aborted = false; newConvo(); }}
+          className="p-1.5 rounded-lg hover:bg-accent/50 text-muted-foreground transition-colors"
+          title="New conversation"
+        >
+          <Plus className="size-4" />
+        </button>
+        <div className="flex-1" />
+        <span className="text-xs font-medium text-muted-foreground">Nārada</span>
+        <div className="flex-1" />
+        {/* Model indicator — no internal IDs exposed */}
+        <span className="text-[10px] font-mono text-muted-foreground/60 flex items-center gap-1">
+          <ShieldCheck className="size-3 text-emerald-500" />
+          Online
+        </span>
+      </div>
 
-      <div className="px-4 lg:px-6 pb-4">
-        <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-4 h-[calc(100dvh-200px)] min-h-[520px] max-h-[calc(100dvh-160px)]">
+      <div className="flex flex-1 min-h-0">
 
-          {/* Sidebar: conversation history */}
-          <aside className="hidden lg:flex flex-col rounded-2xl border glow-border bg-card/40 backdrop-blur-md overflow-hidden premium-panel">
-            <div className="p-3 border-b">
-              <Button
-                onClick={() => newConvo()}
-                className="w-full justify-start gap-2 shadow-sm"
-                variant="outline"
-              >
-                <Plus className="size-3.5" />
-                New conversation
-              </Button>
-              <div className="relative mt-2">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3 text-muted-foreground" />
-                <Input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search chats…"
-                  className="pl-7 h-8 text-xs"
-                />
+        {/* Sidebar: conversation history — collapsible */}
+        <AnimatePresence initial={false}>
+          {sidebarOpen && (
+            <motion.aside
+              key="sidebar"
+              initial={{ width: 0, opacity: 0 }}
+              animate={{ width: 260, opacity: 1 }}
+              exit={{ width: 0, opacity: 0 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="hidden lg:flex flex-col border-r bg-card/20 backdrop-blur-sm overflow-hidden shrink-0"
+              style={{ minWidth: 0 }}
+            >
+              <div className="p-3 border-b flex flex-col gap-2">
+                <Button
+                  onClick={() => { abortRef.current.aborted = false; newConvo(); }}
+                  className="w-full justify-start gap-2"
+                  variant="ghost"
+                  size="sm"
+                >
+                  <Plus className="size-3.5" />
+                  New conversation
+                </Button>
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3 text-muted-foreground" />
+                  <Input
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search…"
+                    className="pl-7 h-7 text-xs bg-background/40"
+                  />
+                </div>
               </div>
-            </div>
-            <div className="flex-1 overflow-y-auto min-h-0">
-              <ul className="p-2 space-y-0.5">
-                {filtered.length === 0 ? (
-                  <li className="text-[11px] text-center text-muted-foreground py-8 px-3">
-                    No conversations yet
-                  </li>
-                ) : (
-                  filtered.map((c) => (
-                    <li
-                      key={c.id}
-                      className={cn(
-                        "rounded-lg px-2.5 py-2 group flex items-center gap-2 transition-colors cursor-pointer",
-                        activeId === c.id
-                          ? "bg-accent text-accent-foreground"
-                          : "hover:bg-accent/50"
-                      )}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => setActiveId(c.id)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          setActiveId(c.id);
-                        }
-                      }}
-                    >
-                      <MessageSquare className="size-3 text-muted-foreground shrink-0" />
-                      <span className="text-xs truncate flex-1">{c.title}</span>
-                      <button
-                        type="button"
-                        aria-label="Delete conversation"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          deleteConvo(c.id);
-                        }}
-                        className="opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-destructive"
-                      >
-                        <Trash2 className="size-3" />
-                      </button>
-                    </li>
-                  ))
-                )}
-              </ul>
-            </div>
 
-            {/* Neural Knowledge Base panel */}
-            <div className="border-t shrink-0">
-              <button
-                type="button"
-                onClick={() => setKbPanelOpen(!kbPanelOpen)}
-                className="w-full flex items-center justify-between gap-2 px-3 py-2.5 hover:bg-accent/30 transition-colors"
-              >
-                <span className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
-                  <Brain className="size-3 text-primary/60" />
-                  Neural Knowledge
-                  {kbDocs.length > 0 && (
-                    <span className="ml-0.5 rounded-full bg-primary/15 text-primary text-[9px] px-1.5 py-0.5 font-mono leading-none">
-                      {kbDocs.length}
-                    </span>
-                  )}
-                </span>
-                <motion.span animate={{ rotate: kbPanelOpen ? 180 : 0 }} transition={{ duration: 0.15 }}>
-                  <ChevronDown className="size-3 text-muted-foreground" />
-                </motion.span>
-              </button>
-              <AnimatePresence initial={false}>
-                {kbPanelOpen && (
-                  <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                    className="overflow-hidden"
-                  >
-                    <KbSidebarPanel
-                      docs={kbDocs}
-                      uploading={kbUploading}
-                      onUpload={uploadKbFile}
-                      onDelete={deleteKbDoc}
-                    />
-                  </motion.div>
+              <div className="flex-1 overflow-y-auto min-h-0 py-1.5">
+                {filtered.length === 0 ? (
+                  <p className="text-[11px] text-center text-muted-foreground py-8 px-3">No conversations yet</p>
+                ) : (
+                  <ul className="px-2 space-y-0.5">
+                    {filtered.map((c) => (
+                      <li key={c.id}>
+                        <div
+                          className={cn(
+                            "rounded-lg px-2.5 py-2 group flex items-center gap-2 transition-colors cursor-pointer",
+                            activeId === c.id ? "bg-accent text-accent-foreground" : "hover:bg-accent/40"
+                          )}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => setActiveId(c.id)}
+                          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setActiveId(c.id); } }}
+                        >
+                          <MessageSquare className="size-3 text-muted-foreground shrink-0" />
+                          <span className="text-xs truncate flex-1 leading-tight">{c.title}</span>
+                          <button
+                            type="button"
+                            aria-label="Delete"
+                            onClick={(e) => { e.stopPropagation(); deleteConvo(c.id); }}
+                            className="opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-destructive shrink-0"
+                          >
+                            <Trash2 className="size-3" />
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
                 )}
-              </AnimatePresence>
-            </div>
-          </aside>
+              </div>
+
+              {/* Neural Knowledge Base — collapsible */}
+              <div className="border-t shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setKbPanelOpen(!kbPanelOpen)}
+                  className="w-full flex items-center justify-between gap-2 px-3 py-2 hover:bg-accent/30 transition-colors"
+                >
+                  <span className="flex items-center gap-1.5 text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
+                    <Brain className="size-3 text-primary/60" />
+                    Knowledge
+                    {kbDocs.length > 0 && (
+                      <span className="rounded-full bg-primary/15 text-primary text-[9px] px-1.5 py-0.5 font-mono leading-none">{kbDocs.length}</span>
+                    )}
+                  </span>
+                  <motion.span animate={{ rotate: kbPanelOpen ? 180 : 0 }} transition={{ duration: 0.15 }}>
+                    <ChevronDown className="size-3 text-muted-foreground" />
+                  </motion.span>
+                </button>
+                <AnimatePresence initial={false}>
+                  {kbPanelOpen && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: "auto", opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <KbSidebarPanel docs={kbDocs} uploading={kbUploading} onUpload={uploadKbFile} onDelete={deleteKbDoc} />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            </motion.aside>
+          )}
+        </AnimatePresence>
 
           {/* Thread + composer */}
           <section className="flex flex-col rounded-2xl border glow-border bg-card/30 backdrop-blur-md overflow-hidden relative premium-panel">
