@@ -2,13 +2,16 @@
 
 export const dynamic = "force-dynamic";
 
-/* NĀRADA — the INDRAJĀLA AI panel. ChatGPT/Claude/Gemini-style replica:
+/* NĀRADA — World-Class AI Panel
    - Conversation list (left rail)
    - Streaming-ready chat thread (center)
+   - Slash commands with autocomplete popup
+   - Smart follow-up suggestion chips after responses
+   - Deep research mode (/deep)
    - Inline tool-call & reasoning blocks
-   - Composer with attachments, model switcher, slash commands
-   - Suggestion grid on empty state
-   - Fully connected to the active database API and multi-provider SSE fallback streaming vault. */
+   - Composer with attachments, model switcher, web search, voice
+   - Knowledge base panel
+   - Premium glassmorphism visual design */
 
 import * as React from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -43,9 +46,14 @@ import {
   XCircle,
   Loader2,
   ShieldAlert,
-  Database,
   Upload,
   BookOpen,
+  Microscope,
+  Code2,
+  BarChart2,
+  Layers,
+  Zap,
+  Check,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -112,6 +120,15 @@ const _MODEL_LABEL: Record<string, string> = {
 };
 const _modelLabel = (id: string) => _MODEL_LABEL[id] ?? "Neural Engine";
 
+// Slash commands available in the composer
+const SLASH_COMMANDS = [
+  { cmd: "/deep",    label: "Deep Research",     desc: "Multi-angle web research + structured report", icon: Microscope,  accent: "var(--chart-2)" },
+  { cmd: "/search",  label: "Web Search",        desc: "Targeted live web search for any topic",       icon: Globe,       accent: "var(--chart-1)" },
+  { cmd: "/analyze", label: "Analyze",           desc: "Structured analysis with strengths & risks",   icon: BarChart2,   accent: "var(--chart-3)" },
+  { cmd: "/code",    label: "Generate Code",     desc: "Production-quality code for any task",         icon: Code2,       accent: "var(--chart-5)" },
+  { cmd: "/compare", label: "Compare",           desc: "Side-by-side comparison table",                icon: Layers,      accent: "var(--chart-4)" },
+];
+
 interface ChatMessage {
   id: string;
   role: "user" | "assistant";
@@ -124,6 +141,8 @@ interface ChatMessage {
   toolCalls?: { name: string; args: string; result?: string }[];
   actionProposals?: ActionProposal[];
   kbSources?: string[];
+  suggestions?: string[];
+  isDeepResearch?: boolean;
 }
 
 interface KbDoc { id: string; name: string; chunk_count: number; embed_model: string; created_at: string }
@@ -166,7 +185,7 @@ export default function NaradaPage() {
   const [streaming, setStreaming] = React.useState(false);
   const [selectedModel, setSelectedModel] = React.useState("auto");
   const [search, setSearch] = React.useState("");
-  
+
   // AI Vault parameters loaded from settings
   const [vaultKeys, setVaultKeys] = React.useState<Record<string, string>>({});
   const [vaultEnabled, setVaultEnabled] = React.useState<Record<string, boolean>>({});
@@ -182,6 +201,10 @@ export default function NaradaPage() {
   const [kbPanelOpen, setKbPanelOpen] = React.useState(false);
   const [kbUploading, setKbUploading] = React.useState(false);
 
+  // Slash command popup state
+  const [slashOpen, setSlashOpen] = React.useState(false);
+  const [slashFilter, setSlashFilter] = React.useState("");
+
   const stopGeneration = () => {
     abortRef.current.aborted = true;
     setStreaming(false);
@@ -190,11 +213,9 @@ export default function NaradaPage() {
 
   const regenerateLast = () => {
     if (!active || active.messages.length < 2 || streaming) return;
-    // Find the most recent user message that prompted an assistant reply
     const reversed = [...active.messages].reverse();
     const lastUser = reversed.find((m) => m.role === "user");
     if (!lastUser) return;
-    // Trim the trailing assistant message(s) after that user turn
     const lastUserIndex = active.messages.findIndex((m) => m.id === lastUser.id);
     const trimmed = active.messages.slice(0, lastUserIndex + 1);
     const next = convos.map((c) =>
@@ -235,7 +256,6 @@ export default function NaradaPage() {
     await fetchKbDocs();
   };
 
-  // Load chat histories & AI Vault configs on mount
   React.useEffect(() => {
     const list = loadConvos();
     setConvos(list);
@@ -289,7 +309,7 @@ export default function NaradaPage() {
     const id = crypto.randomUUID();
     const conv: Conversation = {
       id,
-      title: initial ? initial.slice(0, 40) : "New conversation",
+      title: initial ? initial.replace(/^\/\w+\s*/, "").slice(0, 40) || "New conversation" : "New conversation",
       updated: Date.now(),
       messages: [],
     };
@@ -306,7 +326,6 @@ export default function NaradaPage() {
     toast.success("Conversation deleted");
   };
 
-  // HIGH-PERFORMANCE SSE STREAMING CLIENT + MULTI-PROVIDER FALLBACK CHAIN VIA BFF
   const executeChatRequest = async (
     prompt: string,
     onToken: (token: string) => void,
@@ -315,26 +334,19 @@ export default function NaradaPage() {
     onMeta: (provider: string, model: string) => void,
     onWebSources: (sources: Array<{ title: string; url: string; snippet: string }>) => void,
     onActionProposals: (proposals: ActionProposal[]) => void,
-    onKbSources: (docs: string[]) => void
+    onKbSources: (docs: string[]) => void,
+    onSuggestions: (chips: string[]) => void
   ): Promise<boolean> => {
     try {
-      // Always use relative paths so Next.js rewrites() proxy the request
-      // to the BFF (aether-server on port 4317). This is the ONLY server
-      // that handles /ai/chat-stream and /neural/* endpoints.
-      // Using an absolute URL (e.g. NEXT_PUBLIC_API_BASE_URL pointing at
-      // the Rust backend on 8443) would hit a server that doesn't have
-      // these routes, causing 405 Method Not Allowed.
-
       const token = typeof window !== "undefined"
         ? window.localStorage.getItem("aether.token") ?? ""
         : "";
 
       if (selectedModel.startsWith("neural-")) {
-        const sub = selectedModel.slice("neural-".length); // "react", "reason", "society", "self-heal"
+        const sub = selectedModel.slice("neural-".length);
         onMeta("Indrajāla Neural Engine", `Phase ${sub === "react" ? "2 ReAct Agent" : sub === "reason" ? "3 Reasoning Engine" : sub === "society" ? "4 Debate Society" : "5 Self-Healer"}`);
-        onReasoningChunk(`Engaging Indrajāla Neural Engine [Phase ${sub.toUpperCase()}] to analyze operational target: "${prompt}"...\n`);
+        onReasoningChunk(`Engaging Indrajāla Neural Engine [Phase ${sub.toUpperCase()}] to analyze: "${prompt}"...\n`);
 
-        // Prepare request body matching Rust handlers expectations
         let body: Record<string, unknown> = {};
         if (sub === "react") {
           body = { query: prompt, namespace: "default", approved: true };
@@ -348,10 +360,7 @@ export default function NaradaPage() {
 
         const response = await fetch(`/api/v1/neural/${sub}`, {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(token ? { "Authorization": `Bearer ${token}` } : {}),
-          },
+          headers: { "Content-Type": "application/json", ...(token ? { "Authorization": `Bearer ${token}` } : {}) },
           body: JSON.stringify(body),
         });
 
@@ -361,9 +370,9 @@ export default function NaradaPage() {
         }
 
         const result = await response.json();
-        
+
         if (sub === "react") {
-          onReasoning(`Neural ReAct sequence executed successfully over namespace "default".\nIterations: ${result.iterations ?? 1}`);
+          onReasoning(`Neural ReAct sequence executed. Iterations: ${result.iterations ?? 1}`);
           if (result.thought_log && Array.isArray(result.thought_log)) {
             result.thought_log.forEach((t: string) => onReasoning(`[Thought] ${t}`));
           }
@@ -375,34 +384,28 @@ export default function NaradaPage() {
           }
           onToken(result.final_answer || "Reasoning solved successfully.");
         } else if (sub === "society") {
-          onReasoning(`Multi-Agent debate complete.\nDebaters: ${result.participants?.join(", ") ?? "SRE swarm"}`);
-          if (result.debate_transcript) {
-            onReasoning(`[Transcript]\n${result.debate_transcript}`);
-          }
+          onReasoning(`Multi-Agent debate complete. Debaters: ${result.participants?.join(", ") ?? "SRE swarm"}`);
+          if (result.debate_transcript) onReasoning(`[Transcript]\n${result.debate_transcript}`);
           onToken(result.final_answer || "Debate finished.");
         } else if (sub === "self-heal") {
-          onReasoning(`Self-healing anomaly detection completed.\nStatus: ${result.remediation_status || "Plan Curated"}\nSeverity: ${result.severity || "HIGH"}`);
+          onReasoning(`Self-healing complete. Status: ${result.remediation_status || "Plan Curated"}`);
           if (result.anomalies_found && Array.isArray(result.anomalies_found)) {
-            result.anomalies_found.forEach((a: string) => onReasoning(`[Anomaly Found] ${a}`));
+            result.anomalies_found.forEach((a: string) => onReasoning(`[Anomaly] ${a}`));
           }
-          onToken(result.recommended_remediation_plan || "Remediation plan generated successfully.");
+          onToken(result.recommended_remediation_plan || "Remediation plan generated.");
         }
 
-        return true; 
+        return true;
       }
 
-      // Detect command prompts to enable tool-use in BFF
       const TOOL_CMD_RE = /^\s*(kubectl|helm|k9s|bash|sh|docker|podman|curl|wget|git|terraform|ansible|python3?|node)\s+/i;
       const isCommand = TOOL_CMD_RE.test(prompt);
-      if (isCommand) {
-        onReasoning(`Command detected — routing to agentic sandbox executor...`);
-      }
+      if (isCommand) onReasoning(`Command detected — routing to agentic sandbox executor…`);
 
       const storedSessionId = typeof window !== "undefined"
         ? window.localStorage.getItem("aether.sandbox.session") ?? undefined
         : undefined;
 
-      // Build conversation history (last 12 turns, exclude the current pending AI msg)
       const historyMessages = (active?.messages ?? [])
         .filter((m) => !m.streaming && m.content.trim())
         .slice(-12)
@@ -410,10 +413,7 @@ export default function NaradaPage() {
 
       const response = await fetch(`/api/v1/ai/chat-stream`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { "Authorization": `Bearer ${token}` } : {}),
-        },
+        headers: { "Content-Type": "application/json", ...(token ? { "Authorization": `Bearer ${token}` } : {}) },
         body: JSON.stringify({
           prompt,
           selectedModel,
@@ -429,13 +429,8 @@ export default function NaradaPage() {
         }),
       });
 
-      if (!response.ok) {
-        throw new Error(`HTTP Error status: ${response.status}`);
-      }
-
-      if (!response.body) {
-        throw new Error("No response body received from server.");
-      }
+      if (!response.ok) throw new Error(`HTTP Error status: ${response.status}`);
+      if (!response.body) throw new Error("No response body received from server.");
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
@@ -465,6 +460,8 @@ export default function NaradaPage() {
                 onReasoningChunk(data.token);
               } else if (data.type === "meta") {
                 onMeta(data.provider, data.model);
+              } else if (data.type === "suggestions") {
+                if (Array.isArray(data.chips)) onSuggestions(data.chips as string[]);
               } else if (data.type === "tool_call") {
                 if (data.name === "web_search" && Array.isArray(data.result)) {
                   onWebSources(data.result as Array<{ title: string; url: string; snippet: string }>);
@@ -474,7 +471,6 @@ export default function NaradaPage() {
                   onReasoning(`⚙ Tool: ${data.name}${data.args ? ` → ${String(data.args).slice(0, 120)}` : ""}`);
                 }
               } else if (data.type === "tool_result") {
-                // Persist sandbox session so subsequent commands reuse it
                 if (data.session_id && typeof window !== "undefined") {
                   window.localStorage.setItem("aether.sandbox.session", String(data.session_id));
                 }
@@ -508,6 +504,8 @@ export default function NaradaPage() {
   const send = async (text: string) => {
     if (!text.trim() || streaming) return;
 
+    const isDeepResearch = /^\/deep\s+/i.test(text.trim());
+
     let conv = active;
     if (!conv) conv = newConvo(text);
 
@@ -517,7 +515,7 @@ export default function NaradaPage() {
       content: text,
       ts: Date.now(),
     };
-    
+
     const aiMsg: ChatMessage = {
       id: crypto.randomUUID(),
       role: "assistant",
@@ -525,14 +523,15 @@ export default function NaradaPage() {
       ts: Date.now(),
       streaming: true,
       reasoning: "",
-      toolCalls: webSearch
+      isDeepResearch,
+      toolCalls: webSearch || /^\/search\s+/i.test(text.trim()) || isDeepResearch
         ? [{ name: "web_search", args: text, result: "indexing sources…" }]
         : [],
     };
 
     let updated = convos.map((c) =>
       c.id === conv!.id
-        ? { ...c, title: c.messages.length === 0 ? text.slice(0, 40) : c.title, messages: [...c.messages, userMsg, aiMsg], updated: Date.now() }
+        ? { ...c, title: c.messages.length === 0 ? text.replace(/^\/\w+\s*/, "").slice(0, 40) || text.slice(0, 40) : c.title, messages: [...c.messages, userMsg, aiMsg], updated: Date.now() }
         : c
     );
     persist(updated);
@@ -545,150 +544,139 @@ export default function NaradaPage() {
     const appendToken = (token: string) => {
       accumulatedContent += token;
       updated = updated.map((c) =>
-        c.id !== conv!.id
-          ? c
-          : {
-              ...c,
-              messages: c.messages.map((m) =>
-                m.id === aiMsg.id ? { ...m, content: accumulatedContent } : m
-              ),
-            }
+        c.id !== conv!.id ? c : {
+          ...c,
+          messages: c.messages.map((m) =>
+            m.id === aiMsg.id ? { ...m, content: accumulatedContent } : m
+          ),
+        }
       );
       persist(updated);
     };
 
-    // BFF status messages — separated by newlines so they read as distinct lines
     const appendReasoning = (token: string) => {
       accumulatedReasoning += (accumulatedReasoning ? "\n" : "") + token;
       updated = updated.map((c) =>
-        c.id !== conv!.id
-          ? c
-          : {
-              ...c,
-              messages: c.messages.map((m) =>
-                m.id === aiMsg.id ? { ...m, reasoning: accumulatedReasoning } : m
-              ),
-            }
+        c.id !== conv!.id ? c : {
+          ...c,
+          messages: c.messages.map((m) =>
+            m.id === aiMsg.id ? { ...m, reasoning: accumulatedReasoning } : m
+          ),
+        }
       );
       persist(updated);
     };
 
-    // Raw think-block chunks — direct concatenation (no separator) for smooth streaming
     const appendReasoningChunk = (token: string) => {
       accumulatedReasoning += token;
       updated = updated.map((c) =>
-        c.id !== conv!.id
-          ? c
-          : {
-              ...c,
-              messages: c.messages.map((m) =>
-                m.id === aiMsg.id ? { ...m, reasoning: accumulatedReasoning } : m
-              ),
-            }
+        c.id !== conv!.id ? c : {
+          ...c,
+          messages: c.messages.map((m) =>
+            m.id === aiMsg.id ? { ...m, reasoning: accumulatedReasoning } : m
+          ),
+        }
       );
       persist(updated);
     };
 
     const setMeta = (provider: string, model: string) => {
       updated = updated.map((c) =>
-        c.id !== conv!.id
-          ? c
-          : {
-              ...c,
-              messages: c.messages.map((m) =>
-                m.id === aiMsg.id ? { ...m, providerUsed: provider, modelUsed: model } : m
-              ),
-            }
+        c.id !== conv!.id ? c : {
+          ...c,
+          messages: c.messages.map((m) =>
+            m.id === aiMsg.id ? { ...m, providerUsed: provider, modelUsed: model } : m
+          ),
+        }
       );
       persist(updated);
     };
 
     const setWebSources = (sources: Array<{ title: string; url: string; snippet: string }>) => {
       updated = updated.map((c) =>
-        c.id !== conv!.id
-          ? c
-          : {
-              ...c,
-              messages: c.messages.map((m) =>
-                m.id === aiMsg.id
-                  ? {
-                      ...m,
-                      toolCalls: [
-                        { name: "web_search", args: text, result: JSON.stringify(sources) },
-                        ...(m.toolCalls ?? []).filter((tc) => tc.name !== "web_search"),
-                      ],
-                    }
-                  : m
-              ),
-            }
+        c.id !== conv!.id ? c : {
+          ...c,
+          messages: c.messages.map((m) =>
+            m.id === aiMsg.id
+              ? {
+                  ...m,
+                  toolCalls: [
+                    { name: "web_search", args: text, result: JSON.stringify(sources) },
+                    ...(m.toolCalls ?? []).filter((tc) => tc.name !== "web_search"),
+                  ],
+                }
+              : m
+          ),
+        }
       );
       persist(updated);
     };
 
     const appendActionProposals = (proposals: ActionProposal[]) => {
       updated = updated.map((c) =>
-        c.id !== conv!.id
-          ? c
-          : {
-              ...c,
-              messages: c.messages.map((m) =>
-                m.id === aiMsg.id ? { ...m, actionProposals: proposals } : m
-              ),
-            }
+        c.id !== conv!.id ? c : {
+          ...c,
+          messages: c.messages.map((m) =>
+            m.id === aiMsg.id ? { ...m, actionProposals: proposals } : m
+          ),
+        }
       );
       persist(updated);
     };
 
     const setKbSourcesOnMsg = (docs: string[]) => {
       updated = updated.map((c) =>
-        c.id !== conv!.id
-          ? c
-          : {
-              ...c,
-              messages: c.messages.map((m) =>
-                m.id === aiMsg.id ? { ...m, kbSources: docs } : m
-              ),
-            }
+        c.id !== conv!.id ? c : {
+          ...c,
+          messages: c.messages.map((m) =>
+            m.id === aiMsg.id ? { ...m, kbSources: docs } : m
+          ),
+        }
       );
       persist(updated);
     };
 
-    // 1. Attempt Vault SSE Streaming via BFF Proxy
-    const bffSuccess = await executeChatRequest(text, appendToken, appendReasoning, appendReasoningChunk, setMeta, setWebSources, appendActionProposals, setKbSourcesOnMsg);
+    const setSuggestions = (chips: string[]) => {
+      updated = updated.map((c) =>
+        c.id !== conv!.id ? c : {
+          ...c,
+          messages: c.messages.map((m) =>
+            m.id === aiMsg.id ? { ...m, suggestions: chips } : m
+          ),
+        }
+      );
+      persist(updated);
+    };
+
+    const bffSuccess = await executeChatRequest(
+      text, appendToken, appendReasoning, appendReasoningChunk,
+      setMeta, setWebSources, appendActionProposals, setKbSourcesOnMsg, setSuggestions
+    );
 
     if (bffSuccess) {
       updated = updated.map((c) =>
-        c.id !== conv!.id
-          ? c
-          : {
-              ...c,
-              messages: c.messages.map((m) =>
-                m.id === aiMsg.id ? { ...m, streaming: false } : m
-              ),
-            }
+        c.id !== conv!.id ? c : {
+          ...c,
+          messages: c.messages.map((m) =>
+            m.id === aiMsg.id ? { ...m, streaming: false } : m
+          ),
+        }
       );
       persist(updated);
       setStreaming(false);
       return;
     }
 
-    // Pipeline failed
-    appendReasoning("AI pipeline failed to resolve response. No further local mock fallback configured.");
+    appendReasoning("AI pipeline failed. Please verify your keys under Settings → Providers.");
     updated = updated.map((c) =>
-      c.id !== conv!.id
-        ? c
-        : {
-            ...c,
-            messages: c.messages.map((m) =>
-              m.id === aiMsg.id
-                ? {
-                    ...m,
-                    streaming: false,
-                    content: m.content || "Error: Failed to fetch AI response from BFF proxy pipeline. Please verify your keys under Settings.",
-                  }
-                : m
-            ),
-          }
+      c.id !== conv!.id ? c : {
+        ...c,
+        messages: c.messages.map((m) =>
+          m.id === aiMsg.id
+            ? { ...m, streaming: false, content: m.content || "Error: Failed to connect to AI pipeline. Please verify your keys under Settings." }
+            : m
+        ),
+      }
     );
     persist(updated);
     setStreaming(false);
@@ -696,6 +684,28 @@ export default function NaradaPage() {
 
   const filtered = convos.filter((c) =>
     search ? c.title.toLowerCase().includes(search.toLowerCase()) : true
+  );
+
+  // Slash command popup logic
+  const handleInputChange = (val: string) => {
+    setInput(val);
+    const trimmed = val.trimStart();
+    if (trimmed.startsWith("/") && !trimmed.includes(" ")) {
+      const filter = trimmed.slice(1).toLowerCase();
+      setSlashFilter(filter);
+      setSlashOpen(true);
+    } else {
+      setSlashOpen(false);
+    }
+  };
+
+  const applySlashCommand = (cmd: string) => {
+    setInput(cmd + " ");
+    setSlashOpen(false);
+  };
+
+  const filteredSlashCommands = SLASH_COMMANDS.filter(
+    (c) => !slashFilter || c.cmd.slice(1).startsWith(slashFilter) || c.label.toLowerCase().startsWith(slashFilter)
   );
 
   return (
@@ -708,9 +718,9 @@ export default function NaradaPage() {
 
       <div className="px-4 lg:px-6 pb-4">
         <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-4 h-[calc(100dvh-200px)] min-h-[520px] max-h-[calc(100dvh-160px)]">
-          
+
           {/* Sidebar: conversation history */}
-          <aside className="hidden lg:flex flex-col rounded-2xl border bg-card/40 backdrop-blur-md overflow-hidden">
+          <aside className="hidden lg:flex flex-col rounded-2xl border glow-border bg-card/40 backdrop-blur-md overflow-hidden premium-panel">
             <div className="p-3 border-b">
               <Button
                 onClick={() => newConvo()}
@@ -817,10 +827,10 @@ export default function NaradaPage() {
           </aside>
 
           {/* Thread + composer */}
-          <section className="flex flex-col rounded-2xl border bg-card/30 backdrop-blur-md overflow-hidden relative">
-            
+          <section className="flex flex-col rounded-2xl border glow-border bg-card/30 backdrop-blur-md overflow-hidden relative premium-panel">
+
             {/* Model Selector Strip */}
-            <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-b bg-background/40">
+            <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-b bg-background/40 backdrop-blur-sm">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="sm" className="gap-1.5 -ml-2 hover:bg-muted/40">
@@ -839,7 +849,6 @@ export default function NaradaPage() {
                     </div>
                   </DropdownMenuItem>
 
-                  {/* Tier I — Rapid Response */}
                   {(vaultEnabled["openai"] || vaultEnabled["anthropic"] || vaultEnabled["google"] || vaultEnabled["groq"] || vaultEnabled["cerebras"]) && (
                     <>
                       <DropdownMenuSeparator />
@@ -877,7 +886,6 @@ export default function NaradaPage() {
                     </>
                   )}
 
-                  {/* Tier II — Deep Synthesis */}
                   {(vaultEnabled["openai"] || vaultEnabled["anthropic"] || vaultEnabled["google"] || vaultEnabled["groq"] || vaultEnabled["cerebras"] || vaultEnabled["sambanova"]) && (
                     <>
                       <DropdownMenuSeparator />
@@ -927,7 +935,6 @@ export default function NaradaPage() {
                     </>
                   )}
 
-                  {/* Tier III — Supreme Reasoning */}
                   {(vaultEnabled["openai"] || vaultEnabled["anthropic"] || vaultEnabled["google"] || vaultEnabled["sambanova"] || vaultEnabled["openrouter"]) && (
                     <>
                       <DropdownMenuSeparator />
@@ -965,7 +972,6 @@ export default function NaradaPage() {
                     </>
                   )}
 
-                  {/* Local Inference */}
                   <DropdownMenuSeparator />
                   <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Local · On-Device</DropdownMenuLabel>
                   <DropdownMenuItem onClick={() => setSelectedModel("llama3")} className="gap-2">
@@ -973,37 +979,22 @@ export default function NaradaPage() {
                     <span className="text-xs font-mono">{_modelLabel("llama3")}</span>
                   </DropdownMenuItem>
 
-                  {/* Neural Agentic Modes */}
                   <DropdownMenuSeparator />
                   <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Neural Agentic Swarm</DropdownMenuLabel>
-                  <DropdownMenuItem onClick={() => setSelectedModel("neural-react")} className="gap-2">
-                    <Sparkles className="size-3.5 text-violet-400 animate-pulse" />
-                    <div>
-                      <p className="text-xs font-mono">{_modelLabel("neural-react")} (Phase 2)</p>
-                      <p className="text-[10px] text-muted-foreground">Autonomous ReAct Agent solver</p>
-                    </div>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setSelectedModel("neural-reason")} className="gap-2">
-                    <Sparkles className="size-3.5 text-indigo-400 animate-pulse" />
-                    <div>
-                      <p className="text-xs font-mono">{_modelLabel("neural-reason")} (Phase 3)</p>
-                      <p className="text-[10px] text-muted-foreground">Meta-Reasoning strategy solver</p>
-                    </div>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setSelectedModel("neural-society")} className="gap-2">
-                    <Sparkles className="size-3.5 text-pink-400 animate-pulse" />
-                    <div>
-                      <p className="text-xs font-mono">{_modelLabel("neural-society")} (Phase 4)</p>
-                      <p className="text-[10px] text-muted-foreground">Multi-Agent swarm debate</p>
-                    </div>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setSelectedModel("neural-self-heal")} className="gap-2">
-                    <Sparkles className="size-3.5 text-red-400 animate-pulse" />
-                    <div>
-                      <p className="text-xs font-mono">{_modelLabel("neural-self-heal")} (Phase 5)</p>
-                      <p className="text-[10px] text-muted-foreground">Autonomous SRE remediation plan</p>
-                    </div>
-                  </DropdownMenuItem>
+                  {[
+                    { id: "neural-react",     color: "text-violet-400", phase: "Phase 2", desc: "Autonomous ReAct Agent solver" },
+                    { id: "neural-reason",    color: "text-indigo-400", phase: "Phase 3", desc: "Meta-Reasoning strategy solver" },
+                    { id: "neural-society",   color: "text-pink-400",   phase: "Phase 4", desc: "Multi-Agent swarm debate" },
+                    { id: "neural-self-heal", color: "text-red-400",    phase: "Phase 5", desc: "Autonomous SRE remediation" },
+                  ].map((n) => (
+                    <DropdownMenuItem key={n.id} onClick={() => setSelectedModel(n.id)} className="gap-2">
+                      <Sparkles className={cn("size-3.5 animate-pulse", n.color)} />
+                      <div>
+                        <p className="text-xs font-mono">{_modelLabel(n.id)} ({n.phase})</p>
+                        <p className="text-[10px] text-muted-foreground">{n.desc}</p>
+                      </div>
+                    </DropdownMenuItem>
+                  ))}
                 </DropdownMenuContent>
               </DropdownMenu>
 
@@ -1036,6 +1027,8 @@ export default function NaradaPage() {
                           key={m.id}
                           message={m}
                           onRegenerate={isLastAssistant ? regenerateLast : undefined}
+                          onSuggestionClick={(s) => { abortRef.current.aborted = false; send(s); }}
+                          showSuggestions={isLastAssistant}
                         />
                       );
                     })}
@@ -1044,7 +1037,6 @@ export default function NaradaPage() {
                 )}
               </div>
 
-              {/* Jump-to-bottom floating button */}
               <AnimatePresence>
                 {!atBottom && active && active.messages.length > 0 && (
                   <motion.button
@@ -1063,13 +1055,61 @@ export default function NaradaPage() {
             </div>
 
             {/* Composer */}
-            <div className="border-t bg-background/60 backdrop-blur-md p-3">
+            <div className="border-t bg-background/60 backdrop-blur-md p-3 relative">
+              {/* Slash command popup */}
+              <AnimatePresence>
+                {slashOpen && filteredSlashCommands.length > 0 && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 8, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 8, scale: 0.97 }}
+                    transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                    className="slash-popup absolute left-3 right-3 bottom-full mb-2 rounded-xl z-50 overflow-hidden"
+                  >
+                    <div className="px-2 py-1.5 border-b border-border/50">
+                      <p className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                        <Zap className="size-2.5 text-primary" />
+                        Slash Commands
+                      </p>
+                    </div>
+                    <div className="p-1.5 space-y-0.5">
+                      {filteredSlashCommands.map((c) => {
+                        const Icon = c.icon;
+                        return (
+                          <button
+                            key={c.cmd}
+                            type="button"
+                            onClick={() => applySlashCommand(c.cmd)}
+                            className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 hover:bg-accent/60 transition-colors text-left group"
+                          >
+                            <div
+                              className="size-7 rounded-lg flex items-center justify-center shrink-0"
+                              style={{ background: `color-mix(in oklch, ${c.accent} 16%, transparent)`, color: c.accent }}
+                            >
+                              <Icon className="size-3.5" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-xs font-mono font-medium">{c.cmd}</span>
+                                <span className="text-[10px] text-muted-foreground">{c.label}</span>
+                              </div>
+                              <p className="text-[10px] text-muted-foreground/70 truncate">{c.desc}</p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
               <div className="max-w-3xl mx-auto">
                 <Composer
                   value={input}
-                  onChange={setInput}
+                  onChange={handleInputChange}
                   onSend={() => {
                     abortRef.current.aborted = false;
+                    setSlashOpen(false);
                     send(input);
                   }}
                   onStop={stopGeneration}
@@ -1080,9 +1120,12 @@ export default function NaradaPage() {
                   onAttachmentsChange={setAttachments}
                   onTeachFile={uploadKbFile}
                   kbUploading={kbUploading}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") setSlashOpen(false);
+                  }}
                 />
                 <p className="text-[10px] text-center text-muted-foreground mt-2 px-4">
-                  Nārada may produce inaccurate intelligence. Verify before applying changes to production.
+                  Nārada may produce inaccurate intelligence. Verify before applying changes to production. Type <kbd className="rounded border px-1 font-mono text-[9px]">/</kbd> for slash commands.
                 </p>
               </div>
             </div>
@@ -1093,7 +1136,7 @@ export default function NaradaPage() {
   );
 }
 
-/* KB Sidebar Panel — doc list with upload trigger and delete */
+/* KB Sidebar Panel */
 function KbSidebarPanel({
   docs,
   uploading,
@@ -1178,7 +1221,23 @@ function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {
         Diagnose, summarize, plan, or query your infrastructure conversationally.
       </p>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-8 w-full max-w-2xl">
+      {/* Slash command hints */}
+      <div className="flex flex-wrap items-center justify-center gap-1.5 mt-5">
+        {SLASH_COMMANDS.map((c) => {
+          const Icon = c.icon;
+          return (
+            <div
+              key={c.cmd}
+              className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-mono text-muted-foreground"
+            >
+              <Icon className="size-2.5" />
+              {c.cmd}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-6 w-full max-w-2xl">
         {SUGGESTIONS.map((s, i) => {
           const Icon = s.icon;
           return (
@@ -1188,7 +1247,7 @@ function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.06 + i * 0.04 }}
               onClick={() => onPick(s.prompt)}
-              className="float-panel z-1 text-left group"
+              className="float-panel z-1 text-left group premium-panel"
             >
               <div className="flex items-start gap-3">
                 <div
@@ -1217,28 +1276,40 @@ function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {
   );
 }
 
-/* Single message rendering — memoised so only the streaming message re-renders */
+/* Message component — memoised */
 const Message = React.memo(function Message({
   message,
   onRegenerate,
+  onSuggestionClick,
+  showSuggestions,
 }: {
   message: ChatMessage;
   onRegenerate?: () => void;
+  onSuggestionClick?: (s: string) => void;
+  showSuggestions?: boolean;
 }) {
   const [reasoningOpen, setReasoningOpen] = React.useState(true);
+  const [copied, setCopied] = React.useState(false);
   const wasStreaming = React.useRef(message.streaming);
+
   React.useEffect(() => {
     if (wasStreaming.current && !message.streaming) {
       setReasoningOpen(false);
     }
     wasStreaming.current = message.streaming;
   }, [message.streaming]);
-  const isUser = message.role === "user";
 
-  // Compute reasoning duration label
+  const isUser = message.role === "user";
   const reasoningSecs = message.reasoning
     ? Math.max(1, Math.round(message.reasoning.length / 80))
     : 0;
+
+  const copyToClipboard = () => {
+    navigator.clipboard.writeText(message.content);
+    setCopied(true);
+    toast.success("Copied to clipboard");
+    setTimeout(() => setCopied(false), 2000);
+  };
 
   if (isUser) {
     return (
@@ -1247,8 +1318,15 @@ const Message = React.memo(function Message({
         animate={{ opacity: 1, y: 0 }}
         className="flex justify-end group"
       >
-        <div className="max-w-[80%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-primary text-primary-foreground shadow-sm">
+        <div className="max-w-[80%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-primary text-primary-foreground shadow-sm relative group">
           <p className="text-sm whitespace-pre-wrap leading-relaxed optical">{message.content}</p>
+          <button
+            type="button"
+            onClick={() => { navigator.clipboard.writeText(message.content); toast.success("Copied"); }}
+            className="absolute -bottom-5 right-0 opacity-0 group-hover:opacity-100 transition-opacity text-[10px] text-muted-foreground flex items-center gap-1 hover:text-foreground"
+          >
+            <Copy className="size-2.5" /> copy
+          </button>
         </div>
       </motion.div>
     );
@@ -1260,12 +1338,23 @@ const Message = React.memo(function Message({
       animate={{ opacity: 1, y: 0 }}
       className="flex gap-3 group"
     >
-      <div className="size-7 rounded-full bg-gradient-to-br from-primary/15 to-info/15 border border-primary/25 flex items-center justify-center overflow-hidden shrink-0 shadow-[0_0_8px_rgba(14,165,233,0.15)]">
+      <div className="size-7 rounded-full bg-gradient-to-br from-primary/15 to-info/15 border border-primary/25 flex items-center justify-center overflow-hidden shrink-0 shadow-[0_0_10px_rgba(14,165,233,0.18)] neon-active">
         <Logo size={18} />
       </div>
       <div className="flex-1 min-w-0 space-y-2">
 
-        {/* Claude-style "Thinking" reasoning block */}
+        {/* Deep research mode badge */}
+        {message.isDeepResearch && (
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/8 px-2.5 py-1 text-[10px] font-mono text-primary">
+            <Microscope className="size-3" />
+            Deep Research Mode
+            {message.streaming && (
+              <span className="research-scanning w-8 h-1.5 rounded-full ml-1" />
+            )}
+          </div>
+        )}
+
+        {/* Reasoning block */}
         {message.reasoning && (
           <div className="space-y-1.5">
             <button
@@ -1308,7 +1397,7 @@ const Message = React.memo(function Message({
                   transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
                   className="overflow-hidden"
                 >
-                  <div className="rounded-lg border-l-2 border-primary/40 bg-muted/20 px-3.5 py-2.5 text-xs italic text-muted-foreground whitespace-pre-wrap leading-relaxed font-mono">
+                  <div className="rounded-xl border-l-2 border-primary/40 bg-muted/20 px-3.5 py-3 text-xs italic text-muted-foreground whitespace-pre-wrap leading-relaxed font-mono">
                     {message.reasoning}
                   </div>
                 </motion.div>
@@ -1326,13 +1415,13 @@ const Message = React.memo(function Message({
             <div className="flex flex-col gap-1.5">
               {sources.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5">
-                  {sources.slice(0, 4).map((s, i) => (
+                  {sources.slice(0, 5).map((s, i) => (
                     <a
                       key={i}
                       href={s.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 rounded-full border bg-muted/30 hover:bg-muted/60 px-2 py-0.5 text-[10px] text-muted-foreground hover:text-foreground transition-colors max-w-[200px]"
+                      className="inline-flex items-center gap-1 rounded-full border bg-muted/30 hover:bg-muted/60 px-2 py-0.5 text-[10px] text-muted-foreground hover:text-foreground transition-colors max-w-[200px] suggestion-chip"
                     >
                       <Globe className="size-2.5 shrink-0" />
                       <span className="truncate">{s.title || s.url}</span>
@@ -1372,10 +1461,7 @@ const Message = React.memo(function Message({
         {message.toolCalls
           ?.filter((tc) => tc.name !== "web_search")
           .map((tc, i) => (
-            <div
-              key={i}
-              className="rounded-lg border bg-card/50 px-3 py-2 text-xs space-y-1"
-            >
+            <div key={i} className="rounded-lg border bg-card/50 px-3 py-2 text-xs space-y-1">
               <div className="flex items-center gap-1.5 text-muted-foreground font-mono uppercase tracking-wider text-[10px]">
                 <Cpu className="size-3" />
                 {tc.name}
@@ -1412,7 +1498,38 @@ const Message = React.memo(function Message({
           </div>
         )}
 
-        {/* Actions */}
+        {/* Smart follow-up suggestion chips */}
+        {showSuggestions && !message.streaming && (message.suggestions ?? []).length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.3, duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+            className="pt-1"
+          >
+            <p className="text-[10px] text-muted-foreground font-mono mb-2 flex items-center gap-1">
+              <Zap className="size-2.5 text-primary/60" />
+              Follow-up suggestions
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {(message.suggestions ?? []).map((chip, i) => (
+                <motion.button
+                  key={chip}
+                  type="button"
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.35 + i * 0.06 }}
+                  onClick={() => onSuggestionClick?.(chip)}
+                  className="chip-enter suggestion-chip inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/6 hover:bg-primary/12 px-3 py-1.5 text-[11px] text-foreground/80 hover:text-foreground font-medium transition-colors"
+                >
+                  <Sparkles className="size-2.5 text-primary/70" />
+                  {chip}
+                </motion.button>
+              ))}
+            </div>
+          </motion.div>
+        )}
+
+        {/* Message action bar */}
         {!message.streaming && message.content && (
           <div className="flex items-center justify-end gap-2 pt-2 opacity-0 group-hover:opacity-100 transition-opacity">
             <div className="flex items-center gap-0.5">
@@ -1420,13 +1537,10 @@ const Message = React.memo(function Message({
                 variant="ghost"
                 size="icon"
                 className="size-7"
-                onClick={() => {
-                  navigator.clipboard.writeText(message.content);
-                  toast.success("Copied");
-                }}
-                title="Copy"
+                onClick={copyToClipboard}
+                title="Copy response"
               >
-                <Copy className="size-3" />
+                {copied ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
               </Button>
               {onRegenerate && (
                 <Button
@@ -1457,11 +1571,12 @@ const Message = React.memo(function Message({
   prev.message.streaming === next.message.streaming &&
   prev.message.reasoning === next.message.reasoning &&
   prev.message.kbSources === next.message.kbSources &&
+  prev.message.suggestions === next.message.suggestions &&
+  prev.showSuggestions === next.showSuggestions &&
   prev.onRegenerate === next.onRegenerate
 );
 
-/* Inline agentic action card — shows a command proposal with risk classification,
-   approve/execute controls, and streaming output. Self-contained local state. */
+/* Inline agentic action card */
 function AgentActionCard({ proposal }: { proposal: ActionProposal }) {
   const [status, setStatus] = React.useState<ActionProposal["status"]>(proposal.status);
   const [output, setOutput] = React.useState("");
@@ -1530,15 +1645,12 @@ function AgentActionCard({ proposal }: { proposal: ActionProposal }) {
     <motion.div
       initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
-      className="rounded-xl border bg-card/80 overflow-hidden text-xs"
+      className="rounded-xl border bg-card/80 overflow-hidden text-xs premium-panel"
     >
-      {/* Header row */}
       <div className="flex items-center justify-between gap-2 px-3 py-2 border-b bg-muted/20">
         <div className="flex items-center gap-2 min-w-0">
           <Terminal className="size-3.5 text-muted-foreground shrink-0" />
-          <span className="font-mono uppercase tracking-wider text-[10px] text-muted-foreground">
-            Command Proposal
-          </span>
+          <span className="font-mono uppercase tracking-wider text-[10px] text-muted-foreground">Command Proposal</span>
           <span
             className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px]"
             style={{ borderColor: rc.color, color: rc.color }}
@@ -1546,41 +1658,27 @@ function AgentActionCard({ proposal }: { proposal: ActionProposal }) {
             <Icon className="size-2.5" />
             {rc.label}
           </span>
-          {status === "running" && (
-            <Loader2 className="size-3 animate-spin text-primary ml-1" />
-          )}
-          {status === "completed" && (
-            <CheckCircle2 className="size-3 text-success ml-1" />
-          )}
-          {status === "failed" && (
-            <XCircle className="size-3 text-destructive ml-1" />
-          )}
+          {status === "running" && <Loader2 className="size-3 animate-spin text-primary ml-1" />}
+          {status === "completed" && <CheckCircle2 className="size-3 text-success ml-1" />}
+          {status === "failed" && <XCircle className="size-3 text-destructive ml-1" />}
         </div>
         {!isTerminal && (
-          <button
-            type="button"
-            onClick={() => setDismissed(true)}
-            className="text-muted-foreground hover:text-foreground shrink-0"
-            aria-label="Dismiss"
-          >
+          <button type="button" onClick={() => setDismissed(true)} className="text-muted-foreground hover:text-foreground shrink-0" aria-label="Dismiss">
             <X className="size-3.5" />
           </button>
         )}
       </div>
 
-      {/* Command body */}
       <pre className="px-3 py-2.5 font-mono text-[11px] text-foreground/90 bg-background/30 overflow-x-auto whitespace-pre-wrap break-words">
         {proposal.command}
       </pre>
 
-      {/* Context hint */}
       {proposal.context && (
         <p className="px-3 pb-1 text-[10px] text-muted-foreground font-mono truncate border-t border-dashed">
           {proposal.context}
         </p>
       )}
 
-      {/* Streaming output terminal */}
       {output && (
         <div className="border-t bg-black/60 max-h-[200px] overflow-y-auto">
           <pre className="px-3 py-2.5 text-[11px] font-mono text-emerald-400 whitespace-pre-wrap leading-relaxed">
@@ -1589,52 +1687,25 @@ function AgentActionCard({ proposal }: { proposal: ActionProposal }) {
         </div>
       )}
 
-      {/* Action footer */}
       <div className="flex items-center gap-2 px-3 py-2 border-t">
         {isTerminal ? (
           status === "completed" ? (
-            <span className="flex items-center gap-1 text-[11px] text-success font-mono">
-              <CheckCircle2 className="size-3" /> Completed successfully
-            </span>
+            <span className="flex items-center gap-1 text-[11px] text-success font-mono"><CheckCircle2 className="size-3" /> Completed successfully</span>
           ) : (
-            <span className="flex items-center gap-1 text-[11px] text-destructive font-mono">
-              <XCircle className="size-3" /> Execution failed
-            </span>
+            <span className="flex items-center gap-1 text-[11px] text-destructive font-mono"><XCircle className="size-3" /> Execution failed</span>
           )
         ) : status === "pending_approval" ? (
           <>
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-7 text-xs gap-1.5"
-              onClick={approve}
-            >
-              <CheckCircle2 className="size-3" />
-              Approve
+            <Button size="sm" variant="outline" className="h-7 text-xs gap-1.5" onClick={approve}>
+              <CheckCircle2 className="size-3" /> Approve
             </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-7 text-xs gap-1.5 text-destructive hover:text-destructive"
-              onClick={() => setDismissed(true)}
-            >
-              <XCircle className="size-3" />
-              Reject
+            <Button size="sm" variant="ghost" className="h-7 text-xs gap-1.5 text-destructive hover:text-destructive" onClick={() => setDismissed(true)}>
+              <XCircle className="size-3" /> Reject
             </Button>
           </>
         ) : (
-          <Button
-            size="sm"
-            variant="default"
-            className="h-7 text-xs gap-1.5"
-            onClick={execute}
-            disabled={status === "running"}
-          >
-            {status === "running" ? (
-              <Loader2 className="size-3 animate-spin" />
-            ) : (
-              <Play className="size-3" />
-            )}
+          <Button size="sm" variant="default" className="h-7 text-xs gap-1.5" onClick={execute} disabled={status === "running"}>
+            {status === "running" ? <Loader2 className="size-3 animate-spin" /> : <Play className="size-3" />}
             {status === "running" ? "Running…" : "Execute"}
           </Button>
         )}
@@ -1643,8 +1714,7 @@ function AgentActionCard({ proposal }: { proposal: ActionProposal }) {
   );
 }
 
-/* Composer — Claude/ChatGPT-grade input pill with web search, attachments,
-   voice, stop, send. Auto-grows, supports paste-image, shift+enter newline. */
+/* Composer */
 interface Attachment {
   id: string;
   name: string;
@@ -1664,6 +1734,7 @@ function Composer({
   onAttachmentsChange,
   onTeachFile,
   kbUploading,
+  onKeyDown,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -1676,6 +1747,7 @@ function Composer({
   onAttachmentsChange: (next: Attachment[]) => void;
   onTeachFile: (file: File) => void;
   kbUploading: boolean;
+  onKeyDown?: (e: React.KeyboardEvent) => void;
 }) {
   const ref = React.useRef<HTMLTextAreaElement>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
@@ -1692,35 +1764,25 @@ function Composer({
     if (!files) return;
     const next = [...attachments];
     for (const f of Array.from(files).slice(0, 5)) {
-      next.push({
-        id: crypto.randomUUID(),
-        name: f.name,
-        size: f.size,
-        type: f.type,
-      });
+      next.push({ id: crypto.randomUUID(), name: f.name, size: f.size, type: f.type });
     }
     onAttachmentsChange(next);
   };
 
+  // Detect if current input is a slash command for visual indicator
+  const isDeepResearch = /^\/deep\s+/i.test(value.trimStart());
+  const isSlashCmd = /^\/\w/.test(value.trimStart());
+
   return (
     <div className="space-y-2">
-      {/* Attachments strip */}
       {attachments.length > 0 && (
         <div className="flex items-center gap-2 flex-wrap">
           {attachments.map((a) => (
-            <div
-              key={a.id}
-              className="flex items-center gap-2 rounded-lg border bg-muted/30 px-2 py-1 text-xs max-w-[220px]"
-            >
+            <div key={a.id} className="flex items-center gap-2 rounded-lg border bg-muted/30 px-2 py-1 text-xs max-w-[220px]">
               <FileText className="size-3 shrink-0 text-muted-foreground" />
               <span className="truncate flex-1">{a.name}</span>
-              <span className="text-[10px] text-muted-foreground font-mono">
-                {(a.size / 1024).toFixed(0)}KB
-              </span>
-              <button
-                onClick={() => onAttachmentsChange(attachments.filter((x) => x.id !== a.id))}
-                className="text-muted-foreground hover:text-destructive"
-              >
+              <span className="text-[10px] text-muted-foreground font-mono">{(a.size / 1024).toFixed(0)}KB</span>
+              <button onClick={() => onAttachmentsChange(attachments.filter((x) => x.id !== a.id))} className="text-muted-foreground hover:text-destructive">
                 <X className="size-3" />
               </button>
             </div>
@@ -1728,37 +1790,48 @@ function Composer({
         </div>
       )}
 
-      <div className="relative rounded-2xl border bg-background shadow-sm focus-within:ring-2 focus-within:ring-primary/30 focus-within:border-primary/50 transition-all">
+      <div className={cn(
+        "relative rounded-2xl border bg-background shadow-sm transition-all",
+        "focus-within:ring-2 focus-within:ring-primary/30 focus-within:border-primary/50",
+        isDeepResearch && "border-primary/40 ring-2 ring-primary/20",
+        isSlashCmd && !isDeepResearch && "border-primary/25"
+      )}>
+        {/* Slash command mode indicator */}
+        {isSlashCmd && (
+          <div className={cn(
+            "absolute top-2.5 right-3 z-10 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-mono",
+            isDeepResearch
+              ? "bg-primary/15 text-primary border border-primary/30"
+              : "bg-muted/60 text-muted-foreground"
+          )}>
+            {isDeepResearch ? (
+              <><Microscope className="size-2.5" /> Deep Research</>
+            ) : (
+              <><Zap className="size-2.5" /> Command</>
+            )}
+          </div>
+        )}
+
         <Textarea
           ref={ref}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
+            onKeyDown?.(e);
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
               if (!streaming) onSend();
             }
           }}
-          placeholder={webSearch ? "Ask Nārada — web search on…" : "Message Nārada…"}
+          placeholder={webSearch ? "Ask Nārada — web search on… or type / for commands" : "Message Nārada… or type / for slash commands"}
           rows={1}
           className="border-0 resize-none min-h-[52px] py-3.5 px-4 pb-12 bg-transparent focus-visible:ring-0 focus-visible:ring-offset-0 shadow-none text-sm"
         />
 
         {/* Bottom action rail */}
         <div className="absolute left-2 right-2 bottom-1.5 flex items-center justify-between">
-          {/* Left: tools */}
           <div className="flex items-center gap-0.5">
-            <input
-              ref={fileRef}
-              type="file"
-              multiple
-              hidden
-              onChange={(e) => {
-                onFilesPicked(e.target.files);
-                e.target.value = "";
-              }}
-            />
-            {/* Hidden KB ingestion file input — text/doc/pdf/markdown */}
+            <input ref={fileRef} type="file" multiple hidden onChange={(e) => { onFilesPicked(e.target.files); e.target.value = ""; }} />
             <input
               ref={teachRef}
               type="file"
@@ -1766,9 +1839,7 @@ function Composer({
               hidden
               accept=".txt,.md,.markdown,.pdf,.json,.csv,.yaml,.yml,.ts,.tsx,.js,.jsx,.py,.rs,.go,.java,.c,.cpp,.h"
               onChange={(e) => {
-                if (e.target.files) {
-                  Array.from(e.target.files).forEach((f) => onTeachFile(f));
-                }
+                if (e.target.files) Array.from(e.target.files).forEach((f) => onTeachFile(f));
                 e.target.value = "";
               }}
             />
@@ -1782,14 +1853,10 @@ function Composer({
               <Paperclip className="size-3.5" />
             </Button>
 
-            {/* Teach neural knowledge base */}
             <Button
               variant="ghost"
               size="icon"
-              className={cn(
-                "size-8 transition-colors",
-                kbUploading ? "text-primary animate-pulse" : "text-muted-foreground hover:text-primary"
-              )}
+              className={cn("size-8 transition-colors", kbUploading ? "text-primary animate-pulse" : "text-muted-foreground hover:text-primary")}
               onClick={() => teachRef.current?.click()}
               disabled={kbUploading}
               title="Teach Nārada — add to neural knowledge base"
@@ -1797,16 +1864,13 @@ function Composer({
               {kbUploading ? <Loader2 className="size-3.5 animate-spin" /> : <Brain className="size-3.5" />}
             </Button>
 
-            {/* Web search toggle pill — Claude/ChatGPT-style */}
             <Button
               variant={webSearch ? "default" : "ghost"}
               size="sm"
               onClick={onToggleWebSearch}
               className={cn(
                 "h-8 px-2.5 gap-1.5 rounded-full transition-all",
-                webSearch
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:text-foreground"
+                webSearch ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
               )}
               title={webSearch ? "Web search ON" : "Enable web search"}
             >
@@ -1817,40 +1881,27 @@ function Composer({
             <Button
               variant="ghost"
               size="icon"
-              className={cn(
-                "size-8",
-                recording ? "text-destructive" : "text-muted-foreground hover:text-foreground"
-              )}
-              onClick={() => {
-                setRecording(!recording);
-                toast.message(recording ? "Recording stopped" : "Listening…");
-              }}
+              className={cn("size-8", recording ? "text-destructive" : "text-muted-foreground hover:text-foreground")}
+              onClick={() => { setRecording(!recording); toast.message(recording ? "Recording stopped" : "Listening…"); }}
               title="Voice input"
             >
               <Mic className="size-3.5" />
             </Button>
           </div>
 
-          {/* Right: send / stop */}
           {streaming ? (
-            <Button
-              size="icon"
-              variant="outline"
-              className="size-8 rounded-full"
-              onClick={onStop}
-              title="Stop generating"
-            >
+            <Button size="icon" variant="outline" className="size-8 rounded-full" onClick={onStop} title="Stop generating">
               <Square className="size-3 fill-current" />
             </Button>
           ) : (
             <Button
               size="icon"
-              className="size-8 rounded-full disabled:opacity-30"
+              className={cn("size-8 rounded-full disabled:opacity-30", isDeepResearch && "bg-primary/90 ring-2 ring-primary/30")}
               disabled={!value.trim()}
               onClick={onSend}
               title="Send"
             >
-              <Send className="size-3.5" />
+              {isDeepResearch ? <Microscope className="size-3.5" /> : <Send className="size-3.5" />}
             </Button>
           )}
         </div>
@@ -1858,5 +1909,3 @@ function Composer({
     </div>
   );
 }
-
-
