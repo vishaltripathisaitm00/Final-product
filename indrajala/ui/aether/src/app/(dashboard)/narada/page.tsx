@@ -1518,8 +1518,8 @@ function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {
         transition={{ delay: 0.05, duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
         className="mb-8 flex flex-col items-center gap-4"
       >
-        <div className="size-20 rounded-2xl bg-gradient-to-br from-primary/10 to-info/10 border border-primary/20 flex items-center justify-center shadow-xl">
-          <Logo size={52} />
+        <div className="size-20 rounded-2xl bg-gradient-to-br from-primary/10 to-violet-500/10 border border-primary/20 flex items-center justify-center shadow-xl">
+          <Brain className="size-9 text-primary" />
         </div>
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">{greeting}.</h1>

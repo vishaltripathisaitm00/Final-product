@@ -97,13 +97,21 @@
   --sidebar-border:             rgba(0, 0, 0, 0.05);
   --sidebar-ring:               #0071E3;
 
-  /* Sigil palette (used in wallpaper blobs) */
+  /* Sigil palette — solid tones for light mode (Logo SVG uses these directly) */
+  --sigil-sky:    #0071E3;
+  --sigil-violet: #5856D6;
+  --sigil-mint:   #34C759;
+  --sigil-coral:  #FF3B30;
+  --sigil-amber:  #FF9500;
+  --sigil-rose:   #BF5AF2;
+
+  /* Sigil soft variants */
   --sigil-coral-soft:  rgba(0, 113, 227, 0.16);
-  --sigil-sky-soft:    rgba(162, 132, 93, 0.13);
-  --sigil-violet-soft: rgba(255, 149, 0, 0.13);
+  --sigil-sky-soft:    rgba(88, 86, 214, 0.13);
+  --sigil-violet-soft: rgba(88, 86, 214, 0.13);
   --sigil-mint-soft:   rgba(52, 199, 89, 0.11);
   --sigil-amber-soft:  rgba(255, 149, 0, 0.10);
-  --sigil-rose-soft:   rgba(0, 113, 227, 0.09);
+  --sigil-rose-soft:   rgba(191, 90, 242, 0.12);
 }
 
 .dark {
