@@ -632,7 +632,7 @@ function synthesizeResponse(
       const r = data as { url?: string };
       imageUrl = r.url ?? null;
     } else if (task.tool === "calculator") {
-      computeResult = data as typeof computeResult;
+      computeResult = data as { expression: string; answer: number | string };
     } else if (task.tool !== "__kb_retrieve__" && task.tool !== "web_fetch") {
       integrationResults.push({ tool: task.tool, data });
     }

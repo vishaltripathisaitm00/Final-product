@@ -134,6 +134,7 @@ const _MODEL_LABEL: Record<string, string> = {
   "neural-reason":                      "Neural Engine · Reason",
   "neural-society":                     "Neural Engine · Swarm",
   "neural-self-heal":                   "Neural Engine · SRE",
+  "neural":                             "Sovereign Neural Engine",
 };
 const _modelLabel = (id: string) => _MODEL_LABEL[id] ?? "Neural Engine";
 
@@ -153,6 +154,7 @@ const SLASH_COMMANDS = [
   { cmd: "/diagram",   label: "Diagram",           desc: "Generate Mermaid diagrams — flow, sequence, ER",    icon: GitBranch,   accent: "var(--chart-1)" },
   { cmd: "/fetch",     label: "Fetch URL",         desc: "Fetch and analyze any web page or resource",        icon: Link2,       accent: "var(--chart-2)" },
   { cmd: "/compare",   label: "Compare",           desc: "Side-by-side comparison table",                     icon: Layers,      accent: "var(--chart-4)" },
+  { cmd: "/neural",   label: "Neural Engine",      desc: "Sovereign AI — reasons, plans & executes without external models", icon: Brain, accent: "var(--chart-5)" },
 ];
 
 interface ChatMessage {
