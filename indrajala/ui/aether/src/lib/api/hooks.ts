@@ -376,8 +376,7 @@ export const useKanbanStories = () =>
   useQuery({
     queryKey: ["kanban", "stories"],
     queryFn: api.listKanbanStories,
-    refetchInterval: 4_000,
-    staleTime: 2_000,
+    ...RT.normal,
   });
 
 export const useKanbanStory = (id: string) =>
@@ -385,7 +384,7 @@ export const useKanbanStory = (id: string) =>
     queryKey: ["kanban", "story", id],
     queryFn: () => api.getKanbanStory(id),
     enabled: Boolean(id),
-    refetchInterval: 5_000,
+    ...RT.normal,
   });
 
 export const useUpdateKanbanStory = () => {

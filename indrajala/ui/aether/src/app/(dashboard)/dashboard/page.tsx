@@ -128,7 +128,7 @@ export default function DashboardPage() {
           icon={Bot}
           accent="info"
           loading={agents.isLoading}
-          sparklineData={spark(3)}
+          sparklineData={sparkData.s3}
           description="Swarm roles currently executing. Idle agents are warm and ready to dispatch immediately."
           breakdown={
             agents.data?.agents?.map((a) => ({
@@ -144,7 +144,7 @@ export default function DashboardPage() {
           icon={Cpu}
           accent="success"
           loading={models.isLoading}
-          sparklineData={spark(4)}
+          sparklineData={sparkData.s4}
           description="Models routable from the inference layer. Local-first; cloud providers honor privacy tier."
           breakdown={
             models.data?.models?.slice(0, 5).map((m) => ({

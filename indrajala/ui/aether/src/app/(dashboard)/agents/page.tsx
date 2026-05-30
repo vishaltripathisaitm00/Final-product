@@ -47,6 +47,7 @@ export default function AgentsPage() {
   const [taskInput, setTaskInput] = React.useState("");
   const [dialogRole, setDialogRole] = React.useState<string | null>(null);
   const outputRef = React.useRef<HTMLDivElement>(null);
+  const scrollRafRef = React.useRef<number | null>(null);
 
   const openDispatch = (role: string) => {
     setDialogRole(role);
@@ -111,9 +112,12 @@ Be decisive. Provide exact executable commands in bash code blocks. Think step b
             }
           } catch { /* skip malformed */ }
         }
-        // auto-scroll terminal
-        if (outputRef.current) {
-          outputRef.current.scrollTop = outputRef.current.scrollHeight;
+        // Debounce scroll to rAF — avoids layout thrash on every token
+        if (scrollRafRef.current === null) {
+          scrollRafRef.current = requestAnimationFrame(() => {
+            if (outputRef.current) outputRef.current.scrollTop = outputRef.current.scrollHeight;
+            scrollRafRef.current = null;
+          });
         }
       }
 

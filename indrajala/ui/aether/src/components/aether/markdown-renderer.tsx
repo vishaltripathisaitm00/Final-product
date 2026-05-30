@@ -93,11 +93,13 @@ function CopyableCodeBlock({
   code: string;
   className?: string;
 }) {
-  const [copied, setCopied] = React.useState(false);
+  const [copyState, setCopyState] = React.useState<"idle" | "copied" | "error">("idle");
   const copy = () => {
-    navigator.clipboard.writeText(code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1600);
+    if (copyState !== "idle") return;
+    navigator.clipboard.writeText(code).then(
+      () => { setCopyState("copied"); setTimeout(() => setCopyState("idle"), 1600); },
+      () => { setCopyState("error"); setTimeout(() => setCopyState("idle"), 2000); },
+    );
   };
 
   return (
@@ -108,13 +110,19 @@ function CopyableCodeBlock({
         </span>
         <button
           onClick={copy}
-          className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider font-mono text-white/60 hover:text-white transition-colors"
+          disabled={copyState !== "idle"}
+          className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider font-mono text-white/60 hover:text-white transition-colors disabled:opacity-60"
           aria-label="Copy code"
         >
-          {copied ? (
+          {copyState === "copied" ? (
             <>
               <Check className="size-3" />
               Copied
+            </>
+          ) : copyState === "error" ? (
+            <>
+              <Copy className="size-3" />
+              Failed
             </>
           ) : (
             <>
