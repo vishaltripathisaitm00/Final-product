@@ -172,8 +172,28 @@ import {
   ALL_TOOLS,
 } from "../agenticTools.js";
 import { processNeural, assessCapability } from "../neuralEngine.js";
+import {
+  startSelfHealingMonitor,
+  stopSelfHealingMonitor,
+  getMonitorStatus,
+  forceHealthCheck,
+  healComponent,
+  getHealingHistory,
+} from "../selfHealingMonitor.js";
+import {
+  getSecurityStatus,
+  banIpManual,
+  unbanIp,
+  addHoneypotPath,
+  removeHoneypotPath,
+  getRecentEvents,
+  resetAnomaly,
+} from "../cyberDefense.js";
 
 export const api = Router();
+
+// Start self-healing monitor as soon as this module loads (non-blocking)
+startSelfHealingMonitor();
 
 let operatorMode: "audited" | "autonomous" = "audited";
 let operatorModeUpdatedAt = new Date().toISOString();

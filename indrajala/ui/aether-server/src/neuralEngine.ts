@@ -1602,6 +1602,28 @@ async function* _process(input: CognitionInput): AsyncGenerator<NeuralEvent> {
     stepCount++;
   }
 
+  // ── PHASE 6.5: AI Model Bridge — augment when NCE confidence is low ────────
+  const nceConfidence = intentConf * (toolsUsed > 0 ? 0.95 : 0.65);
+  let bridgeAugmentation = "";
+  if (nceConfidence < _AI_BRIDGE_CONFIDENCE_THRESHOLD && intent.name !== "creator_query" && intent.name !== "greeting") {
+    try {
+      const contextSnippet = [
+        kbContext.slice(0, 500),
+        ...reasoningSteps.slice(0, 3).map((r) => r.inference),
+        ...toolResults.slice(0, 2).map((r) => JSON.stringify(r.data).slice(0, 300)),
+      ].filter(Boolean).join("\n");
+
+      yield { type: "reasoning", token: `NCE confidence ${(nceConfidence * 100).toFixed(0)}% < threshold — consulting AI bridge...\n` };
+      const bridge = await callAiBridge(query, contextSnippet, bffBase);
+      if (bridge.ok && bridge.content) {
+        bridgeAugmentation = bridge.content;
+        wm.add("ai_bridge_augmentation", 0.85, "tool", bridge.content);
+        toolsUsed++;
+        yield { type: "tool_call", name: "ai_bridge", args: JSON.stringify({ query: query.slice(0, 60) }), result: { content: bridge.content.slice(0, 100) + "…" } };
+      }
+    } catch { /* bridge unavailable */ }
+  }
+
   // ── PHASE 7: Synthesis ────────────────────────────────────────────────────
   yield {
     type: "neural_synthesis",
@@ -1618,7 +1640,12 @@ async function* _process(input: CognitionInput): AsyncGenerator<NeuralEvent> {
     progress: Math.round((goalState.completedSubGoals.length / goalState.subGoals.length) * 100),
   };
 
-  const finalResponse = synthesizeResponse(intent, query, entities, reasoningSteps, toolResults, kbContext);
+  let finalResponse = synthesizeResponse(intent, query, entities, reasoningSteps, toolResults, kbContext);
+
+  // Append AI bridge augmentation if it added value
+  if (bridgeAugmentation && !finalResponse.toLowerCase().includes(bridgeAugmentation.slice(0, 40).toLowerCase())) {
+    finalResponse += `\n\n---\n\n${bridgeAugmentation}`;
+  }
 
   // ── PHASE 8: Self-Critique ────────────────────────────────────────────────
   const critique = selfCritique(finalResponse, toolResults, intent, kbContext);
@@ -1662,6 +1689,9 @@ function buildSuggestions(
   if (intent.name === "grafana_dashboard") return ["Create a custom dashboard", "Import from community", "Show me CPU/memory panels"];
   if (intent.name === "grafana_create") return ["Add more panels", "Set auto-refresh to 30s", "Import a community template"];
   if (intent.name === "grafana_import") return ["Search for Kubernetes dashboards", "Show all my dashboards", "Create a custom one instead"];
+  if (intent.name === "security_query") return ["Show active threats", "Check security event log", "Run vulnerability scan"];
+  if (intent.name === "product_heal") return ["Check all component health", "Force health cycle now", "Show healing history"];
+  if (intent.name === "monitor_status") return ["Force health check", "Heal degraded components", "Show recent healing actions"];
   return ["Tell me more", "What are next steps?", "Analyze in depth"];
 }
 
