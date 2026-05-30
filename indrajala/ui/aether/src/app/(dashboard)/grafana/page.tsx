@@ -14,15 +14,22 @@ import {
   Copy,
   CheckCircle2,
   Terminal,
+  Search,
+  Download,
+  Sparkles,
+  LayoutDashboard,
+  Loader2,
+  Brain,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/aether/page-header";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useGrafanaConfig, useSetGrafanaConfig } from "@/lib/api";
 
 /* Grafana Controller — embeds Grafana inside the GUI (no second tab).

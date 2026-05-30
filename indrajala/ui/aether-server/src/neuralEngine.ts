@@ -1481,6 +1481,9 @@ function buildSuggestions(
   if (intent.name === "send_message") return ["List channels", "Search for recent messages", "Schedule a reminder"];
   if (intent.name === "search_docs") return ["Create a new page", "Summarize this document", "Share with team"];
   if (intent.name === "repo_search") return ["List open issues", "Show recent PRs", "Check CI status"];
+  if (intent.name === "grafana_dashboard") return ["Create a custom dashboard", "Import from community", "Show me CPU/memory panels"];
+  if (intent.name === "grafana_create") return ["Add more panels", "Set auto-refresh to 30s", "Import a community template"];
+  if (intent.name === "grafana_import") return ["Search for Kubernetes dashboards", "Show all my dashboards", "Create a custom one instead"];
   return ["Tell me more", "What are next steps?", "Analyze in depth"];
 }
 
