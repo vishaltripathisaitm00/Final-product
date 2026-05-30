@@ -1,5 +1,5 @@
 import { createAetherApp } from "./app.js";
-import { connectDb } from "./db.js";
+import { connectDb, closeDb } from "./db.js";
 import { env } from "./env.js";
 import { logger } from "./logger.js";
 import { bootstrapPiper } from "./tts-bootstrap.js";
@@ -41,7 +41,8 @@ async function main() {
   // drain before the process dies, and ensures OS releases FDs cleanly.
   const shutdown = (signal: string) => {
     logger.info(`Received ${signal} — shutting down gracefully`);
-    server.close(() => {
+    server.close(async () => {
+      await closeDb();
       logger.info("HTTP server closed — bye");
       process.exit(0);
     });
