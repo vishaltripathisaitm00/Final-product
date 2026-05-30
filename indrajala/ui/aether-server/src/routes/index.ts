@@ -2947,6 +2947,9 @@ api.post("/ai/chat-stream", async (req, res, next) => {
     const SLASH_ANALYZE_RE = /^\/analyze\s+(.+)$/i;
     const SLASH_CODE_RE    = /^\/code\s+(.+)$/i;
     const SLASH_COMPARE_RE = /^\/compare\s+(.+)$/i;
+    const SLASH_IMAGINE_RE = /^\/imagine\s+(.+)$/i;
+    // Also detect natural-language image requests
+    const IMAGE_NATURAL_RE = /\b(generate|create|draw|make|show|render|paint|design|visualize)\b.{0,60}\b(image|picture|photo|illustration|art|3d|render|visual|drawing|painting)\b/i;
 
     const isDeepResearch = SLASH_DEEP_RE.test(rawPrompt.trim());
     const deepMatch      = rawPrompt.trim().match(SLASH_DEEP_RE);
@@ -3030,6 +3033,39 @@ api.post("/ai/chat-stream", async (req, res, next) => {
     if (compareMatch && !isDeepResearch) {
       const compareItems = compareMatch[1]?.trim() ?? rawPrompt;
       prompt = `Compare: ${compareItems}\n\nFormat your response as:\n| Dimension | Option A | Option B |\n|---|---|---|\n\nThen provide:\n**Winner**: Which is better and why\n**When to use A**: specific scenarios\n**When to use B**: specific scenarios\n**Bottom line**: decisive one-sentence verdict`;
+    }
+
+    // ── /imagine — AI image generation via Pollinations (free, no key needed) ──
+    const imagineSlashMatch = rawPrompt.trim().match(SLASH_IMAGINE_RE);
+    const naturalImageMatch = !imagineSlashMatch && IMAGE_NATURAL_RE.test(rawPrompt.trim());
+
+    if ((imagineSlashMatch || naturalImageMatch) && !isDeepResearch) {
+      const imagePromptText = imagineSlashMatch
+        ? (imagineSlashMatch[1]?.trim() ?? rawPrompt)
+        : rawPrompt.trim();
+
+      // Enhance the prompt for better image quality
+      const enhancedPrompt = `${imagePromptText}, ultra detailed, cinematic lighting, professional photography, 8k resolution, masterpiece`;
+      const encodedPrompt = encodeURIComponent(enhancedPrompt);
+      const imageUrl = `https://image.pollinations.ai/prompt/${encodedPrompt}?width=1024&height=1024&model=flux&nologo=true&enhance=true&seed=${Math.floor(Math.random() * 999999)}`;
+
+      res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Generating image for: "${imagePromptText}"…` })}\n\n`);
+      if (res.flush) res.flush();
+
+      // Stream the image as a tool_call event so the UI can render it
+      res.write(`data: ${JSON.stringify({
+        type: "tool_call",
+        name: "image_generate",
+        args: imagePromptText,
+        result: { url: imageUrl, prompt: imagePromptText },
+      })}\n\n`);
+      if (res.flush) res.flush();
+
+      // Override prompt so LLM also mentions the image
+      prompt = `You have generated an image for the user based on their prompt: "${imagePromptText}".
+The image has been rendered and displayed in the chat.
+Briefly (1-2 sentences) acknowledge the image was created and describe what the image shows based on the prompt.
+Do NOT mention technical details, URLs, or the service used.`;
     }
 
     // ── Smart follow-up suggestion generator ─────────────────────────────────
