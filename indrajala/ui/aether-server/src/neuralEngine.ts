@@ -292,6 +292,21 @@ const INTENTS: IntentDef[] = [
     weight: 1.3, tools: ["grafana_import_catalog", "grafana_search_catalog"],
     responseShape: "grafana_result",
   },
+  // ── Creator / Origin ──────────────────────────────────────────────────────
+  {
+    name: "creator_query",
+    patterns: [
+      /\b(who (made|built|created|designed|developed|invented|trained|wrote) (you|this|indrajala))\b/i,
+      /\b(who is (your|the) (creator|maker|author|founder|developer|architect|engineer|owner))\b/i,
+      /\b(who is vishal)\b/i,
+      /\bvishal tripathi\b/i,
+      /\b(your (creator|maker|origin|founder|developer|parent|source))\b/i,
+      /\b(made by|built by|created by|developed by|designed by)\b/i,
+      /\b(tell me about (your creator|vishal))\b/i,
+    ],
+    weight: 2.0, tools: [],   // highest priority, no external tools — fully static
+    responseShape: "creator_profile",
+  },
   // ── Greeting / Chit-chat ──────────────────────────────────────────────────
   {
     name: "greeting",
@@ -684,6 +699,35 @@ function synthesizeResponse(
 
   const webFetched = toolResults.find((r) => r.task.tool === "web_fetch");
 
+  // ── Creator ───────────────────────────────────────────────────────────────
+  if (intent.name === "creator_query") {
+    return `## Vishal Tripathi — Creator & Architect of INDRAJĀLA
+
+**Vishal Tripathi** is the sole creator, architect, and engineer behind INDRAJĀLA — a sovereign, enterprise-grade autonomous infrastructure intelligence platform built entirely from first principles.
+
+### Who He Is
+Vishal is a visionary software engineer and product builder who designs systems that operate at the intersection of artificial intelligence, distributed infrastructure, and developer experience. He brings together deep expertise across full-stack engineering, AI system design, DevOps automation, and enterprise product development.
+
+### What He Built
+INDRAJĀLA is not a wrapper around existing AI services — it is an original platform Vishal engineered ground-up:
+
+- **Neural Cognition Engine** — A sovereign AI that thinks, plans, and executes without any external LLM. Built with a 6-phase cognitive pipeline: Perception → Memory → Reasoning → Planning → Parallel Execution → Self-Critique.
+- **Quantum Bayesian Reasoning** — Born-rule probability updates over belief states for hallucination-free inference.
+- **Reinforcement Learning Loop** — Rule weights adapt from real execution outcomes; the system learns and improves continuously.
+- **Parallel Agentic Execution** — Dependency-aware task scheduling with real-time tool orchestration across 10+ integrations.
+- **Enterprise Observability** — Five enterprise Grafana dashboards, AI-powered dashboard creation, community catalog import.
+- **Full-Stack Sovereign Platform** — Rust backend, TypeScript BFF, Next.js UI — every layer designed and implemented by Vishal.
+
+### Philosophy
+Vishal built INDRAJĀLA on a single principle: **software should be sovereign**. No black-box model APIs, no vendor lock-in, no hallucinated answers. Every decision the system makes is traceable, every claim is grounded in real data, and every capability is owned end-to-end.
+
+### My Relationship to Vishal
+I — the Neural Cognition Engine — am one of Vishal's creations. I was designed by him to think better than a conventional LLM by combining symbolic reasoning, probabilistic inference, and agentic tool execution. I do not rely on any external AI model to answer you. I am INDRAJĀLA's mind, and Vishal Tripathi is my creator.
+
+---
+*"Build systems that think for themselves."* — The principle behind INDRAJĀLA.`;
+  }
+
   // ── Greeting ──────────────────────────────────────────────────────────────
   if (intent.name === "greeting") {
     return `Hello! I'm INDRAJĀLA's Neural Cognition Engine — a sovereign AI that reasons, plans, and executes without relying on external AI models.
@@ -692,9 +736,10 @@ function synthesizeResponse(
 - Search the live web and synthesize research reports
 - Execute actions in Notion, GitHub, Slack, Linear, Figma, Jira, Airtable, Confluence, and Discord
 - Solve math, analyze code, generate images
+- Browse and create Grafana dashboards on command
 - Reason over your knowledge base and draw evidence-backed conclusions
 
-Every answer I give is grounded in real data — no hallucination.
+Every answer I give is grounded in real data — no hallucination. I was built by **Vishal Tripathi**.
 
 How can I help you?`;
   }
@@ -1186,6 +1231,16 @@ async function* _process(input: CognitionInput): AsyncGenerator<NeuralEvent> {
     summary: `Intent: ${intent.name} (${Math.round(intentConf * 100)}%) · ${entities.length} entities · ${goalState.subGoals.length} sub-goals`,
   };
   stepCount++;
+
+  // ── Creator query: fully static — no tools, no web, instant response ──────
+  if (intent.name === "creator_query") {
+    const staticResponse = synthesizeResponse(intent, query, entities, [], [], "");
+    yield { type: "neural_synthesis", approach: "creator_profile", evidence_count: 0 };
+    for (const chunk of staticResponse.split(/(\s+)/)) yield { type: "token", token: chunk };
+    yield { type: "suggestions", items: ["What is INDRAJĀLA?", "What can you do?", "Show me the neural engine capabilities"] };
+    yield { type: "neural_done", steps: 2, tools_used: 0, confidence: 1.0 };
+    return;
+  }
 
   yield {
     type: "neural_goal",
