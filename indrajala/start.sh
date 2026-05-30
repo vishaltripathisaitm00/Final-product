@@ -1151,7 +1151,7 @@ run_semgrep || true
 # are served via GET /api/v1/security/dast.
 #   Skip: INDRAJALA_SKIP_DAST=1
 DAST_RESULTS="${AETHER_RUNTIME_DIR:-$REPO_ROOT/.aether-runtime}/dast-results.json"
-ZAP_TARGET_BFF="${ZAP_TARGET:-http://host.docker.internal:4317}"
+ZAP_TARGET_BFF="${ZAP_TARGET:-http://host.docker.internal:${BFF_PORT}}"
 
 run_zap_baseline() {
   if [ "${INDRAJALA_SKIP_DAST:-0}" = "1" ]; then
@@ -1186,8 +1186,18 @@ run_zap_baseline() {
   ) &
 }
 
-# ZAP runs after a 30s delay to give the BFF time to start.
-(sleep 30 && run_zap_baseline || true) &
+# ZAP runs only after BFF is confirmed healthy (polls up to 120s, then gives up).
+_ZAP_BFF_PORT="$BFF_PORT"
+(
+  for _ in $(seq 1 120); do
+    if curl -sf --max-time 2 "http://127.0.0.1:${_ZAP_BFF_PORT}/api/v1/health" >/dev/null 2>&1; then
+      run_zap_baseline || true
+      exit 0
+    fi
+    sleep 1
+  done
+  warn "DAST skipped — BFF did not become healthy within 120s"
+) &
 
 # ─── 2 + 3. UI workspace deps ──────────────────────────────────────────
 UI_DIR="$REPO_ROOT/ui"
@@ -1236,13 +1246,15 @@ fi
 (
   cd "$UI_DIR/aether-server"
   ulimit -n 65536 2>/dev/null || true
+  # tsx is hoisted to the workspace root by npm workspaces — use absolute path.
+  _TSX_BIN="$UI_DIR/node_modules/.bin/tsx"
   NODE_ENV=production \
   INDRAJALA_BACKEND_URL="http://127.0.0.1:$BACKEND_PORT" \
   PORT="$BFF_PORT" \
   BFF_SELF_URL="http://host.docker.internal:${BFF_PORT}" \
   CORS_ORIGIN="http://localhost:$UI_PORT,http://127.0.0.1:$UI_PORT,http://localhost:3000,http://127.0.0.1:3000" \
   INDRAJALA_ENCRYPTION_KEY="$_BFF_ENC_KEY" \
-  node_modules/.bin/tsx src/index.ts
+  "$_TSX_BIN" src/index.ts
 ) > "$BFF_LOG" 2>&1 &
 BFF_PID=$!
 record_pid "$BFF_PID"
