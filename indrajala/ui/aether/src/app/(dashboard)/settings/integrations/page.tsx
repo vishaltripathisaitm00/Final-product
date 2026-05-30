@@ -134,7 +134,7 @@ function IntegrationCard({
         headers: authHeaders(),
       });
       const data = await res.json() as { ok?: boolean; message?: string; error?: string };
-      setTestResult(data);
+      setTestResult({ ok: data.ok ?? false, message: data.message, error: data.error });
     } catch (e) {
       setTestResult({ ok: false, error: String(e) });
     } finally {
@@ -385,7 +385,7 @@ export default function IntegrationsPage() {
       <PageHeader
         title="Integrations"
         description="Connect external tools so the AI assistant can take actions on your behalf."
-        icon={<Link2 className="size-5" />}
+        icon={Link2}
       />
 
       {/* Summary bar */}
