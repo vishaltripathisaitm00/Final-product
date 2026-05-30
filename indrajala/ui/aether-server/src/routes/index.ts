@@ -3098,7 +3098,7 @@ api.post("/ai/chat-stream", async (req, res, next) => {
     if (isRedirectCommand && conversationHistory.length > 0) {
       for (let i = conversationHistory.length - 1; i >= 0; i--) {
         const h = conversationHistory[i];
-        if (h.role === "user" && !SEARCH_REDIRECT_RE.test(h.content.trim())) {
+        if (h && h.role === "user" && !SEARCH_REDIRECT_RE.test(h.content.trim())) {
           searchQuery = _cleanQuery(h.content);
           searchTopic = h.content;
           break;
@@ -3133,7 +3133,7 @@ api.post("/ai/chat-stream", async (req, res, next) => {
           // Use standardised tag so hasWebContext reliably triggers
           prompt = `[WEB SEARCH RESULTS]\nQuery: ${searchQuery}\n\n${formattedResults}\n[END WEB SEARCH RESULTS]\n\nUser question: ${isRedirectCommand ? searchTopic : rawPrompt}`;
         } else {
-          const detail = !searchResult.ok ? ((searchResult as Record<string, unknown>).detail ?? (searchResult as Record<string, unknown>).error) : "No results returned.";
+          const detail = !searchResult.ok ? ((searchResult as unknown as Record<string, unknown>).detail ?? (searchResult as unknown as Record<string, unknown>).error) : "No results returned.";
           res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Web search returned no results (${String(detail)}). Answering from knowledge…` })}\n\n`);
           if (res.flush) res.flush();
         }
