@@ -1073,7 +1073,7 @@ export default function NaradaPage() {
                     </div>
                   </DropdownMenuItem>
 
-                  {(vaultEnabled["openai"] || vaultEnabled["anthropic"] || vaultEnabled["google"] || vaultEnabled["groq"] || vaultEnabled["cerebras"]) && (
+                  {(vaultEnabled["openai"] || vaultEnabled["anthropic"] || vaultEnabled["google"] || vaultEnabled["groq"] || vaultEnabled["cerebras"] || vaultEnabled["openrouter"]) && (
                     <>
                       <DropdownMenuSeparator />
                       <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Tier I — Rapid Response</DropdownMenuLabel>
@@ -1107,10 +1107,16 @@ export default function NaradaPage() {
                           <span className="text-xs font-mono">{_modelLabel("llama3.1-8b")}</span>
                         </DropdownMenuItem>
                       )}
+                      {vaultEnabled["openrouter"] && (
+                        <DropdownMenuItem onClick={() => setSelectedModel("mistralai/mistral-7b-instruct:free")} className="gap-2">
+                          <Cpu className="size-3.5 text-teal-400" />
+                          <span className="text-xs font-mono">{_modelLabel("mistralai/mistral-7b-instruct:free")}</span>
+                        </DropdownMenuItem>
+                      )}
                     </>
                   )}
 
-                  {(vaultEnabled["openai"] || vaultEnabled["anthropic"] || vaultEnabled["google"] || vaultEnabled["groq"] || vaultEnabled["cerebras"] || vaultEnabled["sambanova"]) && (
+                  {(vaultEnabled["openai"] || vaultEnabled["anthropic"] || vaultEnabled["google"] || vaultEnabled["groq"] || vaultEnabled["cerebras"] || vaultEnabled["sambanova"] || vaultEnabled["openrouter"]) && (
                     <>
                       <DropdownMenuSeparator />
                       <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Tier II — Deep Synthesis</DropdownMenuLabel>

@@ -289,6 +289,18 @@ export default function ProvidersPage() {
     setFallbackChain(PROVIDER_ORDER);
   }, [providers]);
 
+  // Sync BFF provider enabled state → localStorage so Narada can read it
+  React.useEffect(() => {
+    if (!providers.length) return;
+    try {
+      const enabledMap: Record<string, boolean> = {};
+      for (const p of providers) {
+        enabledMap[p.provider] = p.enabled && (p.api_key_set || p.provider === "local");
+      }
+      localStorage.setItem("aether.providers.enabled", JSON.stringify(enabledMap));
+    } catch { /* ignore */ }
+  }, [providers]);
+
   // ── Toggle provider enabled (requires key to already be set) ────────────────
   const toggleEnabled = async (pid: string, bff: BffProvider) => {
     if (!bff.api_key_set && pid !== "local") {
