@@ -448,55 +448,55 @@ html { scroll-behavior: smooth; }
 
 /* ── BLOB COLOURS — DARK MODE (screen blend, neon glow) ─────────── */
 .wallpaper-blob-coral {
-  background: radial-gradient(circle at 38% 38%, oklch(0.68 0.26 24 / 0.90), transparent 62%);
+  background: radial-gradient(circle at 38% 38%, rgba(255, 69, 63, 0.90), transparent 62%);
   filter: blur(88px);
   mix-blend-mode: screen;
   opacity: 0.80;
 }
 .wallpaper-blob-sky {
-  background: radial-gradient(circle at 62% 35%, oklch(0.70 0.24 224 / 0.88), transparent 62%);
+  background: radial-gradient(circle at 62% 35%, rgba(0, 180, 255, 0.88), transparent 62%);
   filter: blur(96px);
   mix-blend-mode: screen;
   opacity: 0.72;
 }
 .wallpaper-blob-violet {
-  background: radial-gradient(circle at 50% 50%, oklch(0.62 0.28 295 / 0.92), transparent 58%);
+  background: radial-gradient(circle at 50% 50%, rgba(0, 180, 255, 0.92), transparent 58%);
   filter: blur(80px);
   mix-blend-mode: screen;
   opacity: 0.78;
 }
 .wallpaper-blob-mint {
-  background: radial-gradient(circle at 42% 58%, oklch(0.68 0.26 158 / 0.85), transparent 60%);
+  background: radial-gradient(circle at 42% 58%, rgba(0, 255, 136, 0.85), transparent 60%);
   filter: blur(90px);
   mix-blend-mode: screen;
   opacity: 0.68;
 }
 .wallpaper-blob-amber {
-  background: radial-gradient(circle at 52% 48%, oklch(0.80 0.22 80 / 0.78), transparent 58%);
+  background: radial-gradient(circle at 52% 48%, rgba(255, 184, 28, 0.78), transparent 58%);
   filter: blur(100px);
   mix-blend-mode: screen;
   opacity: 0.60;
 }
 .wallpaper-blob-rose {
-  background: radial-gradient(circle at 46% 54%, oklch(0.68 0.26 345 / 0.82), transparent 60%);
+  background: radial-gradient(circle at 46% 54%, rgba(255, 0, 255, 0.82), transparent 60%);
   filter: blur(84px);
   mix-blend-mode: screen;
   opacity: 0.65;
 }
 .wallpaper-blob-primary {
-  background: radial-gradient(circle at 30% 30%, oklch(0.70 0.28 295 / 0.80), transparent 58%);
+  background: radial-gradient(circle at 30% 30%, rgba(0, 180, 255, 0.80), transparent 58%);
   filter: blur(80px);
   mix-blend-mode: screen;
   opacity: 0.70;
 }
 .wallpaper-blob-secondary {
-  background: radial-gradient(circle at 60% 62%, oklch(0.70 0.24 224 / 0.75), transparent 60%);
+  background: radial-gradient(circle at 60% 62%, rgba(255, 0, 255, 0.75), transparent 60%);
   filter: blur(86px);
   mix-blend-mode: screen;
   opacity: 0.65;
 }
 .wallpaper-highlight {
-  background: radial-gradient(circle at 50% 50%, oklch(0.78 0.24 295 / 0.55), transparent 55%);
+  background: radial-gradient(circle at 50% 50%, rgba(0, 180, 255, 0.55), transparent 55%);
   filter: blur(60px);
   mix-blend-mode: screen;
   opacity: 0.50;
@@ -504,55 +504,55 @@ html { scroll-behavior: smooth; }
 
 /* ── BLOB COLOURS — LIGHT MODE (multiply blend, watercolour) ──────── */
 :root:not(.dark) .wallpaper-blob-coral {
-  background: radial-gradient(circle at 38% 38%, oklch(0.82 0.18 24 / 0.80), transparent 62%);
+  background: radial-gradient(circle at 38% 38%, rgba(255, 149, 0, 0.80), transparent 62%);
   filter: blur(110px);
   mix-blend-mode: multiply;
   opacity: 0.65;
 }
 :root:not(.dark) .wallpaper-blob-sky {
-  background: radial-gradient(circle at 62% 35%, oklch(0.82 0.16 224 / 0.75), transparent 62%);
+  background: radial-gradient(circle at 62% 35%, rgba(0, 113, 227, 0.75), transparent 62%);
   filter: blur(120px);
   mix-blend-mode: multiply;
   opacity: 0.58;
 }
 :root:not(.dark) .wallpaper-blob-violet {
-  background: radial-gradient(circle at 50% 50%, oklch(0.76 0.18 295 / 0.72), transparent 58%);
+  background: radial-gradient(circle at 50% 50%, rgba(0, 113, 227, 0.72), transparent 58%);
   filter: blur(100px);
   mix-blend-mode: multiply;
   opacity: 0.55;
 }
 :root:not(.dark) .wallpaper-blob-mint {
-  background: radial-gradient(circle at 42% 58%, oklch(0.82 0.16 158 / 0.68), transparent 60%);
+  background: radial-gradient(circle at 42% 58%, rgba(52, 199, 89, 0.68), transparent 60%);
   filter: blur(115px);
   mix-blend-mode: multiply;
   opacity: 0.50;
 }
 :root:not(.dark) .wallpaper-blob-amber {
-  background: radial-gradient(circle at 52% 48%, oklch(0.88 0.14 80 / 0.65), transparent 58%);
+  background: radial-gradient(circle at 52% 48%, rgba(255, 149, 0, 0.65), transparent 58%);
   filter: blur(125px);
   mix-blend-mode: multiply;
   opacity: 0.45;
 }
 :root:not(.dark) .wallpaper-blob-rose {
-  background: radial-gradient(circle at 46% 54%, oklch(0.80 0.16 345 / 0.68), transparent 60%);
+  background: radial-gradient(circle at 46% 54%, rgba(162, 132, 93, 0.68), transparent 60%);
   filter: blur(105px);
   mix-blend-mode: multiply;
   opacity: 0.48;
 }
 :root:not(.dark) .wallpaper-blob-primary {
-  background: radial-gradient(circle at 30% 30%, oklch(0.76 0.18 295 / 0.65), transparent 58%);
+  background: radial-gradient(circle at 30% 30%, rgba(0, 113, 227, 0.65), transparent 58%);
   filter: blur(110px);
   mix-blend-mode: multiply;
   opacity: 0.52;
 }
 :root:not(.dark) .wallpaper-blob-secondary {
-  background: radial-gradient(circle at 60% 62%, oklch(0.80 0.16 224 / 0.60), transparent 60%);
+  background: radial-gradient(circle at 60% 62%, rgba(162, 132, 93, 0.60), transparent 60%);
   filter: blur(120px);
   mix-blend-mode: multiply;
   opacity: 0.45;
 }
 :root:not(.dark) .wallpaper-highlight {
-  background: radial-gradient(circle at 50% 50%, oklch(0.99 0.00 0 / 0.85), transparent 55%);
+  background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.85), transparent 55%);
   filter: blur(90px);
   mix-blend-mode: soft-light;
   opacity: 0.75;
@@ -562,9 +562,9 @@ html { scroll-behavior: smooth; }
 .wallpaper-sheen {
   background: linear-gradient(90deg,
     transparent 0%,
-    oklch(1 0 0 / 0.14) 30%,
-    oklch(1 0 0 / 0.22) 50%,
-    oklch(1 0 0 / 0.14) 70%,
+    rgba(255, 255, 255, 0.14) 30%,
+    rgba(255, 255, 255, 0.22) 50%,
+    rgba(255, 255, 255, 0.14) 70%,
     transparent 100%
   );
   filter: blur(0.5px);
@@ -573,9 +573,9 @@ html { scroll-behavior: smooth; }
 :root:not(.dark) .wallpaper-sheen {
   background: linear-gradient(90deg,
     transparent 0%,
-    oklch(0.50 0.05 270 / 0.08) 30%,
-    oklch(0.50 0.05 270 / 0.12) 50%,
-    oklch(0.50 0.05 270 / 0.08) 70%,
+    rgba(0, 113, 227, 0.08) 30%,
+    rgba(0, 113, 227, 0.12) 50%,
+    rgba(0, 113, 227, 0.08) 70%,
     transparent 100%
   );
   opacity: 0.15;
@@ -583,14 +583,14 @@ html { scroll-behavior: smooth; }
 
 /* ── Dot-grid mesh ───────────────────────────────────────────────── */
 .wallpaper-grid {
-  background-image: radial-gradient(circle, oklch(0.78 0.10 270 / 0.55) 1px, transparent 1px);
+  background-image: radial-gradient(circle, rgba(0, 180, 255, 0.55) 1px, transparent 1px);
   background-size: 28px 28px;
   opacity: 0.06;
   mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, black 25%, transparent 80%);
   -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, black 25%, transparent 80%);
 }
 :root:not(.dark) .wallpaper-grid {
-  background-image: radial-gradient(circle, oklch(0.40 0.08 270 / 0.50) 1px, transparent 1px);
+  background-image: radial-gradient(circle, rgba(0, 113, 227, 0.50) 1px, transparent 1px);
   opacity: 0.07;
 }
 
