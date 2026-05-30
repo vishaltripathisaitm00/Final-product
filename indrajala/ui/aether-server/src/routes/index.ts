@@ -2525,6 +2525,10 @@ const chatStreamBody = z.object({
   vaultModels: z.record(z.string().max(200)).optional(),
   vaultUrls: z.record(z.string().max(500)).optional(),
   vaultChain: z.array(z.string().max(80)).max(20).optional(),
+  conversationHistory: z.array(z.object({
+    role: z.enum(["user", "assistant"]),
+    content: z.string().max(8_000),
+  })).max(20).optional(),
 });
 
 // Patterns that indicate a direct command the agentic engine should execute
@@ -2913,6 +2917,7 @@ api.post("/ai/chat-stream", async (req, res, next) => {
       vaultModels = {},
       vaultUrls = {},
       vaultChain = ["anthropic", "openai", "google", "cerebras", "groq", "sambanova", "ollama"],
+      conversationHistory = [],
     } = chatStreamBody.parse(req.body);
 
     res.setHeader("Content-Type", "text/event-stream");
