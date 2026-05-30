@@ -1140,14 +1140,16 @@ async function _airtable(name: string, args: Record<string, string>): Promise<un
     const params = new URLSearchParams({ maxRecords: args.max_records ?? "20" });
     if (args.filter_formula) params.set("filterByFormula", args.filter_formula);
     if (args.fields) args.fields.split(",").forEach((f) => params.append("fields[]", f.trim()));
-    const res = await fetch(`https://api.airtable.com/v0/${args.base_id}/${encodeURIComponent(args.table_name)}?${params}`, { headers: h });
+    const tableName = encodeURIComponent(args.table_name ?? "");
+    const res = await fetch(`https://api.airtable.com/v0/${args.base_id ?? ""}/${tableName}?${params}`, { headers: h });
     return res.json();
   }
 
   if (name === "airtable_create_record") {
     let fields: Record<string, unknown> = {};
-    try { fields = JSON.parse(args.fields); } catch { throw new Error("fields must be valid JSON"); }
-    const res = await fetch(`https://api.airtable.com/v0/${args.base_id}/${encodeURIComponent(args.table_name)}`, {
+    try { fields = JSON.parse(args.fields ?? "{}"); } catch { throw new Error("fields must be valid JSON"); }
+    const tableName2 = encodeURIComponent(args.table_name ?? "");
+    const res = await fetch(`https://api.airtable.com/v0/${args.base_id ?? ""}/${tableName2}`, {
       method: "POST", headers: h, body: JSON.stringify({ fields }),
     });
     return res.json();
