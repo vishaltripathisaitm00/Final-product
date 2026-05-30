@@ -1462,6 +1462,83 @@ function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {
 }
 
 /* Message component — memoised */
+// ── Neural Thinking Panel ─────────────────────────────────────────────────────
+
+const NEURAL_STEP_ICONS: Record<string, React.ReactNode> = {
+  start:      <Zap        className="size-3 text-violet-400" />,
+  perception: <Brain      className="size-3 text-violet-400" />,
+  memory:     <BookOpen   className="size-3 text-blue-400" />,
+  reasoning:  <Lightbulb  className="size-3 text-yellow-400" />,
+  plan:       <ListChecks className="size-3 text-cyan-400" />,
+  task:       <Loader2    className="size-3 text-orange-400 animate-spin" />,
+  task_done:  <CheckCircle2 className="size-3 text-emerald-400" />,
+  task_fail:  <XCircle    className="size-3 text-red-400" />,
+  synthesis:  <Sparkles   className="size-3 text-pink-400" />,
+  done:       <CheckCircle2 className="size-3 text-emerald-400" />,
+};
+
+function NeuralThinkingPanel({ steps, streaming }: { steps: NeuralStep[]; streaming: boolean }) {
+  const [open, setOpen] = React.useState(streaming);
+
+  React.useEffect(() => { if (streaming) setOpen(true); }, [streaming]);
+
+  const done  = steps.filter((s) => s.done).length;
+  const total = steps.length;
+  const finalStep = steps.find((s) => s.type === "done");
+  const avgConf = finalStep?.confidence ?? (steps.filter((s) => s.confidence).reduce((a, s) => a + (s.confidence ?? 0), 0) / Math.max(1, steps.filter((s) => s.confidence).length));
+
+  return (
+    <div className="rounded-xl border border-violet-500/20 bg-violet-500/5 overflow-hidden">
+      {/* Header */}
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="w-full flex items-center gap-2 px-3 py-2 hover:bg-violet-500/10 transition-colors"
+      >
+        <Brain className="size-3.5 text-violet-400 shrink-0" />
+        <span className="text-[10px] font-mono uppercase tracking-wider text-violet-400/80 flex-1 text-left">
+          Neural Cognition Engine · {done}/{total} steps
+        </span>
+        {avgConf > 0 && (
+          <span className="text-[10px] bg-violet-500/20 text-violet-300 px-1.5 rounded-full font-mono">
+            {Math.round(avgConf * 100)}% conf
+          </span>
+        )}
+        {streaming && <Loader2 className="size-3 text-violet-400 animate-spin shrink-0" />}
+        {!streaming && (open ? <ChevronDown className="size-3 text-violet-400/60 shrink-0" /> : <ChevronDown className="size-3 text-violet-400/60 shrink-0 -rotate-90" />)}
+      </button>
+
+      {/* Steps */}
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="overflow-hidden"
+          >
+            <div className="px-3 pb-3 space-y-1 max-h-56 overflow-y-auto">
+              {steps.map((step, i) => (
+                <div key={i} className={`flex items-start gap-2 text-[11px] py-0.5 ${step.type === "task_fail" ? "text-red-400/80" : step.done ? "text-foreground/70" : "text-violet-300"}`}>
+                  <span className="shrink-0 mt-0.5">{NEURAL_STEP_ICONS[step.type] ?? <Activity className="size-3 text-muted-foreground" />}</span>
+                  <div className="flex-1 min-w-0">
+                    <span className="line-clamp-2">{step.label}</span>
+                    {step.detail && <span className="block text-[10px] text-muted-foreground line-clamp-1">{step.detail}</span>}
+                  </div>
+                  {step.confidence !== undefined && step.confidence > 0 && (
+                    <span className="shrink-0 text-[9px] text-muted-foreground font-mono">{Math.round(step.confidence * 100)}%</span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 const Message = React.memo(function Message({
   message,
   onRegenerate,
@@ -2092,6 +2169,8 @@ const Message = React.memo(function Message({
   prev.message.suggestions === next.message.suggestions &&
   prev.message.imageUrls === next.message.imageUrls &&
   prev.message.toolCalls === next.message.toolCalls &&
+  prev.message.neuralSteps === next.message.neuralSteps &&
+  prev.message.isNeural === next.message.isNeural &&
   prev.showSuggestions === next.showSuggestions &&
   prev.onRegenerate === next.onRegenerate
 );
