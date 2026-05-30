@@ -124,6 +124,7 @@ const _modelLabel = (id: string) => _MODEL_LABEL[id] ?? "Neural Engine";
 const SLASH_COMMANDS = [
   { cmd: "/deep",    label: "Deep Research",     desc: "Multi-angle web research + structured report", icon: Microscope,  accent: "var(--chart-2)" },
   { cmd: "/search",  label: "Web Search",        desc: "Targeted live web search for any topic",       icon: Globe,       accent: "var(--chart-1)" },
+  { cmd: "/imagine", label: "Generate Image",    desc: "AI image generation — any scene, 3D, art",     icon: Wand2,       accent: "var(--chart-3)" },
   { cmd: "/analyze", label: "Analyze",           desc: "Structured analysis with strengths & risks",   icon: BarChart2,   accent: "var(--chart-3)" },
   { cmd: "/code",    label: "Generate Code",     desc: "Production-quality code for any task",         icon: Code2,       accent: "var(--chart-5)" },
   { cmd: "/compare", label: "Compare",           desc: "Side-by-side comparison table",                icon: Layers,      accent: "var(--chart-4)" },
@@ -143,6 +144,7 @@ interface ChatMessage {
   kbSources?: string[];
   suggestions?: string[];
   isDeepResearch?: boolean;
+  imageUrls?: string[];
 }
 
 interface KbDoc { id: string; name: string; chunk_count: number; embed_model: string; created_at: string }
@@ -335,7 +337,8 @@ export default function NaradaPage() {
     onWebSources: (sources: Array<{ title: string; url: string; snippet: string }>) => void,
     onActionProposals: (proposals: ActionProposal[]) => void,
     onKbSources: (docs: string[]) => void,
-    onSuggestions: (chips: string[]) => void
+    onSuggestions: (chips: string[]) => void,
+    onImages: (urls: string[]) => void
   ): Promise<boolean> => {
     try {
       const token = typeof window !== "undefined"
@@ -467,6 +470,8 @@ export default function NaradaPage() {
                   onWebSources(data.result as Array<{ title: string; url: string; snippet: string }>);
                 } else if (data.name === "knowledge_recall" && Array.isArray(data.result)) {
                   onKbSources(data.result as string[]);
+                } else if (data.name === "image_generate" && data.result && typeof (data.result as Record<string, unknown>).url === "string") {
+                  onImages([(data.result as Record<string, unknown>).url as string]);
                 } else {
                   onReasoning(`⚙ Tool: ${data.name}${data.args ? ` → ${String(data.args).slice(0, 120)}` : ""}`);
                 }
