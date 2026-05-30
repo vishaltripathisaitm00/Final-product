@@ -156,6 +156,20 @@ import {
   type EntangledPair,
   type QuantumAnalysisResult,
 } from "../quantumCognition.js";
+import {
+  listIntegrationStatuses,
+  getIntegrationCredential,
+  setIntegrationCredential,
+  deleteIntegrationCredential,
+  setIntegrationExtra,
+  testIntegration,
+  INTEGRATION_CATALOG,
+} from "../integrations.js";
+import {
+  quantumSelectTools,
+  executeAgenticTool,
+  ALL_TOOLS,
+} from "../agenticTools.js";
 
 export const api = Router();
 
@@ -3181,6 +3195,47 @@ Do NOT mention technical details, URLs, or the service used.`;
       }
     }
 
+    // ── Quantum agentic pre-execution — run relevant tools before LLM ────────
+    // Only when no slash command already handled the request, and the prompt
+    // doesn't look like a pure conversational question.
+    const isSlashHandled = isDeepResearch || !!searchSlashMatch || !!analyzeMatch || !!codeMatch
+      || !!compareMatch || !!imagineSlashMatch || !!naturalImageMatch || !!translateMatch
+      || !!explainMatch || !!debugMatch || !!planMatch || !!mathMatch || !!summarizeMatch
+      || !!diagramMatch || !!fetchURLMatch;
+
+    if (!isSlashHandled && toolUse) {
+      try {
+        const selectedTools = await quantumSelectTools(rawPrompt, 3);
+        if (selectedTools.length > 0) {
+          const toolContext: string[] = [];
+          for (const tool of selectedTools) {
+            // Skip tools that need arguments we can't infer
+            if (tool.parameters.required.length > 0 && tool.name !== "web_search") continue;
+            if (tool.name === "web_search") {
+              res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Searching for context on your query…` })}\n\n`);
+              if (res.flush) res.flush();
+              const result = await executeAgenticTool("web_search", { query: rawPrompt.slice(0, 200) });
+              if (result.ok && result.data) {
+                const r = result.data as { ok?: boolean; results?: Array<{ title: string; url: string; snippet: string }> };
+                if (r.results && r.results.length > 0) {
+                  res.write(`data: ${JSON.stringify({ type: "tool_call", name: "web_search", args: rawPrompt.slice(0, 200), result: r.results.slice(0, 4) })}\n\n`);
+                  if (res.flush) res.flush();
+                  toolContext.push(
+                    `[Web Search Results]\n${r.results.slice(0, 4).map((x, i) => `[${i + 1}] ${x.title}\n${x.snippet}`).join("\n\n")}`,
+                  );
+                }
+              }
+            }
+          }
+          if (toolContext.length > 0) {
+            prompt = `${toolContext.join("\n\n")}\n\n[User Question]\n${rawPrompt}`;
+          }
+        }
+      } catch (e) {
+        console.warn("[agentic-pre] quantum tool selection error:", e);
+      }
+    }
+
     // ── Smart follow-up suggestion generator ─────────────────────────────────
     function _buildSuggestions(userPrompt: string, history: Array<{role: string; content: string}>): string[] {
       const p = userPrompt.toLowerCase();
@@ -5591,6 +5646,94 @@ api.get("/quantum/state", (_req, res) => {
   } catch (err) {
     res.status(500).json({ error: String(err) });
   }
+});
+
+// ════════════════════════════════════════════════════════════════════════════
+//  INTEGRATION MANAGEMENT ROUTES
+// ════════════════════════════════════════════════════════════════════════════
+
+/** List all integration statuses (configured / not configured) */
+api.get("/ai/integrations", requireApiPermission("settings_manage"), async (_req, res, next) => {
+  try {
+    const statuses = await listIntegrationStatuses();
+    res.json({ integrations: statuses });
+  } catch (err) { next(err); }
+});
+
+/** Get catalog metadata for all integrations */
+api.get("/ai/integrations/catalog", async (_req, res) => {
+  // Strip sensitive fields — only return display metadata
+  const catalog = INTEGRATION_CATALOG.map((i) => ({
+    id: i.id,
+    name: i.name,
+    category: i.category,
+    description: i.description,
+    authType: i.authType,
+    keyLabel: i.keyLabel,
+    secretLabel: i.secretLabel,
+    domainLabel: i.domainLabel,
+    color: i.color,
+    emoji: i.emoji,
+    capabilities: i.capabilities,
+  }));
+  res.json({ integrations: catalog });
+});
+
+/** Get list of all available agentic tools */
+api.get("/ai/integrations/tools", requireApiPermission("settings_manage"), async (_req, res) => {
+  const tools = ALL_TOOLS.map((t) => ({
+    name: t.name,
+    description: t.description,
+    integration: t._integration ?? null,
+    parameters: t.parameters,
+  }));
+  res.json({ tools });
+});
+
+/** Configure credentials for an integration */
+api.post("/ai/integrations/:id/configure", requireApiPermission("settings_manage"), async (req, res, next) => {
+  try {
+    const id = z.string().min(1).parse(req.params.id);
+    const body = z.object({
+      key: z.string().min(1),
+      secret: z.string().optional(),
+      domain: z.string().optional(),
+    }).parse(req.body);
+
+    await setIntegrationCredential(id, body.key);
+    if (body.secret) await setIntegrationExtra(id, "secret", body.secret);
+    if (body.domain) await setIntegrationExtra(id, "domain", body.domain);
+
+    res.json({ ok: true, id });
+  } catch (err) { next(err); }
+});
+
+/** Test an integration's connectivity */
+api.post("/ai/integrations/:id/test", requireApiPermission("settings_manage"), async (req, res, next) => {
+  try {
+    const id = z.string().min(1).parse(req.params.id);
+    const result = await testIntegration(id);
+    res.json(result);
+  } catch (err) { next(err); }
+});
+
+/** Delete credentials for an integration */
+api.delete("/ai/integrations/:id", requireApiPermission("settings_manage"), async (req, res, next) => {
+  try {
+    const id = z.string().min(1).parse(req.params.id);
+    await deleteIntegrationCredential(id);
+    res.json({ ok: true, id });
+  } catch (err) { next(err); }
+});
+
+/** Execute a specific agentic tool directly */
+api.post("/ai/integrations/tools/:name/execute", requireApiPermission("settings_manage"), async (req, res, next) => {
+  try {
+    const name = z.string().min(1).parse(req.params.name);
+    const args = z.record(z.string()).parse(req.body.args ?? {});
+    const result = await executeAgenticTool(name, args);
+    res.json(result);
+  } catch (err) { next(err); }
 });
 
 api.get("/grafana/health", async (_req, res) => {
