@@ -107,59 +107,60 @@
 }
 
 .dark {
-  /* ── Stitch neon sigil tones for dark mode ───────────────────── */
-  --sigil-coral:  oklch(0.80 0.22 24);
-  --sigil-sky:    oklch(0.82 0.20 224);
-  --sigil-violet: oklch(0.78 0.24 295);
-  --sigil-mint:   oklch(0.82 0.22 158);
-  --sigil-amber:  oklch(0.88 0.20 80);
-  --sigil-rose:   oklch(0.80 0.22 345);
+  /* ── gui-design Neon sigil tones for dark mode ───────────────── */
+  --sigil-coral:  #FF453F;
+  --sigil-sky:    #00B4FF;
+  --sigil-violet: #00B4FF;
+  --sigil-mint:   #00FF88;
+  --sigil-amber:  #FFB81C;
+  --sigil-rose:   #FF00FF;
 
-  --sigil-coral-soft:  oklch(0.80 0.22 24 / 0.28);
-  --sigil-sky-soft:    oklch(0.82 0.20 224 / 0.28);
-  --sigil-violet-soft: oklch(0.78 0.24 295 / 0.28);
-  --sigil-mint-soft:   oklch(0.82 0.22 158 / 0.25);
-  --sigil-amber-soft:  oklch(0.88 0.20 80 / 0.22);
-  --sigil-rose-soft:   oklch(0.80 0.22 345 / 0.25);
+  --sigil-coral-soft:  rgba(0, 180, 255, 0.28);
+  --sigil-sky-soft:    rgba(0, 180, 255, 0.28);
+  --sigil-violet-soft: rgba(255, 0, 255, 0.22);
+  --sigil-mint-soft:   rgba(0, 255, 136, 0.18);
+  --sigil-amber-soft:  rgba(255, 184, 28, 0.22);
+  --sigil-rose-soft:   rgba(255, 0, 255, 0.20);
 
-  /* ─── DARK MODE — deep midnight, electric neon aurora ─────────── */
-  --background: oklch(0.108 0.018 268);
-  --foreground: oklch(0.975 0.006 270);
-  --card: oklch(0.155 0.020 268);
-  --card-foreground: oklch(0.975 0.006 270);
-  --popover: oklch(0.148 0.020 268);
-  --popover-foreground: oklch(0.975 0.006 270);
-  --primary: oklch(0.80 0.24 295);
-  --primary-foreground: oklch(0.108 0.018 268);
-  --secondary: oklch(0.210 0.020 268);
-  --secondary-foreground: oklch(0.975 0.006 270);
-  --muted: oklch(0.200 0.018 268);
-  --muted-foreground: oklch(0.68 0.016 268);
-  --accent: oklch(0.280 0.055 280);
-  --accent-foreground: oklch(0.975 0.006 270);
-  --destructive: oklch(0.74 0.24 22);
-  --success: oklch(0.80 0.24 148);
-  --warning: oklch(0.86 0.22 72);
-  --info: oklch(0.78 0.22 224);
-  --border: oklch(1 0 0 / 0.085);
-  --input: oklch(1 0 0 / 0.12);
-  --ring: oklch(0.80 0.24 295);
+  /* ─── DARK MODE — gui-design OLED midnight, electric neon aurora ── */
+  --background:             #0a0a0a;
+  --foreground:             #f5f5f5;
+  --card:                   rgba(42, 42, 46, 0.70);
+  --card-foreground:        #f5f5f5;
+  --popover:                rgba(28, 28, 30, 0.92);
+  --popover-foreground:     #f5f5f5;
+  --primary:                #00B4FF;
+  --primary-foreground:     #0a0a0a;
+  --secondary:              #FFB81C;
+  --secondary-foreground:   #0a0a0a;
+  --muted:                  #424245;
+  --muted-foreground:       #a0a0a0;
+  --accent:                 #FF00FF;
+  --accent-foreground:      #f5f5f5;
+  --destructive:            #FF453F;
+  --destructive-foreground: #f5f5f5;
+  --success:                #34C759;
+  --warning:                #FFB81C;
+  --info:                   #00B4FF;
+  --border:                 rgba(255, 255, 255, 0.10);
+  --input:                  rgba(255, 255, 255, 0.08);
+  --ring:                   #00B4FF;
 
-  /* Chart — vivid neon for OLED */
-  --chart-1: oklch(0.80 0.24 295);
-  --chart-2: oklch(0.80 0.24 148);
-  --chart-3: oklch(0.86 0.22 72);
-  --chart-4: oklch(0.76 0.28 14);
-  --chart-5: oklch(0.80 0.22 200);
+  /* Chart — neon vivid for OLED */
+  --chart-1: #00B4FF;
+  --chart-2: #FFB81C;
+  --chart-3: #FF00FF;
+  --chart-4: #00FF88;
+  --chart-5: #FF453F;
 
-  --sidebar: oklch(0.140 0.016 264);
-  --sidebar-foreground: oklch(0.975 0.004 264);
-  --sidebar-primary: oklch(0.78 0.22 295);
-  --sidebar-primary-foreground: oklch(0.108 0.018 268);
-  --sidebar-accent: oklch(0.210 0.022 268);
-  --sidebar-accent-foreground: oklch(0.975 0.004 264);
-  --sidebar-border: oklch(1 0 0 / 0.065);
-  --sidebar-ring: oklch(0.78 0.22 295);
+  --sidebar:                    rgba(42, 42, 46, 0.50);
+  --sidebar-foreground:         #f5f5f5;
+  --sidebar-primary:            #00B4FF;
+  --sidebar-primary-foreground: #0a0a0a;
+  --sidebar-accent:             rgba(255, 255, 255, 0.06);
+  --sidebar-accent-foreground:  #f5f5f5;
+  --sidebar-border:             rgba(255, 255, 255, 0.07);
+  --sidebar-ring:               #00B4FF;
 }
 
 @layer base {
@@ -184,13 +185,13 @@
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: oklch(from var(--muted-foreground) l c h / 0.25);
+  background: color-mix(in srgb, var(--muted-foreground) 25%, transparent);
   border-radius: 999px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: oklch(from var(--muted-foreground) l c h / 0.4);
+  background: color-mix(in srgb, var(--muted-foreground) 40%, transparent);
   background-clip: padding-box;
 }
 
@@ -432,25 +433,17 @@ html { scroll-behavior: smooth; }
 /* ── BASE CANVAS ─────────────────────────────────────────────────── */
 .wallpaper-base {
   background:
-    radial-gradient(ellipse 110% 70% at 50% 0%,  var(--sigil-violet-soft), transparent 70%),
-    radial-gradient(ellipse 90%  60% at 50% 100%,var(--sigil-sky-soft),    transparent 70%),
-    linear-gradient(180deg,
-      oklch(0.108 0.022 275) 0%,
-      oklch(0.108 0.018 268) 50%,
-      oklch(0.112 0.022 258) 100%
-    );
+    radial-gradient(ellipse 110% 70% at 50% 0%,  rgba(0, 180, 255, 0.12), transparent 70%),
+    radial-gradient(ellipse 90%  60% at 50% 100%, rgba(255, 0, 255, 0.10), transparent 70%),
+    linear-gradient(180deg, #080810 0%, #0a0a14 50%, #100a0a 100%);
 }
 :root:not(.dark) .wallpaper-base {
   background:
-    radial-gradient(ellipse 140% 60% at 50% -5%, oklch(0.94 0.040 285), transparent 65%),
-    radial-gradient(ellipse 100% 55% at 15% 40%, oklch(0.96 0.035 24),  transparent 60%),
-    radial-gradient(ellipse 100% 55% at 85% 55%, oklch(0.96 0.030 224), transparent 60%),
-    radial-gradient(ellipse 120% 60% at 50% 108%,oklch(0.95 0.032 158), transparent 65%),
-    linear-gradient(160deg,
-      oklch(0.990 0.008 290) 0%,
-      oklch(0.988 0.006 270) 45%,
-      oklch(0.986 0.008 260) 100%
-    );
+    radial-gradient(ellipse 140% 60% at 50% -5%, rgba(0, 113, 227, 0.14), transparent 65%),
+    radial-gradient(ellipse 100% 55% at 15% 40%, rgba(255, 149, 0, 0.10),  transparent 60%),
+    radial-gradient(ellipse 100% 55% at 85% 55%, rgba(162, 132, 93, 0.10), transparent 60%),
+    radial-gradient(ellipse 120% 60% at 50% 108%,rgba(52, 199, 89, 0.09),  transparent 65%),
+    linear-gradient(160deg, #f7f7fb 0%, #f2f4f9 45%, #f5f3fb 100%);
 }
 
 /* ── BLOB COLOURS — DARK MODE (screen blend, neon glow) ─────────── */
