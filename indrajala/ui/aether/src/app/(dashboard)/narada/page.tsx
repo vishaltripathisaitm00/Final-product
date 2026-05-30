@@ -1044,12 +1044,12 @@ export default function NaradaPage() {
           )}
         </AnimatePresence>
 
-          {/* Thread + composer */}
-          <section className="flex flex-col rounded-2xl border glow-border bg-card/30 backdrop-blur-md overflow-hidden relative premium-panel">
+        {/* Thread + composer */}
+        <section className="flex flex-col flex-1 min-w-0 overflow-hidden relative bg-background">
 
-            {/* Model Selector Strip */}
-            <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-b bg-background/40 backdrop-blur-sm">
-              <DropdownMenu>
+          {/* Model Selector — kept for internal wiring, visually hidden in header strip */}
+          <div className="hidden">
+            <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="sm" className="gap-1.5 -ml-2 hover:bg-muted/40">
                     <Sparkles className="size-3.5 text-primary animate-pulse" />
@@ -1216,14 +1216,9 @@ export default function NaradaPage() {
                 </DropdownMenuContent>
               </DropdownMenu>
 
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] uppercase tracking-wider font-mono text-muted-foreground flex items-center gap-1.5">
-                  <ShieldCheck className="size-3 text-success" /> AI Engine Online
-                </span>
-              </div>
-            </div>
+          </div>
 
-            {/* Messages Stream */}
+          {/* Messages Stream */}
             <div
               ref={scrollRef}
               onScroll={onScroll}
