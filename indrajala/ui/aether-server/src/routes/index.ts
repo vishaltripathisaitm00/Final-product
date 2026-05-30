@@ -2941,6 +2941,133 @@ api.post("/ai/chat-stream", async (req, res, next) => {
 
     let prompt = rawPrompt;
 
+    // ── Slash command detection ───────────────────────────────────────────────
+    const SLASH_DEEP_RE    = /^\/deep\s+(.+)$/i;
+    const SLASH_SEARCH_RE  = /^\/search\s+(.+)$/i;
+    const SLASH_ANALYZE_RE = /^\/analyze\s+(.+)$/i;
+    const SLASH_CODE_RE    = /^\/code\s+(.+)$/i;
+    const SLASH_COMPARE_RE = /^\/compare\s+(.+)$/i;
+
+    const isDeepResearch = SLASH_DEEP_RE.test(rawPrompt.trim());
+    const deepMatch      = rawPrompt.trim().match(SLASH_DEEP_RE);
+    const deepQuery      = deepMatch?.[1]?.trim() ?? null;
+
+    // ── DEEP RESEARCH mode — multi-angle parallel web search + synthesis ─────
+    if (isDeepResearch && deepQuery) {
+      res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Deep research activated — running multi-angle searches for: "${deepQuery}"…` })}\n\n`);
+      if (res.flush) res.flush();
+
+      const angles = [
+        deepQuery,
+        `${deepQuery} latest 2025`,
+        `${deepQuery} technical details how it works`,
+      ];
+
+      const searchJobs = angles.map((q) => webSearchTool({ query: q, limit: 5 }));
+      const settled = await Promise.allSettled(searchJobs);
+
+      const allSources: Array<{ title: string; url: string; snippet: string }> = [];
+      settled.forEach((r, idx) => {
+        if (r.status === "fulfilled" && r.value.ok && r.value.results) {
+          allSources.push(...r.value.results.map((s) => ({ title: s.title, url: s.url, snippet: s.snippet })));
+        } else {
+          console.warn(`[deep-research] Angle ${idx} failed`);
+        }
+      });
+
+      const uniqueSources = allSources.filter((s, i, arr) => arr.findIndex((x) => x.url === s.url) === i).slice(0, 12);
+
+      if (uniqueSources.length > 0) {
+        res.write(`data: ${JSON.stringify({ type: "tool_call", name: "web_search", args: deepQuery, result: uniqueSources.slice(0, 6) })}\n\n`);
+        res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Found ${uniqueSources.length} unique sources — synthesizing deep research report…` })}\n\n`);
+        if (res.flush) res.flush();
+
+        const formattedSources = uniqueSources
+          .map((s, i) => `[Source ${i + 1}] ${s.title}\nURL: ${s.url}\n${s.snippet}`)
+          .join("\n\n---\n\n");
+
+        prompt = `[DEEP RESEARCH MODE]\nQuery: ${deepQuery}\n\n[SOURCES — ${uniqueSources.length} results, multi-angle]\n\n${formattedSources}\n\n[END SOURCES]\n\nWrite a comprehensive structured research report on "${deepQuery}".\n\nStructure:\n1. **Executive Summary** — 2-3 precise sentences\n2. **Key Findings** — bullet points, cite sources as [Source N]\n3. **Technical Deep Dive** — how it works, mechanisms, architecture\n4. **Current State (2025)** — latest developments, what's changed\n5. **Strategic Implications** — what this means, why it matters\n6. **Sources** — numbered list\n\nBe thorough, authoritative, and cite inline. No filler. Every claim needs a source.`;
+      } else {
+        res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Web sources unavailable — answering from knowledge base on "${deepQuery}"…` })}\n\n`);
+        if (res.flush) res.flush();
+        prompt = `/deep ${deepQuery}`; // Let the LLM handle it from training data
+      }
+    }
+
+    // ── /search override — explicit web search with clean query ───────────────
+    const searchSlashMatch = rawPrompt.trim().match(SLASH_SEARCH_RE);
+    if (searchSlashMatch && !isDeepResearch) {
+      const slashSearchQuery = searchSlashMatch[1]?.trim() ?? rawPrompt;
+      res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Searching: "${slashSearchQuery}"…` })}\n\n`);
+      if (res.flush) res.flush();
+      try {
+        const r = await webSearchTool({ query: slashSearchQuery, limit: 6 });
+        if (r.ok && r.results && r.results.length > 0) {
+          res.write(`data: ${JSON.stringify({ type: "tool_call", name: "web_search", args: slashSearchQuery, result: r.results })}\n\n`);
+          if (res.flush) res.flush();
+          const fmt = r.results.map((s, i) => `[Source ${i + 1}]\nTitle: ${s.title}\nURL: ${s.url}\n${s.snippet}`).join("\n\n---\n\n");
+          prompt = `[WEB SEARCH RESULTS]\nQuery: ${slashSearchQuery}\n\n${fmt}\n[END WEB SEARCH RESULTS]\n\nUser question: ${slashSearchQuery}`;
+        }
+      } catch { /* ignore — proceed without results */ }
+    }
+
+    // ── /analyze override — structured analysis prompt ────────────────────────
+    const analyzeMatch = rawPrompt.trim().match(SLASH_ANALYZE_RE);
+    if (analyzeMatch && !isDeepResearch) {
+      const analyzeTopic = analyzeMatch[1]?.trim() ?? rawPrompt;
+      prompt = `Provide a rigorous, structured analysis of: ${analyzeTopic}\n\nFormat:\n**Objective**: What is being analyzed\n**Key Components**: Break it down\n**Strengths**: What works well\n**Weaknesses / Risks**: What to watch\n**Recommendations**: Actionable next steps\n**Verdict**: One decisive conclusion`;
+    }
+
+    // ── /code override — technical code generation prompt ────────────────────
+    const codeMatch = rawPrompt.trim().match(SLASH_CODE_RE);
+    if (codeMatch && !isDeepResearch) {
+      const codeTask = codeMatch[1]?.trim() ?? rawPrompt;
+      prompt = `Write production-quality code for: ${codeTask}\n\nRequirements:\n- Complete, runnable implementation\n- TypeScript/modern language best practices\n- Error handling\n- Inline comments only where WHY is non-obvious\n- No boilerplate filler\n\nTask: ${codeTask}`;
+    }
+
+    // ── /compare override — structured comparison ─────────────────────────────
+    const compareMatch = rawPrompt.trim().match(SLASH_COMPARE_RE);
+    if (compareMatch && !isDeepResearch) {
+      const compareItems = compareMatch[1]?.trim() ?? rawPrompt;
+      prompt = `Compare: ${compareItems}\n\nFormat your response as:\n| Dimension | Option A | Option B |\n|---|---|---|\n\nThen provide:\n**Winner**: Which is better and why\n**When to use A**: specific scenarios\n**When to use B**: specific scenarios\n**Bottom line**: decisive one-sentence verdict`;
+    }
+
+    // ── Smart follow-up suggestion generator ─────────────────────────────────
+    function _buildSuggestions(userPrompt: string, history: Array<{role: string; content: string}>): string[] {
+      const p = userPrompt.toLowerCase();
+      const lastAiMsg = [...history].reverse().find((m) => m.role === "assistant")?.content?.toLowerCase() ?? "";
+      const combined = p + " " + lastAiMsg;
+
+      if (/incident|outage|down|crash|alert|pagerduty|sev\s*[0-9]/.test(combined)) {
+        return ["What caused this incident?", "Show me the remediation timeline", "Which service is most affected?"];
+      }
+      if (/kubernetes|k8s|pod|deployment|helm|kubectl|node/.test(combined)) {
+        return ["Show resource utilization across nodes", "Are there any pending restarts?", "What are the current HPA limits?"];
+      }
+      if (/security|cve|vulnerability|exploit|patch|firewall/.test(combined)) {
+        return ["What is the CVSS score?", "How do I patch this quickly?", "Is there a workaround while patching?"];
+      }
+      if (/performance|latency|slow|timeout|bottleneck|response time/.test(combined)) {
+        return ["Where is the bottleneck?", "Run a profiling trace on this", "What optimizations apply here?"];
+      }
+      if (/cost|billing|spend|budget|aws|gcp|azure|cloud/.test(combined)) {
+        return ["What's driving the cost spike?", "Show month-over-month trend", "What can I cut without impact?"];
+      }
+      if (/database|postgres|mysql|redis|mongo|query/.test(combined)) {
+        return ["Show the slow query log", "What indexes are missing?", "Check connection pool saturation"];
+      }
+      if (/deploy|release|rollback|canary|blue.green/.test(combined)) {
+        return ["Is the rollout healthy?", "What's the rollback plan?", "Show error rates since deploy"];
+      }
+      if (/\/deep\s|research|latest|news|trend|2025/.test(p)) {
+        return ["Go deeper on this topic", "Compare with alternatives", "What are the risks?"];
+      }
+      if (/how|what|why|when|where|explain/.test(p)) {
+        return ["Give me a practical example", "What are the tradeoffs?", "Show me the implementation"];
+      }
+      return ["Tell me more about this", "What are the next steps?", "What could go wrong?"];
+    }
+
     // 0. Agentic tool-use: detect and execute shell commands before LLM call
     if (toolUse || TOOL_CMD_RE.test(rawPrompt)) {
       // Extract command — the entire prompt if it looks like a command, else content after first newline
@@ -3584,6 +3711,13 @@ After </think>, give your response directly. Do not mention the thinking block o
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
     }
+
+    // Stream follow-up suggestion chips after main response
+    try {
+      const chips = _buildSuggestions(rawPrompt, conversationHistory);
+      res.write(`data: ${JSON.stringify({ type: "suggestions", chips })}\n\n`);
+      if (res.flush) res.flush();
+    } catch { /* ignore — suggestions are non-critical */ }
 
     res.end();
   } catch (err) {
