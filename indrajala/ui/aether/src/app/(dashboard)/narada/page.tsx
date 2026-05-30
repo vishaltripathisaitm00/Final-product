@@ -651,7 +651,21 @@ export default function NaradaPage() {
     const isDeepResearch = /^\/deep\s+/i.test(text.trim());
 
     let conv = active;
-    if (!conv) conv = newConvo(text);
+    // BUGFIX: build baseConvos inline so React stale-closure doesn't cause
+    // the new conversation to be invisible when mapping to add messages.
+    let baseConvos = convos;
+
+    if (!conv) {
+      const id = crypto.randomUUID();
+      conv = {
+        id,
+        title: text.replace(/^\/\w+\s*/, "").slice(0, 40) || "New conversation",
+        updated: Date.now(),
+        messages: [],
+      };
+      baseConvos = [conv, ...convos]; // include new conv in base immediately
+      setActiveId(id);
+    }
 
     const userMsg: ChatMessage = {
       id: crypto.randomUUID(),
@@ -673,7 +687,7 @@ export default function NaradaPage() {
         : [],
     };
 
-    let updated = convos.map((c) =>
+    let updated = baseConvos.map((c) =>
       c.id === conv!.id
         ? { ...c, title: c.messages.length === 0 ? text.replace(/^\/\w+\s*/, "").slice(0, 40) || text.slice(0, 40) : c.title, messages: [...c.messages, userMsg, aiMsg], updated: Date.now() }
         : c
@@ -1391,72 +1405,91 @@ function KbSidebarPanel({
 
 /* Empty state with suggestion grid */
 function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+
+  const starters = [
+    { icon: Activity,   label: "Summarize today's incidents",         prompt: "Summarize the incidents opened in the last 24 hours by severity and affected service.", accent: "var(--chart-1)" },
+    { icon: ShieldCheck,label: "Security threat analysis",            prompt: "Run a security analysis and show me any active threats or vulnerabilities in the platform.", accent: "var(--destructive)" },
+    { icon: Wand2,      label: "Draft a remediation plan",            prompt: "Draft a step-by-step remediation plan for the top critical incident, including rollback.", accent: "var(--chart-3)" },
+    { icon: Brain,      label: "Explain the Neural Cognition Engine", prompt: "/neural Explain what you are, how you reason, and what makes you different from a typical AI.", accent: "var(--chart-5)" },
+    { icon: BarChart2,  label: "Show platform health",               prompt: "Show the current health status of all platform components and recent healing actions.", accent: "var(--chart-2)" },
+    { icon: Code2,      label: "Generate an automation script",       prompt: "/code Write a Kubernetes health-check script that alerts on CrashLoopBackOff pods.", accent: "var(--chart-4)" },
+  ];
+
   return (
     <motion.div
-      initial={{ opacity: 0, y: 8 }}
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      className="flex flex-col items-center justify-center py-10 text-center"
+      transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+      className="flex flex-col items-center justify-center min-h-full py-16 px-4 text-center"
     >
-      <Logo size={64} className="mb-4" />
-      <h2 className="text-2xl font-semibold tracking-tight optical">
-        How can Nārada help?
-      </h2>
-      <p className="text-sm text-muted-foreground mt-1.5 max-w-md">
-        Diagnose, summarize, plan, or query your infrastructure conversationally.
-      </p>
+      {/* Logo + greeting */}
+      <motion.div
+        initial={{ scale: 0.85, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ delay: 0.05, duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+        className="mb-6"
+      >
+        <Logo size={56} className="mx-auto mb-5 opacity-90" />
+        <h1 className="text-3xl font-semibold tracking-tight">
+          {greeting}.
+        </h1>
+        <p className="text-2xl font-semibold tracking-tight text-muted-foreground mt-1">
+          I&apos;m Nārada. How can I help you?
+        </p>
+      </motion.div>
 
-      {/* Slash command hints — show top 10, rest on hover */}
-      <div className="flex flex-wrap items-center justify-center gap-1.5 mt-5 max-w-2xl">
-        {SLASH_COMMANDS.slice(0, 10).map((c) => {
-          const Icon = c.icon;
-          return (
-            <div
-              key={c.cmd}
-              className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-mono text-muted-foreground hover:text-foreground hover:border-primary/30 transition-colors"
-              style={{ color: undefined }}
-            >
-              <Icon className="size-2.5" style={{ color: c.accent }} />
-              {c.cmd}
-            </div>
-          );
-        })}
-      </div>
+      {/* Capabilities intro */}
+      <motion.p
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ delay: 0.15 }}
+        className="text-sm text-muted-foreground max-w-lg leading-relaxed mb-8"
+      >
+        I reason, plan, and execute — diagnosing infrastructure, searching the web,
+        running security analysis, and orchestrating your tools. Type <span className="font-mono text-primary">/</span> to see all capabilities.
+      </motion.p>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-6 w-full max-w-2xl">
-        {SUGGESTIONS.map((s, i) => {
+      {/* Starter cards — 2 columns */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 w-full max-w-3xl">
+        {starters.map((s, i) => {
           const Icon = s.icon;
           return (
             <motion.button
-              key={s.title}
-              initial={{ opacity: 0, y: 6 }}
+              key={s.label}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.06 + i * 0.04 }}
+              transition={{ delay: 0.1 + i * 0.05, ease: [0.16, 1, 0.3, 1] }}
               onClick={() => onPick(s.prompt)}
-              className="float-panel z-1 text-left group premium-panel"
+              className="group relative text-left rounded-xl border border-border/50 bg-card/40 hover:bg-card/70 hover:border-primary/20 backdrop-blur-sm p-3.5 transition-all duration-200 hover:shadow-md"
             >
-              <div className="flex items-start gap-3">
-                <div
-                  className="size-9 rounded-xl flex items-center justify-center shrink-0"
-                  style={{
-                    background: `color-mix(in oklch, ${s.accent} 14%, transparent)`,
-                    color: s.accent,
-                  }}
-                >
-                  <Icon className="size-4" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-medium group-hover:text-primary transition-colors">
-                    {s.title}
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
-                    {s.prompt}
-                  </p>
-                </div>
+              <div
+                className="size-7 rounded-lg flex items-center justify-center mb-2.5 transition-transform group-hover:scale-110"
+                style={{ background: `color-mix(in oklch, ${s.accent} 12%, transparent)`, color: s.accent }}
+              >
+                <Icon className="size-3.5" />
               </div>
+              <p className="text-xs font-medium text-foreground group-hover:text-primary transition-colors line-clamp-1">
+                {s.label}
+              </p>
+              <p className="text-[10px] text-muted-foreground mt-0.5 line-clamp-2 leading-relaxed">
+                {s.prompt.replace(/^\/\w+\s+/, "")}
+              </p>
+              <ArrowRight className="absolute bottom-3 right-3 size-3 text-muted-foreground/30 group-hover:text-primary/50 transition-colors" />
             </motion.button>
           );
         })}
       </div>
+
+      <motion.p
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 0.5 }}
+        transition={{ delay: 0.5 }}
+        className="text-[10px] text-muted-foreground mt-8"
+      >
+        Type <span className="font-mono">/</span> for slash commands · Shift+Enter for new line · Enter to send
+      </motion.p>
     </motion.div>
   );
 }
