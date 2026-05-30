@@ -1572,7 +1572,245 @@ const Message = React.memo(function Message({
               );
             }
 
-            // Execute command card (other tool calls)
+            // Image generate card
+            if (tc.name === "image_generate") {
+              let parsed: { url?: string; prompt?: string } = {};
+              try { parsed = tc.result ? JSON.parse(tc.result) : {}; } catch { /* raw */ }
+              return (
+                <div key={i} className="rounded-xl border border-purple-500/20 bg-purple-500/5 overflow-hidden">
+                  <div className="flex items-center gap-2 px-3 py-2 border-b border-purple-500/15">
+                    <Image className="size-3.5 text-purple-400" />
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-purple-400/70">Image Generated</span>
+                  </div>
+                  {parsed.prompt && <p className="px-3 py-2 text-[11px] text-muted-foreground italic">"{parsed.prompt}"</p>}
+                </div>
+              );
+            }
+
+            // Notion tool cards
+            if (tc.name.startsWith("notion_")) {
+              let parsed: Record<string, unknown> = {};
+              try { parsed = tc.result ? JSON.parse(tc.result) : {}; } catch { /* raw */ }
+              const action = tc.name.replace("notion_", "").replace(/_/g, " ");
+              const results = (parsed.results as unknown[] | undefined) ?? (parsed.nodes as unknown[] | undefined) ?? [];
+              return (
+                <div key={i} className="rounded-xl border border-orange-500/20 bg-orange-500/5 overflow-hidden">
+                  <div className="flex items-center gap-2 px-3 py-2 border-b border-orange-500/15">
+                    <span className="text-sm">📝</span>
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-orange-400/70">Notion · {action}</span>
+                    {results.length > 0 && <span className="ml-auto text-[10px] bg-orange-500/20 text-orange-300 px-1.5 rounded-full">{results.length}</span>}
+                  </div>
+                  {results.slice(0, 3).map((r, ri) => {
+                    const item = r as Record<string, unknown>;
+                    const title = (item.title as string | undefined) ?? (item.url as string | undefined) ?? String(ri + 1);
+                    return (
+                      <div key={ri} className="px-3 py-2 border-b last:border-0 border-orange-500/10 flex items-center gap-2">
+                        <ArrowRight className="size-2.5 text-orange-400/50 shrink-0" />
+                        <span className="text-[11px] text-foreground/80 truncate">{title}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            }
+
+            // GitHub tool cards
+            if (tc.name.startsWith("github_")) {
+              let parsed: Record<string, unknown> = {};
+              try { parsed = tc.result ? JSON.parse(tc.result) : {}; } catch { /* raw */ }
+              const action = tc.name.replace("github_", "").replace(/_/g, " ");
+              const items = (parsed.repos as unknown[] | undefined) ?? (parsed as unknown[] | undefined) ?? [];
+              return (
+                <div key={i} className="rounded-xl border border-slate-500/20 bg-slate-500/5 overflow-hidden">
+                  <div className="flex items-center gap-2 px-3 py-2 border-b border-slate-500/15">
+                    <GitBranch className="size-3.5 text-slate-400" />
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400/70">GitHub · {action}</span>
+                    {Array.isArray(items) && items.length > 0 && <span className="ml-auto text-[10px] bg-slate-500/20 text-slate-300 px-1.5 rounded-full">{items.length}</span>}
+                  </div>
+                  {Array.isArray(items) && items.slice(0, 3).map((r, ri) => {
+                    const item = r as Record<string, unknown>;
+                    const title = (item.full_name as string | undefined) ?? (item.title as string | undefined) ?? String(ri + 1);
+                    return (
+                      <div key={ri} className="px-3 py-2 border-b last:border-0 border-slate-500/10 flex items-center gap-2">
+                        <ArrowRight className="size-2.5 text-slate-400/50 shrink-0" />
+                        <span className="text-[11px] text-foreground/80 truncate">{title}</span>
+                      </div>
+                    );
+                  })}
+                  {parsed.content && (
+                    <div className="px-3 py-2">
+                      <code className="text-[10px] text-muted-foreground line-clamp-4 whitespace-pre-wrap">{String(parsed.content).slice(0, 300)}</code>
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
+            // Slack tool cards
+            if (tc.name.startsWith("slack_")) {
+              let parsed: Record<string, unknown> = {};
+              try { parsed = tc.result ? JSON.parse(tc.result) : {}; } catch { /* raw */ }
+              const action = tc.name.replace("slack_", "").replace(/_/g, " ");
+              const channels = (parsed.channels as unknown[] | undefined) ?? [];
+              const ok = (parsed.ok as boolean | undefined) ?? false;
+              return (
+                <div key={i} className="rounded-xl border border-green-500/20 bg-green-500/5 overflow-hidden">
+                  <div className="flex items-center gap-2 px-3 py-2 border-b border-green-500/15">
+                    <MessageCircle className="size-3.5 text-green-400" />
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-green-400/70">Slack · {action}</span>
+                    {ok && <span className="ml-auto text-[10px] bg-green-500/20 text-green-300 px-1.5 rounded-full">✓ sent</span>}
+                  </div>
+                  {channels.slice(0, 4).map((c, ci) => {
+                    const ch = c as Record<string, unknown>;
+                    return (
+                      <div key={ci} className="px-3 py-2 border-b last:border-0 border-green-500/10 flex items-center gap-2">
+                        <span className="text-[10px] text-green-400/60">#</span>
+                        <span className="text-[11px] text-foreground/80 truncate">{String(ch.name ?? ch.id ?? ci)}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            }
+
+            // Linear tool cards
+            if (tc.name.startsWith("linear_")) {
+              let parsed: Record<string, unknown> = {};
+              try { parsed = tc.result ? JSON.parse(tc.result) : {}; } catch { /* raw */ }
+              const action = tc.name.replace("linear_", "").replace(/_/g, " ");
+              const data = (parsed.data as Record<string, unknown> | undefined) ?? {};
+              const issuesData = (data.issues as Record<string, unknown> | undefined) ?? (data.projects as Record<string, unknown> | undefined);
+              const nodes = issuesData ? ((issuesData.nodes as unknown[]) ?? []) : [];
+              const created = (data.issueCreate as Record<string, unknown> | undefined);
+              return (
+                <div key={i} className="rounded-xl border border-violet-500/20 bg-violet-500/5 overflow-hidden">
+                  <div className="flex items-center gap-2 px-3 py-2 border-b border-violet-500/15">
+                    <span className="text-sm">🔷</span>
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-violet-400/70">Linear · {action}</span>
+                    {nodes.length > 0 && <span className="ml-auto text-[10px] bg-violet-500/20 text-violet-300 px-1.5 rounded-full">{nodes.length}</span>}
+                  </div>
+                  {created?.issue && (
+                    <div className="px-3 py-2 flex items-center gap-2">
+                      <span className="text-[10px] bg-violet-500/20 text-violet-300 px-1.5 rounded font-mono">{String((created.issue as Record<string, unknown>).identifier ?? "")}</span>
+                      <span className="text-[11px] text-foreground/80 truncate">{String((created.issue as Record<string, unknown>).title ?? "")}</span>
+                    </div>
+                  )}
+                  {nodes.slice(0, 3).map((n, ni) => {
+                    const node = n as Record<string, unknown>;
+                    return (
+                      <div key={ni} className="px-3 py-2 border-b last:border-0 border-violet-500/10 flex items-center gap-2">
+                        <span className="text-[10px] bg-violet-500/15 text-violet-300 px-1 rounded font-mono shrink-0">{String(node.identifier ?? "")}</span>
+                        <span className="text-[11px] text-foreground/80 truncate">{String(node.title ?? "")}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            }
+
+            // Airtable / Database tool cards
+            if (tc.name.startsWith("airtable_")) {
+              let parsed: Record<string, unknown> = {};
+              try { parsed = tc.result ? JSON.parse(tc.result) : {}; } catch { /* raw */ }
+              const action = tc.name.replace("airtable_", "").replace(/_/g, " ");
+              const records = (parsed.records as unknown[]) ?? (parsed.bases as unknown[]) ?? (parsed.tables as unknown[]) ?? [];
+              return (
+                <div key={i} className="rounded-xl border border-yellow-500/20 bg-yellow-500/5 overflow-hidden">
+                  <div className="flex items-center gap-2 px-3 py-2 border-b border-yellow-500/15">
+                    <Database className="size-3.5 text-yellow-400" />
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-yellow-400/70">Airtable · {action}</span>
+                    {records.length > 0 && <span className="ml-auto text-[10px] bg-yellow-500/20 text-yellow-300 px-1.5 rounded-full">{records.length} rows</span>}
+                  </div>
+                  {records.slice(0, 3).map((r, ri) => {
+                    const row = r as Record<string, unknown>;
+                    const label = (row.name as string | undefined) ?? (row.id as string | undefined) ?? `Row ${ri + 1}`;
+                    return (
+                      <div key={ri} className="px-3 py-2 border-b last:border-0 border-yellow-500/10 flex items-center gap-2">
+                        <ArrowRight className="size-2.5 text-yellow-400/50 shrink-0" />
+                        <span className="text-[11px] text-foreground/80 truncate">{label}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            }
+
+            // Jira tool cards
+            if (tc.name.startsWith("jira_")) {
+              let parsed: Record<string, unknown> = {};
+              try { parsed = tc.result ? JSON.parse(tc.result) : {}; } catch { /* raw */ }
+              const action = tc.name.replace("jira_", "").replace(/_/g, " ");
+              const issues = (parsed.issues as unknown[]) ?? (parsed.values as unknown[]) ?? [];
+              return (
+                <div key={i} className="rounded-xl border border-blue-500/20 bg-blue-500/5 overflow-hidden">
+                  <div className="flex items-center gap-2 px-3 py-2 border-b border-blue-500/15">
+                    <span className="text-sm">🎯</span>
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-blue-400/70">Jira · {action}</span>
+                    {issues.length > 0 && <span className="ml-auto text-[10px] bg-blue-500/20 text-blue-300 px-1.5 rounded-full">{issues.length}</span>}
+                  </div>
+                  {issues.slice(0, 3).map((iss, ii) => {
+                    const issue = iss as Record<string, unknown>;
+                    const fields = (issue.fields as Record<string, unknown> | undefined) ?? {};
+                    const key = issue.key as string | undefined;
+                    const summary = (fields.summary as string | undefined) ?? (issue.name as string | undefined) ?? String(ii + 1);
+                    return (
+                      <div key={ii} className="px-3 py-2 border-b last:border-0 border-blue-500/10 flex items-center gap-2">
+                        {key && <span className="text-[10px] bg-blue-500/15 text-blue-300 px-1 rounded font-mono shrink-0">{key}</span>}
+                        <span className="text-[11px] text-foreground/80 truncate">{summary}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            }
+
+            // Figma tool cards
+            if (tc.name.startsWith("figma_")) {
+              let parsed: Record<string, unknown> = {};
+              try { parsed = tc.result ? JSON.parse(tc.result) : {}; } catch { /* raw */ }
+              const action = tc.name.replace("figma_", "").replace(/_/g, " ");
+              const files = (parsed.files as unknown[]) ?? (parsed.images ? Object.entries(parsed.images as Record<string, string>) : []);
+              const docName = (parsed.name as string | undefined);
+              return (
+                <div key={i} className="rounded-xl border border-pink-500/20 bg-pink-500/5 overflow-hidden">
+                  <div className="flex items-center gap-2 px-3 py-2 border-b border-pink-500/15">
+                    <span className="text-sm">🎨</span>
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-pink-400/70">Figma · {action}</span>
+                    {files.length > 0 && <span className="ml-auto text-[10px] bg-pink-500/20 text-pink-300 px-1.5 rounded-full">{files.length}</span>}
+                  </div>
+                  {docName && <p className="px-3 py-2 text-[11px] text-foreground/80 font-medium">{docName}</p>}
+                  {files.slice(0, 3).map((f, fi) => {
+                    const file = f as Record<string, unknown>;
+                    const name = (file.name as string | undefined) ?? `File ${fi + 1}`;
+                    return (
+                      <div key={fi} className="px-3 py-2 border-b last:border-0 border-pink-500/10 flex items-center gap-2">
+                        <ArrowRight className="size-2.5 text-pink-400/50 shrink-0" />
+                        <span className="text-[11px] text-foreground/80 truncate">{name}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            }
+
+            // Confluence / Discord tool cards — generic but branded
+            if (tc.name.startsWith("confluence_") || tc.name.startsWith("discord_")) {
+              const isConfluence = tc.name.startsWith("confluence_");
+              const action = tc.name.replace(isConfluence ? "confluence_" : "discord_", "").replace(/_/g, " ");
+              return (
+                <div key={i} className={`rounded-xl border overflow-hidden ${isConfluence ? "border-cyan-500/20 bg-cyan-500/5" : "border-indigo-500/20 bg-indigo-500/5"}`}>
+                  <div className={`flex items-center gap-2 px-3 py-2 border-b ${isConfluence ? "border-cyan-500/15" : "border-indigo-500/15"}`}>
+                    <span className="text-sm">{isConfluence ? "📚" : "💬"}</span>
+                    <span className={`text-[10px] font-mono uppercase tracking-wider ${isConfluence ? "text-cyan-400/70" : "text-indigo-400/70"}`}>
+                      {isConfluence ? "Confluence" : "Discord"} · {action}
+                    </span>
+                  </div>
+                  {tc.args && <p className="px-3 py-2 text-[11px] text-muted-foreground truncate">{tc.args}</p>}
+                </div>
+              );
+            }
+
+            // Generic tool call card (fallback)
             return (
               <div key={i} className="rounded-lg border bg-card/50 px-3 py-2 text-xs space-y-1">
                 <div className="flex items-center gap-1.5 text-muted-foreground font-mono uppercase tracking-wider text-[10px]">

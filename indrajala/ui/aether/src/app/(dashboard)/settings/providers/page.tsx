@@ -508,6 +508,18 @@ export default function ProvidersPage() {
         icon={Plug}
       />
 
+      {/* Quick link to Integrations */}
+      <div className="px-4 lg:px-6">
+        <a href="/settings/integrations" className="flex items-center gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 hover:bg-primary/10 transition-colors">
+          <Link2 className="size-4 text-primary shrink-0" />
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-medium text-foreground">External Integrations</p>
+            <p className="text-xs text-muted-foreground">Connect Notion, GitHub, Slack, Linear, Figma, Jira, Airtable and more for agentic tool use.</p>
+          </div>
+          <span className="text-xs text-primary font-medium shrink-0">Configure →</span>
+        </a>
+      </div>
+
       <div className="px-4 lg:px-6 space-y-6">
         {/* Stats row */}
         <div className="grid grid-cols-3 gap-4">
