@@ -136,8 +136,10 @@ mod tests {
 
     #[test]
     fn load_migration_files_reads_migrations_dir() {
-        let files =
-            load_migration_files("migrations").unwrap_or_default();
+        // CARGO_MANIFEST_DIR is crates/storage; migrations live two levels up.
+        let manifest = env!("CARGO_MANIFEST_DIR");
+        let dir = format!("{manifest}/../../migrations");
+        let files = load_migration_files(&dir).unwrap_or_default();
         // Expect at least 15 migrations (0001..0015).
         assert!(
             files.len() >= 15,
