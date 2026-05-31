@@ -17,6 +17,7 @@ pub use cache::{CacheEntry, CacheTier, MultiTierCache};
 pub use data_lake::{DataLakeCatalog, DataLakeObject, DataLakeTier};
 pub use database::*;
 pub use lmdb_store::LmdbStore;
+pub use migrations::{load_migration_files, reconcile, MigrationFile, ReconcileReport};
 pub use minio::{ArtifactRef, MinioClient, MinioMode};
 pub use s3::{ObjectStorePlan, S3ObjectRef};
 pub use sqlite_store::{
