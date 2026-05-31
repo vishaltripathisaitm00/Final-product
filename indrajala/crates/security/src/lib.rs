@@ -1,4 +1,5 @@
 pub mod anti_debug;
+pub mod crypto_token;
 pub mod auth;
 pub mod autonomy_policy;
 pub mod compliance;
@@ -21,6 +22,7 @@ pub mod policy;
 pub mod approval;
 
 pub use anti_debug::{debug_probe, DebugProbe};
+pub use crypto_token::{CryptoPermissionToken, TokenBuilder, TokenClaims, TokenError, TokenKeyPair};
 pub use auth::{AuthChallenge, AuthManager, SessionClaims};
 pub use autonomy_policy::{CedarAuthorizer, CedarPrincipal, CedarResource};
 pub use compliance::{
