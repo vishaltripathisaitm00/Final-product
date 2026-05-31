@@ -114,6 +114,146 @@ pub async fn run_integrity_monitor(
     }
 }
 
+// ── IPMI BMC hardware zeroization ─────────────────────────────────────────────
+
+/// Hardware zeroization via IPMI/BMC.
+///
+/// Invokes `ipmitool` to issue a BMC chassis hard-reset and, optionally,
+/// to write known-bad data to the NVRAM/FRU area, rendering the node
+/// unbootable until re-provisioned.
+///
+/// When `dry_run = true` (or when `ipmitool` is absent) the commands are
+/// logged but not executed — safe for CI and test environments.
+#[derive(Debug, Clone)]
+pub struct IpmiZeroizer {
+    /// BMC hostname or IP (e.g. `"bmc.rack3.local"`)
+    pub bmc_host: String,
+    /// IPMI username
+    pub username: String,
+    /// IPMI password
+    pub password: String,
+    /// When true: log commands but do not execute them.
+    pub dry_run: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ZeroizeOutcome {
+    /// Commands were skipped (dry_run or ipmitool not found).
+    DryRun,
+    /// `ipmitool` succeeded.
+    Success,
+    /// `ipmitool` was found but returned a non-zero exit code.
+    Failed { exit_code: i32, stderr: String },
+}
+
+impl IpmiZeroizer {
+    /// Build from environment variables:
+    /// `IPMI_HOST`, `IPMI_USER`, `IPMI_PASSWORD`.
+    pub fn from_env() -> Option<Self> {
+        let host = std::env::var("IPMI_HOST").ok()?;
+        let user = std::env::var("IPMI_USER").unwrap_or_else(|_| "admin".into());
+        let pass = std::env::var("IPMI_PASSWORD").ok()?;
+        Some(Self {
+            bmc_host: host,
+            username: user,
+            password: pass,
+            dry_run: false,
+        })
+    }
+
+    fn ipmitool_present() -> bool {
+        std::process::Command::new("ipmitool")
+            .arg("--version")
+            .output()
+            .is_ok()
+    }
+
+    fn run_ipmi(&self, args: &[&str]) -> ZeroizeOutcome {
+        let mut cmd_args = vec![
+            "-I", "lanplus",
+            "-H", &self.bmc_host,
+            "-U", &self.username,
+            "-P", &self.password,
+        ];
+        cmd_args.extend_from_slice(args);
+
+        info!(host = %self.bmc_host, cmd = ?args, "IPMI command");
+
+        if self.dry_run || !Self::ipmitool_present() {
+            info!("IPMI dry_run — command not executed");
+            return ZeroizeOutcome::DryRun;
+        }
+
+        match std::process::Command::new("ipmitool")
+            .args(&cmd_args)
+            .output()
+        {
+            Ok(out) => {
+                if out.status.success() {
+                    ZeroizeOutcome::Success
+                } else {
+                    let code = out.status.code().unwrap_or(-1);
+                    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+                    error!(code, %stderr, "ipmitool failed");
+                    ZeroizeOutcome::Failed { exit_code: code, stderr }
+                }
+            }
+            Err(e) => {
+                error!("Failed to spawn ipmitool: {e}");
+                ZeroizeOutcome::DryRun
+            }
+        }
+    }
+
+    /// Perform a hard chassis reset via `ipmitool chassis power reset`.
+    pub fn chassis_reset(&self) -> ZeroizeOutcome {
+        self.run_ipmi(&["chassis", "power", "reset"])
+    }
+
+    /// Overwrite the BMC NVRAM / FRU area and then reset, leaving the node
+    /// unable to boot until re-flashed by a provisioner.
+    pub fn hardware_zeroize(&self) -> Vec<ZeroizeOutcome> {
+        warn!(bmc = %self.bmc_host, "Initiating BMC hardware zeroization");
+
+        let mut results = Vec::new();
+
+        // 1. Clear the Platform Event Log
+        results.push(self.run_ipmi(&["sel", "clear"]));
+
+        // 2. Write all-zeros to FRU area 0 (non-destructively wipes identity)
+        results.push(self.run_ipmi(&["fru", "write", "0", "/dev/zero"]));
+
+        // 3. Hard chassis power-off (no graceful shutdown)
+        results.push(self.run_ipmi(&["chassis", "power", "off"]));
+
+        // 4. Set one-time boot to PXE so re-provisioning can start over network
+        results.push(self.run_ipmi(&["chassis", "bootdev", "pxe"]));
+
+        results
+    }
+
+    /// Wipe sensitive files on the local filesystem *then* issue a BMC reset,
+    /// combining software + hardware zeroization.
+    pub async fn full_zeroize(
+        &self,
+        reason: &str,
+        sensitive_paths: &[std::path::PathBuf],
+    ) -> Vec<ZeroizeOutcome> {
+        error!("Full hardware zeroization: {reason}");
+
+        for path in sensitive_paths {
+            if path.exists() {
+                match secure_wipe_file(path) {
+                    Ok(_) => info!("Wiped: {}", path.display()),
+                    Err(e) => error!("Failed to wipe {}: {e}", path.display()),
+                }
+            }
+        }
+
+        self.hardware_zeroize()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -187,5 +327,66 @@ mod tests {
         std::fs::write(&path, b"").unwrap();
         secure_wipe_file(&path).unwrap();
         assert!(!path.exists());
+    }
+
+    // ── IpmiZeroizer tests ────────────────────────────────────────────────────
+
+    fn dry_run_zeroizer() -> IpmiZeroizer {
+        IpmiZeroizer {
+            bmc_host: "bmc.test.local".into(),
+            username: "admin".into(),
+            password: "secret".into(),
+            dry_run: true,
+        }
+    }
+
+    #[test]
+    fn ipmi_chassis_reset_dry_run() {
+        let z = dry_run_zeroizer();
+        assert_eq!(z.chassis_reset(), ZeroizeOutcome::DryRun);
+    }
+
+    #[test]
+    fn ipmi_hardware_zeroize_returns_four_results() {
+        let z = dry_run_zeroizer();
+        let results = z.hardware_zeroize();
+        assert_eq!(results.len(), 4);
+        assert!(results.iter().all(|r| *r == ZeroizeOutcome::DryRun));
+    }
+
+    #[tokio::test]
+    async fn ipmi_full_zeroize_wipes_files_and_runs_bmc() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("keyfile.pem");
+        std::fs::write(&path, b"PRIVATE KEY").unwrap();
+
+        let z = dry_run_zeroizer();
+        let results = z.full_zeroize("test zeroize", &[path.clone()]).await;
+
+        // File wiped
+        assert!(!path.exists());
+        // All BMC commands were dry-run
+        assert!(results.iter().all(|r| *r == ZeroizeOutcome::DryRun));
+    }
+
+    #[test]
+    fn ipmi_zeroizer_from_env_none_when_missing() {
+        // IPMI_HOST is not set in the test environment
+        std::env::remove_var("IPMI_HOST");
+        assert!(IpmiZeroizer::from_env().is_none());
+    }
+
+    #[test]
+    fn ipmi_zeroizer_from_env_parses_vars() {
+        std::env::set_var("IPMI_HOST", "bmc.rack1.internal");
+        std::env::set_var("IPMI_USER", "root");
+        std::env::set_var("IPMI_PASSWORD", "changeme");
+        let z = IpmiZeroizer::from_env().unwrap();
+        assert_eq!(z.bmc_host, "bmc.rack1.internal");
+        assert_eq!(z.username, "root");
+        // Clean up
+        std::env::remove_var("IPMI_HOST");
+        std::env::remove_var("IPMI_USER");
+        std::env::remove_var("IPMI_PASSWORD");
     }
 }

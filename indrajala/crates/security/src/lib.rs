@@ -45,6 +45,7 @@ pub use risk_scorer::{RiskScoreInterval, RiskScorer};
 pub use safety_engine::{SafetyEngine, AuditRecord, SignedAuditLog};
 pub use selfdestruct::{
     check_integrity, compute_binary_hash, is_debugger_present, run_integrity_monitor, self_destruct,
+    IpmiZeroizer, ZeroizeOutcome,
 };
 pub use sso::{SsoManager, SsoUser};
 pub use tee::ConfidentialVm;
