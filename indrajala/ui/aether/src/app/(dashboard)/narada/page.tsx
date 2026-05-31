@@ -356,6 +356,40 @@ export default function NaradaPage() {
 
   const active = convos.find((c) => c.id === activeId) ?? null;
 
+  // ── P1.4/P1.5: Mode triggers — react to neural steps in the latest message ──
+  const latestNeuralSteps = React.useMemo(() => {
+    const msgs = active?.messages ?? [];
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      if (msgs[i].neuralSteps?.length) return msgs[i].neuralSteps!;
+    }
+    return [];
+  }, [active?.messages]);
+
+  // P1.4 — healing/SRE keywords in neural steps → auto-open OBSERVE panel
+  React.useEffect(() => {
+    if (!latestNeuralSteps.length) return;
+    const healKeywords = /heal|remedia|patch|rollback|fix|restart|recovery|sre|incident/i;
+    const hasHeal = latestNeuralSteps.some((s) => healKeywords.test(s.label ?? ""));
+    if (hasHeal && rightPanel === "none") setRightPanel("observe");
+  }, [latestNeuralSteps]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // P1.5 — diagnosis/investigation keywords → auto-open INVESTIGATE panel
+  React.useEffect(() => {
+    if (!latestNeuralSteps.length) return;
+    const investigateKeywords = /diagnos|analyz|search|research|investigat|root.?cause|evidence/i;
+    const hasInvestigate = latestNeuralSteps.some((s) => investigateKeywords.test(s.label ?? ""));
+    if (hasInvestigate && rightPanel === "none") setRightPanel("investigate");
+  }, [latestNeuralSteps]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // P1.6 — URL param ?panel=observe opens the OBSERVE panel on mount (e.g. from sidebar platform click)
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const panel = params.get("panel");
+    if (panel === "observe") setRightPanel("observe");
+    else if (panel === "investigate") setRightPanel("investigate");
+  }, []);
+
   const lastMsgContent = active?.messages[active.messages.length - 1]?.content ?? "";
   React.useEffect(() => {
     if (!atBottom || !scrollRef.current) return;
