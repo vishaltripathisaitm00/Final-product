@@ -429,6 +429,80 @@ export const SessionListResponse = z.object({
 }).passthrough();
 export type SessionListResponse = z.infer<typeof SessionListResponse>;
 
+// ── BrainCore Python (:8000) ──────────────────────────────────
+
+export const BraincoreHealth = z.object({
+  status: z.string(),
+  braincore: z.boolean().optional(),
+  model: z.string().nullable().optional(),
+});
+export type BraincoreHealth = z.infer<typeof BraincoreHealth>;
+
+export const BraincoreModelStatus = z.object({
+  status: z.string(),
+  model: z.string().nullable().optional(),
+  available: z.boolean().optional(),
+  loaded: z.boolean().optional(),
+  context_size: z.number().optional(),
+});
+export type BraincoreModelStatus = z.infer<typeof BraincoreModelStatus>;
+
+export const BraincoreFinetuneStatus = z.object({
+  status: z.string(),
+  progress: z.number().optional(),
+  job_id: z.string().nullable().optional(),
+  epoch: z.number().optional(),
+  loss: z.number().optional(),
+});
+export type BraincoreFinetuneStatus = z.infer<typeof BraincoreFinetuneStatus>;
+
+export const BraincoreKnowledgeSource = z.object({
+  source_id: z.string(),
+  name: z.string().optional(),
+  url: z.string().optional(),
+  ingested_at: z.string().optional(),
+  chunk_count: z.number().optional(),
+  status: z.string().optional(),
+});
+export type BraincoreKnowledgeSource = z.infer<typeof BraincoreKnowledgeSource>;
+
+export const BraincoreKnowledgeList = z.object({
+  sources: z.array(BraincoreKnowledgeSource),
+});
+export type BraincoreKnowledgeList = z.infer<typeof BraincoreKnowledgeList>;
+
+export const BraincoreMemoryRecord = z.object({
+  id: z.string().optional(),
+  content: z.string(),
+  relevance: z.number().optional(),
+  timestamp: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+});
+export type BraincoreMemoryRecord = z.infer<typeof BraincoreMemoryRecord>;
+
+export const BraincoreMemorySearchResult = z.object({
+  results: z.array(BraincoreMemoryRecord),
+  total: z.number().optional(),
+});
+export type BraincoreMemorySearchResult = z.infer<typeof BraincoreMemorySearchResult>;
+
+export const BraincoreAgentSession = z.object({
+  session_id: z.string(),
+  objective: z.string().optional(),
+  status: z.string().optional(),
+  steps: z.number().optional(),
+  created_at: z.string().optional(),
+});
+export type BraincoreAgentSession = z.infer<typeof BraincoreAgentSession>;
+
+export const BraincoreAgentSessionList = z.object({
+  sessions: z.array(BraincoreAgentSession),
+});
+export type BraincoreAgentSessionList = z.infer<typeof BraincoreAgentSessionList>;
+
+export const BraincoreAvailable = z.object({ available: z.boolean() });
+export type BraincoreAvailable = z.infer<typeof BraincoreAvailable>;
+
 // ── Error ─────────────────────────────────────────────────────
 export const ApiError = z.object({
   error: z.string(),

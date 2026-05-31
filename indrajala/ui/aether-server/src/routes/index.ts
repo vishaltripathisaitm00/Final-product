@@ -995,52 +995,259 @@ api.get("/system/connectivity", (_req, res) => {
   });
 });
 
-api.all("/braincore/*", async (req, res, next) => {
-  const params = req.params as { 0?: string };
-  const tail = params[0] ? `/${params[0]}` : "";
+// ── BrainCore Python (port 8000) — fully typed proxy routes ──────────────────
+// Every route calls the actual Python FastAPI process. When BrainCore is
+// offline the functions return null and callers return a graceful fallback.
+
+// Health & readiness
+api.get("/braincore/health", async (_req, res) => {
+  const r = await bcHealth();
+  res.json(r ?? { status: "unavailable", braincore: false });
+});
+api.get("/braincore/ready", async (_req, res) => {
+  const r = await bcReady();
+  res.json(r ?? { ready: false });
+});
+
+// Model status and list
+api.get("/braincore/model/status", async (_req, res) => {
+  const r = await bcModelStatus();
+  res.json(r ?? { status: "unknown", model: null, available: false });
+});
+api.get("/braincore/models", async (_req, res) => {
+  const r = await bcModels();
+  res.json(r ?? { models: [] });
+});
+api.get("/braincore/prompt/current", async (_req, res) => {
+  const r = await bcPromptCurrent();
+  res.json(r ?? { prompt: null });
+});
+
+// Chat sidecar (non-streaming local inference)
+api.post("/braincore/chat", async (req, res) => {
   const body = (req.body ?? {}) as Record<string, unknown>;
-  try {
-    const result = await forwardBackendJson(
-      `/api/v1/braincore${tail}`,
-      req.method as "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
-      ["GET", "DELETE"].includes(req.method) ? undefined : body,
-      bearer(req),
-      true,
-    );
-    if (!result) {
-      if (tail === "/analyze/report" && req.method === "POST") {
-        res.json(fallbackReportAnalysis(body));
-        return;
-      }
-      if (tail === "/agentic/plan" && req.method === "POST") {
-        res.json(fallbackAgenticPlan(body));
-        return;
-      }
-      const fallback = await fallbackBrainCoreResponse(tail, req.method, body);
-      if (fallback !== undefined) {
-        res.json(fallback);
-        return;
-      }
-      res.status(503).json({ error: "BrainCore proxy unavailable" });
-      return;
-    }
-    res.json(result);
-  } catch (err) {
-    if (tail === "/analyze/report" && req.method === "POST") {
-      res.json(fallbackReportAnalysis(body));
-      return;
-    }
-    if (tail === "/agentic/plan" && req.method === "POST") {
-      res.json(fallbackAgenticPlan(body));
-      return;
-    }
-    const fallback = await fallbackBrainCoreResponse(tail, req.method, body);
-    if (fallback !== undefined) {
-      res.json(fallback);
-      return;
-    }
-    next(err);
+  const r = await bcChat(body as Parameters<typeof bcChat>[0]);
+  if (!r) { res.status(503).json({ error: "BrainCore chat unavailable" }); return; }
+  res.json(r);
+});
+
+// Memory
+api.post("/braincore/memory/store", async (req, res) => {
+  const body = (req.body ?? {}) as Parameters<typeof bcMemoryStore>[0];
+  const r = await bcMemoryStore(body);
+  res.json(r ?? { stored: false, error: "BrainCore unavailable" });
+});
+api.post("/braincore/memory/search", async (req, res) => {
+  const body = (req.body ?? {}) as Parameters<typeof bcMemorySearch>[0];
+  const r = await bcMemorySearch(body);
+  res.json(r ?? { results: [], total: 0 });
+});
+api.get("/braincore/memory/graph", async (_req, res) => {
+  const r = await bcMemoryGraph();
+  res.json(r ?? { nodes: [], edges: [] });
+});
+
+// Knowledge / RAG document store
+api.get("/braincore/knowledge", async (_req, res) => {
+  const r = await bcKnowledgeList();
+  res.json(r ?? { sources: [] });
+});
+api.delete("/braincore/knowledge/:sourceId", async (req, res) => {
+  const id = String(req.params.sourceId ?? "");
+  if (!id) { res.status(400).json({ error: "sourceId required" }); return; }
+  const r = await bcKnowledgeDelete(id);
+  res.json(r ?? { deleted: false });
+});
+api.post("/braincore/knowledge/refresh/:sourceId", async (req, res) => {
+  const id = String(req.params.sourceId ?? "");
+  if (!id) { res.status(400).json({ error: "sourceId required" }); return; }
+  const r = await bcKnowledgeRefresh(id);
+  res.json(r ?? { refreshed: false });
+});
+api.post("/braincore/ingest/document", async (req, res) => {
+  const body = (req.body ?? {}) as Parameters<typeof bcIngestDocument>[0];
+  const r = await bcIngestDocument(body);
+  res.json(r ?? { ingested: false, error: "BrainCore unavailable" });
+});
+api.post("/braincore/ingest/url", async (req, res) => {
+  const body = (req.body ?? {}) as Parameters<typeof bcIngestUrl>[0];
+  const r = await bcIngestUrl(body);
+  res.json(r ?? { ingested: false });
+});
+api.post("/braincore/ingest/kcs", async (req, res) => {
+  const body = (req.body ?? {}) as Parameters<typeof bcIngestKcs>[0];
+  const r = await bcIngestKcs(body);
+  res.json(r ?? { ingested: false });
+});
+
+// Graph
+api.post("/braincore/graph/query", async (req, res) => {
+  const body = (req.body ?? {}) as Parameters<typeof bcGraphQuery>[0];
+  const r = await bcGraphQuery(body);
+  res.json(r ?? { nodes: [], edges: [], results: [] });
+});
+
+// Research / crawl
+api.post("/braincore/research/run", async (req, res) => {
+  const body = (req.body ?? {}) as Parameters<typeof bcResearch>[0];
+  const r = await bcResearch(body);
+  res.json(r ?? { results: [], summary: "BrainCore unavailable" });
+});
+api.post("/braincore/crawl", async (req, res) => {
+  const body = (req.body ?? {}) as Parameters<typeof bcCrawl>[0];
+  const r = await bcCrawl(body);
+  res.json(r ?? { results: [] });
+});
+
+// Embeddings
+api.post("/braincore/embed", async (req, res) => {
+  const body = (req.body ?? {}) as Parameters<typeof bcEmbed>[0];
+  const r = await bcEmbed(body);
+  res.json(r ?? { embedding: [], dimensions: 0 });
+});
+
+// Prediction
+api.post("/braincore/predict", async (req, res) => {
+  const body = (req.body ?? {}) as Parameters<typeof bcPredict>[0];
+  const r = await bcPredict(body);
+  res.json(r ?? { prediction: null, confidence: 0 });
+});
+
+// Agentic plan
+api.post("/braincore/agentic/plan", async (req, res) => {
+  const body = (req.body ?? {}) as Parameters<typeof bcAgenticPlan>[0];
+  const r = await bcAgenticPlan(body);
+  if (!r) {
+    res.json(fallbackAgenticPlan(body as Record<string, unknown>));
+    return;
   }
+  res.json(r);
+});
+
+// Analyze, generate, verify, optimize
+api.post("/braincore/analyze/report", async (req, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const r = await bcAnalyzeReport(body as Parameters<typeof bcAnalyzeReport>[0]);
+  if (!r) {
+    res.json(fallbackReportAnalysis(body));
+    return;
+  }
+  res.json(r);
+});
+api.post("/braincore/generate", async (req, res) => {
+  const body = (req.body ?? {}) as Parameters<typeof bcGenerate>[0];
+  const r = await bcGenerate(body);
+  res.json(r ?? { text: "", tokens: 0 });
+});
+api.post("/braincore/verify", async (req, res) => {
+  const body = (req.body ?? {}) as Parameters<typeof bcVerify>[0];
+  const r = await bcVerify(body);
+  res.json(r ?? { verified: false, proof: null });
+});
+api.post("/braincore/optimize", async (req, res) => {
+  const body = (req.body ?? {}) as Parameters<typeof bcOptimize>[0];
+  const r = await bcOptimize(body);
+  res.json(r ?? { optimized_prompt: "", improvement: 0 });
+});
+
+// Training & fine-tuning
+api.post("/braincore/training/curate", async (req, res) => {
+  const body = (req.body ?? {}) as Parameters<typeof bcTrainingCurate>[0];
+  const r = await bcTrainingCurate(body);
+  res.json(r ?? { curated: 0, dataset: [] });
+});
+api.post("/braincore/training/prompt/optimize", async (req, res) => {
+  const body = (req.body ?? {}) as Parameters<typeof bcPromptOptimize>[0];
+  const r = await bcPromptOptimize(body);
+  res.json(r ?? { optimized_prompt: "" });
+});
+api.get("/braincore/finetune/status", async (_req, res) => {
+  const r = await bcFinetuneStatus();
+  res.json(r ?? { status: "idle", progress: 0, job_id: null });
+});
+api.post("/braincore/finetune/trigger", async (req, res) => {
+  const body = (req.body ?? {}) as Parameters<typeof bcFinetuneTrigger>[0];
+  const r = await bcFinetuneTrigger(body);
+  res.json(r ?? { triggered: false, error: "BrainCore unavailable" });
+});
+api.post("/braincore/feedback", async (req, res) => {
+  const body = (req.body ?? {}) as Parameters<typeof bcFeedback>[0];
+  const r = await bcFeedback(body);
+  res.json(r ?? { recorded: false });
+});
+
+// Model management
+api.post("/braincore/model/update", async (req, res) => {
+  const body = (req.body ?? {}) as Parameters<typeof bcModelUpdate>[0];
+  const r = await bcModelUpdate(body);
+  res.json(r ?? { updated: false });
+});
+api.post("/braincore/model/import/ollama", async (req, res) => {
+  const body = (req.body ?? {}) as Parameters<typeof bcModelImportOllama>[0];
+  const r = await bcModelImportOllama(body);
+  res.json(r ?? { imported: false });
+});
+
+// Agent lifecycle
+api.post("/braincore/agent/start", async (req, res) => {
+  const body = (req.body ?? {}) as Parameters<typeof bcAgentStart>[0];
+  const r = await bcAgentStart(body);
+  if (!r) { res.status(503).json({ error: "BrainCore agent unavailable" }); return; }
+  res.json(r);
+});
+api.post("/braincore/agent/respond/:sessionId", async (req, res) => {
+  const id = String(req.params.sessionId ?? "");
+  if (!id) { res.status(400).json({ error: "sessionId required" }); return; }
+  const body = (req.body ?? {}) as Parameters<typeof bcAgentRespond>[1];
+  const r = await bcAgentRespond(id, body);
+  if (!r) { res.status(503).json({ error: "BrainCore agent unavailable" }); return; }
+  res.json(r);
+});
+api.get("/braincore/agent/sessions", async (_req, res) => {
+  const r = await bcAgentSessions();
+  res.json(r ?? { sessions: [] });
+});
+api.get("/braincore/agent/session/:sessionId", async (req, res) => {
+  const id = String(req.params.sessionId ?? "");
+  if (!id) { res.status(400).json({ error: "sessionId required" }); return; }
+  const r = await bcAgentSession(id);
+  if (!r) { res.status(404).json({ error: "session not found or BrainCore unavailable" }); return; }
+  res.json(r);
+});
+
+// Agent SSE stream — proxied from BrainCore /api/v1/agent/stream/:sessionId
+api.get("/braincore/agent/stream/:sessionId", async (req, res) => {
+  const id = String(req.params.sessionId ?? "");
+  if (!id) { res.status(400).end(); return; }
+  const upstream = `${(await import("../env.js")).env.braincoreUrl}/api/v1/agent/stream/${id}`;
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+  res.flushHeaders();
+  try {
+    const upstream_res = await fetch(upstream, { signal: req.socket.destroyed ? AbortSignal.abort() : undefined });
+    if (!upstream_res.ok || !upstream_res.body) {
+      res.write("data: {\"error\":\"BrainCore stream unavailable\"}\n\n");
+      res.end();
+      return;
+    }
+    const reader = upstream_res.body.getReader();
+    const decoder = new TextDecoder();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      res.write(decoder.decode(value, { stream: true }));
+    }
+  } catch {
+    res.write("data: {\"error\":\"stream error\"}\n\n");
+  }
+  res.end();
+});
+
+// BrainCore availability check (for health aggregator)
+api.get("/braincore/available", async (_req, res) => {
+  const ok = await braincoreAvailable();
+  res.json({ available: ok });
 });
 
 // ── Transparent proxy: Cards, Approvals, Models → Rust backend ───────────────
