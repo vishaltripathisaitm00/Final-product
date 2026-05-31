@@ -237,3 +237,43 @@ jobs:
       - name: Run api_router (60s)
         working-directory: fuzz
         run: cargo +nightly fuzz run api_router -- -max_total_time=60 || true
+
+      - name: Run auth_challenge (60s)
+        working-directory: fuzz
+        run: cargo +nightly fuzz run auth_challenge -- -max_total_time=60 || true
+
+      - name: Run jwt_decode (60s)
+        working-directory: fuzz
+        run: cargo +nightly fuzz run jwt_decode -- -max_total_time=60 || true
+
+      - name: Run sso_authenticate (60s)
+        working-directory: fuzz
+        run: cargo +nightly fuzz run sso_authenticate -- -max_total_time=60 || true
+
+      - name: Run oracle_query (60s)
+        working-directory: fuzz
+        run: cargo +nightly fuzz run oracle_query -- -max_total_time=60 || true
+
+      - name: Run intent_classifier (60s)
+        working-directory: fuzz
+        run: cargo +nightly fuzz run intent_classifier -- -max_total_time=60 || true
+
+      - name: Run healing_plan (60s)
+        working-directory: fuzz
+        run: cargo +nightly fuzz run healing_plan -- -max_total_time=60 || true
+
+      - name: Run knowledge_graph_ingest (60s)
+        working-directory: fuzz
+        run: cargo +nightly fuzz run knowledge_graph_ingest -- -max_total_time=60 || true
+
+      - name: Run scan_text (60s)
+        working-directory: fuzz
+        run: cargo +nightly fuzz run scan_text -- -max_total_time=60 || true
+
+      - name: Run edge_placement (60s)
+        working-directory: fuzz
+        run: cargo +nightly fuzz run edge_placement -- -max_total_time=60 || true
+
+      - name: Run update_rollout (60s)
+        working-directory: fuzz
+        run: cargo +nightly fuzz run update_rollout -- -max_total_time=60 || true

@@ -14,16 +14,23 @@ libfuzzer-sys = "=0.4.10"
 axum = "0.7.9"
 chrono = { version = "0.4.44", features = ["serde"] }
 futures = "0.3.32"
+serde_json = "1"
 serde_yaml = "0.9.34"
+semver = "1"
 tempfile = "=3.27.0"
-tokio = { version = "1.52.1", features = ["rt-multi-thread"] }
+tokio = { version = "1.52.1", features = ["rt-multi-thread", "rt"] }
 tower = { version = "0.5.2", features = ["util"] }
+uuid = { version = "1", features = ["v4"] }
 indrajala-core = { path = "../crates/core" }
-indrajala-storage = { path = "../crates/storage" }
-indrajala-security = { path = "../crates/security" }
+indrajala-edge = { path = "../crates/edge" }
+indrajala-healing = { path = "../crates/healing" }
+indrajala-knowledge-graph = { path = "../crates/knowledge-graph" }
 indrajala-narada = { path = "../crates/narada" }
 indrajala-oracle = { path = "../crates/oracle" }
-indrajala-healing = { path = "../crates/healing" }
+indrajala-security = { path = "../crates/security" }
+indrajala-security-auditor = { path = "../crates/security-auditor" }
+indrajala-self-update = { path = "../crates/self_update" }
+indrajala-storage = { path = "../crates/storage" }
 indrajala-web = { path = "../crates/web" }
 
 [[bin]]
@@ -41,5 +48,65 @@ doc = false
 [[bin]]
 name = "api_router"
 path = "fuzz_targets/api_router.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "auth_challenge"
+path = "fuzz_targets/auth_challenge.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "jwt_decode"
+path = "fuzz_targets/jwt_decode.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "sso_authenticate"
+path = "fuzz_targets/sso_authenticate.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "oracle_query"
+path = "fuzz_targets/oracle_query.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "intent_classifier"
+path = "fuzz_targets/intent_classifier.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "healing_plan"
+path = "fuzz_targets/healing_plan.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "knowledge_graph_ingest"
+path = "fuzz_targets/knowledge_graph_ingest.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "scan_text"
+path = "fuzz_targets/scan_text.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "edge_placement"
+path = "fuzz_targets/edge_placement.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "update_rollout"
+path = "fuzz_targets/update_rollout.rs"
 test = false
 doc = false
