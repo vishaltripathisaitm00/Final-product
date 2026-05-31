@@ -114,6 +114,7 @@ const navData = {
     {
       label: "Security",
       items: [
+        { title: "Governance", url: "/governance", icon: ShieldCheck },
         { title: "Access Control", url: "/rbac", icon: Lock },
         { title: "Sessions", url: "/sessions", icon: Users },
         { title: "API Keys", url: "/keys", icon: KeyRound },
