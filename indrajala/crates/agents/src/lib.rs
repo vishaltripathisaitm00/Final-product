@@ -2,6 +2,7 @@ pub mod circuit_breaker;
 pub mod consciousness;
 pub mod council;
 pub mod indrajala;
+pub mod k8s_event_importer;
 pub mod megatron;
 pub mod memory;
 pub mod plan_verifier;
