@@ -1247,6 +1247,8 @@ if fixed:
 PYEOF
 }
 _repair_bin_links "$UI_DIR"
+_repair_bin_links "$UI_DIR/aether-server"
+_repair_bin_links "$UI_DIR/aether"
 
 # ─── Raise inotify limits for this session ──────────────────────────────
 # tsx, Next.js, and many dev tools each create inotify instances. The default
@@ -1275,15 +1277,31 @@ fi
 (
   cd "$UI_DIR/aether-server"
   ulimit -n 65536 2>/dev/null || true
-  # tsx is hoisted to the workspace root by npm workspaces — use absolute path.
-  _TSX_BIN="$UI_DIR/node_modules/.bin/tsx"
+  # Build the BFF if dist/ is absent or source files are newer than the build.
+  # Running with compiled JS (node dist/) is faster and avoids tsx/esbuild at
+  # runtime — which is unreliable when npm workspace hoisting is incomplete.
+  _NEED_BUILD=0
+  [ ! -f dist/index.js ] && _NEED_BUILD=1
+  if [ "$_NEED_BUILD" -eq 0 ]; then
+    # Rebuild if any TS source is newer than the last build output
+    if find src -name "*.ts" -newer dist/index.js 2>/dev/null | grep -q .; then
+      _NEED_BUILD=1
+    fi
+  fi
+  if [ "$_NEED_BUILD" -eq 1 ]; then
+    step "Building BFF (tsc)…"
+    _TSC="$UI_DIR/node_modules/typescript/bin/tsc"
+    [ -f "$_TSC" ] || _TSC="$UI_DIR/node_modules/.bin/tsc"
+    "$_TSC" -p tsconfig.json >>"$BFF_LOG" 2>&1 \
+      || { err "BFF tsc build failed — see $BFF_LOG"; exit 1; }
+  fi
   NODE_ENV=production \
   INDRAJALA_BACKEND_URL="http://127.0.0.1:$BACKEND_PORT" \
   PORT="$BFF_PORT" \
   BFF_SELF_URL="http://host.docker.internal:${BFF_PORT}" \
   CORS_ORIGIN="http://localhost:$UI_PORT,http://127.0.0.1:$UI_PORT,http://localhost:3000,http://127.0.0.1:3000" \
   INDRAJALA_ENCRYPTION_KEY="$_BFF_ENC_KEY" \
-  "$_TSX_BIN" src/index.ts
+  node dist/index.js
 ) > "$BFF_LOG" 2>&1 &
 BFF_PID=$!
 record_pid "$BFF_PID"
