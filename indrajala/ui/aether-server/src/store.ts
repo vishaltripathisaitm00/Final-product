@@ -1020,6 +1020,63 @@ export async function logoutUser(token?: string) {
   return { ok: true };
 }
 
+/** Map OIDC group names to an INDRAJĀLA role. */
+function oidcGroupsToRole(groups: string[]): AuthRole {
+  const g = groups.map((s) => s.toLowerCase());
+  if (g.some((s) => s.includes("super") || s === "super_admin")) return "super_admin";
+  if (g.some((s) => s === "admin" || s.includes("administrator"))) return "admin";
+  if (g.some((s) => s.includes("security"))) return "security_admin";
+  if (g.some((s) => s.includes("infra"))) return "infra_admin";
+  if (g.some((s) => s.includes("devops"))) return "devops_admin";
+  if (g.some((s) => s.includes("operator"))) return "operator";
+  if (g.some((s) => s.includes("audit"))) return "auditor";
+  return "viewer";
+}
+
+/**
+ * Create or refresh a local session for an OIDC-authenticated user.
+ * Accepts claims returned from `oidc.handleCallback()`.
+ */
+export async function createOidcSession(
+  sub: string,
+  email: string,
+  name: string,
+  groups: string[],
+): Promise<{ token: string; user: ReturnType<typeof sanitizeUser>; capabilities: ReturnType<typeof capabilitiesFor>; source: "oidc" }> {
+  const role = oidcGroupsToRole(groups);
+  const existingUser = memory.rbacUsers.find(
+    (u) => u.email === email || u.id === `oidc:${sub}`,
+  );
+
+  let user: AuthUserDoc;
+  if (existingUser) {
+    // Refresh metadata on every login
+    existingUser.last_login = NOW();
+    existingUser.display_name = name;
+    existingUser.role = role;
+    user = existingUser;
+  } else {
+    user = {
+      id: `oidc:${sub}`,
+      username: email.split("@")[0] ?? sub,
+      role,
+      email,
+      display_name: name,
+      active: true,
+      created_at: NOW(),
+      last_login: NOW(),
+      force_password_change: false,
+    };
+    memory.rbacUsers.push(user);
+  }
+
+  const token = `local_${randomUUID()}`;
+  memory.localSessions.push({ token, userId: user.id, expiresAt: fromNow(24 * 60 * 60 * 1000) });
+  auditLocal(user.username, user.role, "SSO_LOGIN", "/api/v1/auth/sso/callback", true);
+
+  return { token, user: sanitizeUser(user), capabilities: capabilitiesFor(user.role), source: "oidc" };
+}
+
 export async function currentUser(token?: string) {
   if (!token) return { authenticated: false, user: null, capabilities: capabilitiesFor("viewer") };
   if (!token.startsWith("local_")) {

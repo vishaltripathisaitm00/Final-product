@@ -87,7 +87,9 @@ import {
   updateRbacUser,
   declareIncident,
   resolveIncident,
+  createOidcSession,
 } from "../store.js";
+import { oidcEnabled, oidcConfig, initiateFlow, handleCallback, ssoReturnUrl } from "../oidc.js";
 import {
   forwardBackendJson,
   fetchBackendSandboxHealth,
@@ -1991,6 +1993,62 @@ api.post("/auth/logout", async (req, res, next) => {
 });
 api.get("/auth/me", async (req, res, next) => {
   try { res.json(await currentUser(bearer(req))); } catch (err) { next(err); }
+});
+
+// ── OIDC / Keycloak SSO routes ────────────────────────────────────────────────
+
+// GET /api/v1/auth/sso/config — safe capability advertisement (no secrets)
+api.get("/auth/sso/config", (_req, res) => {
+  res.json(oidcConfig());
+});
+
+// GET /api/v1/auth/sso/redirect — begin Authorization Code + PKCE flow
+api.get("/auth/sso/redirect", async (req, res, next) => {
+  try {
+    if (!oidcEnabled()) {
+      res.status(503).json({ error: "oidc_not_configured", message: "OIDC SSO is not enabled on this installation." });
+      return;
+    }
+    const { redirectUrl } = await initiateFlow();
+    res.redirect(302, redirectUrl);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/v1/auth/sso/callback — Keycloak redirects here after authentication
+api.get("/auth/sso/callback", async (req, res, next) => {
+  try {
+    const { code, state, error, error_description } = req.query as Record<string, string | undefined>;
+
+    if (error) {
+      const msg = error_description ?? error ?? "SSO failed";
+      res.redirect(302, `${process.env.OIDC_APP_RETURN_URL ?? "http://localhost:5173"}/sign-in?error=${encodeURIComponent(msg)}`);
+      return;
+    }
+    if (!code || !state) {
+      res.status(400).json({ error: "invalid_callback", message: "Missing code or state parameter." });
+      return;
+    }
+
+    const { user } = await handleCallback(code, state);
+    const session = await createOidcSession(user.sub, user.email, user.name, user.groups);
+    res.redirect(302, ssoReturnUrl(session.token));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/v1/auth/sso/callback — JSON variant for programmatic callers
+api.post("/auth/sso/callback", async (req, res, next) => {
+  try {
+    const { code, state } = z.object({ code: z.string().min(1), state: z.string().min(1) }).parse(req.body);
+    const { user } = await handleCallback(code, state);
+    const session = await createOidcSession(user.sub, user.email, user.name, user.groups);
+    res.json({ token: session.token, user: session.user, capabilities: session.capabilities, source: "oidc" });
+  } catch (err) {
+    next(err);
+  }
 });
 
 api.get("/rbac/users", async (req, res, next) => {
