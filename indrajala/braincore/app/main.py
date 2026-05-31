@@ -2951,6 +2951,7 @@ class AgentSession:
         self.final_report: Optional[str] = None
         self.steps: List[str] = []
         self.current_step = 0
+        self.quality_scores: List[int] = []
         self.new_event_queue: asyncio.Queue = asyncio.Queue()
 
     def log(self, event_type: str, content: Any):
@@ -3130,14 +3131,27 @@ async def tool_platform_query(command: str) -> str:
         return f"Failed to execute platform query: {error}"
 
 
+async def _run_tool(tool_name: str, args: Dict[str, Any], step: str) -> str:
+    """Dispatch a single named tool and return its string result."""
+    if tool_name == "web_search":
+        return await tool_web_search(args.get("query", step))
+    if tool_name == "fetch_url":
+        return await tool_fetch_url(args.get("url", ""))
+    if tool_name == "sandbox_execute":
+        return await asyncio.to_thread(tool_sandbox_execute, args.get("code", ""), args.get("language", "python"))
+    if tool_name == "platform_query":
+        return await tool_platform_query(args.get("command", ""))
+    return f"Unsupported tool: {tool_name}"
+
+
 async def run_agentic_loop(session: AgentSession):
     """
     Main asynchronous background agentic orchestration loop:
     1. Plan steps
-    2. Act using dynamic tool selectors
+    2. Act using dynamic tool selectors (single or parallel)
     3. Observe and capture logs
-    4. Reflect and refine (self-correction retry)
-    5. Final synthesis report
+    4. Reflect and refine with quality-score self-eval
+    5. Final synthesis report with live token streaming
     """
     session.status = "planning"
     session.log("status", f"Initiating plan for objective: '{session.objective}'")
@@ -3197,11 +3211,10 @@ async def run_agentic_loop(session: AgentSession):
                 f"Objective: {session.objective}\n"
                 f"Step: {step} ({idx + 1} of {len(session.steps)})\n\n"
                 f"Session Execution History:\n{history_text}\n\n"
-                f"Decide the next action to achieve the step's goal. "
-                f"Output exactly a JSON object containing:\n"
-                f"\"thoughts\": \"Reasoning for this choice\",\n"
-                f"\"tool_name\": \"web_search\" | \"fetch_url\" | \"sandbox_execute\" | \"platform_query\" | \"ask_user\",\n"
-                f"\"arguments\": {{ ... }}\n"
+                f"Decide the next action to achieve the step's goal.\n"
+                f"Output exactly a JSON object. Choose ONE form:\n"
+                f"  Single: {{\"thoughts\":\"...\",\"tool_name\":\"web_search|fetch_url|sandbox_execute|platform_query|ask_user\",\"arguments\":{{...}}}}\n"
+                f"  Parallel (2+ independent read-only tools): {{\"thoughts\":\"...\",\"parallel_tools\":[{{\"tool_name\":\"...\",\"arguments\":{{...}}}},{{\"tool_name\":\"...\",\"arguments\":{{...}}}}]}}\n"
             )
 
             try:
