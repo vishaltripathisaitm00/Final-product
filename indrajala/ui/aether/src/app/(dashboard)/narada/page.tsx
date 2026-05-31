@@ -1572,6 +1572,262 @@ export default function NaradaPage() {
             </div>
           </div>
         </section>
+
+        {/* Right context panels — INVESTIGATE & OBSERVE */}
+        <AnimatePresence initial={false}>
+          {rightPanel !== "none" && (
+            <motion.aside
+              key={rightPanel}
+              initial={{ width: 0, opacity: 0 }}
+              animate={{ width: 360, opacity: 1 }}
+              exit={{ width: 0, opacity: 0 }}
+              transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+              className="flex flex-col border-l bg-card/30 backdrop-blur-sm overflow-hidden shrink-0"
+              style={{ minWidth: 0 }}
+            >
+              {rightPanel === "investigate" && (
+                <InvestigatePanel
+                  knowledgeSources={(knowledgeData as { sources?: Array<{ id: string; name: string; source_type: string; chunk_count: number }> } | undefined)?.sources ?? []}
+                  agentSessions={(agentSessionsData as Array<{ session_id: string; objective: string; status: string; created_at: string }> | undefined) ?? []}
+                  braincoreOnline={(braincoreAvail as { available?: boolean } | undefined)?.available ?? false}
+                  onClose={() => setRightPanel("none")}
+                />
+              )}
+              {rightPanel === "observe" && (
+                <ObservePanel
+                  health={healthData as { status?: string; version?: string } | undefined}
+                  cards={(cardsData as { cards?: Array<{ id: string; title: string; severity: string; status: string; affected_service: string | null }> } | undefined)?.cards ?? []}
+                  notifications={(notificationsData as Array<{ id: string; title: string; body: string; severity: string; created_at: string; read: boolean }> | undefined) ?? []}
+                  onClose={() => setRightPanel("none")}
+                />
+              )}
+            </motion.aside>
+          )}
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+}
+
+/* ── INVESTIGATE Panel ───────────────────────────────────────────────────────── */
+function InvestigatePanel({
+  knowledgeSources,
+  agentSessions,
+  braincoreOnline,
+  onClose,
+}: {
+  knowledgeSources: Array<{ id: string; name: string; source_type: string; chunk_count: number }>;
+  agentSessions: Array<{ session_id: string; objective: string; status: string; created_at: string }>;
+  braincoreOnline: boolean;
+  onClose: () => void;
+}) {
+  return (
+    <div className="flex flex-col h-full">
+      {/* Panel header */}
+      <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b shrink-0">
+        <div className="flex items-center gap-2">
+          <div className="size-5 rounded-md bg-orange-500/15 flex items-center justify-center">
+            <Microscope className="size-3 text-orange-400" />
+          </div>
+          <span className="text-[10px] font-mono uppercase tracking-widest text-orange-400 font-medium">Investigate</span>
+        </div>
+        <button type="button" onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors">
+          <PanelRightClose className="size-3.5" />
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-3 space-y-4">
+        {/* BrainCore status */}
+        <div className="flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[10px] font-mono"
+          style={{ borderColor: braincoreOnline ? "rgb(34 197 94 / 0.25)" : "rgb(239 68 68 / 0.25)" }}>
+          <Wifi className={cn("size-3", braincoreOnline ? "text-emerald-400" : "text-red-400")} />
+          <span className={braincoreOnline ? "text-emerald-400" : "text-red-400"}>
+            Sovereign Engine {braincoreOnline ? "ONLINE" : "OFFLINE"}
+          </span>
+        </div>
+
+        {/* Knowledge sources */}
+        <div>
+          <p className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground mb-1.5 flex items-center gap-1">
+            <Database className="size-2.5" /> Knowledge Sources ({knowledgeSources.length})
+          </p>
+          {knowledgeSources.length === 0 ? (
+            <p className="text-[10px] text-muted-foreground/60 italic px-1">No documents in knowledge base</p>
+          ) : (
+            <ul className="space-y-1">
+              {knowledgeSources.slice(0, 6).map((s) => (
+                <li key={s.id} className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 bg-background/40 border border-border/40">
+                  <FileText className="size-3 text-orange-400/60 shrink-0" />
+                  <span className="text-[10px] truncate flex-1 text-foreground/80">{s.name}</span>
+                  <span className="text-[9px] font-mono text-muted-foreground shrink-0">{s.chunk_count}c</span>
+                </li>
+              ))}
+              {knowledgeSources.length > 6 && (
+                <p className="text-[9px] text-muted-foreground/50 text-center">+{knowledgeSources.length - 6} more</p>
+              )}
+            </ul>
+          )}
+        </div>
+
+        {/* Recent agent sessions */}
+        <div>
+          <p className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground mb-1.5 flex items-center gap-1">
+            <Sparkles className="size-2.5" /> Agent Sessions ({agentSessions.length})
+          </p>
+          {agentSessions.length === 0 ? (
+            <p className="text-[10px] text-muted-foreground/60 italic px-1">No active agent sessions</p>
+          ) : (
+            <ul className="space-y-1">
+              {agentSessions.slice(0, 4).map((s) => (
+                <li key={s.session_id} className="rounded-lg px-2 py-1.5 bg-background/40 border border-border/40 space-y-0.5">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[10px] font-mono text-foreground/70 truncate">{s.session_id.slice(0, 12)}…</span>
+                    <span className={cn(
+                      "text-[8px] font-mono px-1 py-0.5 rounded border",
+                      s.status === "running" ? "text-amber-400 border-amber-500/30 bg-amber-500/10" :
+                      s.status === "completed" ? "text-emerald-400 border-emerald-500/30 bg-emerald-500/10" :
+                      "text-muted-foreground border-border/40"
+                    )}>{s.status}</span>
+                  </div>
+                  <p className="text-[10px] text-muted-foreground line-clamp-1">{s.objective}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {/* Research tips */}
+        <div className="rounded-lg border border-orange-500/20 bg-orange-500/5 p-2.5 space-y-1">
+          <p className="text-[9px] font-mono uppercase tracking-widest text-orange-400/70">Research Tips</p>
+          <p className="text-[10px] text-muted-foreground leading-relaxed">
+            Use <kbd className="font-mono bg-muted/50 rounded px-1">/deep</kbd> for multi-angle research, or switch to <strong className="text-foreground/80">Sovereign Agent</strong> mode for full tool execution.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ── OBSERVE Panel ───────────────────────────────────────────────────────────── */
+function ObservePanel({
+  health,
+  cards,
+  notifications,
+  onClose,
+}: {
+  health: { status?: string; version?: string } | undefined;
+  cards: Array<{ id: string; title: string; severity: string; status: string; affected_service: string | null }>;
+  notifications: Array<{ id: string; title: string; body: string; severity: string; created_at: string; read: boolean }>;
+  onClose: () => void;
+}) {
+  const severityColor = (s: string) => ({
+    critical: "text-red-400 border-red-500/30 bg-red-500/10",
+    high:     "text-orange-400 border-orange-500/30 bg-orange-500/10",
+    medium:   "text-yellow-400 border-yellow-500/30 bg-yellow-500/10",
+    low:      "text-blue-400 border-blue-500/30 bg-blue-500/10",
+    info:     "text-muted-foreground border-border/30",
+  }[s] ?? "text-muted-foreground border-border/30");
+
+  const activeCards = cards.filter((c) =>
+    !["closed", "failed"].includes(c.status)
+  );
+  const critCount = activeCards.filter((c) => c.severity === "critical").length;
+
+  return (
+    <div className="flex flex-col h-full">
+      {/* Panel header */}
+      <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b shrink-0">
+        <div className="flex items-center gap-2">
+          <div className="size-5 rounded-md bg-cyan-500/15 flex items-center justify-center">
+            <Eye className="size-3 text-cyan-400" />
+          </div>
+          <span className="text-[10px] font-mono uppercase tracking-widest text-cyan-400 font-medium">Observe</span>
+          {critCount > 0 && (
+            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded-full bg-red-500/15 text-red-400 border border-red-500/25">
+              {critCount} CRIT
+            </span>
+          )}
+        </div>
+        <button type="button" onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors">
+          <PanelRightClose className="size-3.5" />
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-3 space-y-4">
+        {/* Platform status */}
+        <div className="rounded-lg border border-border/50 bg-background/40 px-3 py-2 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Server className="size-3.5 text-cyan-400/70" />
+            <span className="text-[10px] font-medium text-foreground/80">Platform</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className={cn(
+              "size-2 rounded-full",
+              health?.status === "ok" ? "bg-emerald-500 animate-pulse" : "bg-amber-500 animate-pulse"
+            )} />
+            <span className="text-[10px] font-mono text-muted-foreground">
+              {health?.status === "ok" ? "Operational" : health?.status ?? "Unknown"}
+            </span>
+          </div>
+        </div>
+
+        {/* Active incident cards */}
+        <div>
+          <p className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground mb-1.5 flex items-center gap-1">
+            <AlertCircle className="size-2.5" /> Active Incidents ({activeCards.length})
+          </p>
+          {activeCards.length === 0 ? (
+            <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-2.5 text-center">
+              <CheckCircle2 className="size-4 text-emerald-400 mx-auto mb-1" />
+              <p className="text-[10px] text-emerald-400/80 font-mono">All clear — no active incidents</p>
+            </div>
+          ) : (
+            <ul className="space-y-1">
+              {activeCards.slice(0, 5).map((c) => (
+                <li key={c.id} className="rounded-lg border border-border/40 bg-background/40 px-2 py-1.5 space-y-0.5">
+                  <div className="flex items-center gap-1.5">
+                    <span className={cn(
+                      "text-[8px] font-mono px-1 py-0.5 rounded border shrink-0",
+                      severityColor(c.severity)
+                    )}>{c.severity.toUpperCase()}</span>
+                    <p className="text-[10px] text-foreground/80 line-clamp-1 flex-1">{c.title}</p>
+                  </div>
+                  {c.affected_service && (
+                    <p className="text-[9px] text-muted-foreground font-mono truncate pl-0.5">{c.affected_service}</p>
+                  )}
+                </li>
+              ))}
+              {activeCards.length > 5 && (
+                <p className="text-[9px] text-muted-foreground/50 text-center">+{activeCards.length - 5} more</p>
+              )}
+            </ul>
+          )}
+        </div>
+
+        {/* Recent platform events */}
+        <div>
+          <p className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground mb-1.5 flex items-center gap-1">
+            <Clock className="size-2.5" /> Platform Events
+          </p>
+          {notifications.length === 0 ? (
+            <p className="text-[10px] text-muted-foreground/60 italic px-1">No recent events</p>
+          ) : (
+            <ul className="space-y-1">
+              {notifications.slice(0, 5).map((n) => (
+                <li key={n.id} className={cn(
+                  "rounded-lg px-2 py-1.5 border border-border/40 space-y-0.5",
+                  n.read ? "bg-background/20" : "bg-background/50"
+                )}>
+                  <div className="flex items-center gap-1.5">
+                    {!n.read && <span className="size-1.5 rounded-full bg-primary shrink-0" />}
+                    <p className="text-[10px] text-foreground/80 line-clamp-1 flex-1 font-medium">{n.title}</p>
+                  </div>
+                  <p className="text-[10px] text-muted-foreground line-clamp-1">{n.body}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
     </div>
   );
