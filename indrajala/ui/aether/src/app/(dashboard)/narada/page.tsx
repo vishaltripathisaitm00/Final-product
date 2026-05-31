@@ -134,6 +134,7 @@ const _MODEL_LABEL: Record<string, string> = {
   "neural-society":                     "Neural Engine · Swarm",
   "neural-self-heal":                   "Neural Engine · SRE",
   "neural":                             "Sovereign Neural Engine",
+  "braincore-agent":                    "Sovereign Agent · Agentic",
 };
 const _modelLabel = (id: string) => _MODEL_LABEL[id] ?? "Neural Engine";
 
@@ -1474,6 +1475,7 @@ export default function NaradaPage() {
                       { id: "neural-reason", color: "text-indigo-400", desc: "Reasoning" },
                       { id: "neural-society", color: "text-pink-400", desc: "Swarm debate" },
                       { id: "neural-self-heal", color: "text-red-400", desc: "SRE mode" },
+                      { id: "braincore-agent", color: "text-cyan-400", desc: "Full agentic loop w/ tools" },
                     ].map((n) => (
                       <DropdownMenuItem key={n.id} onClick={() => setSelectedModel(n.id)} className="gap-2">
                         <Sparkles className={cn("size-3.5", n.color)} />
