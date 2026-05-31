@@ -203,6 +203,7 @@ import {
   getRecentEvents,
   resetAnomaly,
 } from "../cyberDefense.js";
+import { getNeuralMemory } from "../neuralMemory.js";
 
 export const api = Router();
 
@@ -3834,6 +3835,48 @@ Do NOT mention technical details, URLs, or the service used.`;
       if (res.flush) res.flush();
     }
 
+    // 1c. Neural Memory recall — MemCube + Reflexion + AGoT reasoning hint
+    // Runs in parallel with KB; its context is prepended only when relevant.
+    const _neuralCtx = await (async () => {
+      try {
+        const nm = getNeuralMemory();
+        const [recalled, reflexions] = await Promise.all([
+          nm.recall(rawPrompt, 4),
+          nm.recallReflexions(rawPrompt, 2),
+        ]);
+        const reasonHint = nm.adaptiveReason(rawPrompt);
+        const parts: string[] = [];
+        if (recalled.length > 0) {
+          parts.push(
+            "[NEURAL MEMORY — past context]\n" +
+            recalled.map((r, i) => `[M${i + 1}] (conf=${r.confidence.toFixed(2)}) ${r.text}`).join("\n"),
+          );
+        }
+        if (reflexions.length > 0) {
+          parts.push(
+            "[REFLEXION — prior lessons]\n" +
+            reflexions.map((r) => `• ${r.reflection}`).join("\n"),
+          );
+        }
+        if (reasonHint.steps.length > 0) {
+          parts.push(
+            `[ADAPTIVE REASONING — strategy: ${reasonHint.structure}]\n` +
+            reasonHint.steps.slice(0, 3).join(" → "),
+          );
+        }
+        return parts.length > 0 ? parts.join("\n\n") : null;
+      } catch { return null; }
+    })();
+
+    if (_neuralCtx) {
+      res.write(`data: ${JSON.stringify({ type: "reasoning", token: "Neural memory active — recalling relevant context…" })}\n\n`);
+      if (res.flush) res.flush();
+      // Prepend to prompt only if no KB context already injected (avoid double-prefixing)
+      if (!kbContext) {
+        prompt = `${_neuralCtx}\n\n[User question]\n${rawPrompt}`;
+      }
+    }
+
     // 1b. Web Search grounding — skip for pure conversational pings
     // Detect follow-up "do search" commands that reference a prior topic
     const SEARCH_REDIRECT_RE = /^(do\s+)?(check|search|look|find)\s+(on\s+)?(the\s+)?(web|internet|google|online)\s*[.!?]?$|^(search|look)\s+(it|that|this)\s+up\s*[.!?]?$|^go\s+(search|check)\s*[.!?]?$|^web\s+search\s*[.!?]?$/i;
@@ -4323,6 +4366,17 @@ After </think>, give your response directly. Do not mention the thinking block o
             res.write(`data: ${JSON.stringify({ type: "action_proposals", proposals })}\n\n`);
             if (res.flush) res.flush();
           }
+        }
+
+        // Write the full AI response into neural memory (MemCube plaintext tier)
+        if (fullResponseText.length > 30) {
+          getNeuralMemory().write({
+            text: `Q: ${rawPrompt.slice(0, 400)}\nA: ${fullResponseText.slice(0, 1200)}`,
+            tier: "plaintext",
+            sessionId: incomingSessionId ?? crypto.randomUUID(),
+            importance: _quantumAnomalyClass === "critical" ? 1.8 : 1.0,
+            metadata: { provider, prompt_tokens: rawPrompt.length },
+          }).catch(() => { /* non-critical — never block the response */ });
         }
 
         success = true;
