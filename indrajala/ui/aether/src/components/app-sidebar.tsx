@@ -35,6 +35,7 @@ import { NavMain } from "@/components/nav-main";
 import { NavUser } from "@/components/nav-user";
 import { useSystemHealth } from "@/stores/systemHealth";
 import { useNotifications } from "@/lib/api/hooks";
+import type { NotificationListResponse } from "@/lib/api/schemas";
 import {
   Sidebar,
   SidebarContent,
@@ -135,9 +136,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   // Compute unread badge counts
   const unreadNotifs = React.useMemo(() => {
-    if (!notifData) return 0;
-    const list = notifData as Array<{ read: boolean }>;
-    return list.filter((n) => !n.read).length;
+    const typed = notifData as NotificationListResponse | undefined;
+    return typed?.items.filter((n) => !n.read).length ?? 0;
   }, [notifData]);
 
   // Inject badges into nav groups
