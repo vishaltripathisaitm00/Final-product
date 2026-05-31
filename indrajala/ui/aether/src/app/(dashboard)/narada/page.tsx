@@ -1587,81 +1587,169 @@ function KbSidebarPanel({
 }
 
 /* Empty state with suggestion grid */
-function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+// Typewriter hook — cycles through each character of `text` at `speed` ms/char
+function useTypewriter(text: string, speed = 60, startDelay = 200) {
+  const [displayed, setDisplayed] = React.useState("");
+  React.useEffect(() => {
+    setDisplayed("");
+    let idx = 0;
+    const t0 = setTimeout(() => {
+      const iv = setInterval(() => {
+        idx++;
+        setDisplayed(text.slice(0, idx));
+        if (idx >= text.length) clearInterval(iv);
+      }, speed);
+      return () => clearInterval(iv);
+    }, startDelay);
+    return () => clearTimeout(t0);
+  }, [text, speed, startDelay]);
+  return displayed;
+}
 
-  const starters = [
-    { icon: Activity,   label: "Summarize today's incidents",         prompt: "Summarize the incidents opened in the last 24 hours by severity and affected service.", accent: "var(--chart-1)" },
-    { icon: ShieldCheck,label: "Security threat analysis",            prompt: "Run a security analysis and show me any active threats or vulnerabilities in the platform.", accent: "var(--destructive)" },
-    { icon: Wand2,      label: "Draft a remediation plan",            prompt: "Draft a step-by-step remediation plan for the top critical incident, including rollback.", accent: "var(--chart-3)" },
-    { icon: Brain,      label: "Explain the Neural Cognition Engine", prompt: "/neural Explain what you are, how you reason, and what makes you different from a typical AI.", accent: "var(--chart-5)" },
-    { icon: BarChart2,  label: "Show platform health",               prompt: "Show the current health status of all platform components and recent healing actions.", accent: "var(--chart-2)" },
-    { icon: Code2,      label: "Generate an automation script",       prompt: "/code Write a Kubernetes health-check script that alerts on CrashLoopBackOff pods.", accent: "var(--chart-4)" },
-  ];
+// Bento card sizes: wide (col-span-2) or normal
+const BENTO_STARTERS = [
+  {
+    icon: Activity,
+    label: "Summarize today's incidents",
+    prompt: "Summarize the incidents opened in the last 24 hours by severity and affected service.",
+    accent: "var(--chart-1)",
+    wide: true,
+    tag: "TRIAGE",
+  },
+  {
+    icon: ShieldCheck,
+    label: "Security threat analysis",
+    prompt: "Run a security analysis and show me any active threats or vulnerabilities in the platform.",
+    accent: "var(--destructive)",
+    wide: false,
+    tag: "SECURITY",
+  },
+  {
+    icon: Brain,
+    label: "Explain the Neural Engine",
+    prompt: "/neural Explain what you are, how you reason, and what makes you different from a typical AI.",
+    accent: "var(--chart-5)",
+    wide: false,
+    tag: "NEURAL",
+  },
+  {
+    icon: Wand2,
+    label: "Draft a remediation plan",
+    prompt: "Draft a step-by-step remediation plan for the top critical incident, including rollback.",
+    accent: "var(--chart-3)",
+    wide: false,
+    tag: "PLAN",
+  },
+  {
+    icon: BarChart2,
+    label: "Show platform health",
+    prompt: "Show the current health status of all platform components and recent healing actions.",
+    accent: "var(--chart-2)",
+    wide: false,
+    tag: "HEALTH",
+  },
+  {
+    icon: Code2,
+    label: "Generate an automation script",
+    prompt: "/code Write a Kubernetes health-check script that alerts on CrashLoopBackOff pods.",
+    accent: "var(--chart-4)",
+    wide: true,
+    tag: "CODE",
+  },
+] as const;
+
+function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {
+  const title = useTypewriter("NĀRADA", 90, 150);
+  // Show blinking cursor while typewriter is in progress
+  const done = title === "NĀRADA";
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 10 }}
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-      className="flex flex-col items-center py-12 px-4 text-center"
+      transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+      className="flex flex-col items-center py-10 px-4"
     >
-      {/* Logo — explicit background so it shows on any theme */}
+      {/* Typewriter headline */}
       <motion.div
-        initial={{ scale: 0.8, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={{ delay: 0.05, duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-        className="mb-8 flex flex-col items-center gap-4"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.2 }}
+        className="mb-2 text-center"
       >
-        <div className="size-20 rounded-2xl bg-gradient-to-br from-primary/10 to-violet-500/10 border border-primary/20 flex items-center justify-center shadow-xl">
-          <Brain className="size-9 text-primary" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">{greeting}.</h1>
-          <p className="text-xl font-medium text-muted-foreground mt-0.5">
-            I&apos;m Nārada. How can I help you?
-          </p>
-        </div>
+        <h1
+          className="font-mono font-bold tracking-[0.25em] text-foreground select-none"
+          style={{ fontSize: "clamp(2rem, 6vw, 3.5rem)" }}
+        >
+          {title}
+          {!done && (
+            <span className="inline-block w-[3px] h-[0.85em] ml-1 bg-primary align-middle animate-pulse rounded-sm" />
+          )}
+        </h1>
+        <motion.p
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: done ? 1 : 0, y: done ? 0 : 4 }}
+          transition={{ duration: 0.4, delay: 0.1 }}
+          className="text-sm text-muted-foreground mt-1.5 font-light tracking-wide"
+        >
+          Sovereign intelligence. How may I assist you?
+        </motion.p>
       </motion.div>
 
-      {/* Starter cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 w-full max-w-2xl">
-        {starters.map((s, i) => {
+      {/* Bento suggestion grid */}
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: done ? 1 : 0, y: done ? 0 : 8 }}
+        transition={{ duration: 0.4, delay: 0.25 }}
+        className="w-full max-w-2xl mt-8 grid grid-cols-3 gap-2"
+        style={{ gridAutoRows: "auto" }}
+      >
+        {BENTO_STARTERS.map((s, i) => {
           const Icon = s.icon;
           return (
             <motion.button
               key={s.label}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.08 + i * 0.04, ease: [0.16, 1, 0.3, 1] }}
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: 0.3 + i * 0.05, ease: [0.16, 1, 0.3, 1] }}
               onClick={() => onPick(s.prompt)}
-              className="group text-left rounded-xl border border-border/60 bg-card/50 hover:bg-card hover:border-primary/30 p-3 transition-all duration-150 hover:shadow-sm"
+              className={cn(
+                "group text-left rounded-xl border border-border/50 bg-card/40 hover:bg-card hover:border-primary/25 p-3.5 transition-all duration-200 hover:shadow-md backdrop-blur-sm",
+                s.wide ? "col-span-2" : "col-span-1",
+              )}
             >
-              <div className="flex items-center gap-2 mb-1.5">
+              <div className="flex items-start justify-between gap-2 mb-2">
                 <div
-                  className="size-6 rounded-md flex items-center justify-center shrink-0"
-                  style={{ background: `color-mix(in oklch, ${s.accent} 14%, transparent)`, color: s.accent }}
+                  className="size-7 rounded-lg flex items-center justify-center shrink-0"
+                  style={{ background: `color-mix(in oklch, ${s.accent} 13%, transparent)`, color: s.accent }}
                 >
-                  <Icon className="size-3" />
+                  <Icon className="size-3.5" />
                 </div>
-                <p className="text-xs font-medium text-foreground group-hover:text-primary transition-colors leading-tight line-clamp-1">
-                  {s.label}
-                </p>
+                <span
+                  className="text-[9px] font-mono tracking-widest px-1.5 py-0.5 rounded border shrink-0 opacity-60 group-hover:opacity-100 transition-opacity"
+                  style={{ color: s.accent, borderColor: `color-mix(in oklch, ${s.accent} 30%, transparent)` }}
+                >
+                  {s.tag}
+                </span>
               </div>
-              <p className="text-[10px] text-muted-foreground leading-relaxed line-clamp-2 pl-8">
-                {s.prompt.replace(/^\/\w+\s+/, "")}
+              <p className="text-xs font-medium text-foreground group-hover:text-primary transition-colors leading-snug">
+                {s.label}
               </p>
+              {s.wide && (
+                <p className="text-[10px] text-muted-foreground leading-relaxed mt-1 line-clamp-1">
+                  {s.prompt.replace(/^\/\w+\s+/, "")}
+                </p>
+              )}
             </motion.button>
           );
         })}
-      </div>
+      </motion.div>
 
       <motion.p
         initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.45 }}
-        className="text-[10px] text-muted-foreground/50 mt-8"
+        animate={{ opacity: done ? 1 : 0 }}
+        transition={{ delay: 0.7 }}
+        className="text-[10px] text-muted-foreground/40 mt-6"
       >
         Type <kbd className="font-mono bg-muted/50 rounded px-1">/</kbd> for commands · Shift+Enter for new line
       </motion.p>
