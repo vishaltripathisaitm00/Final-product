@@ -128,6 +128,50 @@ pub fn redact_secrets(text: &str) -> String {
         .to_string()
 }
 
+// ── Live runtime secret scanner ───────────────────────────────────────────────
+
+/// A finding from the live runtime environment scan.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct EnvFinding {
+    pub var: String,
+    pub kind: FindingKind,
+    pub severity: String,
+}
+
+/// Scan the current process environment for exposed secrets.
+///
+/// Checks every environment variable whose value matches the secret regex.
+/// Returns a list of findings so the caller can decide whether to panic,
+/// log, or alert.
+pub fn scan_runtime_env() -> Vec<EnvFinding> {
+    let re = secret_regex();
+    std::env::vars()
+        .filter_map(|(k, v)| {
+            let synthetic = format!("{k}={v}");
+            if re.is_match(&synthetic) {
+                Some(EnvFinding {
+                    var: k,
+                    kind: FindingKind::SecretLeak,
+                    severity: "high".to_string(),
+                })
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+/// Scan a slice of file paths for secrets and return per-path results.
+pub fn scan_runtime_files(paths: &[&str]) -> Vec<ScanResult> {
+    paths
+        .iter()
+        .map(|path| {
+            let text = std::fs::read_to_string(path).unwrap_or_default();
+            scan_text(&text)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
