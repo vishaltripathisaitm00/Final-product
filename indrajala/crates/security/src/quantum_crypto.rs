@@ -373,3 +373,327 @@ mod tests {
             .contains("failed"));
     }
 }
+
+// ── Quantum-resistant key rotation scheduler ──────────────────────────────────
+
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tracing::{info, warn};
+
+/// A versioned snapshot of a Kyber768 + Dilithium3 key bundle.
+#[derive(Debug, Clone)]
+pub struct RotatedKeyBundle {
+    pub version: u64,
+    pub kyber: KyberKeyPair,
+    pub dilithium: DilithiumKeyPair,
+    pub rotated_at: Instant,
+}
+
+impl RotatedKeyBundle {
+    fn generate(version: u64) -> Self {
+        Self {
+            version,
+            kyber: generate_kyber768_keypair(),
+            dilithium: generate_dilithium3_keypair(),
+            rotated_at: Instant::now(),
+        }
+    }
+
+    pub fn age(&self) -> Duration {
+        self.rotated_at.elapsed()
+    }
+}
+
+/// Policy controlling when and how quantum keys are rotated.
+#[derive(Debug, Clone)]
+pub struct RotationPolicy {
+    /// Rotate after this duration even if no explicit trigger.
+    pub max_key_age: Duration,
+    /// If true, old key versions are kept for a grace period so in-flight
+    /// messages encrypted with the old key can still be decrypted.
+    pub keep_previous: bool,
+    /// How many past bundles to keep alongside the active one.
+    pub history_depth: usize,
+}
+
+impl Default for RotationPolicy {
+    fn default() -> Self {
+        Self {
+            max_key_age: Duration::from_secs(24 * 3600), // 24 h
+            keep_previous: true,
+            history_depth: 2,
+        }
+    }
+}
+
+impl RotationPolicy {
+    pub fn with_max_age(mut self, d: Duration) -> Self {
+        self.max_key_age = d;
+        self
+    }
+
+    pub fn with_history(mut self, depth: usize) -> Self {
+        self.history_depth = depth;
+        self
+    }
+}
+
+/// Callback type invoked after each rotation.
+pub type OnRotate = Arc<dyn Fn(&RotatedKeyBundle) + Send + Sync>;
+
+struct SchedulerState {
+    active: RotatedKeyBundle,
+    history: Vec<RotatedKeyBundle>,
+    rotation_count: u64,
+}
+
+/// Automatically rotates Kyber768 + Dilithium3 keypairs on a configurable
+/// schedule.  Thread-safe — clone freely and share across tasks.
+#[derive(Clone)]
+pub struct QuantumKeyRotationScheduler {
+    policy: RotationPolicy,
+    state: Arc<Mutex<SchedulerState>>,
+    on_rotate: Option<OnRotate>,
+}
+
+impl QuantumKeyRotationScheduler {
+    pub fn new(policy: RotationPolicy) -> Self {
+        let initial = RotatedKeyBundle::generate(1);
+        info!(version = 1, algorithm = "Kyber768+Dilithium3", "Initial quantum key bundle generated");
+        Self {
+            policy,
+            state: Arc::new(Mutex::new(SchedulerState {
+                active: initial,
+                history: Vec::new(),
+                rotation_count: 0,
+            })),
+            on_rotate: None,
+        }
+    }
+
+    /// Register a callback invoked synchronously after each rotation.
+    pub fn on_rotate(mut self, cb: impl Fn(&RotatedKeyBundle) + Send + Sync + 'static) -> Self {
+        self.on_rotate = Some(Arc::new(cb));
+        self
+    }
+
+    /// Check whether the active key bundle has exceeded `max_key_age`.
+    pub fn needs_rotation(&self) -> bool {
+        let state = self.state.lock().unwrap();
+        state.active.age() >= self.policy.max_key_age
+    }
+
+    /// Force an immediate rotation regardless of schedule.
+    pub fn rotate_now(&self) -> RotatedKeyBundle {
+        let mut state = self.state.lock().unwrap();
+        let new_version = state.active.version + 1;
+        let new_bundle = RotatedKeyBundle::generate(new_version);
+
+        info!(
+            old_version = state.active.version,
+            new_version,
+            "Quantum keypair rotated"
+        );
+
+        let old = std::mem::replace(&mut state.active, new_bundle.clone());
+
+        if self.policy.keep_previous {
+            state.history.push(old);
+            while state.history.len() > self.policy.history_depth {
+                let dropped = state.history.remove(0);
+                warn!(version = dropped.version, "Retiring old quantum key version");
+            }
+        }
+
+        state.rotation_count += 1;
+        drop(state);
+
+        if let Some(cb) = &self.on_rotate {
+            cb(&new_bundle);
+        }
+
+        new_bundle
+    }
+
+    /// Rotate only if the active bundle has exceeded `max_key_age`.
+    pub fn rotate_if_due(&self) -> Option<RotatedKeyBundle> {
+        if self.needs_rotation() {
+            Some(self.rotate_now())
+        } else {
+            None
+        }
+    }
+
+    /// Return a clone of the currently active key bundle.
+    pub fn active_bundle(&self) -> RotatedKeyBundle {
+        self.state.lock().unwrap().active.clone()
+    }
+
+    /// Return all historical bundles (newest last).
+    pub fn history(&self) -> Vec<RotatedKeyBundle> {
+        self.state.lock().unwrap().history.clone()
+    }
+
+    /// Total number of rotations performed since creation.
+    pub fn rotation_count(&self) -> u64 {
+        self.state.lock().unwrap().rotation_count
+    }
+
+    /// Find a historical bundle by version number (active or history).
+    pub fn bundle_for_version(&self, version: u64) -> Option<RotatedKeyBundle> {
+        let state = self.state.lock().unwrap();
+        if state.active.version == version {
+            return Some(state.active.clone());
+        }
+        state.history.iter().find(|b| b.version == version).cloned()
+    }
+
+    /// Run the scheduler in an async loop, rotating every `check_interval`.
+    ///
+    /// Exits when the provided `stop` channel is dropped or sends a value.
+    pub async fn run_loop(
+        self: Arc<Self>,
+        check_interval: Duration,
+        mut stop: tokio::sync::watch::Receiver<bool>,
+    ) {
+        let mut ticker = tokio::time::interval(check_interval);
+        loop {
+            tokio::select! {
+                _ = ticker.tick() => {
+                    if let Some(bundle) = self.rotate_if_due() {
+                        info!(version = bundle.version, "Scheduled quantum key rotation completed");
+                    }
+                }
+                _ = stop.changed() => {
+                    info!("Quantum key rotation scheduler stopped");
+                    break;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod rotation_tests {
+    use super::*;
+
+    fn instant_policy() -> RotationPolicy {
+        RotationPolicy::default()
+            .with_max_age(Duration::from_nanos(1))
+            .with_history(3)
+    }
+
+    #[test]
+    fn initial_bundle_is_version_1() {
+        let sched = QuantumKeyRotationScheduler::new(RotationPolicy::default());
+        assert_eq!(sched.active_bundle().version, 1);
+        assert_eq!(sched.rotation_count(), 0);
+    }
+
+    #[test]
+    fn rotate_now_increments_version() {
+        let sched = QuantumKeyRotationScheduler::new(RotationPolicy::default());
+        let b = sched.rotate_now();
+        assert_eq!(b.version, 2);
+        assert_eq!(sched.active_bundle().version, 2);
+        assert_eq!(sched.rotation_count(), 1);
+    }
+
+    #[test]
+    fn history_kept_up_to_depth() {
+        let sched = QuantumKeyRotationScheduler::new(instant_policy());
+        sched.rotate_now(); // v2
+        sched.rotate_now(); // v3
+        sched.rotate_now(); // v4
+        sched.rotate_now(); // v5 — v2 dropped
+        assert!(sched.history().len() <= 3);
+        assert!(sched.bundle_for_version(1).is_none()); // oldest retired
+        assert!(sched.bundle_for_version(5).is_some()); // active
+    }
+
+    #[test]
+    fn needs_rotation_when_past_max_age() {
+        let sched = QuantumKeyRotationScheduler::new(instant_policy());
+        // 1 ns max age — always past
+        assert!(sched.needs_rotation());
+    }
+
+    #[test]
+    fn rotate_if_due_returns_none_when_fresh() {
+        let sched = QuantumKeyRotationScheduler::new(RotationPolicy::default()); // 24h
+        assert!(sched.rotate_if_due().is_none());
+    }
+
+    #[test]
+    fn rotate_if_due_rotates_when_due() {
+        let sched = QuantumKeyRotationScheduler::new(instant_policy());
+        let result = sched.rotate_if_due();
+        assert!(result.is_some());
+        assert_eq!(result.unwrap().version, 2);
+    }
+
+    #[test]
+    fn on_rotate_callback_fires() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        let counter = Arc::new(AtomicU64::new(0));
+        let c2 = counter.clone();
+        let sched = QuantumKeyRotationScheduler::new(RotationPolicy::default())
+            .on_rotate(move |b| {
+                c2.fetch_add(b.version, Ordering::SeqCst);
+            });
+        sched.rotate_now(); // v2
+        sched.rotate_now(); // v3
+        assert_eq!(counter.load(Ordering::SeqCst), 2 + 3);
+    }
+
+    #[test]
+    fn bundle_for_version_finds_active() {
+        let sched = QuantumKeyRotationScheduler::new(RotationPolicy::default());
+        let b = sched.bundle_for_version(1).unwrap();
+        assert_eq!(b.version, 1);
+    }
+
+    #[test]
+    fn bundle_for_version_finds_history() {
+        let sched = QuantumKeyRotationScheduler::new(instant_policy());
+        sched.rotate_now(); // active=v2, history=[v1]
+        let b = sched.bundle_for_version(1).unwrap();
+        assert_eq!(b.version, 1);
+    }
+
+    #[test]
+    fn kyber_public_key_changes_after_rotation() {
+        let sched = QuantumKeyRotationScheduler::new(RotationPolicy::default());
+        let old_pub = sched.active_bundle().kyber.public_key.clone();
+        sched.rotate_now();
+        let new_pub = sched.active_bundle().kyber.public_key.clone();
+        assert_ne!(old_pub, new_pub, "Kyber public key must differ after rotation");
+    }
+
+    #[test]
+    fn dilithium_public_key_changes_after_rotation() {
+        let sched = QuantumKeyRotationScheduler::new(RotationPolicy::default());
+        let old_pub = sched.active_bundle().dilithium.public_key.clone();
+        sched.rotate_now();
+        let new_pub = sched.active_bundle().dilithium.public_key.clone();
+        assert_ne!(old_pub, new_pub, "Dilithium public key must differ after rotation");
+    }
+
+    #[tokio::test]
+    async fn run_loop_stops_on_signal() {
+        let sched = Arc::new(QuantumKeyRotationScheduler::new(instant_policy()));
+        let (tx, rx) = tokio::sync::watch::channel(false);
+
+        let sched_clone = sched.clone();
+        let handle = tokio::spawn(async move {
+            sched_clone.run_loop(Duration::from_millis(1), rx).await;
+        });
+
+        // Let it tick at least once
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        let _ = tx.send(true);
+        handle.await.unwrap();
+
+        assert!(sched.rotation_count() >= 1);
+    }
+}

@@ -38,6 +38,7 @@ pub use quantum_crypto::{
     dilithium3_sign, dilithium3_verify, generate_dilithium3_keypair, generate_kyber768_keypair,
     kyber768_decapsulate, kyber768_encapsulate, DilithiumKeyPair, DilithiumSignature,
     HybridEnvelope, HybridKeyMaterial, KyberEncapsulation, KyberKeyPair, PostQuantumCryptoError,
+    QuantumKeyRotationScheduler, RotatedKeyBundle, RotationPolicy,
 };
 pub use rbac::{AccessContext, AccessDecision, Permission, RbacEngine, Role};
 pub use rego_policy::RegoPolicyEngine;
