@@ -6,6 +6,7 @@
 //! regeneration pipeline, and a persistent document store.
 
 pub mod ai_pipeline;
+pub mod bundle;
 pub mod diagrams;
 pub mod engine;
 pub mod formats;
@@ -14,6 +15,10 @@ pub mod models;
 pub mod storage;
 
 pub use ai_pipeline::{AiPipeline, RegenerationContext};
+pub use bundle::{
+    export_disconnected_bundle, BundleEntry, DocBundle, FineTuneExample, FineTuneExporter,
+    FineTuneMessage,
+};
 pub use engine::{DocumentEngine, GeneratedArtifact};
 pub use formats::{ArtifactFormat, PdfBackend, RenderOptions};
 pub use ingestion::IngestedDocument;
