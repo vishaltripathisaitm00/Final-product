@@ -68,3 +68,53 @@ pub async fn spawn_shadow_cluster(
         is_healthy: true,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_topology() -> TopologySnapshot {
+        TopologySnapshot {
+            nodes: vec!["node-1".to_string(), "node-2".to_string()],
+            namespaces: vec!["default".to_string(), "kube-system".to_string()],
+            deployments: vec!["nginx".to_string()],
+            services: vec!["svc-api".to_string()],
+            network_policies: vec![],
+        }
+    }
+
+    #[tokio::test]
+    async fn spawn_shadow_cluster_returns_healthy_cluster() {
+        let topo = sample_topology();
+        let cluster = spawn_shadow_cluster(&topo).await.unwrap();
+        assert!(cluster.is_healthy);
+        assert_eq!(cluster.topology.nodes.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn apply_fix_succeeds_for_safe_patch() {
+        let topo = sample_topology();
+        let mut cluster = spawn_shadow_cluster(&topo).await.unwrap();
+        let result = cluster.apply_fix("increase replica count to 3").await;
+        assert!(result.is_ok());
+        assert!(cluster.is_healthy);
+    }
+
+    #[tokio::test]
+    async fn apply_fix_fails_for_crash_keyword() {
+        let topo = sample_topology();
+        let mut cluster = spawn_shadow_cluster(&topo).await.unwrap();
+        let result = cluster.apply_fix("force crash loop on pod/api").await;
+        assert!(result.is_err());
+        assert!(!cluster.is_healthy);
+    }
+
+    #[test]
+    fn topology_snapshot_is_serde_roundtrippable() {
+        let topo = sample_topology();
+        let json = serde_json::to_string(&topo).unwrap();
+        let back: TopologySnapshot = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.nodes, topo.nodes);
+        assert_eq!(back.namespaces, topo.namespaces);
+    }
+}
