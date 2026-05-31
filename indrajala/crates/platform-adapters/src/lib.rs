@@ -8,6 +8,10 @@ pub enum Platform {
     Eks,
     Gke,
     OpenShift,
+    /// Rancher-managed cluster running RKE2.
+    RancherRke2,
+    /// VMware Tanzu / TKG on vSphere.
+    Tanzu,
     Vanilla,
 }
 
@@ -91,6 +95,29 @@ pub fn detect_platform(signals: &ClusterSignals) -> Platform {
             .any(|item| item.contains("kubernetes.azure.com"))
     {
         Platform::Aks
+    } else if signals
+        .daemonsets
+        .iter()
+        .any(|item| item.contains("rke2-ingress-nginx") || item.contains("rancher-"))
+        || signals
+            .node_labels
+            .iter()
+            .any(|item| item.contains("rke.cattle.io") || item.contains("rke2.io"))
+    {
+        Platform::RancherRke2
+    } else if signals
+        .daemonsets
+        .iter()
+        .any(|item| item.contains("pinniped-concierge") || item.contains("antrea-"))
+        || signals
+            .node_labels
+            .iter()
+            .any(|item| {
+                item.contains("vsphere.tanzu.vmware.com")
+                    || item.contains("tkg.tanzu.vmware.com")
+            })
+    {
+        Platform::Tanzu
     } else {
         Platform::Vanilla
     }
