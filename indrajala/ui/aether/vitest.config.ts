@@ -19,5 +19,11 @@ export default defineConfig({
     alias: {
       "@": resolve(__dirname, "./src"),
     },
+    // Allow vite to find packages from aether's own node_modules even when
+    // the vitest runner binary lives outside this directory tree.
+    modules: [
+      resolve(__dirname, "node_modules"),
+      "node_modules",
+    ],
   },
 });
