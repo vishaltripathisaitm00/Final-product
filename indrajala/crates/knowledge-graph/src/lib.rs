@@ -26,6 +26,9 @@ pub use versioning::{GraphDiff, GraphVersion, MnemGraphVersioner};
 pub mod cron;
 pub use cron::{AutonomousJob, KnowledgeGraphCronScheduler};
 
+pub mod surreal_store;
+pub use surreal_store::SurrealGraphStore;
+
 /// Errors surfaced by the knowledge-graph subsystem.
 #[derive(Debug, thiserror::Error)]
 pub enum GraphError {
