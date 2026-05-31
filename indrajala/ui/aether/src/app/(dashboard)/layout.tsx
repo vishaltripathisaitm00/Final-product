@@ -7,6 +7,7 @@ import { SiteHeader } from "@/components/site-header";
 import { AuroraBackground } from "@/components/aether/aurora-bg";
 import { PageTransition } from "@/components/aether/page-transition";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
+import { startHealthPolling, stopHealthPolling } from "@/stores/systemHealth";
 
 export default function DashboardLayout({
   children,
