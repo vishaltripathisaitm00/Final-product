@@ -4,7 +4,7 @@ pub mod leader;
 pub mod memberlist;
 pub mod state_replicator;
 
-pub use consensus::ConsensusEngine;
+pub use consensus::{ConsensusEngine, EtcdRaft, NodeInfo, RaftRole};
 pub use follower::DistributedFollower;
 pub use leader::DistributedLeader;
 pub use memberlist::{MemberList, MemberState};
