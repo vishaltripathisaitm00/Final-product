@@ -3,6 +3,7 @@ pub mod cache;
 pub mod data_lake;
 pub mod database;
 pub mod lmdb_store;
+pub mod migrations;
 pub mod minio;
 pub mod s3;
 pub mod sqlite_store;

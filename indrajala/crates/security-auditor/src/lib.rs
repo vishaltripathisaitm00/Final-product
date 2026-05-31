@@ -239,4 +239,34 @@ mod tests {
         assert_eq!(result.allowed, back.allowed);
         assert_eq!(result.findings.len(), back.findings.len());
     }
+
+    #[test]
+    fn scan_runtime_env_ignores_clean_vars() {
+        // PATH, HOME etc. should not trigger the secret regex.
+        let findings = scan_runtime_env();
+        // Filter to only findings about typical CI env vars
+        let leaks: Vec<_> = findings
+            .iter()
+            .filter(|f| f.var == "PATH" || f.var == "HOME")
+            .collect();
+        assert!(leaks.is_empty(), "PATH/HOME must not be flagged as secrets");
+    }
+
+    #[test]
+    fn scan_runtime_env_detects_injected_secret() {
+        unsafe { std::env::set_var("FUZZ_TEST_SECRET", "token=supersecretvalue1234"); }
+        let findings = scan_runtime_env();
+        assert!(
+            findings.iter().any(|f| f.var == "FUZZ_TEST_SECRET"),
+            "injected secret must be detected"
+        );
+        unsafe { std::env::remove_var("FUZZ_TEST_SECRET"); }
+    }
+
+    #[test]
+    fn scan_runtime_files_returns_result_per_path() {
+        let results = scan_runtime_files(&["/dev/null"]);
+        assert_eq!(results.len(), 1);
+        assert!(results[0].allowed); // empty file is safe
+    }
 }
