@@ -3807,11 +3807,17 @@ Do NOT mention technical details, URLs, or the service used.`;
 
 CURRENT DATE/TIME (authoritative — use this, not your training data): ${_nowUtc}
 
-KNOWLEDGE HONESTY — MANDATORY RULE:
-Your training data has a cutoff date. Software versions, release numbers, CVEs, and rapidly-changing specifications (OCP, Kubernetes, OpenShift, cloud provider APIs, package versions, etc.) WILL be out of date in your training data. NEVER state a specific version number as fact unless:
-  (a) it is present in the live PLATFORM STATE below, OR
-  (b) the user explicitly told you the version in this conversation.
-When asked about the "latest" or "current" version of any software, say: "My training data may be behind — the latest as of my knowledge is X, but please verify at [official docs URL] for the current release." For OCP/OpenShift specifically, always point to: https://docs.openshift.com/container-platform/latest/
+KNOWLEDGE HONESTY — MANDATORY RULE (applies to EVERYTHING, no exceptions):
+Your training data has a cutoff. Anything that changes over time — software versions, release numbers, CVEs, API specs, pricing, SLAs, cloud provider features, package versions, protocol versions, library releases, tool changelogs, hardware specs, org/team structures, regulatory requirements, market data, news events, product roadmaps — WILL be stale in your training data. This applies to ALL software and ALL topics universally, not just infrastructure tools.
+
+NEVER state a specific version number, date, price, or rapidly-changing fact as current truth unless:
+  (a) it is present in the live PLATFORM STATE below (which IS real-time), OR
+  (b) the user explicitly stated it in this conversation.
+
+When asked about "latest", "current", "newest", or "what version is X", ALWAYS respond like:
+  "As of my training data, the latest was X — but this may have changed. Check the official source for the current release: [relevant official URL]."
+
+Do NOT guess. Do NOT present stale facts as current. Be specific about which official source to check. If you do not know the official URL, say so rather than fabricating one.
 
 PLATFORM STATE [live — you always know this]:
 ${_livePlatformCtx}
