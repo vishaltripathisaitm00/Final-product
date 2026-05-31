@@ -277,3 +277,101 @@ jobs:
       - name: Run update_rollout (60s)
         working-directory: fuzz
         run: cargo +nightly fuzz run update_rollout -- -max_total_time=60 || true
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # P4.1 — Helm chart lint + template render
+  # Advisory-only; a Helm lint warning should not block a PR.
+  # ─────────────────────────────────────────────────────────────────────────
+  helm-lint:
+    name: P4.1 · Helm lint & template
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Helm
+        uses: azure/setup-helm@v3
+        with:
+          version: "v3.14.0"
+
+      - name: Lint braincore chart
+        run: helm lint helm/braincore
+
+      - name: Render braincore chart (dry-run)
+        run: |
+          helm template indrajala helm/braincore \
+            --set braincore.image.tag=ci-test \
+            --set braincore.env.POSTGRES_HOST=postgres \
+            --set braincore.env.SURREAL_URL=ws://surrealdb:8000/rpc \
+            > /tmp/braincore-rendered.yaml
+          echo "Rendered $(wc -l < /tmp/braincore-rendered.yaml) lines"
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # P4.2 — OpenShift SCC conformance (kubeval + privilege check)
+  # Advisory-only; OpenShift cluster not available in GH Actions runners.
+  # ─────────────────────────────────────────────────────────────────────────
+  openshift-scc:
+    name: P4.2 · OpenShift SCC conformance
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    needs: helm-lint
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Helm
+        uses: azure/setup-helm@v3
+        with:
+          version: "v3.14.0"
+
+      - name: Render braincore manifests
+        run: |
+          helm template indrajala helm/braincore \
+            --set braincore.image.tag=ci-test \
+            > /tmp/rendered.yaml
+
+      - name: Check for privileged containers (must be absent)
+        run: |
+          if grep -q 'privileged: true' /tmp/rendered.yaml; then
+            echo "FAIL: privileged containers found — violates restricted SCC"
+            exit 1
+          fi
+          echo "PASS: no privileged containers"
+
+      - name: Check for runAsRoot (must be absent)
+        run: |
+          if grep -E 'runAsUser:\s*0' /tmp/rendered.yaml; then
+            echo "WARN: runAsUser: 0 found — review for OpenShift restricted SCC"
+          else
+            echo "PASS: no root uid"
+          fi
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # P4.5 — SBOM generation (CycloneDX) on every push to main
+  # Uses cargo-cyclonedx to produce a machine-readable SBOM artifact.
+  # ─────────────────────────────────────────────────────────────────────────
+  sbom:
+    name: P4.5 · SBOM (CycloneDX)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install cargo-cyclonedx
+        run: cargo install cargo-cyclonedx --locked
+
+      - name: Generate SBOM (JSON)
+        run: cargo cyclonedx --workspace --format json --output-file sbom.cdx.json
+
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-cyclonedx
+          path: sbom.cdx.json
+          retention-days: 90
