@@ -15,7 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 
-function authHeaders() {
+function authHeaders(): Record<string, string> {
   const t = typeof window !== "undefined" ? (localStorage.getItem("aether.token") ?? "") : "";
   return t ? { Authorization: `Bearer ${t}` } : {};
 }
@@ -99,7 +99,7 @@ export default function LearningPage() {
         title="Learning Engine"
         description="Institutional memory — every healing run becomes a pattern, every pattern raises the floor."
         icon={Brain}
-        action={
+        actions={
           <button
             onClick={() => void refetch()}
             disabled={isFetching}
