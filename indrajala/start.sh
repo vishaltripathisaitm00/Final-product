@@ -1288,11 +1288,17 @@ if [ ! -f "$UI_DIR/aether-server/node_modules/express/package.json" ]; then
     || warn "BFF npm install had warnings — see $LOG_DIR/npm-bff-install.log"
 fi
 step "Starting AETHER BFF on http://127.0.0.1:$BFF_PORT…"
-# Derive a stable encryption key from the master passphrase so API keys are
-# always decryptable on restart as long as the passphrase doesn't change.
-_BFF_ENC_KEY="${INDRAJALA_ENCRYPTION_KEY:-${IJ_PASSPHRASE}-enc-v1}"
+# The BFF encryption key MUST match the default in aiEngine.ts (line 12):
+#   process.env.INDRAJALA_ENCRYPTION_KEY ?? "indrajala-default-dev-key-change-me"
+# Stored API keys in .aether-runtime/ai-engine.json were encrypted with this
+# default. Using a different derived key causes silent decryption failures,
+# which makes all provider API keys appear empty → "Failed to connect to AI pipeline".
+#
+# Rule: if the user hasn't explicitly set INDRAJALA_ENCRYPTION_KEY, fall back
+# to the same literal default that aiEngine.ts uses — NOT a passphrase-derived value.
+_BFF_ENC_KEY="${INDRAJALA_ENCRYPTION_KEY:-indrajala-default-dev-key-change-me}"
 if [ "${INDRAJALA_ENCRYPTION_KEY:-}" = "" ]; then
-  warn "INDRAJALA_ENCRYPTION_KEY not set — using passphrase-derived key (set it explicitly for production)"
+  warn "INDRAJALA_ENCRYPTION_KEY not set — using aiEngine.ts default key (set INDRAJALA_ENCRYPTION_KEY explicitly for production)"
 fi
 (
   cd "$UI_DIR/aether-server"
