@@ -122,4 +122,75 @@ mod tests {
         };
         assert_eq!(ring.place(&workload).unwrap().node_id, node_id);
     }
+
+    fn mqtt_node(cpu: u32, mem: u32, online: bool) -> EdgeNode {
+        EdgeNode {
+            id: Uuid::new_v4(),
+            region: "test".to_string(),
+            cpu_millis: cpu,
+            memory_mb: mem,
+            protocols: vec![EdgeProtocol::Mqtt],
+            online,
+        }
+    }
+
+    fn mqtt_workload(cpu: u32, mem: u32) -> EdgeWorkload {
+        EdgeWorkload {
+            id: Uuid::new_v4(),
+            tenant: "t1".to_string(),
+            cpu_millis: cpu,
+            memory_mb: mem,
+            required_protocol: EdgeProtocol::Mqtt,
+        }
+    }
+
+    #[test]
+    fn empty_ring_returns_none() {
+        let ring = EdgePlacementRing::default();
+        assert!(ring.place(&mqtt_workload(100, 64)).is_none());
+    }
+
+    #[test]
+    fn node_count_tracks_additions_and_removals() {
+        let mut ring = EdgePlacementRing::default();
+        assert_eq!(ring.node_count(), 0);
+        let node = mqtt_node(1000, 512, true);
+        let id = node.id;
+        ring.add_node(node, 4);
+        assert_eq!(ring.node_count(), 1);
+        ring.remove_node(id);
+        assert_eq!(ring.node_count(), 0);
+    }
+
+    #[test]
+    fn offline_node_is_skipped() {
+        let mut ring = EdgePlacementRing::default();
+        ring.add_node(mqtt_node(4000, 2048, false), 8);
+        assert!(ring.place(&mqtt_workload(100, 64)).is_none());
+    }
+
+    #[test]
+    fn protocol_mismatch_skips_node() {
+        let mut ring = EdgePlacementRing::default();
+        let mut node = mqtt_node(4000, 2048, true);
+        node.protocols = vec![EdgeProtocol::OpcUa];
+        ring.add_node(node, 8);
+        assert!(ring.place(&mqtt_workload(100, 64)).is_none());
+    }
+
+    #[test]
+    fn insufficient_memory_skips_node() {
+        let mut ring = EdgePlacementRing::default();
+        ring.add_node(mqtt_node(4000, 16, true), 8);
+        assert!(ring.place(&mqtt_workload(100, 512)).is_none());
+    }
+
+    #[test]
+    fn custom_protocol_equality() {
+        let a = EdgeProtocol::Custom("zigbee".to_string());
+        let b = EdgeProtocol::Custom("zigbee".to_string());
+        let c = EdgeProtocol::Custom("lora".to_string());
+        assert_eq!(a, b);
+        assert_ne!(a, c);
+    }
 }

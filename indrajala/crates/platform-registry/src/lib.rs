@@ -82,4 +82,62 @@ mod tests {
         assert!(plugin.is_some());
         assert_eq!(plugin.unwrap().0, manifest);
     }
+
+    fn sample_manifest(name: &str, caps: &[&str]) -> WasmManifest {
+        WasmManifest {
+            name: name.to_string(),
+            version: "1.0.0".to_string(),
+            capabilities: caps.iter().map(|s| s.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn remove_plugin_returns_true_when_present() {
+        let mut reg = PlatformRegistry::new();
+        reg.register_plugin(sample_manifest("foo", &[]), vec![]);
+        assert!(reg.remove_plugin("foo"));
+        assert!(reg.get_plugin("foo").is_none());
+    }
+
+    #[test]
+    fn remove_plugin_returns_false_when_absent() {
+        let mut reg = PlatformRegistry::new();
+        assert!(!reg.remove_plugin("ghost"));
+    }
+
+    #[test]
+    fn list_plugins_empty_on_fresh_registry() {
+        assert!(PlatformRegistry::new().list_plugins().is_empty());
+    }
+
+    #[test]
+    fn plugins_with_capability_filters_correctly() {
+        let mut reg = PlatformRegistry::new();
+        reg.register_plugin(sample_manifest("a", &["provision_ingress", "scale"]), vec![]);
+        reg.register_plugin(sample_manifest("b", &["scale"]), vec![]);
+        reg.register_plugin(sample_manifest("c", &["autoscale"]), vec![]);
+        let ingress = reg.plugins_with_capability("provision_ingress");
+        assert_eq!(ingress, vec!["a"]);
+        let mut scale = reg.plugins_with_capability("scale");
+        scale.sort();
+        assert_eq!(scale, vec!["a", "b"]);
+    }
+
+    #[test]
+    fn duplicate_registration_overwrites_previous() {
+        let mut reg = PlatformRegistry::new();
+        reg.register_plugin(sample_manifest("dup", &["old"]), vec![0x01]);
+        reg.register_plugin(sample_manifest("dup", &["new"]), vec![0x02]);
+        assert_eq!(reg.list_plugins().len(), 1);
+        let plugin = reg.get_plugin("dup").unwrap();
+        assert_eq!(plugin.0.capabilities, vec!["new"]);
+    }
+
+    #[test]
+    fn manifest_is_serde_roundtrippable() {
+        let m = sample_manifest("k8s-adapter", &["exec", "logs"]);
+        let json = serde_json::to_string(&m).unwrap();
+        let back: WasmManifest = serde_json::from_str(&json).unwrap();
+        assert_eq!(m, back);
+    }
 }

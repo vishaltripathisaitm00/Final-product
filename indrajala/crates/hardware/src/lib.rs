@@ -466,4 +466,75 @@ mod tests {
         assert_eq!(samples.len(), 2);
         assert_eq!(samples[0].channel, "Fp1");
     }
+
+    #[test]
+    fn gaze_values_are_clamped_to_unit_range() {
+        let sample = parse_gaze_sample("2.5,-1.0,0.5").unwrap();
+        assert_eq!(sample.x, 1.0);
+        assert_eq!(sample.y, 0.0);
+        assert_eq!(sample.confidence, 0.5);
+    }
+
+    #[test]
+    fn gaze_with_one_value_returns_none() {
+        assert!(parse_gaze_sample("0.5").is_none());
+    }
+
+    #[test]
+    fn gaze_with_non_numeric_returns_none() {
+        assert!(parse_gaze_sample("abc,def").is_none());
+    }
+
+    #[test]
+    fn gaze_defaults_confidence_to_one() {
+        let sample = parse_gaze_sample("0.1,0.2").unwrap();
+        assert_eq!(sample.confidence, 1.0);
+    }
+
+    #[test]
+    fn bci_ignores_malformed_lines() {
+        let samples = parse_bci_samples("Fp1 10.0\nbad\nFp2 -5.5");
+        assert_eq!(samples.len(), 2);
+        assert_eq!(samples[1].channel, "Fp2");
+        assert!((samples[1].microvolts - (-5.5)).abs() < 1e-4);
+    }
+
+    #[test]
+    fn bci_returns_empty_for_blank_input() {
+        assert!(parse_bci_samples("").is_empty());
+    }
+
+    #[test]
+    fn parse_yubikey_serial_extracts_value() {
+        let output = "Device type: YubiKey 5 NFC\nSerial number: 12345678\n";
+        assert_eq!(
+            parse_yubikey_serial(output),
+            Some("12345678".to_string())
+        );
+    }
+
+    #[test]
+    fn parse_yubikey_name_extracts_device_type() {
+        let output = "Device type: YubiKey 5C Nano\nSerial number: 99\n";
+        assert_eq!(
+            parse_yubikey_name(output),
+            Some("YubiKey 5C Nano".to_string())
+        );
+    }
+
+    #[test]
+    fn probe_all_returns_five_device_entries() {
+        let manager = HardwareIntegrationManager::default();
+        let inventory = manager.probe_all();
+        assert_eq!(inventory.devices.len(), 5);
+    }
+
+    #[test]
+    fn openxr_runtime_reads_env_variable() {
+        std::env::set_var("XR_RUNTIME_JSON", "/tmp/fake-runtime.json");
+        let runtime = openxr_runtime().unwrap();
+        assert!(runtime.supports_openxr);
+        assert_eq!(runtime.runtime_path.unwrap(), "/tmp/fake-runtime.json");
+        std::env::remove_var("XR_RUNTIME_JSON");
+    }
 }
