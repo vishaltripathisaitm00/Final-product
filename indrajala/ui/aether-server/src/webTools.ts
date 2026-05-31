@@ -285,79 +285,85 @@ async function searchViaYahoo(query: string, limit: number): Promise<SearchOk | 
       });
     }
 
-    // 2. Extract paired compTitle (h3) and compText (snippet) blocks
-    const itemPat = /<h3[^>]*>([\s\S]*?)<\/h3>[\s\S]*?<div class="compText[^>]*>([\s\S]*?)<\/div>/gi;
-    let m: RegExpExecArray | null;
-    while ((m = itemPat.exec(html)) && results.length < limit) {
-      const h3Content = m[1]!;
-      const snippetContent = m[2]!;
-      
-      const linkMatch = h3Content.match(/<a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
-      if (linkMatch) {
-        let href = linkMatch[1]!;
-        if (href.includes("RU=")) {
-          const ruMatch = href.match(/RU=([^/&]+)/);
-          if (ruMatch && ruMatch[1]) {
-            try {
-              href = decodeURIComponent(ruMatch[1]);
-            } catch {
-              // fallback if decode fails
-            }
+    // 2. Scan via <h3> tags
+    const h3Regex = /<h3[^>]*>([\s\S]*?)<\/h3>/gi;
+    let match: RegExpExecArray | null;
+    while ((match = h3Regex.exec(html)) !== null && results.length < limit) {
+      const h3Full = match[0];
+      const h3Content = match[1] ?? "";
+      const h3Index = match.index;
+
+      const title = htmlToText(h3Content).replace(/\s+/g, " ").trim();
+      if (!title) continue;
+
+      // Skip non-organic titles
+      if (
+        title === "Videos" ||
+        title === "Related searches" ||
+        title.includes("Images for") ||
+        title.includes("Feedback")
+      ) {
+        continue;
+      }
+
+      // Extract href link
+      let href = "";
+      const innerLinkMatch = h3Content.match(/<a[^>]*href="([^"]+)"/i);
+      if (innerLinkMatch) {
+        href = innerLinkMatch[1] ?? "";
+      } else {
+        // Enclosing <a> tag case: look back 1000 characters for the nearest <a href=
+        const startIdx = Math.max(0, h3Index - 1000);
+        const preSlice = html.substring(startIdx, h3Index);
+        const lastAMatch = [...preSlice.matchAll(/<a[^>]*href="([^"]+)"/gi)].pop();
+        if (lastAMatch) {
+          href = lastAMatch[1] ?? "";
+        }
+      }
+
+      if (!href) continue;
+
+      // Decode Yahoo redirection URL
+      if (href.includes("RU=")) {
+        const ruMatch = href.match(/RU=([^/&]+)/);
+        if (ruMatch && ruMatch[1]) {
+          try {
+            href = decodeURIComponent(ruMatch[1]);
+          } catch {
+            // fallback
           }
         }
-        const title = htmlToText(linkMatch[2]!).replace(/\s+/g, " ").trim();
-        const snippet = htmlToText(snippetContent).replace(/\s+/g, " ").trim();
-        if (title && snippet && !snippet.toLowerCase().includes("powered by") && !snippet.toLowerCase().includes("more from yahoo")) {
-          results.push({
-            title,
-            url: href,
-            snippet: redactSecrets(snippet).slice(0, 400),
-          });
-        }
       }
-    }
 
-    // 3. Fallback to independent list extraction and zip if paired matching returned nothing
-    if (results.length === 0) {
-      const linkPat = /<h3[^>]*><a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
-      const links: Array<{ url: string; title: string }> = [];
-      let lm: RegExpExecArray | null;
-      while ((lm = linkPat.exec(html)) && links.length < limit) {
-        let href = lm[1]!;
-        if (href.includes("RU=")) {
-          const ruMatch = href.match(/RU=([^/&]+)/);
-          if (ruMatch && ruMatch[1]) {
-            try {
-              href = decodeURIComponent(ruMatch[1]);
-            } catch {}
-          }
-        }
-        const title = htmlToText(lm[2]!).replace(/\s+/g, " ").trim();
-        if (title && href) {
-          links.push({ url: href, title });
+      // Extract closest following snippet
+      const endIdx = h3Index + h3Full.length;
+      const postSlice = html.substring(endIdx, endIdx + 1200);
+      let snippet = "";
+
+      const compTextMatch = postSlice.match(/<div class="[^"]*compText[^"]*">([\s\S]*?)<\/div>/i);
+      if (compTextMatch) {
+        snippet = htmlToText(compTextMatch[1] ?? "");
+      } else {
+        const pMatch = postSlice.match(/<p class="[^"]*fc-dustygray[^"]*">([\s\S]*?)<\/p>/i);
+        if (pMatch) {
+          snippet = htmlToText(pMatch[1] ?? "");
         }
       }
 
-      const compTextPat = /<div class="compText[^>]*>([\s\S]*?)<\/div>/gi;
-      const snippets: string[] = [];
-      let sm: RegExpExecArray | null;
-      while ((sm = compTextPat.exec(html)) && snippets.length < limit) {
-        const snippet = htmlToText(sm[1]!).replace(/\s+/g, " ").trim();
-        if (snippet && !snippet.toLowerCase().includes("powered by") && !snippet.toLowerCase().includes("more from yahoo")) {
-          snippets.push(snippet);
-        }
-      }
+      snippet = snippet.replace(/\s+/g, " ").trim();
 
-      for (let i = 0; i < Math.max(links.length, snippets.length) && results.length < limit; i++) {
-        const link = links[i];
-        const snippet = snippets[i];
-        if (link && snippet) {
-          results.push({
-            title: link.title,
-            url: link.url,
-            snippet: redactSecrets(snippet).slice(0, 400),
-          });
-        }
+      if (
+        href &&
+        title &&
+        snippet &&
+        !snippet.toLowerCase().includes("powered by") &&
+        !snippet.toLowerCase().includes("more from yahoo")
+      ) {
+        results.push({
+          title,
+          url: href,
+          snippet: redactSecrets(snippet).slice(0, 400),
+        });
       }
     }
 
@@ -370,6 +376,7 @@ async function searchViaYahoo(query: string, limit: number): Promise<SearchOk | 
     return { ok: false, error: "yahoo_parse_failed", detail: err instanceof Error ? err.message : String(err) };
   }
 }
+
 
 
 // ─── web_fetch ───────────────────────────────────────────────────────
