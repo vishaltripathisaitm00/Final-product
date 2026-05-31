@@ -593,3 +593,124 @@ export const useDevOpsOrchestratorStatus = () =>
     refetchInterval: 10_000,
     staleTime: 5_000,
   });
+
+
+// ── BrainCore Python (:8000) ──────────────────────────────────
+export const useBraincoreHealth = () =>
+  useQuery({
+    queryKey: ["braincore", "health"],
+    queryFn: api.braincoreHealth,
+    ...RT.normal,
+  });
+
+export const useBraincoreAvailable = () =>
+  useQuery({
+    queryKey: ["braincore", "available"],
+    queryFn: api.braincoreAvailable,
+    ...RT.normal,
+  });
+
+export const useBraincoreModelStatus = () =>
+  useQuery({
+    queryKey: ["braincore", "model-status"],
+    queryFn: api.braincoreModelStatus,
+    ...RT.normal,
+  });
+
+export const useBraincoreFinetuneStatus = () =>
+  useQuery({
+    queryKey: ["braincore", "finetune-status"],
+    queryFn: api.braincoreFinetuneStatus,
+    ...RT.slow,
+  });
+
+export const useBraincoreKnowledgeList = () =>
+  useQuery({
+    queryKey: ["braincore", "knowledge"],
+    queryFn: api.braincoreKnowledgeList,
+    ...RT.slow,
+  });
+
+export const useBraincoreAgentSessions = () =>
+  useQuery({
+    queryKey: ["braincore", "agent", "sessions"],
+    queryFn: api.braincoreAgentSessions,
+    ...RT.normal,
+  });
+
+export const useBraincoreAgentSession = (sessionId: string | undefined) =>
+  useQuery({
+    queryKey: ["braincore", "agent", "session", sessionId],
+    queryFn: () => api.braincoreAgentSession(sessionId!),
+    enabled: !!sessionId,
+    ...RT.fast,
+  });
+
+export const useBraincoreMemorySearch = (query: string | undefined) =>
+  useQuery({
+    queryKey: ["braincore", "memory", "search", query],
+    queryFn: () => api.braincoreMemorySearch(query!),
+    enabled: !!query && query.length > 2,
+    staleTime: 30_000,
+  });
+
+// Mutations
+export const useBraincoreIngestDocument = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ title, content }: { title: string; content: string }) =>
+      api.braincoreIngestDocument(title, content),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["braincore", "knowledge"] }),
+  });
+};
+
+export const useBraincoreIngestUrl = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (url: string) => api.braincoreIngestUrl(url),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["braincore", "knowledge"] }),
+  });
+};
+
+export const useBraincoreKnowledgeDelete = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (sourceId: string) => api.braincoreKnowledgeDelete(sourceId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["braincore", "knowledge"] }),
+  });
+};
+
+export const useBraincoreKnowledgeRefresh = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (sourceId: string) => api.braincoreKnowledgeRefresh(sourceId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["braincore", "knowledge"] }),
+  });
+};
+
+export const useBraincoreMemoryStore = () =>
+  useMutation({
+    mutationFn: ({ content, tags }: { content: string; tags?: string[] }) =>
+      api.braincoreMemoryStore(content, tags),
+  });
+
+export const useBraincoreFinetuneTrigger = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (dataset?: string) => api.braincoreFinetuneTrigger(dataset),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["braincore", "finetune-status"] }),
+  });
+};
+
+export const useBraincoreAgentStart = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (objective: string) => api.braincoreAgentStart(objective),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["braincore", "agent", "sessions"] }),
+  });
+};
+
+export const useBraincoreResearch = () =>
+  useMutation({
+    mutationFn: (query: string) => api.braincoreResearch(query),
+  });

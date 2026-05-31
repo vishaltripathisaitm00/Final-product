@@ -412,6 +412,61 @@ export const api = {
   /* ── Grafana Provisioning ────────────────────────────── */
   grafanaProvisionInit: () =>
     request("/grafana/provision/init", z.any(), { method: "POST", body: "{}" }),
+
+  /* ── BrainCore Python (:8000) ────────────────────────── */
+  braincoreHealth:       () => request("/braincore/health",        S.BraincoreHealth),
+  braincoreAvailable:    () => request("/braincore/available",     S.BraincoreAvailable),
+  braincoreModelStatus:  () => request("/braincore/model/status",  S.BraincoreModelStatus),
+  braincoreFinetuneStatus: () => request("/braincore/finetune/status", S.BraincoreFinetuneStatus),
+  braincoreKnowledgeList: () => request("/braincore/knowledge",    S.BraincoreKnowledgeList),
+  braincoreMemorySearch: (query: string, limit = 10) =>
+    request("/braincore/memory/search", S.BraincoreMemorySearchResult, {
+      method: "POST",
+      body: JSON.stringify({ query, limit }),
+    }),
+  braincoreMemoryStore: (content: string, tags?: string[]) =>
+    request("/braincore/memory/store", z.any(), {
+      method: "POST",
+      body: JSON.stringify({ content, tags }),
+    }),
+  braincoreIngestDocument: (title: string, content: string) =>
+    request("/braincore/ingest/document", z.any(), {
+      method: "POST",
+      body: JSON.stringify({ title, content }),
+    }),
+  braincoreIngestUrl: (url: string) =>
+    request("/braincore/ingest/url", z.any(), {
+      method: "POST",
+      body: JSON.stringify({ url }),
+    }),
+  braincoreKnowledgeDelete: (sourceId: string) =>
+    request(`/braincore/knowledge/${sourceId}`, z.any(), { method: "DELETE" }),
+  braincoreKnowledgeRefresh: (sourceId: string) =>
+    request(`/braincore/knowledge/refresh/${sourceId}`, z.any(), { method: "POST", body: "{}" }),
+  braincoreResearch: (query: string) =>
+    request("/braincore/research/run", z.any(), {
+      method: "POST",
+      body: JSON.stringify({ query }),
+    }),
+  braincoreEmbed: (text: string) =>
+    request("/braincore/embed", z.any(), {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    }),
+  braincoreFinetuneTrigger: (dataset?: string) =>
+    request("/braincore/finetune/trigger", z.any(), {
+      method: "POST",
+      body: JSON.stringify({ dataset }),
+    }),
+  braincoreAgentSessions: () =>
+    request("/braincore/agent/sessions", S.BraincoreAgentSessionList),
+  braincoreAgentSession: (sessionId: string) =>
+    request(`/braincore/agent/session/${sessionId}`, S.BraincoreAgentSession),
+  braincoreAgentStart: (objective: string) =>
+    request("/braincore/agent/start", z.any(), {
+      method: "POST",
+      body: JSON.stringify({ objective }),
+    }),
 };
 
 export { ApiError };
