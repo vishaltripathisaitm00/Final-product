@@ -6,6 +6,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { SiteHeader } from "@/components/site-header";
 import { AuroraBackground } from "@/components/aether/aurora-bg";
 import { PageTransition } from "@/components/aether/page-transition";
+import { BottomTabBar } from "@/components/aether/bottom-tab-bar";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { startHealthPolling, stopHealthPolling } from "@/stores/systemHealth";
 
@@ -50,12 +51,15 @@ export default function DashboardLayout({
         <SiteHeader />
         <div className="flex flex-1 flex-col">
           <div className="@container/main flex flex-1 flex-col gap-2">
-            <div className="flex flex-col gap-4 py-4 md:gap-6 md:py-6">
+            {/* Extra bottom padding on mobile so content clears the BottomTabBar */}
+            <div className="flex flex-col gap-4 py-4 pb-20 md:gap-6 md:py-6 md:pb-6">
               <PageTransition>{children}</PageTransition>
             </div>
           </div>
         </div>
       </SidebarInset>
+      {/* Mobile bottom navigation — only renders on sm–md screens */}
+      <BottomTabBar />
     </SidebarProvider>
   );
 }
