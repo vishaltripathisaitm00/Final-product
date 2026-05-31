@@ -68,8 +68,17 @@ export function createAetherApp() {
     }),
   );
 
-  // Global ceiling — prevents flooding across all routes
-  app.use(rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: "draft-7", legacyHeaders: false }));
+  // Global ceiling — prevents flooding across all routes.
+  // Health, ready, and metrics are exempt: they are polled by Prometheus,
+  // start.sh health-check loops, and DAST scanners at high frequency.
+  const _EXEMPT_PATHS = new Set(["/api/v1/health", "/api/v1/ready", "/api/v1/metrics", "/health", "/ready", "/metrics"]);
+  app.use(rateLimit({
+    windowMs: 60_000,
+    limit: 600,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    skip: (req) => _EXEMPT_PATHS.has(req.path),
+  }));
 
   // Cyber Defense Engine — runs before all routes
   app.use(cyberDefenseMiddleware);
