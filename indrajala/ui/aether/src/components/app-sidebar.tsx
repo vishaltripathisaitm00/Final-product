@@ -33,6 +33,8 @@ import {
 import { Logo } from "@/components/logo";
 import { NavMain } from "@/components/nav-main";
 import { NavUser } from "@/components/nav-user";
+import { useSystemHealth } from "@/stores/systemHealth";
+import { useNotifications } from "@/lib/api/hooks";
 import {
   Sidebar,
   SidebarContent,
@@ -128,6 +130,30 @@ const navData = {
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const user = useCurrentUser();
+  const sysHealth = useSystemHealth();
+  const { data: notifData } = useNotifications(50);
+
+  // Compute unread badge counts
+  const unreadNotifs = React.useMemo(() => {
+    if (!notifData) return 0;
+    const list = notifData as Array<{ read: boolean }>;
+    return list.filter((n) => !n.read).length;
+  }, [notifData]);
+
+  // Inject badges into nav groups
+  const navGroupsWithBadges = React.useMemo(() => navData.navGroups.map((group) => ({
+    ...group,
+    items: group.items.map((item) => {
+      if (item.url === "/cards" && sysHealth.criticalCount > 0)
+        return { ...item, badge: sysHealth.criticalCount };
+      if (item.url === "/approvals" && sysHealth.activeIncidents > 0)
+        return { ...item, badge: sysHealth.activeIncidents };
+      if (item.url === "/notifications" && unreadNotifs > 0)
+        return { ...item, badge: unreadNotifs };
+      return item;
+    }),
+  })), [sysHealth.criticalCount, sysHealth.activeIncidents, unreadNotifs]);
+
   return (
     <Sidebar {...props}>
       <SidebarHeader>
@@ -145,7 +171,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        {navData.navGroups.map((group) => (
+        {navGroupsWithBadges.map((group) => (
           <NavMain key={group.label} label={group.label} items={group.items} />
         ))}
       </SidebarContent>
