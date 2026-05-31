@@ -147,7 +147,14 @@ export default function NotificationsPage() {
             </CardContent>
           </Card>
         ) : (
-          <div className="space-y-2">
+          <div
+            className="space-y-2"
+            role="log"
+            aria-live="polite"
+            aria-label="Notification feed"
+            aria-atomic="false"
+            aria-relevant="additions text"
+          >
             {items.map((n, i) => (
               <motion.div
                 key={n.id}

@@ -177,7 +177,13 @@ export default function CardsPage() {
             </CardContent>
           </Card>
         ) : (
-          <div className="spatial-grid spatial-grid-4">
+          <div
+            className="spatial-grid spatial-grid-4"
+            role="feed"
+            aria-live="polite"
+            aria-label="Incident cards"
+            aria-busy={false}
+          >
             <AnimatePresence mode="popLayout">
               {filtered.map((c, i) => (
                 <CardTile key={c.id} card={c} index={i} />
