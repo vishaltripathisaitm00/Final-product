@@ -71,6 +71,13 @@ import {
   Users,
   Image,
   ArrowRight,
+  Eye,
+  Wifi,
+  AlertCircle,
+  Server,
+  Clock,
+  PanelRightOpen,
+  PanelRightClose,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -90,6 +97,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { MarkdownRenderer } from "@/components/aether/markdown-renderer";
 import { cn } from "@/lib/utils";
+import {
+  useHealth,
+  useCards,
+  useNotifications,
+  useBraincoreKnowledgeList,
+  useBraincoreAgentSessions,
+  useBraincoreAvailable,
+} from "@/lib/api/hooks";
 
 interface ActionProposal {
   id: string;
@@ -246,6 +261,19 @@ export default function NaradaPage() {
 
   // Sidebar — starts collapsed; user toggles it open
   const [sidebarOpen, setSidebarOpen] = React.useState(false);
+
+  // Right context panels: INVESTIGATE (research/knowledge) or OBSERVE (platform health/alerts)
+  const [rightPanel, setRightPanel] = React.useState<"none" | "investigate" | "observe">("none");
+  const toggleRightPanel = (panel: "investigate" | "observe") =>
+    setRightPanel((p) => (p === panel ? "none" : panel));
+
+  // Data for right panels
+  const { data: healthData } = useHealth();
+  const { data: cardsData } = useCards();
+  const { data: notificationsData } = useNotifications(8);
+  const { data: knowledgeData } = useBraincoreKnowledgeList();
+  const { data: agentSessionsData } = useBraincoreAgentSessions();
+  const { data: braincoreAvail } = useBraincoreAvailable();
 
   const stopGeneration = () => {
     abortRef.current.aborted = true;
@@ -1037,6 +1065,38 @@ export default function NaradaPage() {
         <div className="flex items-center gap-1.5 text-[10px] font-mono text-muted-foreground/70">
           <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
           <span className="hidden sm:inline">{_modelLabel(selectedModel)}</span>
+        </div>
+
+        {/* Right panel toggles */}
+        <div className="flex items-center gap-0.5">
+          <button
+            type="button"
+            onClick={() => toggleRightPanel("investigate")}
+            title="INVESTIGATE — Knowledge & Research context"
+            className={cn(
+              "p-1.5 rounded-lg text-muted-foreground transition-colors text-[10px] font-mono flex items-center gap-1",
+              rightPanel === "investigate"
+                ? "bg-orange-500/15 text-orange-400 border border-orange-500/25"
+                : "hover:bg-accent/60 hover:text-foreground"
+            )}
+          >
+            <Microscope className="size-3.5" />
+            <span className="hidden md:inline">INVEST</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => toggleRightPanel("observe")}
+            title="OBSERVE — Platform health & alerts"
+            className={cn(
+              "p-1.5 rounded-lg text-muted-foreground transition-colors text-[10px] font-mono flex items-center gap-1",
+              rightPanel === "observe"
+                ? "bg-cyan-500/15 text-cyan-400 border border-cyan-500/25"
+                : "hover:bg-accent/60 hover:text-foreground"
+            )}
+          >
+            <Eye className="size-3.5" />
+            <span className="hidden md:inline">OBSERVE</span>
+          </button>
         </div>
       </div>
 
