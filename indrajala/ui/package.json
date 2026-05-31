@@ -17,6 +17,10 @@
     "seed": "npm --prefix aether-server run seed",
     "test": "npm --prefix aether-server test && npm --prefix aether test"
   },
+  "overrides": {
+    "@fast-csv/format": "4.3.5",
+    "@fast-csv/parse": "4.3.6"
+  },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.3.0",
