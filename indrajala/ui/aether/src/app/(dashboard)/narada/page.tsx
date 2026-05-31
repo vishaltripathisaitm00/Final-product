@@ -503,6 +503,101 @@ export default function NaradaPage() {
         return true;
       }
 
+      // ── BrainCore Autonomous Agent (streaming SSE) ────────────────────────
+      if (selectedModel === "braincore-agent") {
+        onMeta("Indrajāla", "Autonomous Agent");
+        onNeuralStep({ type: "start", label: "Autonomous agent initialising…", done: false });
+
+        // 1 — Start agent session
+        const startRes = await fetch("/api/v1/braincore/agent/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          body: JSON.stringify({ objective: prompt }),
+        });
+        if (!startRes.ok) {
+          const e = await startRes.json().catch(() => ({})) as Record<string, unknown>;
+          throw new Error((e.error as string) || `Agent start failed: HTTP ${startRes.status}`);
+        }
+        const startData = await startRes.json() as Record<string, unknown>;
+        const agentSessionId = startData.session_id as string | undefined;
+        if (!agentSessionId) throw new Error("Agent session ID not returned by BrainCore");
+
+        onNeuralStep({ type: "tool", label: `Agent session started`, done: false });
+
+        // 2 — Stream SSE events
+        const streamRes = await fetch(`/api/v1/braincore/agent/stream/${agentSessionId}`, {
+          headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        });
+        if (!streamRes.ok || !streamRes.body) throw new Error("BrainCore agent stream unavailable");
+
+        const reader = streamRes.body.getReader();
+        const dec = new TextDecoder();
+        let ssBuf = "";
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          ssBuf += dec.decode(value, { stream: true });
+          const lines = ssBuf.split("\n");
+          ssBuf = lines.pop() ?? "";
+
+          for (const line of lines) {
+            const raw = line.trim();
+            if (!raw || raw.startsWith(":")) continue;
+            const payload = raw.startsWith("data: ") ? raw.slice(6) : raw;
+            try {
+              const ev = JSON.parse(payload) as Record<string, unknown>;
+              const evType = String(ev.type ?? "");
+              const evContent = ev.content;
+
+              if (evType === "done") {
+                onNeuralStep({ type: "done", label: "Agent task completed", done: true });
+                break;
+              } else if (evType === "error") {
+                onReasoning(`[Error] ${String(evContent ?? "unknown error")}`);
+              } else if (evType === "final_report") {
+                const report = typeof evContent === "string" ? evContent
+                  : typeof evContent === "object" && evContent !== null
+                    ? JSON.stringify(evContent, null, 2)
+                    : String(evContent ?? "");
+                onToken(report);
+              } else if (evType === "plan") {
+                const steps = (typeof evContent === "object" && evContent !== null && Array.isArray((evContent as Record<string, unknown>).steps))
+                  ? ((evContent as Record<string, unknown>).steps as string[]).join("; ")
+                  : "";
+                onReasoning(`[Plan] ${steps}`);
+                onNeuralStep({ type: "tool", label: `Planning: ${steps.slice(0, 80)}`, done: false });
+              } else if (evType === "thought") {
+                onReasoning(`[Thought] ${String(evContent ?? "")}`);
+              } else if (evType === "tool_call") {
+                const tc = typeof evContent === "object" && evContent !== null ? evContent as Record<string, unknown> : {};
+                onNeuralStep({ type: "tool", label: `Tool: ${String(tc.tool ?? "unknown")}`, done: false });
+                onReasoning(`[Tool call] ${String(tc.tool ?? "")} — ${JSON.stringify(tc.arguments ?? {}).slice(0, 120)}`);
+              } else if (evType === "tool_result") {
+                const tr = typeof evContent === "object" && evContent !== null ? evContent as Record<string, unknown> : {};
+                onNeuralStep({ type: "tool", label: `Result: ${String(tr.tool ?? "")}`, done: true });
+              } else if (evType === "reflection") {
+                onReasoning(`[Reflection] ${typeof evContent === "string" ? evContent : JSON.stringify(evContent).slice(0, 200)}`);
+              } else if (evType === "status") {
+                onNeuralStep({ type: "start", label: String(evContent ?? ""), done: false });
+              } else if (evType === "ask_user") {
+                const q = typeof evContent === "object" && evContent !== null ? (evContent as Record<string, unknown>).question : evContent;
+                onToken(`\n\n**Agent needs your input:**\n${String(q ?? "Please respond in the chat.")}`);
+              } else if (evContent !== undefined) {
+                // streaming token chunks (content field)
+                if ("content" in ev && typeof ev.content === "string") {
+                  onToken(ev.content as string);
+                }
+              }
+            } catch {
+              // non-JSON line — ignore
+            }
+          }
+        }
+
+        return true;
+      }
+
       const TOOL_CMD_RE = /^\s*(kubectl|helm|k9s|bash|sh|docker|podman|curl|wget|git|terraform|ansible|python3?|node)\s+/i;
       const isCommand = TOOL_CMD_RE.test(prompt);
       if (isCommand) onReasoning(`Command detected — routing to agentic sandbox executor…`);
