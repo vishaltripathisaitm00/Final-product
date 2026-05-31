@@ -71,6 +71,110 @@ impl Default for AutomationEngine {
     }
 }
 
+// ── Temporal durable workflow adapter ─────────────────────────────────────────
+
+/// Outcome of a workflow start request against Temporal.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WorkflowStartOutcome {
+    /// Workflow was successfully enqueued; the run id is returned.
+    Started { run_id: String },
+    /// Workflow with that id was already running (deduplication).
+    AlreadyRunning,
+    /// Temporal cluster unreachable or returned an error.
+    Failed { reason: String },
+}
+
+/// Minimal Temporal workflow client.
+///
+/// Reads `TEMPORAL_HOST` (default `localhost:7233`) and `TEMPORAL_NAMESPACE`
+/// (default `default`) from the environment.  Uses the Temporal HTTP API
+/// (`/api/v1/namespaces/{ns}/workflows`) rather than the gRPC SDK so it works
+/// without protobuf codegen at build time.
+///
+/// When `TEMPORAL_HOST` is unset the client operates in *stub mode*: workflow
+/// starts return a deterministic fake run-id so tests and local dev work
+/// without a running Temporal cluster.
+pub struct TemporalClient {
+    host: Option<String>,
+    namespace: String,
+    http: reqwest::Client,
+}
+
+impl TemporalClient {
+    pub fn from_env() -> Self {
+        let host = std::env::var("TEMPORAL_HOST").ok().filter(|h| !h.is_empty());
+        let namespace = std::env::var("TEMPORAL_NAMESPACE")
+            .unwrap_or_else(|_| "default".to_string());
+        if host.is_none() {
+            info!("TEMPORAL_HOST unset — TemporalClient in stub mode");
+        }
+        Self {
+            host,
+            namespace,
+            http: reqwest::Client::new(),
+        }
+    }
+
+    pub fn is_live(&self) -> bool {
+        self.host.is_some()
+    }
+
+    /// Start (or signal-with-start) a workflow.
+    ///
+    /// `workflow_type` — registered workflow function name.
+    /// `workflow_id`   — idempotency key; subsequent identical calls return
+    ///                   [`WorkflowStartOutcome::AlreadyRunning`].
+    pub async fn start_workflow(
+        &self,
+        workflow_type: &str,
+        workflow_id: &str,
+        input_json: serde_json::Value,
+    ) -> WorkflowStartOutcome {
+        let Some(host) = &self.host else {
+            // Stub mode: return deterministic fake run id.
+            let run_id = format!("stub-{workflow_id}-{workflow_type}");
+            info!(run_id = %run_id, "Temporal stub: workflow started");
+            return WorkflowStartOutcome::Started { run_id };
+        };
+
+        let url = format!(
+            "http://{host}/api/v1/namespaces/{}/workflows",
+            self.namespace
+        );
+        let body = serde_json::json!({
+            "workflowId": workflow_id,
+            "workflowType": { "name": workflow_type },
+            "taskQueue": { "name": workflow_type },
+            "input": { "payloads": [{ "data": serde_json::to_string(&input_json).unwrap_or_default() }] },
+        });
+
+        match self.http.post(&url).json(&body).send().await {
+            Ok(resp) if resp.status().is_success() => {
+                let run_id = resp
+                    .json::<serde_json::Value>()
+                    .await
+                    .ok()
+                    .and_then(|v| v["runId"].as_str().map(String::from))
+                    .unwrap_or_else(|| format!("unknown-{workflow_id}"));
+                WorkflowStartOutcome::Started { run_id }
+            }
+            Ok(resp) if resp.status().as_u16() == 409 => {
+                WorkflowStartOutcome::AlreadyRunning
+            }
+            Ok(resp) => {
+                let reason = format!("HTTP {}", resp.status());
+                warn!(%reason, "Temporal start_workflow failed");
+                WorkflowStartOutcome::Failed { reason }
+            }
+            Err(e) => {
+                let reason = e.to_string();
+                warn!(%reason, "Temporal HTTP request error");
+                WorkflowStartOutcome::Failed { reason }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -143,5 +247,48 @@ mod tests {
     fn unschedule_missing_job_is_noop() {
         let mut engine = AutomationEngine::new();
         engine.unschedule_job("nonexistent"); // must not panic
+    }
+
+    // ── Temporal stub tests ────────────────────────────────────────────────
+
+    #[tokio::test]
+    async fn temporal_stub_mode_when_no_env() {
+        unsafe { std::env::remove_var("TEMPORAL_HOST"); }
+        let client = TemporalClient::from_env();
+        assert!(!client.is_live());
+        let outcome = client
+            .start_workflow("HealPodWorkflow", "heal-pod-abc", serde_json::json!({}))
+            .await;
+        assert!(matches!(outcome, WorkflowStartOutcome::Started { .. }));
+    }
+
+    #[tokio::test]
+    async fn temporal_stub_run_id_is_deterministic_on_same_input() {
+        unsafe { std::env::remove_var("TEMPORAL_HOST"); }
+        let client = TemporalClient::from_env();
+        let o1 = client
+            .start_workflow("Wf", "wid-1", serde_json::json!({}))
+            .await;
+        let o2 = client
+            .start_workflow("Wf", "wid-1", serde_json::json!({}))
+            .await;
+        // Both succeed in stub mode; run ids are deterministic.
+        match (o1, o2) {
+            (
+                WorkflowStartOutcome::Started { run_id: r1 },
+                WorkflowStartOutcome::Started { run_id: r2 },
+            ) => assert_eq!(r1, r2),
+            _ => panic!("expected Started outcomes"),
+        }
+    }
+
+    #[test]
+    fn workflow_start_outcome_serde_roundtrip() {
+        let outcome = WorkflowStartOutcome::Started {
+            run_id: "run-abc123".to_string(),
+        };
+        let json = serde_json::to_string(&outcome).unwrap();
+        let back: WorkflowStartOutcome = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, outcome);
     }
 }
