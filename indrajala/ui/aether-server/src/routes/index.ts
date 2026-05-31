@@ -4402,21 +4402,21 @@ api.get("/learning/patterns", async (req, res, next) => {
 api.get("/learning/synthesis", async (_req, res, next) => {
   try {
     const [healings, incidents, providers, agents, pilot] = await Promise.all([
-      listHealings().catch(() => [] as typeof import("../store.js").seedHealings),
-      listIncidents().catch(() => [] as typeof import("../store.js").seedIncidents),
+      listHealings().catch(() => []),
+      listIncidents().catch(() => []),
       listConnectedAiProviders().catch(() => []),
       listAgentControls().catch(() => []),
       Promise.resolve(autopilotStatus()),
     ]);
 
     // Derive healing patterns from resolved healing runs
-    const resolvedHealings = healings.filter((h) => h.status === "resolved" || h.status === "completed");
-    const serviceFreq: Record<string, number> = {};
+    const resolvedHealings = healings.filter((h) => h.status === "verified" || h.status === "restored");
+    const platformFreq: Record<string, number> = {};
     for (const h of healings) {
-      const svc = h.service ?? "unknown";
-      serviceFreq[svc] = (serviceFreq[svc] ?? 0) + 1;
+      const svc = h.platform ?? "unknown";
+      platformFreq[svc] = (platformFreq[svc] ?? 0) + 1;
     }
-    const topServices = Object.entries(serviceFreq)
+    const topServices = Object.entries(platformFreq)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 8)
       .map(([service, count]) => ({ service, count }));
@@ -4426,8 +4426,8 @@ api.get("/learning/synthesis", async (_req, res, next) => {
       pattern_name: h.title ?? `Auto-heal pattern #${i + 1}`,
       confidence: Math.min(0.99, 0.55 + (resolvedHealings.length > 0 ? resolvedHealings.length / (healings.length || 1) : 0) * 0.4 + i * 0.01),
       source: "healing_history",
-      service: h.service ?? "platform",
-      resolved_at: h.updated_at ?? h.created_at,
+      service: h.platform ?? "platform",
+      resolved_at: h.updatedAt ?? h.createdAt,
     }));
 
     // Severity breakdown
