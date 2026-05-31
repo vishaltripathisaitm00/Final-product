@@ -129,6 +129,8 @@ pub fn skill_name(platform: Platform) -> &'static str {
         Platform::Eks => "k8s-eks",
         Platform::Gke => "k8s-gke",
         Platform::OpenShift => "k8s-openshift",
+        Platform::RancherRke2 => "k8s-rke2",
+        Platform::Tanzu => "k8s-tanzu",
         Platform::Vanilla => "k8s-vanilla",
     }
 }
@@ -150,6 +152,14 @@ pub fn startup_skill_catalog() -> Vec<(&'static str, &'static str)> {
         (
             "k8s-openshift",
             "OpenShift patterns: oc commands, routes, SCC, ClusterOperators.",
+        ),
+        (
+            "k8s-rke2",
+            "Rancher RKE2 patterns: rke2-ingress-nginx, Rancher Monitoring, cattle-system.",
+        ),
+        (
+            "k8s-tanzu",
+            "VMware Tanzu/TKG patterns: pinniped, antrea-node-init, vSphere CSI, TKG clusters.",
         ),
         (
             "k8s-vanilla",
@@ -251,11 +261,13 @@ mod tests {
     }
 
     #[test]
-    fn startup_skill_catalog_has_five_entries() {
+    fn startup_skill_catalog_covers_all_platforms() {
         let catalog = startup_skill_catalog();
-        assert_eq!(catalog.len(), 5);
+        assert_eq!(catalog.len(), 7);
         let names: Vec<_> = catalog.iter().map(|(n, _)| *n).collect();
         assert!(names.contains(&"k8s-aks"));
+        assert!(names.contains(&"k8s-rke2"));
+        assert!(names.contains(&"k8s-tanzu"));
         assert!(names.contains(&"k8s-vanilla"));
     }
 
@@ -268,12 +280,41 @@ mod tests {
     }
 
     #[test]
+    fn rancher_rke2_detected_via_daemonset() {
+        let signals = ClusterSignals::empty().with_daemonset("rke2-ingress-nginx-controller");
+        assert_eq!(detect_platform(&signals), Platform::RancherRke2);
+        assert_eq!(skill_name(Platform::RancherRke2), "k8s-rke2");
+    }
+
+    #[test]
+    fn rancher_detected_via_node_label() {
+        let signals = ClusterSignals::empty().with_node_label("rke.cattle.io/version=v1.28");
+        assert_eq!(detect_platform(&signals), Platform::RancherRke2);
+    }
+
+    #[test]
+    fn tanzu_detected_via_daemonset() {
+        let signals = ClusterSignals::empty().with_daemonset("pinniped-concierge");
+        assert_eq!(detect_platform(&signals), Platform::Tanzu);
+        assert_eq!(skill_name(Platform::Tanzu), "k8s-tanzu");
+    }
+
+    #[test]
+    fn tanzu_detected_via_node_label() {
+        let signals =
+            ClusterSignals::empty().with_node_label("vsphere.tanzu.vmware.com/cluster=tkg-1");
+        assert_eq!(detect_platform(&signals), Platform::Tanzu);
+    }
+
+    #[test]
     fn platform_serde_round_trip() {
         for p in [
             Platform::Aks,
             Platform::Eks,
             Platform::Gke,
             Platform::OpenShift,
+            Platform::RancherRke2,
+            Platform::Tanzu,
             Platform::Vanilla,
         ] {
             let s = serde_json::to_string(&p).unwrap();

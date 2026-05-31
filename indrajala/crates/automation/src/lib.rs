@@ -1,9 +1,12 @@
 //! Automation Engine and Cron Scheduler.
 //!
 //! Provides durable background job queue scheduling and rule triggers.
+//! Also contains the Temporal workflow client adapter for durable workflow
+//! execution verification against a live Temporal cluster.
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use tracing::{info, warn};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct CronJob {
