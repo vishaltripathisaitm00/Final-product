@@ -3220,73 +3220,85 @@ async def run_agentic_loop(session: AgentSession):
             try:
                 resp = await agent_llm_call(session, exec_prompt)
                 parsed = extract_json_object(resp)
-                if not parsed or "tool_name" not in parsed:
+                if not parsed:
                     raise ValueError("Tool choice parse error")
-                
-                tool_name = parsed["tool_name"].strip()
+                parallel_tools = parsed.get("parallel_tools") or []
+                tool_name = (parsed.get("tool_name") or "web_search").strip()
                 args = parsed.get("arguments") or {}
                 thoughts = parsed.get("thoughts", "")
             except Exception:
-                # Default fallback action
+                parallel_tools = []
                 tool_name = "web_search"
                 args = {"query": step}
                 thoughts = "Unable to select tool; falling back to web search."
 
-            # Execute tool
-            if tool_name == "ask_user":
+            session.log("thought", thoughts)
+
+            # Execute tool — parallel path or single path
+            if parallel_tools and len(parallel_tools) >= 2:
+                # ── Parallel tool execution ──────────────────────────────────
+                for tc in parallel_tools:
+                    session.log("tool_call", {"tool": tc.get("tool_name", ""), "arguments": tc.get("arguments", {})})
+                tasks = [
+                    _run_tool(tc.get("tool_name", ""), tc.get("arguments") or {}, step)
+                    for tc in parallel_tools
+                ]
+                raw_results = await asyncio.gather(*tasks, return_exceptions=True)
+                combined: List[str] = []
+                for tc, r in zip(parallel_tools, raw_results):
+                    tn = tc.get("tool_name", "")
+                    rc = str(r) if isinstance(r, Exception) else r
+                    session.log("tool_result", {"tool": tn, "result": rc})
+                    combined.append(f"[{tn}]:\n{rc}")
+                res_content = "\n\n".join(combined)
+
+            elif tool_name == "ask_user":
+                # ── HITL pause ───────────────────────────────────────────────
                 question = args.get("question") or "Clarification required."
-                session.log("thought", thoughts)
                 session.log("ask_user", {"question": question})
-                
                 session.status = "paused_for_hitl"
                 session.hitl_question = question
                 session.hitl_event.clear()
-                
                 await session.hitl_event.wait()
-                
                 res_content = session.hitl_response or "Operator confirmed."
                 session.hitl_response = None
                 session.hitl_question = None
                 session.status = "running"
-                
                 session.log("tool_result", {"tool": "ask_user", "result": res_content})
                 step_completed = True
 
             else:
-                session.log("thought", thoughts)
+                # ── Single tool ──────────────────────────────────────────────
                 session.log("tool_call", {"tool": tool_name, "arguments": args})
-
-                if tool_name == "web_search":
-                    res_content = await tool_web_search(args.get("query", step))
-                elif tool_name == "fetch_url":
-                    res_content = await tool_fetch_url(args.get("url", ""))
-                elif tool_name == "sandbox_execute":
-                    res_content = tool_sandbox_execute(args.get("code", ""), args.get("language", "python"))
-                elif tool_name == "platform_query":
-                    res_content = await tool_platform_query(args.get("command", ""))
-                else:
-                    res_content = f"Unsupported tool: {tool_name}"
-
+                res_content = await _run_tool(tool_name, args, step)
                 session.log("tool_result", {"tool": tool_name, "result": res_content})
 
-                # Step 3: Self-reflection & correction loop
+            if not step_completed:
+                # ── Self-eval / reflection with quality score ─────────────────
                 reflect_prompt = (
                     f"Step Goal: {step}\n"
-                    f"Tool run: {tool_name} with arguments {json.dumps(args)}\n"
-                    f"Result Content:\n{res_content[:3000]}\n\n"
-                    f"Evaluate if this step succeeded. Output exactly a JSON object with:\n"
-                    f"\"thoughts\": \"Evaluation detail\",\n"
+                    f"Tool(s) run: {tool_name if not parallel_tools else [tc.get('tool_name') for tc in parallel_tools]}\n"
+                    f"Result:\n{res_content[:3000]}\n\n"
+                    f"Evaluate whether this step succeeded. Output exactly a JSON object with:\n"
+                    f"\"thoughts\": \"evaluation detail\",\n"
+                    f"\"quality_score\": 0-100 (how well the step goal was achieved),\n"
                     f"\"success\": true or false,\n"
                     f"\"retry_required\": true or false,\n"
-                    f"\"correction_plan\": \"Refined strategy for next try\"\n"
+                    f"\"correction_plan\": \"refined strategy if retry needed\"\n"
                 )
 
                 try:
                     ref_resp = await agent_llm_call(session, reflect_prompt)
                     parsed_ref = extract_json_object(ref_resp)
                     if parsed_ref:
+                        quality_score = max(0, min(100, int(parsed_ref.get("quality_score", 100))))
+                        session.quality_scores.append(quality_score)
+                        parsed_ref["quality_score"] = quality_score
                         session.log("reflection", parsed_ref)
-                        if parsed_ref.get("success") is True:
+                        if quality_score < 55:
+                            session.log("status", f"Self-eval score {quality_score}/100 — scheduling corrective retry.")
+                            retries += 1
+                        elif parsed_ref.get("success") is True:
                             step_completed = True
                         else:
                             retries += 1
@@ -3316,8 +3328,54 @@ async def run_agentic_loop(session: AgentSession):
     )
 
     try:
-        report = await agent_llm_call(session, synth_prompt)
-        session.final_report = report
+        # Stream tokens live when local LLM available; fall back to chunked replay
+        import queue as _stdlib_queue, threading as _threading
+        accumulated: List[str] = []
+
+        if llm is not None:
+            _q: _stdlib_queue.Queue = _stdlib_queue.Queue()
+
+            def _stream_thread() -> None:
+                try:
+                    msgs = [
+                        {"role": "system", "content": "You are a Sovereign Neural Engine (SNE) inside INDRAJALA."},
+                        {"role": "user", "content": synth_prompt},
+                    ]
+                    for chunk in llm.create_chat_completion(messages=msgs, temperature=0.3, max_tokens=3000, stream=True):
+                        delta = chunk["choices"][0]["delta"]
+                        if "content" in delta:
+                            _q.put(delta["content"])
+                except Exception:
+                    pass
+                finally:
+                    _q.put(None)
+
+            _threading.Thread(target=_stream_thread, daemon=True).start()
+
+            while True:
+                try:
+                    tok = _q.get(timeout=0.05)
+                except _stdlib_queue.Empty:
+                    await asyncio.sleep(0.01)
+                    continue
+                if tok is None:
+                    break
+                accumulated.append(tok)
+                # Emit token event in the format the frontend expects: {type:"token", token:"..."}
+                session.new_event_queue.put_nowait({"type": "token", "token": tok})
+                await asyncio.sleep(0)
+
+        else:
+            # No local LLM — get full response then chunk-stream it
+            report = await agent_llm_call(session, synth_prompt)
+            chunk_size = 12
+            for i in range(0, len(report), chunk_size):
+                chunk = report[i : i + chunk_size]
+                accumulated.append(chunk)
+                session.new_event_queue.put_nowait({"type": "token", "token": chunk})
+                await asyncio.sleep(0.015)
+
+        session.final_report = "".join(accumulated)
     except Exception as e:
         session.final_report = f"# Final Report\n\nFailed to synthesize report: {e}"
 

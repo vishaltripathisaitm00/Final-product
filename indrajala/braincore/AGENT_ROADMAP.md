@@ -21,7 +21,7 @@ IronClaw, AutoGen and Cascade patterns natively. That is the right call.
 | **Capability** — real ReAct loop, typed tools, memory, panel | Eng | ✅ DONE this session |
 | **Learning** — agent improves across runs | Eng | ✅ DONE (episodic write-back) |
 | **Intelligence** — the model behind the agent | **Operator** | ⚠️ needs 1 API key |
-| **Tool breadth** — how many real actions the agent can take | Eng | ▶ next |
+| **Tool breadth** — how many real actions the agent can take | Eng | ✅ DONE |
 | **UX** — Oracle live trail, login | Eng | ✅ DONE this session |
 
 ## ✅ Shipped this session
@@ -83,14 +83,19 @@ added (no HITL needed), verified used by the agent in a live run:
 Plus normalization aliases so common model name variants
 (`cluster_health_check`, `get_events`, `make_manifest`, …) resolve correctly.
 
-## ▶ Remaining engineering increments (prioritised)
+## ✅ Completed engineering increments
 
-1. **Streaming token output** — surface model tokens live in the Oracle
-   trail instead of waiting for whole responses. (SSE + UI, moderate.)
-2. **Parallel tool execution** within a step. (Moderate.)
-3. **Self-eval scoring** — critic assigns a numeric quality score; low
-   scores trigger one more remediation pass. (Small.)
+1. **Streaming token output** — synthesis report streams live tokens into the Oracle
+   trail via `session.new_event_queue` (local LLM: real token stream via thread+queue;
+   cloud fallback: chunked replay at 15ms intervals). Frontend `type:"token"` events
+   show the report being written in real time. Done 2026-05-31.
+2. **Parallel tool execution** — `exec_prompt` now allows `parallel_tools:[...]` array.
+   When the model emits 2+ independent read-only tools, they run concurrently via
+   `asyncio.gather(_run_tool(...) for each)`. Combined result fed to reflection. Done 2026-05-31.
+3. **Self-eval scoring** — reflection prompt now elicits `quality_score: 0-100`.
+   Scores < 55 automatically schedule a corrective retry. Score logged in
+   `session.quality_scores` for session-level reporting. Done 2026-05-31.
 4. **Browser tool** (browser-use pattern) — feature-flagged, sandboxed
-   container. (Large — own focused effort.)
+   container. (Deliberately deferred — large, own focused effort.)
 
 Every item lands natively, in-tree, reviewed — same discipline as above.
