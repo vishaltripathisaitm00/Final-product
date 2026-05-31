@@ -293,8 +293,8 @@ function claimsToUser(claims: OidcClaims): OidcUser {
 
   const name =
     claims.name ??
-    [claims.given_name, claims.family_name].filter(Boolean).join(" ") ||
-    claims.preferred_username ??
+    ([claims.given_name, claims.family_name].filter(Boolean).join(" ") ||
+    claims.preferred_username) ??
     claims.sub;
 
   const email = claims.email ?? claims.preferred_username ?? claims.sub;
