@@ -256,76 +256,214 @@ class NeuralEngineV2:
 
     async def reason(self, query: str, context: str = "") -> NeuralResponse:
         """
-        Main entry point — fully autonomous reasoning with all modules engaged.
+        Main entry point — fully autonomous reasoning with ALL modules engaged.
+        Pipeline:
+          0. MoE routing → decide which modules to invoke
+          1. Affect detection → empathy-aware context
+          2. Dreamer planning → anticipate best action sequence
+          3. Titans LTM retrieval + multi-source memory recall
+          4. SymAgent neurosymbolic search
+          5. Self-RAG relevance filtering
+          6. MoT / AGoT / LATS / Reflexion reasoning
+          7. Self-Play debate refinement
+          8. Swarm PSO optimization (optional)
+          9. CritiCal + MetacognitiveGovernor validation
+         10. Affect-adapted response + memory write
         """
         t0 = time.time()
         meta_log: List[str] = []
 
-        # Step 1: Multi-source memory retrieval
+        # ── Step 0: MoE routing ──────────────────────────────────────────
+        moe_decision = self.moe_router.route(query)
+        active_modules = set(moe_decision.reasoning_modules)
+        meta_log.append(f"[MoE] experts={moe_decision.experts} modules={list(active_modules)}")
+
+        # ── Step 1: Affect detection ─────────────────────────────────────
+        affect = self.affect_engine.observe(query) if self._cfg.enable_affect else None
+        affect_label = affect.label if affect else "neutral"
+        affect_sys   = self.affect_engine.empathy_system_prompt(affect) if affect else ""
+        if affect and affect.intensity > 0.2:
+            meta_log.append(f"[AFFECT] {affect_label} v={affect.valence:.2f} a={affect.arousal:.2f}")
+
+        # ── Step 2: Dreamer world model planning ──────────────────────────
+        dreamer_plan = ""
+        if self._cfg.enable_dreamer:
+            try:
+                dreamer_plan = self.dreamer.plan(
+                    horizon=self._cfg.dreamer_horizon,
+                    n_rollouts=self._cfg.dreamer_rollouts,
+                )
+                meta_log.append(f"[DREAMER] best_action={dreamer_plan}")
+            except Exception as _e:
+                logger.debug("Dreamer planning failed: %s", _e)
+
+        # ── Step 3: Memory retrieval (Titans + multi-source) ──────────────
+        # Titans LTM — test-time neural memory
+        titans_hits: List[Tuple[str, float]] = []
+        if self._cfg.enable_titans:
+            try:
+                titans_hits = self.titans.retrieve(query, top_k=3)
+                surprise    = self.titans.memorise(query)
+                if titans_hits:
+                    meta_log.append(f"[TITANS] {len(titans_hits)} LTM hits, surprise={surprise:.3f}")
+            except Exception as _e:
+                logger.debug("Titans failed: %s", _e)
+
+        # Standard multi-source retrieval
         memory_hits, kg_facts = await self._retrieve_memory(query, meta_log)
 
-        # Step 2: Build enriched context
-        enriched = self._build_enriched_context(query, context, memory_hits, kg_facts)
-        meta_log.append(f"[MEM] Retrieved {len(memory_hits)} memory hits + {len(kg_facts)} KG facts")
+        # ── Step 4: SymAgent neurosymbolic search ─────────────────────────
+        sym_result = None
+        if self._cfg.enable_symbolic_solver and "symbolic_solver" in active_modules:
+            try:
+                sym_result = await self.sym_agent.solve(query)
+                if sym_result.answer:
+                    kg_facts.append(f"[SYMBOLIC] {sym_result.derivation[:200]}")
+                    meta_log.append(f"[SYM] conf={sym_result.confidence:.2f} new_triples={len(sym_result.new_triples)}")
+            except Exception as _e:
+                logger.debug("SymAgent failed: %s", _e)
 
-        # Step 3: Reasoning (mode-selected)
+        # ── Step 5: Self-RAG relevance filtering ──────────────────────────
+        rag_passages = [
+            {"id": h.get("source",""), "text": h.get("text",""), "source": h.get("source","")}
+            for h in memory_hits
+        ]
+        if titans_hits:
+            rag_passages.extend([
+                {"id": f"titans_{i}", "text": txt, "source": "titans_ltm"}
+                for i, (txt, _) in enumerate(titans_hits)
+            ])
+        self_rag_result = await self.self_rag.generate(query, rag_passages)
+        if self_rag_result.corrective:
+            meta_log.append("[SELFRAG] corrective fallback triggered")
+
+        # ── Build enriched context ────────────────────────────────────────
+        enriched = self._build_enriched_context(query, context + affect_sys, memory_hits, kg_facts)
+        meta_log.append(f"[MEM] {len(memory_hits)} hits, {len(kg_facts)} KG facts, titans={len(titans_hits)}")
+
+        # ── Step 6: Reasoning (MoE-guided module selection) ───────────────
         mode = self._cfg.reasoning_mode
         thought_graph:  Optional[ThoughtGraph] = None
         lats_result:    Optional[LATSResult]   = None
         reflexion_traj: Optional[Trajectory]   = None
         raw_answer      = ""
 
-        if mode == "lats" and self._llm:
+        if "matrix_of_thought" in active_modules and self._cfg.enable_matrix_of_thought:
+            try:
+                mot_result = await self.mot.reason(query, base_context=enriched[:600])
+                raw_answer = mot_result.synthesis
+                mode       = "matrix_of_thought"
+                meta_log.append(f"[MoT] rows={len(mot_result.sub_questions)} latency={mot_result.latency_ms:.0f}ms")
+            except Exception as _e:
+                logger.debug("MoT failed: %s", _e)
+
+        if not raw_answer and mode == "lats" and self._llm:
             lats = LATSPlanner(llm=self._llm, tools=self._tools,
                                budget=self._cfg.lats_budget)
             lats_result = await lats.search(enriched)
             raw_answer  = "\n".join(lats_result.best_action_sequence)
             meta_log.append(f"[LATS] {lats_result.iterations} iter, value={lats_result.best_value}")
 
-        elif mode == "reflexion" and self._llm:
+        elif not raw_answer and mode == "reflexion" and self._llm:
             success, reflexion_traj = await self.reflexion.run(enriched)
             raw_answer = reflexion_traj.steps[-1].observation if reflexion_traj.steps else ""
             meta_log.append(f"[REFL] success={success}, trials={reflexion_traj.trial+1}")
 
-        elif mode == "got" or mode == "auto":
+        elif not raw_answer:
             raw_answer, thought_graph = await self.agot.reason(enriched)
-            best = thought_graph.best_terminal()
+            best = thought_graph.best_terminal() if thought_graph else None
             if best:
                 raw_answer = best.content
-            meta_log.append(f"[AGoT] {len(thought_graph.all_thoughts())} thoughts")
+            mode = "agot"
+            if thought_graph:
+                meta_log.append(f"[AGoT] {len(thought_graph.all_thoughts())} thoughts")
 
-        else:
-            # Direct LLM call
+        # Fallback to Self-RAG answer if reasoning produced nothing
+        if not raw_answer and self_rag_result.answer:
+            raw_answer = self_rag_result.answer
+            mode       = "self_rag"
+
+        if not raw_answer:
             raw_answer = await self._llm_call(enriched)
+            mode = "direct"
 
         if not raw_answer:
             raw_answer = "I was unable to generate a response for this query."
 
-        # Step 4: Metacognitive validation
+        # ── Step 7: Self-Play adversarial debate refinement ────────────────
+        reflection_text = ""
+        if self._cfg.enable_self_play and "self_play" in active_modules:
+            try:
+                debate_result = await self.self_play.debate(query, initial_answer=raw_answer)
+                if debate_result.quality_delta > 0.05:
+                    raw_answer      = debate_result.best_revision
+                    reflection_text = debate_result.rounds[-1].critique if debate_result.rounds else ""
+                    meta_log.append(f"[SELFPLAY] Δquality={debate_result.quality_delta:.3f}")
+            except Exception as _e:
+                logger.debug("SelfPlay failed: %s", _e)
+
+        # ── Step 8: Swarm optimization (optional, expensive) ──────────────
+        if self._cfg.enable_swarm:
+            try:
+                swarm_result = await self.swarm.optimize(query, seed_answers=[raw_answer])
+                if swarm_result.best_fitness > 0.6:
+                    raw_answer = swarm_result.best_answer
+                    meta_log.append(f"[SWARM] fitness={swarm_result.best_fitness:.3f}")
+            except Exception as _e:
+                logger.debug("Swarm failed: %s", _e)
+
+        # ── Step 9: CritiCal + Governor metacognition ─────────────────────
         confidence    = 0.7
         regenerated   = False
         constitution_flags: List[str] = []
 
         if self._cfg.enable_critic and self._llm:
-            cr = await self.critic.evaluate(query, raw_answer)
-            raw_answer = cr.final_answer
-            confidence = cr.calibrated_conf
-            regenerated = cr.regenerated
-            meta_log.append(f"[CRITIC] conf={cr.calibrated_conf:.2f} regen={cr.regenerated}")
+            try:
+                cr = await self.critic.evaluate(query, raw_answer)
+                raw_answer  = cr.final_answer
+                confidence  = cr.calibrated_conf
+                regenerated = cr.regenerated
+                meta_log.append(f"[CRITIC] conf={cr.calibrated_conf:.2f} regen={cr.regenerated}")
+            except Exception as _e:
+                logger.debug("Critic failed: %s", _e)
 
         if self._cfg.enable_governor and self._llm:
-            gr = await self.governor.run(query, context=enriched[:500])
-            if gr.constitution_flags:
-                # Governor blocked something — use its safe answer
-                raw_answer        = gr.final_answer
-                constitution_flags = gr.constitution_flags
-            elif gr.confidence > confidence:
-                raw_answer = gr.final_answer
-                confidence = gr.confidence
-            meta_log.extend([f"[GOV] {l}" for l in gr.meta_log[-3:]])
+            try:
+                gr = await self.governor.run(query, context=enriched[:500])
+                if gr.constitution_flags:
+                    raw_answer         = gr.final_answer
+                    constitution_flags = gr.constitution_flags
+                elif gr.confidence > confidence:
+                    raw_answer = gr.final_answer
+                    confidence = gr.confidence
+                meta_log.extend([f"[GOV] {l}" for l in gr.meta_log[-3:]])
+            except Exception as _e:
+                logger.debug("Governor failed: %s", _e)
 
-        # Step 5: Write successful answer to memory
+        # ── Step 10: Affect-adapted response ──────────────────────────────
+        if affect and affect.intensity > 0.15:
+            raw_answer = self.affect_engine.adapt_tone(raw_answer, affect)
+
+        # Update Dreamer with reward signal
+        if self._cfg.enable_dreamer:
+            try:
+                reward = DreamerWorldModel.quality_reward(raw_answer, query)
+                self.dreamer.update(raw_answer, 0, reward)
+            except Exception:
+                pass
+
+        # Step: Write successful answer to memory + Titans
         await self._write_memory(query, raw_answer, confidence)
+        if self._cfg.enable_titans and confidence >= 0.6:
+            try:
+                self.titans.memorise(f"Q: {query}\nA: {raw_answer[:300]}")
+            except Exception:
+                pass
+
+        # Collect sources
+        sources = list({
+            h.get("source", "") for h in memory_hits if h.get("source")
+        })[:6]
 
         return NeuralResponse(
             answer=raw_answer,
@@ -340,6 +478,12 @@ class NeuralEngineV2:
             meta_log=meta_log,
             latency_ms=round((time.time()-t0)*1000, 1),
             regenerated=regenerated,
+            sources=sources,
+            strategy=mode,
+            reflection=reflection_text,
+            moe_experts=moe_decision.experts,
+            affect_label=affect_label,
+            dreamer_plan=dreamer_plan,
         )
 
     async def ingest_document(self, text: str, source: str = "") -> Dict[str, Any]:
@@ -360,7 +504,14 @@ class NeuralEngineV2:
 
         self.hipporag.build()
         self.raptor.build()
-        return {"hipporag_id": pid, "source": source}
+
+        # Also memorise into Titans LTM (surprise-driven)
+        try:
+            surprise = self.titans.memorise(text[:600])
+        except Exception:
+            surprise = 0.0
+
+        return {"hipporag_id": pid, "source": source, "titans_surprise": round(surprise, 4)}
 
     def add_temporal_fact(self, subject: str, predicate: str, object_: str,
                           confidence: float = 1.0, source: str = "") -> str:
@@ -461,15 +612,35 @@ class NeuralEngineV2:
 
     def status(self) -> Dict[str, Any]:
         return {
-            "hipporag":    self.hipporag.stats(),
-            "raptor":      self.raptor.stats(),
-            "memcube":     self.memcube.stats(),
-            "tkg":         self.tkg.stats(),
-            "cosine_bank": self.cosine_bank.stats(),
-            "ewc":         self.ewc.stats(),
-            "progressive": self.prog_net.stats(),
+            # Memory tier
+            "hipporag":      self.hipporag.stats(),
+            "raptor":        self.raptor.stats(),
+            "memcube":       self.memcube.stats(),
+            "tkg":           self.tkg.stats(),
+            "cosine_bank":   self.cosine_bank.stats(),
+            "titans_ltm":    self.titans.stats(),
+            # Reasoning
             "reflexion_memory": self.reflexion_memory.stats(),
-            "calibration": self.critic.calibration_stats(),
+            "moe_router":    self.moe_router.stats(),
+            # Metacognition
+            "calibration":   self.critic.calibration_stats(),
+            "affect":        self.affect_engine.stats(),
+            # World model
+            "dreamer":       self.dreamer.stats(),
+            # Continual learning
+            "ewc":           self.ewc.stats(),
+            "progressive":   self.prog_net.stats(),
+            # Config flags
+            "modules_enabled": {
+                "titans":         self._cfg.enable_titans,
+                "moe_router":     self._cfg.enable_moe_router,
+                "self_play":      self._cfg.enable_self_play,
+                "matrix_of_thought": self._cfg.enable_matrix_of_thought,
+                "symbolic_solver": self._cfg.enable_symbolic_solver,
+                "swarm":          self._cfg.enable_swarm,
+                "dreamer":        self._cfg.enable_dreamer,
+                "affect":         self._cfg.enable_affect,
+            },
         }
 
 
