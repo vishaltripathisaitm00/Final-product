@@ -119,4 +119,68 @@ mod tests {
         let plan = plan_rollout(&[web, core], 4).unwrap();
         assert_eq!(plan.waves[0], vec!["core"]);
     }
+
+    fn unit(name: &str, deps: &[&str], risk: u8) -> UpdateUnit {
+        UpdateUnit {
+            name: name.to_string(),
+            current: Version::parse("1.0.0").unwrap(),
+            target: Version::parse("1.1.0").unwrap(),
+            dependencies: deps.iter().map(|d| d.to_string()).collect(),
+            risk,
+        }
+    }
+
+    #[test]
+    fn cyclic_dependency_is_rejected() {
+        let a = unit("a", &["b"], 1);
+        let b = unit("b", &["a"], 1);
+        assert!(matches!(
+            plan_rollout(&[a, b], 100),
+            Err(UpdatePlanError::DependencyCycle)
+        ));
+    }
+
+    #[test]
+    fn independent_units_pack_into_same_wave_when_risk_allows() {
+        let a = unit("a", &[], 1);
+        let b = unit("b", &[], 1);
+        let c = unit("c", &[], 1);
+        let plan = plan_rollout(&[a, b, c], 10).unwrap();
+        assert_eq!(plan.waves.len(), 1);
+        assert_eq!(plan.waves[0].len(), 3);
+    }
+
+    #[test]
+    fn risk_threshold_splits_into_multiple_waves() {
+        let a = unit("a", &[], 5);
+        let b = unit("b", &[], 5);
+        let plan = plan_rollout(&[a, b], 5).unwrap();
+        assert_eq!(plan.waves.len(), 2);
+    }
+
+    #[test]
+    fn major_version_bump_sets_requires_backup() {
+        let risky = UpdateUnit {
+            name: "db".to_string(),
+            current: Version::parse("1.0.0").unwrap(),
+            target: Version::parse("2.0.0").unwrap(),
+            dependencies: BTreeSet::new(),
+            risk: 3,
+        };
+        let plan = plan_rollout(&[risky], 10).unwrap();
+        assert!(plan.requires_backup);
+    }
+
+    #[test]
+    fn high_risk_score_sets_requires_backup() {
+        let plan = plan_rollout(&[unit("svc", &[], 7)], 10).unwrap();
+        assert!(plan.requires_backup);
+    }
+
+    #[test]
+    fn empty_input_produces_empty_plan() {
+        let plan = plan_rollout(&[], 10).unwrap();
+        assert!(plan.waves.is_empty());
+        assert!(!plan.requires_backup);
+    }
 }
