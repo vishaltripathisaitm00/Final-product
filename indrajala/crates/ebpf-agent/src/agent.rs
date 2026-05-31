@@ -84,3 +84,57 @@ impl EbpfAgent {
         ]
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_agent_starts_detached() {
+        let agent = EbpfAgent::new("eth0".to_string());
+        assert!(!agent.attached);
+        assert_eq!(agent.interface_name, "eth0");
+    }
+
+    #[test]
+    fn attach_sets_attached_flag() {
+        let mut agent = EbpfAgent::new("lo".to_string());
+        assert!(agent.attach().is_ok());
+        assert!(agent.attached);
+    }
+
+    #[test]
+    fn detach_clears_attached_flag() {
+        let mut agent = EbpfAgent::new("lo".to_string());
+        agent.attach().unwrap();
+        agent.detach();
+        assert!(!agent.attached);
+    }
+
+    #[test]
+    fn poll_events_returns_empty_when_not_attached() {
+        let agent = EbpfAgent::new("eth0".to_string());
+        assert!(agent.poll_events().is_empty());
+    }
+
+    #[test]
+    fn poll_events_returns_events_when_attached() {
+        let mut agent = EbpfAgent::new("eth0".to_string());
+        agent.attach().unwrap();
+        let events = agent.poll_events();
+        assert!(!events.is_empty());
+        assert!(events.iter().any(|e| e.direction == "ingress"));
+        assert!(events.iter().any(|e| e.direction == "egress"));
+    }
+
+    #[test]
+    fn flow_event_is_serde_roundtrippable() {
+        let mut agent = EbpfAgent::new("eth0".to_string());
+        agent.attach().unwrap();
+        let event = agent.poll_events().into_iter().next().unwrap();
+        let json = serde_json::to_string(&event).unwrap();
+        let back: FlowEvent = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.src_port, event.src_port);
+        assert_eq!(back.protocol, event.protocol);
+    }
+}
