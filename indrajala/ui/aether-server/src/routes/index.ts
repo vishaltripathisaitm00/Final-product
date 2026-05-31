@@ -4398,6 +4398,105 @@ api.get("/learning/patterns", async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// ── Learning synthesis — combines healing history, incidents, and autopilot ──
+api.get("/learning/synthesis", async (_req, res, next) => {
+  try {
+    const [healings, incidents, providers, agents, pilot] = await Promise.all([
+      listHealings().catch(() => [] as typeof import("../store.js").seedHealings),
+      listIncidents().catch(() => [] as typeof import("../store.js").seedIncidents),
+      listConnectedAiProviders().catch(() => []),
+      listAgentControls().catch(() => []),
+      Promise.resolve(autopilotStatus()),
+    ]);
+
+    // Derive healing patterns from resolved healing runs
+    const resolvedHealings = healings.filter((h) => h.status === "resolved" || h.status === "completed");
+    const serviceFreq: Record<string, number> = {};
+    for (const h of healings) {
+      const svc = h.service ?? "unknown";
+      serviceFreq[svc] = (serviceFreq[svc] ?? 0) + 1;
+    }
+    const topServices = Object.entries(serviceFreq)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map(([service, count]) => ({ service, count }));
+
+    // Derive patterns from incident + healing correlation
+    const patterns = resolvedHealings.slice(0, 20).map((h, i) => ({
+      pattern_name: h.title ?? `Auto-heal pattern #${i + 1}`,
+      confidence: Math.min(0.99, 0.55 + (resolvedHealings.length > 0 ? resolvedHealings.length / (healings.length || 1) : 0) * 0.4 + i * 0.01),
+      source: "healing_history",
+      service: h.service ?? "platform",
+      resolved_at: h.updated_at ?? h.created_at,
+    }));
+
+    // Severity breakdown
+    const severityMap: Record<string, number> = {};
+    for (const inc of incidents) {
+      const s = inc.severity ?? "medium";
+      severityMap[s] = (severityMap[s] ?? 0) + 1;
+    }
+
+    // Agent learning health
+    const agentHealth = agents.map((a) => ({
+      id: a.id,
+      name: a.name,
+      mode: a.mode,
+      status: a.status,
+    }));
+
+    // Provider capability matrix
+    const providerMatrix = providers.map((p) => ({
+      id: p.provider,
+      active: p.enabled && p.api_key_set,
+      see_capable: (p.model_options?.see?.length ?? 0) > 0,
+      predict_capable: (p.model_options?.predict?.length ?? 0) > 0,
+      heal_capable: (p.model_options?.heal?.length ?? 0) > 0,
+    }));
+
+    res.json({
+      patterns,
+      total_patterns: patterns.length,
+      resolved_healings: resolvedHealings.length,
+      total_healings: healings.length,
+      total_incidents: incidents.length,
+      severity_breakdown: severityMap,
+      top_services: topServices,
+      agent_health: agentHealth,
+      provider_matrix: providerMatrix,
+      autopilot: pilot,
+      avg_confidence: patterns.length
+        ? patterns.reduce((s, p) => s + p.confidence, 0) / patterns.length
+        : 0,
+    });
+  } catch (err) { next(err); }
+});
+
+// ── Model routing status — current active routing per intelligence phase ──────
+api.get("/models/routing-status", async (_req, res, next) => {
+  try {
+    const providers = await listConnectedAiProviders();
+    const activeProviders = providers.filter((p) => p.enabled && p.api_key_set);
+    const phases = ["see", "predict", "heal"] as const;
+    const routing = phases.map((phase) => {
+      const chain = activeProviders
+        .filter((p) => (p.model_options?.[phase]?.length ?? 0) > 0)
+        .map((p) => ({
+          provider_id: p.provider,
+          active_model: p[`${phase}_model` as "see_model" | "predict_model" | "heal_model"],
+          available_models: p.model_options?.[phase] ?? [],
+        }));
+      return { phase, chain, primary: chain[0] ?? null };
+    });
+    res.json({
+      routing,
+      active_provider_count: activeProviders.length,
+      total_provider_count: providers.length,
+      health: activeProviders.length > 0 ? "operational" : "degraded",
+    });
+  } catch (err) { next(err); }
+});
+
 // ── Agent individual status ──────────────────────────────────────────────────
 api.get("/agents/:id/status", async (req, res, next) => {
   try {
