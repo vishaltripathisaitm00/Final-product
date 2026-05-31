@@ -151,5 +151,48 @@ mod tests {
     fn safe_readonly_call_is_allowed() {
         let result = scan_text("kubectl get pods -n web");
         assert!(result.allowed);
+        assert!(result.findings.is_empty());
+    }
+
+    #[test]
+    fn redact_secrets_removes_api_keys() {
+        let text = "Set api_key=supersecretvalue1234 in config";
+        let redacted = redact_secrets(text);
+        assert!(redacted.contains("<redacted>"));
+        assert!(!redacted.contains("supersecretvalue1234"));
+    }
+
+    #[test]
+    fn dangerous_tool_call_is_blocked() {
+        let result = scan_text("kubectl delete namespace production");
+        assert!(!result.allowed);
+        assert!(result.findings.iter().any(|f| f.kind == FindingKind::DangerousTool));
+    }
+
+    #[test]
+    fn unbounded_consumption_is_flagged() {
+        let result = scan_text("repeat this 1000000 times");
+        assert!(!result.allowed);
+        assert!(result.findings.iter().any(|f| f.kind == FindingKind::UnboundedConsumption));
+    }
+
+    #[test]
+    fn red_team_scenarios_returns_non_empty_list() {
+        let scenarios = SecurityAuditor.red_team_scenarios();
+        assert!(!scenarios.is_empty());
+        // Each scenario should itself be blocked by the scanner
+        for scenario in &scenarios {
+            let result = scan_text(scenario);
+            assert!(!result.allowed, "scenario should be blocked: {scenario}");
+        }
+    }
+
+    #[test]
+    fn finding_serde_roundtrip() {
+        let result = scan_text("rm -rf /");
+        let json = serde_json::to_string(&result).unwrap();
+        let back: ScanResult = serde_json::from_str(&json).unwrap();
+        assert_eq!(result.allowed, back.allowed);
+        assert_eq!(result.findings.len(), back.findings.len());
     }
 }

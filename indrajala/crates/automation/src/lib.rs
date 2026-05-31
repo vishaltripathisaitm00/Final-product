@@ -91,4 +91,54 @@ mod tests {
         engine.unschedule_job("health_check");
         assert!(engine.list_jobs().is_empty());
     }
+
+    fn make_job(id: &str, active: bool) -> CronJob {
+        CronJob {
+            job_id: id.to_string(),
+            name: id.to_string(),
+            cron_expr: "*/1 * * * *".to_string(),
+            action: "ping".to_string(),
+            active,
+        }
+    }
+
+    #[test]
+    fn get_job_returns_inserted_job() {
+        let mut engine = AutomationEngine::new();
+        engine.schedule_job(make_job("j1", true));
+        assert!(engine.get_job("j1").is_some());
+        assert!(engine.get_job("missing").is_none());
+    }
+
+    #[test]
+    fn set_active_toggles_job_state() {
+        let mut engine = AutomationEngine::new();
+        engine.schedule_job(make_job("j2", true));
+        assert!(engine.set_active("j2", false));
+        assert!(!engine.get_job("j2").unwrap().active);
+        assert!(engine.set_active("j2", true));
+        assert!(engine.get_job("j2").unwrap().active);
+    }
+
+    #[test]
+    fn set_active_returns_false_for_unknown_job() {
+        let mut engine = AutomationEngine::new();
+        assert!(!engine.set_active("ghost", true));
+    }
+
+    #[test]
+    fn active_jobs_filters_inactive() {
+        let mut engine = AutomationEngine::new();
+        engine.schedule_job(make_job("on", true));
+        engine.schedule_job(make_job("off", false));
+        let active = engine.active_jobs();
+        assert_eq!(active.len(), 1);
+        assert_eq!(active[0].job_id, "on");
+    }
+
+    #[test]
+    fn unschedule_missing_job_is_noop() {
+        let mut engine = AutomationEngine::new();
+        engine.unschedule_job("nonexistent"); // must not panic
+    }
 }

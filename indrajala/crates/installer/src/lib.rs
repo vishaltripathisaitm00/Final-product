@@ -61,4 +61,41 @@ mod tests {
 
         assert!(engine.verify_and_extract(&invalid_bundle).is_err());
     }
+
+    #[test]
+    fn images_present_with_no_manifests_is_ok() {
+        let engine = InstallerEngine::new();
+        let bundle = AirGapBundle {
+            name: "minimal".to_string(),
+            version: "0.1.0".to_string(),
+            oci_images: vec!["scratch:latest".to_string()],
+            manifests: vec![],
+        };
+        assert!(engine.verify_and_extract(&bundle).is_ok());
+    }
+
+    #[test]
+    fn bundle_is_serde_roundtrippable() {
+        let bundle = AirGapBundle {
+            name: "test-bundle".to_string(),
+            version: "2.0.0".to_string(),
+            oci_images: vec!["img:latest".to_string()],
+            manifests: vec!["deploy.yaml".to_string()],
+        };
+        let json = serde_json::to_string(&bundle).unwrap();
+        let back: AirGapBundle = serde_json::from_str(&json).unwrap();
+        assert_eq!(bundle, back);
+    }
+
+    #[test]
+    fn default_engine_behaves_identically_to_new() {
+        let engine = InstallerEngine::default();
+        let bundle = AirGapBundle {
+            name: "x".to_string(),
+            version: "1.0".to_string(),
+            oci_images: vec!["img".to_string()],
+            manifests: vec![],
+        };
+        assert!(engine.verify_and_extract(&bundle).is_ok());
+    }
 }
