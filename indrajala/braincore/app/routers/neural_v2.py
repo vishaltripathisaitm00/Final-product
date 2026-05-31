@@ -18,7 +18,7 @@ from app.neural_engine_v2 import get_neural_engine, NeuralEngineV2
 
 logger = logging.getLogger("indrajala.router.neural_v2")
 
-router = APIRouter(prefix="/v2/neural", tags=["neural-v2"])
+router = APIRouter(prefix="/api/v1/v2/neural", tags=["neural-v2"])
 
 # ── Lazy singleton — wired up on first request ────────────────────────────────
 _engine: Optional[NeuralEngineV2] = None
