@@ -99,6 +99,18 @@ import { AGENTS } from "../agents.js";
 import { autopilotStatus } from "../autopilot.js";
 import { ensureKubeLinter, kubeLinterStatus } from "../kubeLinter.js";
 import { getStackBundle, listStackBundles } from "../deployStacks.js";
+import {
+  bcHealth, bcReady, bcModelStatus, bcModels,
+  bcChat, bcMemoryStore, bcMemorySearch, bcMemoryGraph,
+  bcKnowledgeList, bcKnowledgeDelete, bcKnowledgeRefresh,
+  bcIngestDocument, bcIngestUrl, bcIngestKcs,
+  bcGraphQuery, bcResearch, bcCrawl, bcEmbed, bcPredict,
+  bcAgenticPlan, bcAnalyzeReport, bcGenerate, bcVerify, bcOptimize,
+  bcTrainingCurate, bcPromptOptimize, bcFinetuneStatus, bcFinetuneTrigger,
+  bcFeedback, bcModelUpdate, bcModelImportOllama, bcPromptCurrent,
+  bcAgentStart, bcAgentRespond, bcAgentSessions, bcAgentSession,
+  braincoreAvailable, bcProxy,
+} from "../braincoreClient.js";
 import { getBillingConfigMasked, setBillingConfig, fetchMonthlySpendStub, billingConfigured } from "../billing.js";
 import { sendMail, emailConfigured, getSmtpConfigMasked, setSmtpConfig } from "../email.js";
 import { gitCommitSpecFolder } from "../gitTool.js";
