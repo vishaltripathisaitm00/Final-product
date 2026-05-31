@@ -1,5 +1,5 @@
 /**
- * BFF route coverage — signals, braincore, providers, settings.
+ * BFF route coverage — health, auth, braincore, ai-engine, observability.
  */
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
@@ -25,87 +25,92 @@ describe("Aether BFF routes", () => {
     await new Promise<void>((res, rej) => server.close((e) => e ? rej(e) : res()));
   });
 
-  // ── Health & meta ──────────────────────────────────────────────────────────
+  // ── Health ────────────────────────────────────────────────────────────────
 
-  it("health endpoint returns version string", async () => {
+  it("health endpoint returns service name", async () => {
     const r = await fetch(`${base}/api/v1/health`, { headers: H });
     const b = await r.json() as Record<string, unknown>;
     assert.equal(r.status, 200);
-    assert.equal(typeof b.version, "string");
+    assert.equal(b.service, "aether-server");
+    assert.equal(b.status, "ok");
   });
 
-  // ── Auth ───────────────────────────────────────────────────────────────────
+  it("health endpoint returns ISO timestamp", async () => {
+    const r = await fetch(`${base}/api/v1/health`, { headers: H });
+    const b = await r.json() as Record<string, unknown>;
+    assert.equal(typeof b.timestamp, "string");
+    assert.ok(!isNaN(Date.parse(b.timestamp as string)), "timestamp must be parseable");
+  });
+
+  // ── Auth ──────────────────────────────────────────────────────────────────
 
   it("auth/me without token returns {authenticated: false}", async () => {
     const r = await fetch(`${base}/api/v1/auth/me`, { headers: H });
     const b = await r.json() as Record<string, unknown>;
     assert.equal(r.status, 200);
     assert.equal(b.authenticated, false);
+    assert.equal(b.user, null);
+    assert.ok(typeof b.capabilities === "object");
   });
 
-  it("auth/login with valid-shape credentials attempts auth", async () => {
+  it("auth/login with valid-shape creds attempts auth (200 or 401)", async () => {
     const r = await fetch(`${base}/api/v1/auth/login`, {
       method: "POST",
       headers: HJ,
-      body: JSON.stringify({ username: "alice", password: "correct-horse-battery-staple" }),
+      body: JSON.stringify({ username: "alice", password: "correct-horse-battery" }),
     });
-    // May be 200 (demo) or 401 (invalid creds) but never a crash
-    assert.ok([200, 401, 403].includes(r.status), `Unexpected status: ${r.status}`);
+    assert.ok([200, 401, 403].includes(r.status), `Unexpected: ${r.status}`);
   });
 
-  it("auth/login rejects missing fields with 400", async () => {
+  it("auth/login rejects empty fields with 400", async () => {
     const r = await fetch(`${base}/api/v1/auth/login`, {
       method: "POST",
       headers: HJ,
-      body: JSON.stringify({}),
+      body: JSON.stringify({ username: "", password: "" }),
     });
     assert.equal(r.status, 400);
+    const b = await r.json() as Record<string, unknown>;
+    assert.equal(b.error, "invalid_request");
   });
 
-  it("auth/logout returns 200", async () => {
-    const r = await fetch(`${base}/api/v1/auth/logout`, {
-      method: "POST",
-      headers: HJ,
-    });
-    assert.ok([200, 204].includes(r.status), `Unexpected status: ${r.status}`);
+  it("auth/logout returns 200 or 204", async () => {
+    const r = await fetch(`${base}/api/v1/auth/logout`, { method: "POST", headers: HJ });
+    assert.ok([200, 204].includes(r.status), `Unexpected: ${r.status}`);
   });
 
-  // ── Signals ───────────────────────────────────────────────────────────────
+  it("auth/sso/config returns enabled flag", async () => {
+    const r = await fetch(`${base}/api/v1/auth/sso/config`, { headers: H });
+    assert.equal(r.status, 200);
+    const b = await r.json() as Record<string, unknown>;
+    assert.ok(typeof b.enabled === "boolean");
+  });
 
-  it("GET /signals returns array (or 401)", async () => {
-    const r = await fetch(`${base}/api/v1/signals`, { headers: H });
+  // ── Observability ─────────────────────────────────────────────────────────
+
+  it("GET /observability/signals returns array or needs auth", async () => {
+    const r = await fetch(`${base}/api/v1/observability/signals`, { headers: H });
+    assert.ok([200, 401, 403].includes(r.status), `Got ${r.status}`);
     if (r.status === 200) {
       const b = await r.json() as unknown;
       assert.ok(Array.isArray(b) || typeof b === "object");
-    } else {
-      assert.ok([401, 403].includes(r.status));
     }
   });
 
-  it("POST /signals/ingest with empty body returns 400", async () => {
-    const r = await fetch(`${base}/api/v2/signals/ingest`, {
-      method: "POST",
-      headers: HJ,
-      body: JSON.stringify({}),
-    });
-    assert.ok([400, 401, 422].includes(r.status), `Got ${r.status}`);
-  });
+  // ── AI engine ─────────────────────────────────────────────────────────────
 
-  // ── Providers ─────────────────────────────────────────────────────────────
-
-  it("GET /providers/configured returns array (may need auth)", async () => {
-    const r = await fetch(`${base}/api/v1/providers/configured`, { headers: H });
-    assert.ok([200, 401, 403].includes(r.status));
+  it("GET /ai-engine/providers returns array", async () => {
+    const r = await fetch(`${base}/api/v1/ai-engine/providers`, { headers: H });
+    assert.ok([200, 401, 403].includes(r.status), `Got ${r.status}`);
     if (r.status === 200) {
       const b = await r.json() as unknown;
       assert.ok(Array.isArray(b));
     }
   });
 
-  // ── Narada / Oracle ───────────────────────────────────────────────────────
+  // ── Braincore chat ────────────────────────────────────────────────────────
 
-  it("POST /narada/chat with empty message returns 400", async () => {
-    const r = await fetch(`${base}/api/v1/narada/chat`, {
+  it("POST /braincore/chat with empty message returns 400", async () => {
+    const r = await fetch(`${base}/api/v1/braincore/chat`, {
       method: "POST",
       headers: HJ,
       body: JSON.stringify({ message: "" }),
@@ -113,34 +118,34 @@ describe("Aether BFF routes", () => {
     assert.ok([400, 401, 422].includes(r.status), `Got ${r.status}`);
   });
 
-  // ── Security audit ────────────────────────────────────────────────────────
+  // ── Error handling ────────────────────────────────────────────────────────
 
-  it("GET /security/status returns object", async () => {
-    const r = await fetch(`${base}/api/v1/security/status`, { headers: H });
-    assert.ok([200, 401, 403].includes(r.status));
-  });
-
-  // ── Unknown path ──────────────────────────────────────────────────────────
-
-  it("unknown API path returns 404 JSON", async () => {
-    const r = await fetch(`${base}/api/v1/completely-unknown-route`, { headers: H });
+  it("unknown path returns 404 with error field", async () => {
+    const r = await fetch(`${base}/api/v1/this-does-not-exist-at-all`, { headers: H });
     const b = await r.json() as Record<string, unknown>;
     assert.equal(r.status, 404);
     assert.equal(b.error, "not_found");
   });
 
-  // ── Content-type negotiation ──────────────────────────────────────────────
+  it("malformed JSON body returns 400", async () => {
+    const r = await fetch(`${base}/api/v1/auth/login`, {
+      method: "POST",
+      headers: HJ,
+      body: "not-valid-json{{{",
+    });
+    assert.ok([400, 415].includes(r.status), `Got ${r.status}`);
+  });
 
-  it("responses have application/json content-type", async () => {
+  // ── Security headers ──────────────────────────────────────────────────────
+
+  it("responses set x-content-type-options: nosniff", async () => {
+    const r = await fetch(`${base}/api/v1/health`, { headers: H });
+    assert.equal(r.headers.get("x-content-type-options"), "nosniff");
+  });
+
+  it("responses set content-type: application/json", async () => {
     const r = await fetch(`${base}/api/v1/health`, { headers: H });
     const ct = r.headers.get("content-type") ?? "";
     assert.ok(ct.includes("application/json"), `CT was: ${ct}`);
-  });
-
-  // ── Security headers ─────────────────────────────────────────────────────
-
-  it("responses include X-Content-Type-Options header", async () => {
-    const r = await fetch(`${base}/api/v1/health`, { headers: H });
-    assert.equal(r.headers.get("x-content-type-options"), "nosniff");
   });
 });
