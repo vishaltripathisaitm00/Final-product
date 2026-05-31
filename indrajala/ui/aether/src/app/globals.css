@@ -1940,3 +1940,153 @@ header.material-chrome {
   --primary-foreground: #0a0a0a;
   --ring:            #FFB81C;
 }
+
+/* ══════════════════════════════════════════════════════════════════
+   SOVEREIGN DESIGN SYSTEM — Spacing Tokens (--sov-space-*)
+   4px base grid — matches Tailwind spacing scale
+   ══════════════════════════════════════════════════════════════════ */
+:root {
+  --sov-space-0:  0px;
+  --sov-space-1:  4px;
+  --sov-space-2:  8px;
+  --sov-space-3:  12px;
+  --sov-space-4:  16px;
+  --sov-space-5:  20px;
+  --sov-space-6:  24px;
+  --sov-space-8:  32px;
+  --sov-space-10: 40px;
+  --sov-space-12: 48px;
+  --sov-space-14: 56px;
+  --sov-space-16: 64px;
+  --sov-space-20: 80px;
+  --sov-space-24: 96px;
+  --sov-space-32: 128px;
+
+  /* ── Z-index depth layers ──────────────────────────────────────── */
+  /* D0 — document content (cards, panels, charts)       0–99   */
+  --sov-z-content:     0;
+  --sov-z-card:        10;
+  --sov-z-sticky:      50;
+  --sov-z-content-top: 99;
+
+  /* D1 — floating + dropdowns                         100–199  */
+  --sov-z-dropdown:    100;
+  --sov-z-popover:     120;
+  --sov-z-float:       150;
+  --sov-z-layer-top:   199;
+
+  /* D2 — overlays + drawers                          200–299  */
+  --sov-z-overlay:     200;
+  --sov-z-drawer:      220;
+  --sov-z-sidebar:     250;
+  --sov-z-overlay-top: 299;
+
+  /* D3 — modals + toasts + critical UI              300–399  */
+  --sov-z-modal:       300;
+  --sov-z-toast:       350;
+  --sov-z-spotlight:   380;
+  --sov-z-max:         399;
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   SOVEREIGN TYPOGRAPHY SCALE
+   Semantic class names over raw font-size utilities
+   ══════════════════════════════════════════════════════════════════ */
+
+/* Hero — marketing-scale headline */
+.text-hero {
+  font-size: clamp(2.5rem, 6vw, 5rem);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+/* Display — large section header */
+.text-display {
+  font-size: clamp(1.75rem, 4vw, 3rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
+
+/* Page heading h1 */
+.text-h1 {
+  font-size: 1.875rem;  /* 30px */
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+/* Section heading h2 */
+.text-h2 {
+  font-size: 1.5rem;    /* 24px */
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+/* Sub-section heading h3 */
+.text-h3 {
+  font-size: 1.25rem;   /* 20px */
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+/* Body copy */
+.text-body {
+  font-size: 1rem;      /* 16px */
+  line-height: 1.6;
+  letter-spacing: 0;
+}
+
+/* Smaller body / descriptions */
+.text-body-sm {
+  font-size: 0.875rem;  /* 14px */
+  line-height: 1.55;
+  letter-spacing: 0;
+}
+
+/* Numeric / tabular data  — uses mono font */
+.text-data {
+  font-size: 0.875rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+/* Large numeric data */
+.text-data-lg {
+  font-size: 2rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+/* Inline code */
+.text-code {
+  font-size: 0.8125rem;
+  font-family: var(--font-mono);
+  background: color-mix(in oklch, var(--muted) 80%, transparent);
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+}
+
+/* Micro label / overline */
+.text-micro {
+  font-size: 0.6875rem; /* 11px */
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+
+/* Caption / helper text */
+.text-caption {
+  font-size: 0.75rem;   /* 12px */
+  color: var(--muted-foreground);
+  line-height: 1.5;
+}
+
