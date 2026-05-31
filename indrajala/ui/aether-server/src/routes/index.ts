@@ -998,6 +998,121 @@ api.get("/system/connectivity", (_req, res) => {
   });
 });
 
+// ── Claw Code Rust Agent Engine Integration ──────────────────────────────────
+// Automatically locates the compiled 'claw' binary, injects stored credentials
+// from the Aether vault, and executes secure agentic tasks.
+api.get("/claw/status", async (_req, res) => {
+  try {
+    const { execFile } = await import("node:child_process");
+    const { promisify } = await import("node:util");
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    
+    const execFileAsync = promisify(execFile);
+    
+    const paths = [
+      path.resolve(process.cwd(), "../../../clau/rust/target/debug/claw"),
+      path.resolve(process.cwd(), "../../../clau/rust/target/release/claw"),
+      path.resolve(process.cwd(), "../../clau/rust/target/debug/claw"),
+      path.resolve(process.cwd(), "clau/rust/target/debug/claw"),
+      "/home/vistripa/Documents/product-development/final-product/clau/rust/target/debug/claw",
+    ];
+    let binPath = "";
+    for (const p of paths) {
+      if (fs.existsSync(p)) {
+        binPath = p;
+        break;
+      }
+    }
+    
+    if (!binPath) {
+      return res.json({
+        active: false,
+        status: "not_built",
+        message: "Claw binary not found. Run 'cargo build --workspace' inside clau/rust first."
+      });
+    }
+
+    const creds = await getStoredProviderCredentials().catch(() => ({ keys: {} })) as any;
+    const childEnv = {
+      ...process.env,
+      ANTHROPIC_API_KEY: creds.keys["anthropic"] || process.env.ANTHROPIC_API_KEY || "",
+      OPENAI_API_KEY: creds.keys["openai"] || process.env.OPENAI_API_KEY || "",
+      GROQ_API_KEY: creds.keys["groq"] || process.env.GROQ_API_KEY || "",
+    };
+
+    const { stdout: versionOut } = await execFileAsync(binPath, ["version"], { env: childEnv }).catch(() => ({ stdout: "unknown" }));
+    const { stdout: statusOut } = await execFileAsync(binPath, ["status"], { env: childEnv }).catch(() => ({ stdout: "unknown status" }));
+    const { stdout: doctorOut } = await execFileAsync(binPath, ["doctor"], { env: childEnv }).catch(() => ({ stdout: "unknown doctor report" }));
+
+    res.json({
+      active: true,
+      status: "ready",
+      version: versionOut.trim(),
+      workspace_status: statusOut.trim(),
+      doctor_diagnostics: doctorOut.trim(),
+    });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+  }
+});
+
+api.post("/claw/prompt", async (req, res) => {
+  try {
+    const { prompt } = req.body;
+    if (!prompt) {
+      return res.status(400).json({ error: "missing prompt" });
+    }
+
+    const { execFile } = await import("node:child_process");
+    const { promisify } = await import("node:util");
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    
+    const execFileAsync = promisify(execFile);
+    
+    const paths = [
+      path.resolve(process.cwd(), "../../../clau/rust/target/debug/claw"),
+      path.resolve(process.cwd(), "../../../clau/rust/target/release/claw"),
+      path.resolve(process.cwd(), "../../clau/rust/target/debug/claw"),
+      path.resolve(process.cwd(), "clau/rust/target/debug/claw"),
+      "/home/vistripa/Documents/product-development/final-product/clau/rust/target/debug/claw",
+    ];
+    let binPath = "";
+    for (const p of paths) {
+      if (fs.existsSync(p)) {
+        binPath = p;
+        break;
+      }
+    }
+    
+    if (!binPath) {
+      return res.status(503).json({ error: "Claw binary not found." });
+    }
+
+    const creds = await getStoredProviderCredentials().catch(() => ({ keys: {} })) as any;
+    const childEnv = {
+      ...process.env,
+      ANTHROPIC_API_KEY: creds.keys["anthropic"] || process.env.ANTHROPIC_API_KEY || "",
+      OPENAI_API_KEY: creds.keys["openai"] || process.env.OPENAI_API_KEY || "",
+      GROQ_API_KEY: creds.keys["groq"] || process.env.GROQ_API_KEY || "",
+    };
+
+    const { stdout, stderr } = await execFileAsync(binPath, ["--output-format", "text", "prompt", prompt], {
+      env: childEnv,
+      timeout: 90_000
+    });
+
+    res.json({
+      stdout: stdout.trim(),
+      stderr: stderr.trim(),
+      success: true
+    });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+  }
+});
+
 // ── BrainCore Python (port 8000) — fully typed proxy routes ──────────────────
 // Every route calls the actual Python FastAPI process. When BrainCore is
 // offline the functions return null and callers return a graceful fallback.
