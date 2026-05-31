@@ -3849,19 +3849,19 @@ Do NOT mention technical details, URLs, or the service used.`;
         if (recalled.length > 0) {
           parts.push(
             "[NEURAL MEMORY — past context]\n" +
-            recalled.map((r, i) => `[M${i + 1}] (conf=${r.confidence.toFixed(2)}) ${r.text}`).join("\n"),
+            recalled.map((r, i) => `[M${i + 1}] (score=${r.score.toFixed(2)}) ${r.content}`).join("\n"),
           );
         }
         if (reflexions.length > 0) {
           parts.push(
             "[REFLEXION — prior lessons]\n" +
-            reflexions.map((r) => `• ${r.reflection}`).join("\n"),
+            reflexions.map((r) => `• ${r}`).join("\n"),
           );
         }
-        if (reasonHint.steps.length > 0) {
+        if (reasonHint.children.length > 0) {
           parts.push(
-            `[ADAPTIVE REASONING — strategy: ${reasonHint.structure}]\n` +
-            reasonHint.steps.slice(0, 3).join(" → "),
+            `[ADAPTIVE REASONING — ${reasonHint.thought}]\n` +
+            reasonHint.children.slice(0, 3).map((c) => c.thought).join(" → "),
           );
         }
         return parts.length > 0 ? parts.join("\n\n") : null;
@@ -4371,11 +4371,10 @@ After </think>, give your response directly. Do not mention the thinking block o
         // Write the full AI response into neural memory (MemCube plaintext tier)
         if (fullResponseText.length > 30) {
           getNeuralMemory().write({
-            text: `Q: ${rawPrompt.slice(0, 400)}\nA: ${fullResponseText.slice(0, 1200)}`,
+            content: `Q: ${rawPrompt.slice(0, 400)}\nA: ${fullResponseText.slice(0, 1200)}`,
             tier: "plaintext",
-            sessionId: incomingSessionId ?? crypto.randomUUID(),
             importance: _quantumAnomalyClass === "critical" ? 1.8 : 1.0,
-            metadata: { provider, prompt_tokens: rawPrompt.length },
+            metadata: { provider, prompt_tokens: rawPrompt.length, sessionId: incomingSessionId ?? crypto.randomUUID() },
           }).catch(() => { /* non-critical — never block the response */ });
         }
 
