@@ -1066,8 +1066,14 @@ export default function NaradaPage() {
     (c) => !slashFilter || c.cmd.slice(1).startsWith(slashFilter) || c.label.toLowerCase().startsWith(slashFilter)
   );
 
+  // Derive the narada mode from the active right panel for tri-accent CSS
+  const naradaMode = rightPanel !== "none" ? rightPanel : undefined;
+
   return (
-    <div className="flex flex-col h-[calc(100dvh-64px)]">
+    <div
+      className="flex flex-col h-[calc(100dvh-64px)]"
+      data-narada-mode={naradaMode}
+    >
       {/* Top bar — minimal chrome */}
       <div className="flex items-center gap-1.5 px-3 py-2 border-b bg-background/90 backdrop-blur-sm shrink-0 h-12">
         {/* Sidebar toggle */}

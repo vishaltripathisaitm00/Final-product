@@ -1897,3 +1897,46 @@ header.material-chrome {
   top: 0;
   z-index: 30;
 }
+
+/* ══════════════════════════════════════════════════════════════════
+   TRI-ACCENT SYSTEM — P1.10
+   data-narada-mode attribute on the Narada page root shifts --primary
+   and --ring to the mode-specific accent. Only affects descendants,
+   so the global sidebar/header stays with the default palette.
+   ══════════════════════════════════════════════════════════════════ */
+
+/* INVESTIGATE mode — terracotta (warm cognition) */
+[data-narada-mode="investigate"] {
+  --primary:         #C8553D;
+  --primary-foreground: #ffffff;
+  --ring:            #C8553D;
+}
+.dark [data-narada-mode="investigate"] {
+  --primary:         #FF6B4A;
+  --primary-foreground: #0a0a0a;
+  --ring:            #FF6B4A;
+}
+
+/* OBSERVE mode — cyan (clear signal, surveillance) */
+[data-narada-mode="observe"] {
+  --primary:         #0099CC;
+  --primary-foreground: #ffffff;
+  --ring:            #0099CC;
+}
+.dark [data-narada-mode="observe"] {
+  --primary:         #00D4FF;
+  --primary-foreground: #0a0a0a;
+  --ring:            #00D4FF;
+}
+
+/* HEAL mode — amber (warmth, recovery) */
+[data-narada-mode="heal"] {
+  --primary:         #D97706;
+  --primary-foreground: #ffffff;
+  --ring:            #D97706;
+}
+.dark [data-narada-mode="heal"] {
+  --primary:         #FFB81C;
+  --primary-foreground: #0a0a0a;
+  --ring:            #FFB81C;
+}
