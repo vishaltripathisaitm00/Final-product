@@ -84,7 +84,7 @@ function severityToNodeStatus(sev: string): "ok" | "warn" | "critical" | "unknow
 
 async function fetchAndUpdate() {
   const tok = getToken();
-  const headers = tok ? { Authorization: `Bearer ${tok}` } : {};
+  const headers: Record<string, string> = tok ? { Authorization: `Bearer ${tok}` } : {};
 
   try {
     const [healthRes, cardsRes] = await Promise.allSettled([

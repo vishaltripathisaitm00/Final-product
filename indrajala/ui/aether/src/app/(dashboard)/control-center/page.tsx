@@ -42,6 +42,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import { useAgents, useCards, useModels, api } from "@/lib/api";
+import { useSystemHealth } from "@/stores/systemHealth";
 import { OrchestratorFeed } from "@/components/aether/orchestrator-feed";
 import { NeuralLattice3D, type LatticeNode, type LatticeEdge } from "@/components/aether/neural-lattice-3d";
 import type { ConnectedAiProviderStatus } from "@/lib/api/schemas";
@@ -647,6 +648,7 @@ function QuantumSentinelPanel({
   const [qState, setQState] = React.useState<QuantumState | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [lastUpdated, setLastUpdated] = React.useState<Date | null>(null);
+  const sysHealth = useSystemHealth();
 
   const fetchQuantumState = React.useCallback(async () => {
     setLoading(true);
@@ -695,13 +697,14 @@ function QuantumSentinelPanel({
       };
     });
 
+    const platformNodeStatus = sysHealth.status === "ok" ? "ok" : sysHealth.status === "warn" ? "warn" : sysHealth.status === "critical" ? "critical" : "unknown";
     const coreNodes: LatticeNode[] = [
-      { id: "core-bff",     label: "BFF",   status: "ok", amplitude: 0.9, group: 2 },
-      { id: "core-prom",    label: "Prom",  status: "ok", amplitude: 0.7, group: 2 },
-      { id: "core-quantum", label: "QCE",   status: "ok", amplitude: 1.0, group: 2 },
+      { id: "core-bff",     label: "BFF",      status: platformNodeStatus, amplitude: sysHealth.criticalCount > 0 ? 0.95 : 0.9, group: 2 },
+      { id: "core-prom",    label: "Prom",     status: "ok",               amplitude: 0.7, group: 2 },
+      { id: "core-quantum", label: "QCE",      status: "ok",               amplitude: 1.0, group: 2 },
     ];
     return [...coreNodes, ...agentNodes, ...incidentNodes];
-  }, [agents, cards, qState]);
+  }, [agents, cards, qState, sysHealth]);
 
   const latticeEdges = React.useMemo<LatticeEdge[]>(() => {
     const edges: LatticeEdge[] = [];

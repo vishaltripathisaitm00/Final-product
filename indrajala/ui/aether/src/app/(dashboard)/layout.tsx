@@ -23,7 +23,9 @@ export default function DashboardLayout({
       router.replace("/sign-in");
     } else {
       setReady(true);
+      startHealthPolling(30_000);
     }
+    return () => stopHealthPolling();
   }, [router]);
 
   if (!ready) {
