@@ -174,6 +174,13 @@ export const useModelEndpoints = () =>
     ...RT.slow,
   });
 
+export const useRoutingStatus = () =>
+  useQuery({
+    queryKey: ["models", "routing-status"],
+    queryFn: api.getRoutingStatus,
+    ...RT.normal,
+  });
+
 export const useSetModelRoute = () => {
   const qc = useQueryClient();
   return useMutation({

@@ -219,6 +219,29 @@ export const SetModelRouteRequest = z.object({
   primary_model_id: z.string(),
 });
 
+// ── Model Routing Status ───────────────────────────────────────
+export const RoutingChainEntry = z.object({
+  provider_id: z.string(),
+  active_model: z.string().nullable().optional(),
+  available_models: z.array(z.string()),
+});
+export type RoutingChainEntry = z.infer<typeof RoutingChainEntry>;
+
+export const PhaseRouting = z.object({
+  phase: z.enum(["see", "predict", "heal"]),
+  chain: z.array(RoutingChainEntry),
+  primary: RoutingChainEntry.nullable(),
+});
+export type PhaseRouting = z.infer<typeof PhaseRouting>;
+
+export const RoutingStatusResponse = z.object({
+  routing: z.array(PhaseRouting),
+  active_provider_count: z.number(),
+  total_provider_count: z.number(),
+  health: z.string(),
+});
+export type RoutingStatusResponse = z.infer<typeof RoutingStatusResponse>;
+
 // ── Knowledge ─────────────────────────────────────────────────
 export const KnowledgeSourceType = z.enum(["git", "url", "manual", "confluence", "notion"]);
 export type KnowledgeSourceType = z.infer<typeof KnowledgeSourceType>;

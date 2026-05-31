@@ -223,6 +223,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  getRoutingStatus: () => request("/models/routing-status", S.RoutingStatusResponse),
 
   /* ── Knowledge ────────────────────────────────────────── */
   addKnowledgeSource: (payload: z.infer<typeof S.AddKnowledgeSourceRequest>) =>
