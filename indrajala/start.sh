@@ -567,15 +567,28 @@ start_braincore() {
   fi
 
   step "Starting BrainCore on http://127.0.0.1:$BRAINCORE_PORT…"
-  env MODEL_DOWNLOAD_ENABLED=false \
-    ./.venv/bin/python3 -m uvicorn braincore.app.main:app --host 127.0.0.1 --port "$BRAINCORE_PORT" > "$BRAINCORE_LOG" 2>&1 &
+  # PYTHONPATH=braincore makes `app.main` importable from the repo root.
+  # app.main:app (not braincore.app.main:app) matches the Dockerfile CMD and
+  # avoids "No module named 'app'" when main.py does `from app.routers import`.
+  # MODEL_PATH is set explicitly so braincore finds the already-downloaded model
+  # regardless of CWD, and MODEL_DOWNLOAD_ENABLED=false skips download at startup.
+  PYTHONPATH="$REPO_ROOT/braincore" \
+  MODEL_DOWNLOAD_ENABLED=false \
+  MODEL_PATH="$REPO_ROOT/.braincore/models/gemma-2-2b-it-Q4_K_M.gguf" \
+  CHROMA_PATH="$REPO_ROOT/.braincore/chromadb" \
+    ./.venv/bin/python3 -m uvicorn app.main:app \
+      --host 127.0.0.1 --port "$BRAINCORE_PORT" \
+      --log-level warning \
+    > "$BRAINCORE_LOG" 2>&1 &
   BRAINCORE_PID=$!
   record_pid "$BRAINCORE_PID"
 
   local ready=0
-  # BrainCore loads an LLM at startup — allow up to 90s for first-load.
-  for _ in $(seq 1 90); do
-    if curl -sf --max-time 2 "http://127.0.0.1:$BRAINCORE_PORT/api/v1/model/status" >/dev/null 2>&1; then
+  # BrainCore runs LLM + ChromaDB init at startup — allow 120s.
+  # Poll /api/v1/health (available as soon as FastAPI binds) rather than
+  # /api/v1/model/status (only available after LLM load completes).
+  for _ in $(seq 1 120); do
+    if curl -sf --max-time 2 "http://127.0.0.1:$BRAINCORE_PORT/api/v1/health" >/dev/null 2>&1; then
       ready=1; break
     fi
     if ! kill -0 "$BRAINCORE_PID" 2>/dev/null; then break; fi
