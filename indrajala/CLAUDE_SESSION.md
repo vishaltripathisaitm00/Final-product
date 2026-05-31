@@ -111,9 +111,7 @@
 
 ### ⏳ PENDING (not yet implemented)
 
-| # | Task | Details |
-|---|---|---|
-| 1 | **GraphRAG SurrealDB persistence** | `crates/knowledge-graph` has in-memory bitemporal store but no DB persistence. |
+*None — all items complete as of 2026-05-31.*
 
 ---
 
