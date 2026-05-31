@@ -408,10 +408,208 @@ export class NeuralMemoryStore {
     const now    = Date.now();
     const active = this.facts.filter(f => f.tStart <= now && (f.tEnd === null || f.tEnd > now)).length;
     return {
-      memcube:    { total: this.cubes.length, byTier },
-      tkg:        { total: this.facts.length, active },
-      reflexion:  { total: this.reflexion.length },
+      memcube:     { total: this.cubes.length, byTier },
+      tkg:         { total: this.facts.length, active },
+      reflexion:   { total: this.reflexion.length },
+      titans_ltm:  { entries: this._titansEpisodes.length },
+      moe:         { totalRouted: this._moeHistory.length },
+      affect:      this._getAffectStats(),
     };
+  }
+
+  // ── Titans LTM — test-time neural memory (TypeScript port) ────────────────
+  // Lightweight port: keyword overlap scoring rather than actual gradient updates.
+  // The Python engine handles the full neural version; this covers the BFF tier.
+
+  private _titansEpisodes: Array<{ text: string; keywords: string[]; surprise: number; ts: number }> = [];
+
+  titansMemorise(text: string): number {
+    const kw = this._tokenize(text).slice(0, 20);
+    const surprise = this._titansSuprise(text);
+    if (surprise > 0.05 && this._titansEpisodes.length < 2000) {
+      this._titansEpisodes.push({ text: text.slice(0, 400), keywords: kw, surprise, ts: Date.now() });
+      if (this._titansEpisodes.length > 2000) this._titansEpisodes.shift();
+    }
+    return surprise;
+  }
+
+  titansRetrieve(query: string, topK = 5): Array<{ text: string; score: number }> {
+    const q = new Set(this._tokenize(query));
+    if (q.size === 0) return [];
+    return this._titansEpisodes
+      .map(ep => {
+        const overlap = ep.keywords.filter(k => q.has(k)).length / Math.max(q.size, 1);
+        return { text: ep.text, score: overlap * (0.7 + 0.3 * Math.min(ep.surprise, 1)) };
+      })
+      .filter(r => r.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, topK);
+  }
+
+  private _titansSuprise(text: string): number {
+    const kw = new Set(this._tokenize(text));
+    if (kw.size === 0) return 0;
+    // How many words are novel (not seen in recent episodes)?
+    const recent = this._titansEpisodes.slice(-20);
+    const seen = new Set(recent.flatMap(e => e.keywords));
+    const novelty = [...kw].filter(w => !seen.has(w)).length / kw.size;
+    return Math.round(novelty * 1000) / 1000;
+  }
+
+  private _tokenize(text: string): string[] {
+    return (text.toLowerCase().match(/[a-z]{3,}/g) ?? [])
+      .filter(w => !["the","and","for","are","but","not","you","all","can","her","was","one","our","out","day","get","has","him","his","how","man","new","now","old","see","two","way","who","boy","did","its","let","put","say","she","too","use"].includes(w));
+  }
+
+  // ── MoE Router — TypeScript lightweight expert selector ──────────────────
+
+  private _moeHistory: Array<{ query: string; experts: string[]; ts: number }> = [];
+
+  private readonly _MOE_EXPERTS: Record<string, string[]> = {
+    math_expert:     ["calculate","compute","equation","formula","math","solve","probability"],
+    code_expert:     ["code","function","class","bug","error","debug","api","typescript","python"],
+    logic_expert:    ["why","because","therefore","implies","prove","logic","deduce","analyse"],
+    factual_expert:  ["what","who","when","where","history","define","explain","research"],
+    creative_expert: ["write","story","creative","poem","imagine","design","generate"],
+    infra_expert:    ["kubernetes","k8s","pod","deploy","helm","docker","service","cluster","terraform"],
+    security_expert: ["security","vulnerability","cve","exploit","attack","breach","rbac","compliance"],
+    planning_expert: ["plan","strategy","steps","roadmap","schedule","phase","architecture"],
+  };
+
+  routeQuery(query: string): { experts: string[]; weights: number[]; modules: string[] } {
+    const tokens = new Set(this._tokenize(query));
+    const scores: Array<{ name: string; score: number }> = [];
+
+    for (const [name, kws] of Object.entries(this._MOE_EXPERTS)) {
+      const hits = kws.filter(kw => tokens.has(kw) || query.toLowerCase().includes(kw)).length;
+      scores.push({ name, score: hits / kws.length });
+    }
+
+    scores.sort((a, b) => b.score - a.score);
+    const top2 = scores.slice(0, 2).filter(s => s.score > 0);
+    if (top2.length === 0) top2.push({ name: "factual_expert", score: 0.1 });
+
+    const total = top2.reduce((s, x) => s + x.score, 0) || 1;
+    const experts = top2.map(e => e.name);
+    const weights = top2.map(e => Math.round(e.score / total * 1000) / 1000);
+
+    // Module recommendations
+    const MODULE_MAP: Record<string, string[]> = {
+      math_expert:     ["matrix_of_thought", "direct"],
+      code_expert:     ["symbolic_solver", "direct"],
+      logic_expert:    ["agot", "matrix_of_thought"],
+      factual_expert:  ["self_rag", "hipporag"],
+      creative_expert: ["self_play", "direct"],
+      infra_expert:    ["symbolic_solver", "self_rag", "dreamer"],
+      security_expert: ["symbolic_solver", "self_rag"],
+      planning_expert: ["lats", "matrix_of_thought"],
+    };
+    const modules = [...new Set(experts.flatMap(e => MODULE_MAP[e] ?? ["direct"]))];
+
+    this._moeHistory.push({ query: query.slice(0, 80), experts, ts: Date.now() });
+    if (this._moeHistory.length > 500) this._moeHistory.shift();
+
+    return { experts, weights, modules };
+  }
+
+  // ── Affect Engine — emotion detection ─────────────────────────────────────
+
+  private _affectHistory: Array<{ valence: number; arousal: number; label: string; ts: number }> = [];
+
+  private readonly _AFFECT_LEXICON: Record<string, [number, number]> = {
+    amazing: [0.9, 0.8], error: [-0.5, 0.6], crash: [-0.7, 0.8], fail: [-0.6, 0.5],
+    urgent: [0.0, 0.9], critical: [-0.3, 0.9], excited: [0.8, 0.9], great: [0.7, 0.5],
+    broken: [-0.6, 0.6], angry: [-0.7, 0.8], frustrated: [-0.6, 0.7], panic: [-0.5, 0.9],
+    disaster: [-0.8, 0.9], emergency: [-0.3, 0.9], outage: [-0.7, 0.8], incident: [-0.5, 0.7],
+    alert: [-0.2, 0.8], warning: [-0.3, 0.7], good: [0.6, 0.0], perfect: [0.9, 0.4],
+    excellent: [0.8, 0.6], calm: [0.5, -0.7], stable: [0.4, -0.6], sad: [-0.7, -0.5],
+    tired: [-0.3, -0.7], slow: [-0.2, -0.5], attack: [-0.7, 0.8], breach: [-0.7, 0.8],
+    exploit: [-0.6, 0.7], vulnerability: [-0.5, 0.6], help: [0.1, 0.3], success: [0.8, 0.5],
+  };
+
+  detectAffect(text: string): { valence: number; arousal: number; label: string; intensity: number } {
+    const tokens = (text.toLowerCase().match(/[a-z]+/g) ?? []);
+    let vSum = 0, aSum = 0, hits = 0;
+    let negate = false;
+
+    for (const tok of tokens) {
+      if (["not","never","no","cannot","cant"].includes(tok)) { negate = true; continue; }
+      const entry = this._AFFECT_LEXICON[tok];
+      if (entry) {
+        let [v, a] = entry;
+        if (negate) { v = -v * 0.6; negate = false; }
+        vSum += v; aSum += a; hits++;
+      }
+    }
+
+    const v = hits > 0 ? Math.max(-1, Math.min(1, vSum / hits)) : 0;
+    const a = hits > 0 ? Math.max(-1, Math.min(1, aSum / hits)) : 0;
+    const intensity = Math.min(1, Math.sqrt(v * v + a * a));
+
+    const label = v >= 0.3 && a >= 0.3 ? "enthusiastic"
+      : v >= 0.3 ? "positive"
+      : v < -0.3 && a >= 0.4 ? "frustrated"
+      : v < -0.3 && a >= 0 ? "concerned"
+      : v < -0.3 ? "negative"
+      : a >= 0.5 ? "tense"
+      : "neutral";
+
+    this._affectHistory.push({ valence: Math.round(v*1000)/1000, arousal: Math.round(a*1000)/1000, label, ts: Date.now() });
+    if (this._affectHistory.length > 100) this._affectHistory.shift();
+
+    return { valence: Math.round(v*1000)/1000, arousal: Math.round(a*1000)/1000, label, intensity: Math.round(intensity*1000)/1000 };
+  }
+
+  adaptTone(response: string, label: string, intensity: number): string {
+    if (intensity < 0.2) return response;
+    const prefixes: Record<string, string> = {
+      frustrated: "I understand this is challenging. ",
+      concerned:  "Let me help clarify this. ",
+      tense:      "Let me address this quickly. ",
+      enthusiastic: "Great to see your enthusiasm! ",
+      negative:   "I hear you. ",
+    };
+    return (prefixes[label] ?? "") + response;
+  }
+
+  private _getAffectStats(): Record<string, unknown> {
+    if (this._affectHistory.length === 0) return { observations: 0 };
+    const recent = this._affectHistory.slice(-5);
+    const labels: Record<string, number> = {};
+    for (const h of this._affectHistory) labels[h.label] = (labels[h.label] ?? 0) + 1;
+    const dominant = Object.entries(labels).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "neutral";
+    const latest = this._affectHistory[this._affectHistory.length - 1]!;
+    return { observations: this._affectHistory.length, dominant, latest };
+  }
+
+  // ── Self-RAG relevance grading ─────────────────────────────────────────────
+
+  gradeRelevance(query: string, passages: Array<{ text: string; id: string }>): Array<{ id: string; isrel: "yes" | "no"; score: number }> {
+    const qTokens = new Set(this._tokenize(query));
+    return passages.map(p => {
+      const pTokens = new Set(this._tokenize(p.text));
+      const overlap = [...qTokens].filter(t => pTokens.has(t)).length / Math.max(qTokens.size, 1);
+      return { id: p.id, isrel: overlap >= 0.25 ? "yes" as const : "no" as const, score: Math.round(overlap * 1000) / 1000 };
+    });
+  }
+
+  // ── Matrix of Thought (TypeScript lightweight) ────────────────────────────
+
+  matrixOfThought(problem: string): { subQuestions: string[]; scores: number[]; bestAngle: string } {
+    const templates = [
+      `What is the core concept needed to address: '${problem.slice(0, 60)}'?`,
+      `What evidence supports or refutes: '${problem.slice(0, 60)}'?`,
+      `What are the main steps or components of: '${problem.slice(0, 60)}'?`,
+      `What risks or edge cases apply to: '${problem.slice(0, 60)}'?`,
+    ];
+    // Heuristic scoring: which sub-question contains the most query keywords
+    const qTokens = new Set(this._tokenize(problem));
+    const scores = templates.map(t => {
+      const tTokens = new Set(this._tokenize(t));
+      return [...qTokens].filter(w => tTokens.has(w)).length / Math.max(qTokens.size, 1);
+    });
+    const bestIdx = scores.indexOf(Math.max(...scores));
+    return { subQuestions: templates, scores, bestAngle: templates[bestIdx] ?? templates[0]! };
   }
 }
 
