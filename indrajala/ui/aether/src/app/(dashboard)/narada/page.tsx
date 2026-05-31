@@ -1440,7 +1440,15 @@ export default function NaradaPage() {
               </div>
             ) : (
               <div className="px-4 py-6 max-w-3xl mx-auto w-full">
-                <div className="space-y-6">
+                {/* aria-live: screen readers announce new assistant messages as they arrive */}
+                <div
+                  className="space-y-6"
+                  role="log"
+                  aria-live="polite"
+                  aria-label="Nārada conversation"
+                  aria-atomic="false"
+                  aria-relevant="additions"
+                >
                   {active.messages.map((m, i) => {
                     const isLastAssistant =
                       m.role === "assistant" &&
