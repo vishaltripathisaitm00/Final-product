@@ -37,22 +37,31 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
-from .memory.hipporag import HippoRAG2, build_hipporag
-from .memory.raptor   import RaptorTree
-from .memory.memcube  import MemCubeStore, MemType
+from .memory.hipporag    import HippoRAG2, build_hipporag
+from .memory.raptor      import RaptorTree
+from .memory.memcube     import MemCubeStore, MemType
 from .memory.temporal_kg import TemporalKnowledgeGraph
+from .memory.titans      import NeuralLTM
+from .memory.self_rag    import SelfRAG, RetrievedPassage
 
-from .reasoning.agot     import AdaptiveGoT, ThoughtGraph
-from .reasoning.lats     import LATSPlanner, LATSResult
-from .reasoning.reflexion import ReflexionAgent, ReflexionMemory, Trajectory
+from .reasoning.agot          import AdaptiveGoT, ThoughtGraph
+from .reasoning.lats          import LATSPlanner, LATSResult
+from .reasoning.reflexion     import ReflexionAgent, ReflexionMemory, Trajectory
+from .reasoning.matrix_of_thought import MatrixOfThought
+from .reasoning.self_play     import SelfPlayDebate
+from .reasoning.symbolic_solver import SymAgent
+from .reasoning.moe_router    import MoERouter
 
 from .metacog.critic   import CritiCal, CalibrationStore
 from .metacog.governor import MetacognitiveGovernor
+from .metacog.affect   import AffectEngine
 
 from .learning.ewc        import EWC
 from .learning.progressive import ProgressiveNetwork
+from .learning.swarm       import SwarmOptimizer
 
 from .retrieval.cosine_bank import TiledCosineBank
+from .worldmodel.dreamer    import DreamerWorldModel
 
 logger = logging.getLogger("indrajala.neural_engine_v2")
 
@@ -99,6 +108,22 @@ class NeuralEngineConfig:
     # Whether to run CritiCal on every response
     enable_critic:        bool  = True
 
+    # New module flags
+    enable_titans:        bool  = True
+    enable_moe_router:    bool  = True
+    enable_self_play:     bool  = True
+    enable_matrix_of_thought: bool = True
+    enable_symbolic_solver: bool = True
+    enable_swarm:         bool  = False  # expensive — off by default
+    enable_dreamer:       bool  = True
+    enable_affect:        bool  = True
+    self_play_rounds:     int   = 1
+    mot_rows:             int   = 3
+    swarm_particles:      int   = 6
+    swarm_iterations:     int   = 3
+    dreamer_horizon:      int   = 4
+    dreamer_rollouts:     int   = 6
+
 
 # ── Unified result type ────────────────────────────────────────────────────────
 
@@ -116,6 +141,13 @@ class NeuralResponse:
     meta_log:         List[str]
     latency_ms:       float
     regenerated:      bool
+    # v3 extended fields
+    sources:          List[str] = field(default_factory=list)
+    strategy:         str       = "auto"
+    reflection:       str       = ""
+    moe_experts:      List[str] = field(default_factory=list)
+    affect_label:     str       = "neutral"
+    dreamer_plan:     str       = ""
 
 
 # ── NeuralEngineV2 ────────────────────────────────────────────────────────────
@@ -185,7 +217,39 @@ class NeuralEngineV2:
         if not self.prog_net.list_domains():
             self.prog_net.add_column("infrastructure_ops")
 
-        logger.info("NeuralEngineV2 initialised | data_dir=%s | llm=%s",
+        # ── New v3 modules ───────────────────────────────────────────────
+        # Titans neural long-term memory (test-time meta-learning)
+        self.titans = NeuralLTM(persist_path=f"{dd}/titans_ltm.json")
+
+        # Self-RAG / Corrective RAG (adaptive retrieval quality grading)
+        self.self_rag = SelfRAG(llm=llm)
+
+        # Matrix of Thought (2D reasoning grid)
+        self.mot = MatrixOfThought(llm=llm, n_rows=self._cfg.mot_rows)
+
+        # Self-Play Adversarial Debate
+        self.self_play = SelfPlayDebate(llm=llm, n_rounds=self._cfg.self_play_rounds)
+
+        # SymAgent — neurosymbolic BFS/A* over TKG
+        self.sym_agent = SymAgent(tkg=self.tkg, llm=llm)
+
+        # MoE Router — expert-based module selection
+        self.moe_router = MoERouter()
+
+        # Affect Engine — emotion-aware responses
+        self.affect_engine = AffectEngine()
+
+        # Swarm Intelligence — PSO answer optimizer
+        self.swarm = SwarmOptimizer(
+            llm=llm,
+            n_particles=self._cfg.swarm_particles,
+            n_iterations=self._cfg.swarm_iterations,
+        )
+
+        # DreamerV3 World Model — imagined planning
+        self.dreamer = DreamerWorldModel(persist_path=f"{dd}/dreamer.json")
+
+        logger.info("NeuralEngineV2 v3 initialised | data_dir=%s | llm=%s | modules=all",
                     dd, "yes" if llm else "heuristic")
 
     # ── Public API ────────────────────────────────────────────────────────────
