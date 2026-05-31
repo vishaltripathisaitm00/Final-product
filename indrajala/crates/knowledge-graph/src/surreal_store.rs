@@ -75,17 +75,17 @@ impl SurrealGraphStore {
 
     /// Persist a single [`EntityNode`].
     pub async fn save_node(&self, node: &EntityNode) -> Result<()> {
-        self.inner.put(TABLE_NODES, &node.uuid, node).await
+        self.inner.put(TABLE_NODES, &node.uuid, node.clone()).await
     }
 
     /// Persist a single [`FactEdge`].
     pub async fn save_edge(&self, edge: &FactEdge) -> Result<()> {
-        self.inner.put(TABLE_EDGES, &edge.uuid, edge).await
+        self.inner.put(TABLE_EDGES, &edge.uuid, edge.clone()).await
     }
 
     /// Persist a single [`Episode`].
     pub async fn save_episode(&self, episode: &Episode) -> Result<()> {
-        self.inner.put(TABLE_EPISODES, &episode.uuid, episode).await
+        self.inner.put(TABLE_EPISODES, &episode.uuid, episode.clone()).await
     }
 
     /// Flush every node, edge, and episode from `graph` to the store.
