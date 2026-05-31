@@ -1267,6 +1267,13 @@ _raise_inotify
 ulimit -n 65536 2>/dev/null || true
 
 # ─── 2. AETHER BFF ─────────────────────────────────────────────────────
+# Ensure aether-server local node_modules are installed.
+if [ ! -f "$UI_DIR/aether-server/node_modules/express/package.json" ]; then
+  step "Installing AETHER BFF dependencies (local)…"
+  ( cd "$UI_DIR/aether-server" && npm install --no-workspaces --no-audit --no-fund ) \
+    >"$LOG_DIR/npm-bff-install.log" 2>&1 \
+    || warn "BFF npm install had warnings — see $LOG_DIR/npm-bff-install.log"
+fi
 step "Starting AETHER BFF on http://127.0.0.1:$BFF_PORT…"
 # Derive a stable encryption key from the master passphrase so API keys are
 # always decryptable on restart as long as the passphrase doesn't change.
@@ -1321,14 +1328,26 @@ else
 fi
 
 # ─── 3. AETHER UI (Next.js 15) ─────────────────────────────────────────
+# Ensure aether's local node_modules are installed — workspace hoisting is
+# unreliable; local install guarantees styled-jsx and all Next.js deps exist.
+if [ ! -f "$UI_DIR/aether/node_modules/next/package.json" ] || \
+   [ ! -d "$UI_DIR/aether/node_modules/styled-jsx" ]; then
+  step "Installing AETHER UI dependencies (local)…"
+  ( cd "$UI_DIR/aether" && npm install --no-workspaces --no-audit --no-fund ) \
+    >"$LOG_DIR/npm-aether-install.log" 2>&1 \
+    || warn "AETHER UI npm install had warnings — see $LOG_DIR/npm-aether-install.log"
+fi
 step "Starting AETHER UI on http://localhost:$UI_PORT…"
 (
   cd "$UI_DIR/aether"
   ulimit -n 65536 2>/dev/null || true
+  # Use local next binary — avoids relying on broken workspace root hoisting.
+  _NEXT_BIN="$UI_DIR/aether/node_modules/.bin/next"
+  [ -f "$_NEXT_BIN" ] || _NEXT_BIN="$UI_DIR/node_modules/.bin/next"
   NEXT_PUBLIC_API_BASE_URL="http://127.0.0.1:$BFF_PORT/api/v1" \
   NEXT_PUBLIC_BFF_URL="http://127.0.0.1:$BFF_PORT" \
   NEXT_PUBLIC_GRAFANA_URL="http://127.0.0.1:$GRAFANA_PORT" \
-  npm run dev -- --turbopack --hostname 0.0.0.0 --port "$UI_PORT"
+  "$_NEXT_BIN" dev --turbopack --hostname 0.0.0.0 --port "$UI_PORT"
 ) > "$UI_LOG" 2>&1 &
 UI_PID=$!
 record_pid "$UI_PID"
