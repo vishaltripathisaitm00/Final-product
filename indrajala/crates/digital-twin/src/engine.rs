@@ -439,3 +439,81 @@ impl SimulationEngine {
         logs.join("\n")
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{NodeModel, PodModel};
+
+    fn make_node(id: &str, cpu: f64, mem_gb: u64) -> NodeModel {
+        NodeModel::new(
+            id.to_string(),
+            format!("{id}-name"),
+            cpu,
+            mem_gb * 1024 * 1024 * 1024,
+            "zone-a".to_string(),
+        )
+    }
+
+    fn make_pod(id: &str, cpu: f64, mem_gb: u64) -> PodModel {
+        PodModel::new(
+            id.to_string(),
+            format!("{id}-name"),
+            "default".to_string(),
+            cpu,
+            mem_gb * 1024 * 1024 * 1024,
+        )
+    }
+
+    #[test]
+    fn schedule_pod_on_node_with_capacity() {
+        let node = make_node("n1", 8.0, 16);
+        let pod = make_pod("p1", 2.0, 4);
+        let mut engine = SimulationEngine::new(vec![node], vec![]);
+        let mut msgs = vec![];
+        let result = engine.schedule_pod_advanced(&pod, &mut msgs);
+        assert!(result.is_ok());
+        assert_eq!(result.unwrap(), "n1");
+    }
+
+    #[test]
+    fn schedule_fails_when_no_capacity() {
+        let node = make_node("n1", 1.0, 1);
+        let pod = make_pod("p1", 8.0, 16);
+        let mut engine = SimulationEngine::new(vec![node], vec![]);
+        let mut msgs = vec![];
+        assert!(engine.schedule_pod_advanced(&pod, &mut msgs).is_err());
+    }
+
+    #[test]
+    fn simulate_drain_on_nonexistent_node_fails() {
+        let engine = SimulationEngine::new(vec![], vec![]);
+        let report = engine.simulate_drain("ghost-node");
+        assert!(!report.success);
+        assert!(!report.pdbs_violated.is_empty());
+    }
+
+    #[test]
+    fn simulate_drain_with_no_pods_succeeds() {
+        let node = make_node("n1", 8.0, 16);
+        let engine = SimulationEngine::new(vec![node], vec![]);
+        let report = engine.simulate_drain("n1");
+        assert!(report.success);
+        assert!(report.rescheduled_pods.is_empty());
+    }
+
+    #[test]
+    fn simulation_report_is_serde_roundtrippable() {
+        let report = SimulationReport {
+            success: true,
+            rescheduled_pods: vec!["pod-a".to_string()],
+            failed_pods: vec![],
+            pdbs_violated: vec![],
+            detail_messages: vec!["ok".to_string()],
+        };
+        let json = serde_json::to_string(&report).unwrap();
+        let back: SimulationReport = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.success, report.success);
+        assert_eq!(back.rescheduled_pods, report.rescheduled_pods);
+    }
+}
