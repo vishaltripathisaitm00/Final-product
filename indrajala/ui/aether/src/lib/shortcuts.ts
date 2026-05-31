@@ -59,5 +59,5 @@ export function eventToKey(e: KeyboardEvent): string {
 
 /** Find a shortcut matching the given key combo */
 export function findShortcut(combo: string): KeyboardShortcut | undefined {
-  return SHORTCUTS.find((s) => s.keys.includes(combo));
+  return SHORTCUTS.find((s) => s.keys.indexOf(combo) !== -1);
 }

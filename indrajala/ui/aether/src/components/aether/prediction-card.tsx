@@ -46,7 +46,7 @@ const RISK_CONFIG = {
 function MiniLineChart({ data, color }: { data: PredictionDataPoint[]; color: string }) {
   const w = 160;
   const h = 40;
-  const allValues = data.flatMap((d) => [d.predicted, d.actual ?? d.predicted]);
+  const allValues = ([] as number[]).concat(...data.map((d) => [d.predicted, d.actual ?? d.predicted]));
   const min = Math.min(...allValues);
   const max = Math.max(...allValues) || 1;
   const range = max - min || 1;
