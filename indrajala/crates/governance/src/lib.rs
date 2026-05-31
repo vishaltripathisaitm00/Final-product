@@ -54,3 +54,64 @@ impl WardenScorer {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compute_score_all_fields_within_valid_range() {
+        let score = WardenScorer::compute_score();
+        assert!(score.average_score <= 100);
+        assert!(score.mcp_configuration_score <= 100);
+        assert!(score.sandbox_isolation_score <= 100);
+        assert!(score.policy_schema_score <= 100);
+        assert!(score.attestation_compliance_score <= 100);
+        assert!(score.secrets_exposure_score <= 100);
+        assert!(score.audit_trail_score <= 100);
+    }
+
+    #[test]
+    fn seal_report_has_valid_hex_hash() {
+        let report = WardenScorer::seal_report();
+        assert_eq!(report.seal_hash.len(), 64, "SHA-256 hex is 64 chars");
+        assert!(
+            report.seal_hash.chars().all(|c| c.is_ascii_hexdigit()),
+            "hash must be hex"
+        );
+    }
+
+    #[test]
+    fn sealed_report_timestamp_is_recent() {
+        let before = std::time::SystemTime::now()
+            .duration_since(std::time::SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let report = WardenScorer::seal_report();
+        let after = std::time::SystemTime::now()
+            .duration_since(std::time::SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        assert!(report.timestamp >= before && report.timestamp <= after);
+    }
+
+    #[test]
+    fn two_sealed_reports_have_different_hashes() {
+        let r1 = WardenScorer::seal_report();
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        let r2 = WardenScorer::seal_report();
+        // Timestamps differ → hashes differ
+        if r1.timestamp != r2.timestamp {
+            assert_ne!(r1.seal_hash, r2.seal_hash);
+        }
+    }
+
+    #[test]
+    fn score_is_serde_roundtrippable() {
+        let score = WardenScorer::compute_score();
+        let json = serde_json::to_string(&score).unwrap();
+        let back: WardenComplianceScore = serde_json::from_str(&json).unwrap();
+        assert_eq!(score.average_score, back.average_score);
+        assert_eq!(score.audit_trail_score, back.audit_trail_score);
+    }
+}

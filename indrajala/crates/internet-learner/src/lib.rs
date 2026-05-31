@@ -56,3 +56,33 @@ impl InternetLearner {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_and_default_construct_without_panic() {
+        let _a = InternetLearner::new();
+        let _b = InternetLearner::default();
+    }
+
+    #[test]
+    fn all_six_subsystems_are_reachable() {
+        let learner = InternetLearner::new();
+        // Ensure Arc fields are non-null by dereferencing through the Arc
+        let _ = std::sync::Arc::strong_count(&learner.fetcher);
+        let _ = std::sync::Arc::strong_count(&learner.formulator);
+        let _ = std::sync::Arc::strong_count(&learner.cross_ref);
+        let _ = std::sync::Arc::strong_count(&learner.distiller);
+        let _ = std::sync::Arc::strong_count(&learner.compiler);
+        let _ = std::sync::Arc::strong_count(&learner.freshness);
+    }
+
+    #[tokio::test]
+    async fn corpus_watcher_returns_ok_for_any_path() {
+        let learner = InternetLearner::new();
+        assert!(learner.start_corpus_watcher("/tmp/corpus").await.is_ok());
+        assert!(learner.start_corpus_watcher("").await.is_ok());
+    }
+}
