@@ -18,6 +18,12 @@
     "test": "npm --prefix aether-server test && npm --prefix aether test"
   },
   "devDependencies": {
-    "concurrently": "^9.0.1"
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.3.0",
+    "@testing-library/user-event": "^14.6.1",
+    "@vitejs/plugin-react": "^4.5.2",
+    "concurrently": "^9.0.1",
+    "jsdom": "^26.1.0",
+    "vitest": "^3.2.3"
   }
 }
