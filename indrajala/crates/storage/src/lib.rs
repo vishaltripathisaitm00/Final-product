@@ -3,6 +3,7 @@ pub mod cache;
 pub mod data_lake;
 pub mod database;
 pub mod lmdb_store;
+pub mod minio;
 pub mod s3;
 pub mod sqlite_store;
 pub mod surreal;
@@ -15,6 +16,7 @@ pub use cache::{CacheEntry, CacheTier, MultiTierCache};
 pub use data_lake::{DataLakeCatalog, DataLakeObject, DataLakeTier};
 pub use database::*;
 pub use lmdb_store::LmdbStore;
+pub use minio::{ArtifactRef, MinioClient, MinioMode};
 pub use s3::{ObjectStorePlan, S3ObjectRef};
 pub use sqlite_store::{
     AuditEntry, PersistedBackendRecord, PersistedPlatformConfig, SqliteStore, V2Board,
