@@ -123,7 +123,7 @@ pub fn measure_p95_ms<F: Fn() -> ()>(f: F, n: usize) -> u64 {
         .collect();
     samples.sort_unstable();
     let idx = ((n as f64 * 0.95) as usize).min(n.saturating_sub(1));
-    samples[idx] / 1_000
+    (samples[idx] / 1_000) as u64
 }
 
 /// Measure how many calls to `f` can complete in `window`.

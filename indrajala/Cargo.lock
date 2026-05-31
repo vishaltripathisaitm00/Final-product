@@ -4977,6 +4977,7 @@ dependencies = [
 name = "indrajala-agents"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "async-trait",
  "axum 0.8.9",
  "base64 0.22.1",
@@ -5019,9 +5020,11 @@ name = "indrajala-automation"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "reqwest 0.13.3",
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -5281,6 +5284,7 @@ dependencies = [
  "anyhow",
  "chrono",
  "dashmap 6.1.0",
+ "flate2",
  "html-escape",
  "indrajala-core",
  "indrajala-diagram",
@@ -5293,6 +5297,7 @@ dependencies = [
  "renderreport",
  "serde",
  "serde_json",
+ "tar",
  "tempfile",
  "thiserror 2.0.18",
  "tokio",
@@ -6012,6 +6017,7 @@ dependencies = [
  "chrono",
  "heed",
  "indrajala-distributed",
+ "reqwest 0.13.3",
  "rusqlite",
  "serde",
  "serde_json",
