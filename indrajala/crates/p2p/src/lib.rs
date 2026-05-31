@@ -2,12 +2,14 @@ use anyhow::Result;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+pub mod airgap;
 pub mod consensus;
 pub mod federated;
 pub mod federation;
 pub mod network;
 pub mod privacy;
 
+pub use airgap::{AirGapSyncManager, DeltaBundle};
 pub use federated::{ClientUpdate, FedAvg, FedOpt, FedProx, FederatedLearning, GlobalModel};
 pub use federation::{CapabilityAdvertisement, TaskRouter};
 pub use network::{NodeId, P2PNetwork, PeerInfo};
