@@ -34,6 +34,7 @@ pqcrypto-kyber.workspace = true
 pqcrypto-dilithium.workspace = true
 pqcrypto-traits.workspace = true
 regex.workspace = true
+reqwest.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

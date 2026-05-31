@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { motion } from "framer-motion";
-import { Sparkles, ArrowRight, KeyRound } from "lucide-react";
+import { Sparkles, ArrowRight, KeyRound, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
@@ -17,6 +17,14 @@ export function LoginForm1({ className, ...props }: React.ComponentProps<"div">)
   const [username, setUsername] = React.useState("superadmin");
   const [password, setPassword] = React.useState("");
   const [pending, setPending] = React.useState(false);
+  const [ssoConfig, setSsoConfig] = React.useState<{ enabled: boolean; label: string | null } | null>(null);
+
+  React.useEffect(() => {
+    fetch("/api/v1/auth/sso/config")
+      .then((r) => r.json())
+      .then((d) => setSsoConfig(d as { enabled: boolean; label: string | null }))
+      .catch(() => {});
+  }, []);
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -106,6 +114,17 @@ export function LoginForm1({ className, ...props }: React.ComponentProps<"div">)
                 <KeyRound className="size-3.5 mr-1.5" />
                 Hardware key
               </Button>
+              {ssoConfig?.enabled && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full border-primary/30 hover:bg-primary/5"
+                  onClick={() => { window.location.href = "/api/v1/auth/sso/redirect"; }}
+                >
+                  <ShieldCheck className="size-3.5 mr-1.5 text-primary" />
+                  Sign in with {ssoConfig.label ?? "SSO"}
+                </Button>
+              )}
               <div className="text-center text-sm text-muted-foreground">
                 No account?{" "}
                 <a href="/sign-up" className="text-primary underline underline-offset-4">
