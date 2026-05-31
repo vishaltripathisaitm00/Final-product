@@ -310,7 +310,6 @@ mod tests {
 
     #[test]
     fn claims_serde_roundtrip() {
-        let kp = kp();
         let claims = TokenBuilder::new("svc:healer", "cluster-b")
             .role("operator")
             .scope("healing:apply")
