@@ -303,6 +303,41 @@ export async function retrieveContext(
   topK = 6,
   minScore = 0.05,
 ): Promise<RetrievedContext> {
+  // Try querying high-performance claw-rag-service (from claw-code repo) if active on port 8787
+  try {
+    const clawRes = await fetch("http://localhost:8787/v1/query", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query, top_k: topK }),
+      signal: AbortSignal.timeout(2000),
+    });
+    if (clawRes.ok) {
+      const data = await clawRes.json() as { hits: Array<{ path: string; snippet: string; score?: number }> };
+      if (data.hits && data.hits.length > 0) {
+        const context = data.hits
+          .map((h, i) => `[Knowledge Source ${i + 1} — ${h.path} | relevance: ${(h.score ? h.score * 100 : 80).toFixed(0)}%]\n${h.snippet}`)
+          .join("\n\n---\n\n");
+        return {
+          chunks: data.hits.map((h, i) => ({
+            id: `claw-${i}`,
+            doc_id: `claw-doc-${i}`,
+            doc_name: h.path,
+            text: h.snippet,
+            vec: [],
+            tf: {},
+            tfNorm: 1,
+            created_at: new Date().toISOString(),
+          })),
+          context,
+          doc_names: [...new Set(data.hits.map(h => h.path))],
+          scores: data.hits.map(h => h.score ?? 0.8),
+        };
+      }
+    }
+  } catch (err) {
+    // claw-rag-service not running or timed out; fall back to local flatfile index
+  }
+
   const store = await loadStore();
   if (store.chunks.length === 0) return empty();
 
