@@ -13,6 +13,14 @@ export const env = {
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean),
+  // OIDC / Keycloak SSO — all optional; feature is disabled when OIDC_ISSUER is unset
+  oidcIssuer: (process.env.OIDC_ISSUER ?? "").replace(/\/$/, ""),
+  oidcClientId: process.env.OIDC_CLIENT_ID ?? "",
+  oidcClientSecret: process.env.OIDC_CLIENT_SECRET ?? "",
+  oidcRedirectUri: process.env.OIDC_REDIRECT_URI ?? "",
+  oidcScopes: process.env.OIDC_SCOPES ?? "openid profile email groups",
+  oidcAppReturnUrl: (process.env.OIDC_APP_RETURN_URL ?? "http://localhost:5173").replace(/\/$/, ""),
+  oidcEnabled: Boolean(process.env.OIDC_ISSUER && process.env.OIDC_CLIENT_ID && process.env.OIDC_REDIRECT_URI),
 } as const;
 
 export const isProd = env.nodeEnv === "production";
