@@ -1219,6 +1219,35 @@ if [ "$_ui_need_install" -eq 1 ]; then
     || { err "npm install failed — see $LOG_DIR/npm-install.log"; exit 1; }
 fi
 
+# ─── Repair node_modules/.bin symlinks ──────────────────────────────────
+# npm workspaces occasionally fails to rename temp bin links (.pkg-XXXXXXXX)
+# to their final names, leaving the .bin/ directory with only dotfile stubs.
+# This block converts every stale temp link into the proper name, idempotently.
+_repair_bin_links() {
+  local bin_dir="$1/node_modules/.bin"
+  [ -d "$bin_dir" ] || return 0
+  python3 - "$bin_dir" << 'PYEOF'
+import os, re, sys
+bin_dir = sys.argv[1]
+fixed = 0
+for f in os.listdir(bin_dir):
+    if not f.startswith('.'):
+        continue
+    m = re.match(r'^\.(.*)-[A-Za-z0-9]{8}$', f)
+    if not m:
+        continue
+    proper = m.group(1)
+    full_temp   = os.path.join(bin_dir, f)
+    full_proper = os.path.join(bin_dir, proper)
+    if os.path.islink(full_temp) and not os.path.lexists(full_proper):
+        os.symlink(os.readlink(full_temp), full_proper)
+        fixed += 1
+if fixed:
+    print(f"  ▸ Repaired {fixed} bin symlinks in {bin_dir}", flush=True)
+PYEOF
+}
+_repair_bin_links "$UI_DIR"
+
 # ─── Raise inotify limits for this session ──────────────────────────────
 # tsx, Next.js, and many dev tools each create inotify instances. The default
 # max_user_instances=128 is too low when VS Code, file-sync, and multiple Node
