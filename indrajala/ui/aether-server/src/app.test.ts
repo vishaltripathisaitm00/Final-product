@@ -4,6 +4,14 @@ import { after, before, describe, it } from "node:test";
 import type { Server } from "node:http";
 import { createAetherApp } from "./app.js";
 
+// Send a realistic browser User-Agent so the CyberDefense engine doesn't
+// classify the test process as a malicious bot (no-UA score = 0.9 → 403).
+const HEADERS = {
+  "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36",
+  "accept": "application/json",
+  "accept-language": "en-US,en;q=0.9",
+} as const;
+
 describe("Aether BFF app", () => {
   let server: Server;
   let baseUrl: string;
@@ -27,7 +35,7 @@ describe("Aether BFF app", () => {
   });
 
   it("serves the API health contract", async () => {
-    const response = await fetch(`${baseUrl}/api/v1/health`);
+    const response = await fetch(`${baseUrl}/api/v1/health`, { headers: HEADERS });
     const body = await response.json() as Record<string, unknown>;
 
     assert.equal(response.status, 200);
@@ -37,7 +45,7 @@ describe("Aether BFF app", () => {
   });
 
   it("returns unauthenticated viewer capabilities without a token", async () => {
-    const response = await fetch(`${baseUrl}/api/v1/auth/me`);
+    const response = await fetch(`${baseUrl}/api/v1/auth/me`, { headers: HEADERS });
     const body = await response.json() as Record<string, unknown>;
 
     assert.equal(response.status, 200);
@@ -49,7 +57,7 @@ describe("Aether BFF app", () => {
   it("normalizes zod validation failures into invalid_request responses", async () => {
     const response = await fetch(`${baseUrl}/api/v1/auth/login`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { ...HEADERS, "content-type": "application/json" },
       body: JSON.stringify({ username: "", password: "" }),
     });
     const body = await response.json() as Record<string, unknown>;
@@ -60,7 +68,7 @@ describe("Aether BFF app", () => {
   });
 
   it("returns JSON 404s for unknown API paths", async () => {
-    const response = await fetch(`${baseUrl}/api/v1/does-not-exist`);
+    const response = await fetch(`${baseUrl}/api/v1/does-not-exist`, { headers: HEADERS });
     const body = await response.json() as Record<string, unknown>;
 
     assert.equal(response.status, 404);
@@ -100,11 +108,11 @@ describe("Aether BFF app", () => {
       const url = `http://127.0.0.1:${testPort}/test-limit`;
 
       for (let i = 0; i < 3; i++) {
-        const res = await fetch(url);
+        const res = await fetch(url, { headers: HEADERS });
         assert.equal(res.status, 200);
       }
 
-      const blockedRes = await fetch(url);
+      const blockedRes = await fetch(url, { headers: HEADERS });
       assert.equal(blockedRes.status, 429);
       const body = await blockedRes.json() as Record<string, unknown>;
       assert.equal(body.error, "too_many_requests");
