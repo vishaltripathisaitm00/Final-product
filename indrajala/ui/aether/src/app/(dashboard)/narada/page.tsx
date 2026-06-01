@@ -1644,7 +1644,7 @@ export default function NaradaPage() {
                 <ObservePanel
                   health={healthData as { status?: string; version?: string } | undefined}
                   cards={(cardsData as { cards?: Array<{ id: string; title: string; severity: string; status: string; affected_service: string | null }> } | undefined)?.cards ?? []}
-                  notifications={(notificationsData as Array<{ id: string; title: string; body: string; severity: string; created_at: string; read: boolean }> | undefined) ?? []}
+                  notifications={(notificationsData as { items?: Array<{ id: string; title: string; body: string; severity: string; created_at: string; read: boolean }> } | undefined)?.items ?? []}
                   onClose={() => setRightPanel("none")}
                 />
               )}
