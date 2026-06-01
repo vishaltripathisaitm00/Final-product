@@ -4093,11 +4093,18 @@ Do NOT mention technical details, URLs, or the service used.`;
         if (res.flush) res.flush();
       };
 
-      // ── 0. ARCHITECTURE / HLD / LLD / NETWORK FLOW DIAGRAM ──────────────────
-      // Intercepts diagram requests and returns a pre-built animated SVG of the
-      // Neural Engine instead of relying on the LLM to generate it from scratch.
-      const HLD_RE = /\b(hld|lld|architecture|architectural|system\s+diagram|network\s+(flow|architecture|diagram|topology)|data\s+flow|design\s+diagram|deployment\s+diagram|topology|neural\s+engine\s+(diagram|flow|architecture|design|hld|lld))\b/i;
-      if (HLD_RE.test(rawPrompt)) {
+      // ── 0. ARCHITECTURE / HLD / LLD — Neural Engine canonical ONLY ──────────
+      // Only fires when the user is explicitly asking about OUR product (Neural
+      // Engine, Indrajāla, "my product/platform"). Generic architecture requests
+      // (OCP, AWS, k8s, microservices, etc.) fall through to the LLM which emits
+      // an arch DSL block that the client renders.
+      const HLD_PRODUCT_RE = /\b(neural\s+engine|indraj[āa]?la|braincore|n[āa]rada|aether)\b/i;
+      const HLD_DIAGRAM_RE = /\b(hld|lld|architecture|architectural|system\s+diagram|network\s+(flow|architecture|diagram|topology)|data\s+flow|design\s+diagram|deployment\s+diagram|topology|diagram|design)\b/i;
+      const HLD_SELF_RE   = /\b(my|our|this)\s+(product|platform|system|backend|stack|app|service)\b/i;
+      const isOurProductHld =
+        HLD_DIAGRAM_RE.test(rawPrompt) &&
+        (HLD_PRODUCT_RE.test(rawPrompt) || HLD_SELF_RE.test(rawPrompt));
+      if (isOurProductHld) {
         const hldSvg = buildNeuralEngineHldSvg();
         _reason("Generating animated High-Level Architecture of the Neural Engine…");
         _streamText(
@@ -5372,6 +5379,20 @@ payments -> db : write
 \`\`\`
 
 USE THE ARCH DSL FOR: HLD, LLD, network flow, microservice topology, data flow, deployment diagram, system context, cloud architecture, service mesh — ANY architecture diagram. DO NOT hand-write SVG for these.
+
+CRITICAL: When the user asks for the architecture of something SPECIFIC (not our product), you MUST research the real components and produce an accurate DSL. Do NOT default to a generic "neural engine" diagram. Examples:
+
+• "3-node OCP architecture" → emit DSL with: 3 control-plane/master nodes (each containing etcd, kube-apiserver, kube-scheduler, kube-controller-manager), the HAProxy/load-balancer in front, optional 0-3 worker nodes (since OCP 4.x supports compact 3-node clusters where masters are also workers), shared image registry, and ingress router. Use \`k8s-pod\` / \`k8s-service\` / \`k8s-ingress\` icons inside group "control-plane".
+
+• "AWS 3-tier web app" → emit DSL with: Route53 → CloudFront → ALB → ASG of EC2 → RDS (multi-AZ) + ElastiCache + S3. Use \`aws-cloudfront\` / \`aws-apigateway\` / \`aws-ec2\` / \`aws-rds\` / \`aws-s3\` icons.
+
+• "Kubernetes microservices" → emit DSL with: ingress controller → service mesh (istio/linkerd) → multiple service pods → shared cache → database. Use \`k8s-ingress\` / \`k8s-service\` / \`k8s-pod\` icons.
+
+• "Event-driven architecture" → producers → Kafka topics → consumers → state store. Use \`kafka\` / \`queue\` / \`service\` icons.
+
+• "Microservices with API gateway" → client → gateway → multiple services (auth, orders, inventory) → databases per service.
+
+When you do not know specific components, USE WEB SEARCH (if web search active) or your training knowledge to identify real components — never produce a generic placeholder.
 
 DECISION TABLE — pick the right tool:
 - ARCHITECTURE / HLD / LLD / NETWORK / TOPOLOGY → \`\`\`arch DSL\`\`\` (auto-rendered)
