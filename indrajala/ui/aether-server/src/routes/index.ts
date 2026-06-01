@@ -4093,6 +4093,30 @@ Do NOT mention technical details, URLs, or the service used.`;
         if (res.flush) res.flush();
       };
 
+      // ── 0pre. CANONICAL ARCHITECTURE TEMPLATES (OCP / K8s / AWS / microservices) ──
+      // Deterministic builders — work without any LLM key. Run BEFORE the
+      // Neural Engine HLD so OCP/AWS/k8s requests get the right diagram.
+      try {
+        const { detectArchTemplate: _detectArch } = await import("../archTemplates.js");
+        const tmpl = _detectArch(rawPrompt);
+        if (tmpl) {
+          _reason(`Building canonical ${tmpl.title} diagram…`);
+          _streamText(
+            `<think>\nUser requested a specific architecture: ${tmpl.title}. Using deterministic builder so the diagram is accurate and doesn't depend on LLM key availability.\n</think>\n\n` +
+            `## ${tmpl.title}\n\n` +
+            `\`\`\`arch\n${tmpl.dsl}\n\`\`\`\n\n` +
+            `### Notes\n\n${tmpl.notes}`
+          );
+          _finalizeSse([
+            "Show the LLD breakdown of each component",
+            "Show the deployment sequence",
+            "Show the network policy / firewall rules",
+            "Generate Helm chart skeleton",
+          ]);
+          return;
+        }
+      } catch { /* archTemplates optional — fall through */ }
+
       // ── 0. ARCHITECTURE / HLD / LLD — Neural Engine canonical ONLY ──────────
       // Only fires when the user is explicitly asking about OUR product (Neural
       // Engine, Indrajāla, "my product/platform"). Generic architecture requests
