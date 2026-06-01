@@ -1074,69 +1074,73 @@ export default function NaradaPage() {
       className="flex flex-col h-[calc(100dvh-64px)]"
       data-narada-mode={naradaMode}
     >
-      {/* Top bar — minimal chrome */}
-      <div className="flex items-center gap-1.5 px-3 py-2 border-b bg-background/95 backdrop-blur-sm shrink-0 h-12">
-        {/* Sidebar toggle */}
+      {/* Top bar — all-icon, zero text */}
+      <div className="flex items-center px-2 py-1.5 border-b border-border/40 bg-background/95 backdrop-blur-sm shrink-0 h-10 gap-0.5">
+
+        {/* Left: conversation controls */}
         <button
           type="button"
           onClick={() => setSidebarOpen((o) => !o)}
+          title={sidebarOpen ? "Collapse sidebar" : "Conversations"}
           className={cn(
-            "p-1.5 rounded-lg transition-colors text-muted-foreground hover:text-foreground",
-            sidebarOpen ? "bg-accent/60 text-foreground" : "hover:bg-accent/50"
+            "p-1.5 rounded-md transition-colors",
+            sidebarOpen
+              ? "bg-accent/70 text-foreground"
+              : "text-muted-foreground/60 hover:text-foreground hover:bg-accent/50"
           )}
-          title={sidebarOpen ? "Collapse sidebar" : "Open sidebar"}
         >
-          <MessageSquare className="size-4" />
+          <MessageSquare className="size-3.5" />
         </button>
-        {/* New conversation */}
+
         <button
           type="button"
           onClick={() => { abortRef.current.aborted = false; newConvo(); }}
-          className="p-1.5 rounded-lg hover:bg-accent/50 text-muted-foreground hover:text-foreground transition-colors"
           title="New conversation"
+          className="p-1.5 rounded-md text-muted-foreground/60 hover:text-foreground hover:bg-accent/50 transition-colors"
         >
-          <Plus className="size-4" />
+          <Plus className="size-3.5" />
         </button>
 
-        {/* Center: engine indicator */}
+        {/* Center: live status dot — title reveals engine name */}
         <div className="flex-1 flex items-center justify-center">
-          <div className="flex items-center gap-1.5 rounded-full border border-border/40 bg-muted/30 px-2.5 py-1">
-            <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-            <span className="text-[10px] font-mono text-muted-foreground/80 leading-none">{_modelLabel(selectedModel)}</span>
+          <div
+            title={`Engine: ${_modelLabel(selectedModel)}`}
+            className="flex items-center gap-1 cursor-default"
+          >
+            <span className="size-1.5 rounded-full bg-emerald-500/90 animate-pulse" />
           </div>
         </div>
 
-        {/* Right panel toggles — icon only, tooltip on hover */}
-        <div className="flex items-center gap-0.5">
-          <button
-            type="button"
-            onClick={() => toggleRightPanel("investigate")}
-            title="INVEST — Knowledge & Research"
-            aria-label="Toggle investigate panel"
-            className={cn(
-              "p-2 rounded-lg transition-all duration-200",
-              rightPanel === "investigate"
-                ? "bg-orange-500/15 text-orange-300 border border-orange-500/25 shadow-[0_0_10px_rgba(249,115,22,0.15)]"
-                : "text-muted-foreground/70 hover:text-foreground hover:bg-accent/50 border border-transparent"
-            )}
-          >
-            <Microscope className="size-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => toggleRightPanel("observe")}
-            title="OBSERVE — Platform health & alerts"
-            aria-label="Toggle observe panel"
-            className={cn(
-              "p-2 rounded-lg transition-all duration-200",
-              rightPanel === "observe"
-                ? "bg-cyan-500/15 text-cyan-300 border border-cyan-500/25 shadow-[0_0_10px_rgba(6,182,212,0.15)]"
-                : "text-muted-foreground/70 hover:text-foreground hover:bg-accent/50 border border-transparent"
-            )}
-          >
-            <Eye className="size-4" />
-          </button>
-        </div>
+        {/* Right: panel toggles — icons only */}
+        <button
+          type="button"
+          onClick={() => toggleRightPanel("investigate")}
+          title="INVEST — Knowledge & Research"
+          aria-label="Toggle investigate panel"
+          className={cn(
+            "p-1.5 rounded-md transition-all duration-200",
+            rightPanel === "investigate"
+              ? "bg-orange-500/15 text-orange-300 border border-orange-500/20"
+              : "text-muted-foreground/60 hover:text-foreground hover:bg-accent/50 border border-transparent"
+          )}
+        >
+          <Microscope className="size-3.5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => toggleRightPanel("observe")}
+          title="OBSERVE — Platform health & alerts"
+          aria-label="Toggle observe panel"
+          className={cn(
+            "p-1.5 rounded-md transition-all duration-200",
+            rightPanel === "observe"
+              ? "bg-cyan-500/15 text-cyan-300 border border-cyan-500/20"
+              : "text-muted-foreground/60 hover:text-foreground hover:bg-accent/50 border border-transparent"
+          )}
+        >
+          <Eye className="size-3.5" />
+        </button>
       </div>
 
       <div className="flex flex-1 min-h-0">
@@ -1533,14 +1537,17 @@ export default function NaradaPage() {
             </AnimatePresence>
 
             <div className="max-w-3xl mx-auto">
-              {/* Model selector — inside composer bar, minimal */}
+              {/* Model selector — icon + short label, compact */}
               <div className="flex items-center gap-2 mb-2">
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <button type="button" className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[10px] font-mono text-muted-foreground hover:text-foreground hover:bg-accent/40 transition-colors border border-transparent hover:border-border/40">
-                      <Sparkles className="size-3 text-primary/60" />
-                      {_modelLabel(selectedModel)}
-                      <ChevronDown className="size-2.5 opacity-50" />
+                    <button
+                      type="button"
+                      title={`Engine: ${_modelLabel(selectedModel)}`}
+                      className="flex items-center gap-1 rounded-md px-1.5 py-1 text-muted-foreground/60 hover:text-foreground hover:bg-accent/40 transition-colors"
+                    >
+                      <Sparkles className="size-3 text-primary/50" />
+                      <ChevronDown className="size-2.5 opacity-40" />
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" side="top" className="w-64 max-h-[380px] overflow-y-auto">
