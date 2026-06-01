@@ -128,6 +128,19 @@ function fixMermaidSyntax(code: string): string {
     .trim();
 }
 
+/* ── Recursively extract raw text from React children (rehype-highlight wraps content in spans) ── */
+function extractText(node: React.ReactNode): string {
+  if (node == null || typeof node === "boolean") return "";
+  if (typeof node === "string") return node;
+  if (typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(extractText).join("");
+  if (React.isValidElement(node)) {
+    const props = node.props as { children?: React.ReactNode };
+    return extractText(props.children);
+  }
+  return "";
+}
+
 /* ── Code block router ── */
 function CodeBlock(props: React.HTMLAttributes<HTMLElement> & { className?: string }) {
   const { className, children } = props;
@@ -143,7 +156,7 @@ function CodeBlock(props: React.HTMLAttributes<HTMLElement> & { className?: stri
   }
 
   const language = match[1];
-  const codeText = String(children).replace(/\n$/, "");
+  const codeText = extractText(children).replace(/\n$/, "");
 
   if (language === "svg") return <SvgRenderer svgCode={codeText} />;
   if (language === "mermaid" || language === "mmd") return <MermaidDiagram code={codeText} />;
@@ -252,6 +265,23 @@ function MermaidDiagram({ code }: { code: string }) {
       try {
         const { default: mermaid } = await import("mermaid");
         if (cancelled) return;
+
+        // Register icon packs for architecture-beta diagrams (logos: aws, gcp, azure; fa: solid icons)
+        const mermaidWithIcons = mermaid as unknown as {
+          registerIconPacks?: (packs: Array<{ name: string; loader: () => Promise<unknown> }>) => void;
+        };
+        if (mermaidWithIcons.registerIconPacks && !(window as unknown as { __mermaidIconsRegistered?: boolean }).__mermaidIconsRegistered) {
+          try {
+            mermaidWithIcons.registerIconPacks([
+              { name: "logos", loader: () => fetch("https://unpkg.com/@iconify-json/logos@1/icons.json").then((r) => r.json()).catch(() => ({ icons: {} })) },
+              { name: "fa", loader: () => fetch("https://unpkg.com/@iconify-json/fa6-solid@1/icons.json").then((r) => r.json()).catch(() => ({ icons: {} })) },
+              { name: "mdi", loader: () => fetch("https://unpkg.com/@iconify-json/mdi@1/icons.json").then((r) => r.json()).catch(() => ({ icons: {} })) },
+            ]);
+            (window as unknown as { __mermaidIconsRegistered?: boolean }).__mermaidIconsRegistered = true;
+          } catch {
+            // icons optional — diagrams still render without them
+          }
+        }
 
         mermaid.initialize({
           startOnLoad: false,
