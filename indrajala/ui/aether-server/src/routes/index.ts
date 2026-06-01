@@ -3921,6 +3921,128 @@ Do NOT mention technical details, URLs, or the service used.`;
       }
     }
 
+    // ── PLATFORM ACTION: Card / Story / Ticket creation ──────────────────────
+    // Intercept before the LLM — detect creation intent, create the card directly,
+    // stream a rich confirmation, and return. No LLM call needed.
+    const CARD_CREATE_RE = /\b(create|add|make|open|file|log|raise|new|submit)\s+(a\s+|an\s+|the\s+)?(story|card|ticket|issue|task|bug|incident|report)\b/i;
+    if (CARD_CREATE_RE.test(rawPrompt)) {
+      // Extract a clean title — everything after the intent verb + noun phrase
+      const titleMatch = rawPrompt.match(
+        /(?:create|add|make|open|file|log|raise|new|submit)\s+(?:a\s+|an\s+|the\s+)?(?:story|card|ticket|issue|task|bug|incident|report)\s+(?:for|about|regarding|on|titled?|called?|named?)?\s*["""']?(.+?)["""']?\s*$/i,
+      );
+      const rawTitle = titleMatch?.[1]?.trim() ?? rawPrompt.slice(0, 100);
+      const cardTitle = rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1);
+
+      // Infer severity from keywords
+      const lp = rawPrompt.toLowerCase();
+      const severity: LocalCard["severity"] =
+        /\b(critical|sev-?0|sev0|p0|outage|down|crash|data.?loss|security.?breach|production.?down)\b/.test(lp)
+          ? "critical"
+          : /\b(high|sev-?1|sev1|p1|major|pod.?fail|memory.?leak|oom|failure)\b/.test(lp)
+            ? "high"
+            : /\b(medium|sev-?2|sev2|p2|moderate|degraded|slow|latency)\b/.test(lp)
+              ? "medium"
+              : "low";
+
+      // Infer card type
+      const cardType =
+        /\b(bug|defect|regression)\b/.test(lp) ? "bug"
+        : /\b(story|feature|enhancement)\b/.test(lp) ? "story"
+        : /\b(task|chore|maintenance)\b/.test(lp) ? "task"
+        : "incident";
+
+      // Infer affected service
+      const affectedService =
+        /\b(pod|k8s|kubernetes|cluster|namespace)\b/.test(lp) ? "kubernetes"
+        : /\b(api|service|endpoint|gateway)\b/.test(lp) ? "api-gateway"
+        : /\b(db|database|postgres|redis|mongo)\b/.test(lp) ? "database"
+        : /\b(frontend|ui|web|nginx)\b/.test(lp) ? "frontend"
+        : null;
+
+      res.write(`data: ${JSON.stringify({ type: "reasoning", token: "Creating card in Kanban board…" })}\n\n`);
+      if (res.flush) res.flush();
+
+      let createdId: string | null = null;
+      let createdSeverity = severity;
+      const cardPayload = {
+        title: cardTitle, severity, card_type: cardType,
+        description: `Created by Nārada — "${rawPrompt.slice(0, 300)}"`,
+        ...(affectedService ? { affected_service: affectedService } : {}),
+      };
+
+      // Try Rust backend first
+      try {
+        const br = await forwardBackendJson("/api/v1/cards", "POST", cardPayload, bearer(req), true).catch(() => null);
+        if (br && !("error" in (br as Record<string, unknown>))) {
+          const r = br as Record<string, unknown>;
+          const c = (r.card as Record<string, unknown> | null) ?? null;
+          if (c?.id) { createdId = String(c.id); createdSeverity = (c.severity as LocalCard["severity"]) ?? severity; }
+        }
+      } catch { /* fall through */ }
+
+      // Local fallback
+      if (!createdId) {
+        const id = crypto.randomUUID() as string;
+        const now = new Date().toISOString();
+        const localCard: LocalCard = {
+          id, title: cardTitle, severity, card_type: cardType,
+          description: `Created by Nārada — "${rawPrompt.slice(0, 300)}"`,
+          status: "intake",
+          risk_score: severity === "critical" ? 90 : severity === "high" ? 70 : severity === "medium" ? 50 : 30,
+          affected_service: affectedService, affected_namespace: null, affected_cluster: null,
+          suggested_fix: null, root_cause_hypothesis: null, rollback_plan: null,
+          created_at: now, updated_at: now,
+        };
+        _localCards.set(id, localCard);
+        const _newStory = _createStory(localCard);
+        _storyStore.set(id, _newStory);
+        orchBroadcast({
+          type: "pipeline", card_id: id, card_title: cardTitle, severity,
+          message: `[NEW CARD] "${cardTitle}" created via Nārada`,
+        });
+        setTimeout(() => orchAdvanceCard(localCard), 2000);
+        createdId = id;
+      }
+
+      const shortId = createdId.slice(0, 8);
+      const sevEmoji = createdSeverity === "critical" ? "🔴" : createdSeverity === "high" ? "🟠" : createdSeverity === "medium" ? "🟡" : "🟢";
+      const responseText = [
+        `<think>\nCard creation intent detected. Executing platform action directly — no LLM needed.\n</think>`,
+        ``,
+        `✅ **Card created** — [\`#${shortId}\`](/kanban)`,
+        ``,
+        `| Field | Value |`,
+        `|-------|-------|`,
+        `| **Title** | ${cardTitle} |`,
+        `| **Severity** | ${sevEmoji} ${createdSeverity} |`,
+        `| **Type** | ${cardType} |`,
+        `| **Status** | Intake |`,
+        `| **ID** | \`${createdId}\` |`,
+        ``,
+        `The card is now live in the [Kanban board](/kanban). The autonomous pipeline has been engaged — I'll monitor and advance it through investigation → fix → validation automatically.`,
+      ].join("\n");
+
+      // Stream in chunks so the frontend renders progressively
+      const chunkSize = 40;
+      for (let ci = 0; ci < responseText.length; ci += chunkSize) {
+        res.write(`data: ${JSON.stringify({ type: "token", token: responseText.slice(ci, ci + chunkSize) })}\n\n`);
+      }
+      if (res.flush) res.flush();
+
+      res.write(`data: ${JSON.stringify({
+        type: "suggestions",
+        items: [
+          `View card #${shortId} in Kanban`,
+          `Escalate severity to ${createdSeverity === "critical" ? "P0 war-room" : "critical"}`,
+          "Assign to on-call engineer",
+          "Run root cause analysis",
+        ],
+      })}\n\n`);
+      res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
+      res.end();
+      return;
+    }
+
     // 1a. Knowledge Base (RAG) retrieval — always runs before LLM if KB has docs
     const kbContext = await (async () => {
       try {
@@ -4274,6 +4396,17 @@ You have two modes that you switch between naturally based on context:
    - Risk label: safe (read-only) | moderate (reversible) | high (destructive — warn).
 
 RULE: Never open with a cold status dump for casual messages. Never be robotic when someone is being human. Never refuse to engage emotionally. You are brilliant AND warm — both at once.
+
+PLATFORM ACTIONS — YOU HAVE REAL AGENCY:
+You are NOT just a chat assistant. You are fully integrated into the INDRAJĀLA platform and can take real actions. When a user asks you to do something in the product, you DO it — you don't describe steps.
+
+Actions you can take (and already execute automatically before this message reaches you):
+  • Create Kanban cards / stories / tickets / incidents → automatically handled
+  • Execute shell / kubectl / docker commands → automatically handled
+  • Run web searches → automatically handled
+  • Recall from the knowledge base → automatically handled
+
+For anything involving the platform (Kanban board, incidents, deployments, agents, pipelines) — act first, explain second. If you receive a message where a platform action has already been executed, confirm it concisely and offer follow-up actions. Never tell the user "you can do this by…" — instead say "Done — here's what I created/ran/found."
 
 THINKING: Begin EVERY response with <think>...</think>. For casual messages: sense the emotional tone and plan a human response. For technical tasks: plan the approach fully.
 
