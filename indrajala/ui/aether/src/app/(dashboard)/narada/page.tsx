@@ -262,18 +262,9 @@ export default function NaradaPage() {
   // Sidebar — starts collapsed; user toggles it open
   const [sidebarOpen, setSidebarOpen] = React.useState(false);
 
-  // Right context panels: INVESTIGATE (research/knowledge) or OBSERVE (platform health/alerts)
-  const [rightPanel, setRightPanel] = React.useState<"none" | "investigate" | "observe">("none");
-  const toggleRightPanel = (panel: "investigate" | "observe") =>
-    setRightPanel((p) => (p === panel ? "none" : panel));
-
-  // Data for right panels
-  const { data: healthData } = useHealth();
+  // Badge data for quick-action icons
   const { data: cardsData } = useCards();
   const { data: notificationsData } = useNotifications(8);
-  const { data: knowledgeData } = useBraincoreKnowledgeList();
-  const { data: agentSessionsData } = useBraincoreAgentSessions();
-  const { data: braincoreAvail } = useBraincoreAvailable();
 
   const stopGeneration = () => {
     abortRef.current.aborted = true;
@@ -365,30 +356,6 @@ export default function NaradaPage() {
     return [];
   }, [active?.messages]);
 
-  // P1.4 — healing/SRE keywords in neural steps → auto-open OBSERVE panel
-  React.useEffect(() => {
-    if (!latestNeuralSteps.length) return;
-    const healKeywords = /heal|remedia|patch|rollback|fix|restart|recovery|sre|incident/i;
-    const hasHeal = latestNeuralSteps.some((s) => healKeywords.test(s.label ?? ""));
-    if (hasHeal && rightPanel === "none") setRightPanel("observe");
-  }, [latestNeuralSteps]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // P1.5 — diagnosis/investigation keywords → auto-open INVESTIGATE panel
-  React.useEffect(() => {
-    if (!latestNeuralSteps.length) return;
-    const investigateKeywords = /diagnos|analyz|search|research|investigat|root.?cause|evidence/i;
-    const hasInvestigate = latestNeuralSteps.some((s) => investigateKeywords.test(s.label ?? ""));
-    if (hasInvestigate && rightPanel === "none") setRightPanel("investigate");
-  }, [latestNeuralSteps]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // P1.6 — URL param ?panel=observe opens the OBSERVE panel on mount (e.g. from sidebar platform click)
-  React.useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    const panel = params.get("panel");
-    if (panel === "observe") setRightPanel("observe");
-    else if (panel === "investigate") setRightPanel("investigate");
-  }, []);
 
   const lastMsgContent = active?.messages[active.messages.length - 1]?.content ?? "";
   React.useEffect(() => {
@@ -1067,13 +1034,17 @@ export default function NaradaPage() {
   );
 
   // Derive the narada mode from the active right panel for tri-accent CSS
-  const naradaMode = rightPanel !== "none" ? rightPanel : undefined;
+  // Badge counts for quick-action icons
+  const unreadCount = (notificationsData as { items?: Array<{ read: boolean }> } | undefined)?.items?.filter(n => !n.read).length ?? 0;
+  const openCardCount = (cardsData as { cards?: Array<{ status: string }> } | undefined)?.cards?.filter(c => c.status !== "resolved" && c.status !== "closed").length ?? 0;
+
+  // Quick-action: injects a prompt and sends immediately
+  const quickAction = React.useCallback((prompt: string) => {
+    send(prompt);
+  }, [send]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div
-      className="flex flex-col h-[calc(100dvh-64px)]"
-      data-narada-mode={naradaMode}
-    >
+    <div className="flex flex-col h-[calc(100dvh-64px)]">
       {/* Top bar — all-icon, zero text */}
       <div className="flex items-center px-2 py-1.5 border-b border-border/40 bg-background/95 backdrop-blur-sm shrink-0 h-10 gap-0.5">
 
