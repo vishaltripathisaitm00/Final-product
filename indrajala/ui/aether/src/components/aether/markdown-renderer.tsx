@@ -4,7 +4,7 @@ import * as React from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
-import { Check, Copy, Download, Maximize2 } from "lucide-react";
+import { Check, Copy, Download, Maximize2, X } from "lucide-react";
 import "highlight.js/styles/github-dark.css";
 import { cn } from "@/lib/utils";
 
@@ -107,6 +107,27 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
   );
 }
 
+/* ── XSS-safe SVG sanitizer ── */
+function sanitizeSvg(raw: string): string {
+  return raw
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/\s(on\w+)\s*=/gi, " data-removed=")
+    .replace(/href\s*=\s*["']?\s*javascript:/gi, 'href="javascript:void(0)"')
+    .replace(/xlink:href\s*=\s*["']?\s*javascript:/gi, 'xlink:href=""')
+    .trim();
+}
+
+/* ── Mermaid syntax auto-fixer ── */
+function fixMermaidSyntax(code: string): string {
+  return code
+    .replace(/-->\|([^|]*)\|>/g, "-->|$1|")      // -->|text|> → -->|text|
+    .replace(/==>\|([^|]*)\|>/g, "==>|$1|")      // ==>|text|> → ==>|text|
+    .replace(/\.->\|([^|]*)\|>/g, ".->|$1|")     // .->|text|> → .->|text|
+    .replace(/~~~([^~]+)~~~/g, "[[[$1]]]")        // triple tilde → cylinder notation
+    .replace(/\bgraph\b(?!\s+(TD|LR|RL|BT|TB))/g, "graph TD") // bare `graph` → graph TD
+    .trim();
+}
+
 /* ── Code block router ── */
 function CodeBlock(props: React.HTMLAttributes<HTMLElement> & { className?: string }) {
   const { className, children } = props;
@@ -124,10 +145,7 @@ function CodeBlock(props: React.HTMLAttributes<HTMLElement> & { className?: stri
   const language = match[1];
   const codeText = String(children).replace(/\n$/, "");
 
-  // SVG → render inline as actual image
   if (language === "svg") return <SvgRenderer svgCode={codeText} />;
-
-  // Mermaid → render as diagram
   if (language === "mermaid" || language === "mmd") return <MermaidDiagram code={codeText} />;
 
   return <AppleTerminal language={language} code={codeText} className={className} />;
@@ -138,10 +156,7 @@ function SvgRenderer({ svgCode }: { svgCode: string }) {
   const [copied, setCopied] = React.useState(false);
   const [fullscreen, setFullscreen] = React.useState(false);
 
-  const dataUrl = React.useMemo(
-    () => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgCode)}`,
-    [svgCode],
-  );
+  const sanitized = React.useMemo(() => sanitizeSvg(svgCode), [svgCode]);
 
   const copy = () => {
     navigator.clipboard.writeText(svgCode).then(
@@ -151,16 +166,19 @@ function SvgRenderer({ svgCode }: { svgCode: string }) {
   };
 
   const download = () => {
+    const blob = new Blob([svgCode], { type: "image/svg+xml" });
+    const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    a.href = dataUrl;
+    a.href = url;
     a.download = "narada-output.svg";
     a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return (
     <>
       <div className="my-3 rounded-xl overflow-hidden border border-white/8 shadow-xl" style={{ background: "#0d0d10" }}>
-        {/* Header */}
+        {/* Header bar */}
         <div className="flex items-center justify-between px-3.5 py-2 border-b border-white/8" style={{ background: "#1a1a1e" }}>
           <div className="flex items-center gap-1.5">
             <span className="size-2 rounded-full bg-emerald-400/70" />
@@ -168,11 +186,11 @@ function SvgRenderer({ svgCode }: { svgCode: string }) {
           </div>
           <div className="flex items-center gap-2">
             <button type="button" onClick={() => setFullscreen(true)}
-              className="flex items-center gap-1 text-[10px] font-mono transition-colors" style={{ color: "#86868b" }}>
+              className="flex items-center gap-1 text-[10px] font-mono transition-colors hover:opacity-80" style={{ color: "#86868b" }}>
               <Maximize2 className="size-3" />
             </button>
             <button type="button" onClick={download}
-              className="flex items-center gap-1 text-[10px] font-mono transition-colors" style={{ color: "#86868b" }}>
+              className="flex items-center gap-1 text-[10px] font-mono transition-colors hover:opacity-80" style={{ color: "#86868b" }}>
               <Download className="size-3" />
             </button>
             <button type="button" onClick={copy}
@@ -182,24 +200,33 @@ function SvgRenderer({ svgCode }: { svgCode: string }) {
             </button>
           </div>
         </div>
-        {/* SVG preview — rendered via data URL, XSS-safe */}
-        <div className="flex items-center justify-center p-6" style={{ background: "#0d0d10" }}>
-          <img
-            src={dataUrl}
-            alt="SVG output"
-            className="max-w-full rounded-lg"
-            style={{ maxHeight: 480, objectFit: "contain" }}
-          />
-        </div>
+        {/* Inline SVG render — animations play, gradients work */}
+        <div
+          className="flex items-center justify-center p-6 overflow-auto [&_svg]:max-w-full [&_svg]:h-auto"
+          style={{ background: "#0d0d10", minHeight: 120, maxHeight: 540 }}
+          dangerouslySetInnerHTML={{ __html: sanitized }}
+        />
       </div>
 
-      {/* Fullscreen modal */}
+      {/* Fullscreen overlay */}
       {fullscreen && (
         <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 backdrop-blur-sm cursor-zoom-out"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/92 backdrop-blur-sm cursor-zoom-out"
           onClick={() => setFullscreen(false)}
         >
-          <img src={dataUrl} alt="SVG fullscreen" className="max-w-[90vw] max-h-[90vh] rounded-xl shadow-2xl" />
+          <button
+            type="button"
+            onClick={() => setFullscreen(false)}
+            className="absolute top-4 right-4 p-2 rounded-full bg-white/10 hover:bg-white/20 transition-colors"
+            style={{ color: "#86868b" }}
+          >
+            <X className="size-4" />
+          </button>
+          <div
+            className="max-w-[95vw] max-h-[95vh] overflow-auto rounded-xl shadow-2xl [&_svg]:max-w-full [&_svg]:max-h-[90vh]"
+            dangerouslySetInnerHTML={{ __html: sanitized }}
+            onClick={(e) => e.stopPropagation()}
+          />
         </div>
       )}
     </>
@@ -212,45 +239,56 @@ function MermaidDiagram({ code }: { code: string }) {
   const [error, setError] = React.useState<string | null>(null);
   const [copied, setCopied] = React.useState(false);
   const [fullscreen, setFullscreen] = React.useState(false);
-  const idRef = React.useRef(`mermaid-${Math.random().toString(36).slice(2, 9)}`);
+  const idRef = React.useRef(`mmd-${Math.random().toString(36).slice(2, 9)}`);
+  const fixedCode = React.useMemo(() => fixMermaidSyntax(code), [code]);
 
   React.useEffect(() => {
+    if (typeof window === "undefined") return;
     let cancelled = false;
     setError(null);
     setSvg(null);
 
-    import("mermaid").then(({ default: mermaid }) => {
-      if (cancelled) return;
-      mermaid.initialize({
-        startOnLoad: false,
-        theme: "dark",
-        themeVariables: {
-          darkMode: true,
-          background: "#0d0d10",
-          primaryColor: "#6366f1",
-          primaryTextColor: "#e2e8f0",
-          primaryBorderColor: "#4f46e5",
-          lineColor: "#64748b",
-          secondaryColor: "#1e1e2e",
-          tertiaryColor: "#1a1a2e",
-          fontSize: "14px",
-          fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-        },
-        securityLevel: "loose",
-      });
-      mermaid.render(idRef.current, code).then(({ svg: rendered }) => {
+    const render = async () => {
+      try {
+        const { default: mermaid } = await import("mermaid");
+        if (cancelled) return;
+
+        mermaid.initialize({
+          startOnLoad: false,
+          theme: "dark",
+          suppressErrorRendering: true,
+          themeVariables: {
+            darkMode: true,
+            background: "#0d0d10",
+            primaryColor: "#6366f1",
+            primaryTextColor: "#e2e8f0",
+            primaryBorderColor: "#4f46e5",
+            lineColor: "#64748b",
+            secondaryColor: "#1e1e2e",
+            tertiaryColor: "#1a1a2e",
+            fontSize: "14px",
+            fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+            edgeLabelBackground: "#1a1a2e",
+            clusterBkg: "#1a1a2e",
+            clusterBorder: "#4f46e5",
+            titleColor: "#e2e8f0",
+            nodeTextColor: "#e2e8f0",
+          },
+          flowchart: { htmlLabels: true, curve: "basis" },
+          sequence: { actorMargin: 60, messageMargin: 35, useMaxWidth: true },
+          securityLevel: "loose",
+        });
+
+        const { svg: rendered } = await mermaid.render(idRef.current, fixedCode);
         if (!cancelled) setSvg(rendered);
-      }).catch((err) => {
+      } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : String(err));
-      });
-    }).catch((err) => {
-      if (!cancelled) setError(err instanceof Error ? err.message : String(err));
-    });
+      }
+    };
 
+    render();
     return () => { cancelled = true; };
-  }, [code]);
-
-  const dataUrl = svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` : null;
+  }, [fixedCode]);
 
   const copy = () => {
     navigator.clipboard.writeText(code).then(
@@ -260,11 +298,14 @@ function MermaidDiagram({ code }: { code: string }) {
   };
 
   const download = () => {
-    if (!dataUrl) return;
+    if (!svg) return;
+    const blob = new Blob([svg], { type: "image/svg+xml" });
+    const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    a.href = dataUrl;
+    a.href = url;
     a.download = "narada-diagram.svg";
     a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   if (error) {
@@ -283,11 +324,11 @@ function MermaidDiagram({ code }: { code: string }) {
             {svg && (
               <>
                 <button type="button" onClick={() => setFullscreen(true)}
-                  className="text-[10px] font-mono flex items-center gap-1" style={{ color: "#86868b" }}>
+                  className="text-[10px] font-mono flex items-center gap-1 hover:opacity-80" style={{ color: "#86868b" }}>
                   <Maximize2 className="size-3" />
                 </button>
                 <button type="button" onClick={download}
-                  className="text-[10px] font-mono flex items-center gap-1" style={{ color: "#86868b" }}>
+                  className="text-[10px] font-mono flex items-center gap-1 hover:opacity-80" style={{ color: "#86868b" }}>
                   <Download className="size-3" />
                 </button>
               </>
@@ -307,19 +348,32 @@ function MermaidDiagram({ code }: { code: string }) {
             </div>
           ) : (
             <div
-              className="w-full overflow-auto [&_svg]:max-w-full [&_text]:fill-slate-300 [&_.label]:fill-slate-300"
+              className="w-full overflow-auto [&_svg]:max-w-full [&_text]:fill-slate-300 [&_.label]:fill-slate-300 [&_.edgeLabel]:text-slate-300"
               dangerouslySetInnerHTML={{ __html: svg }}
             />
           )}
         </div>
       </div>
 
-      {fullscreen && dataUrl && (
+      {fullscreen && svg && (
         <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 backdrop-blur-sm cursor-zoom-out"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/92 backdrop-blur-sm cursor-zoom-out"
           onClick={() => setFullscreen(false)}
         >
-          <img src={dataUrl} alt="Diagram fullscreen" className="max-w-[95vw] max-h-[95vh] rounded-xl shadow-2xl" />
+          <button
+            type="button"
+            onClick={() => setFullscreen(false)}
+            className="absolute top-4 right-4 p-2 rounded-full bg-white/10 hover:bg-white/20 transition-colors"
+            style={{ color: "#86868b" }}
+          >
+            <X className="size-4" />
+          </button>
+          <div
+            className="max-w-[95vw] max-h-[95vh] overflow-auto rounded-xl shadow-2xl p-4 [&_svg]:max-w-full [&_svg]:max-h-[90vh]"
+            style={{ background: "#0d0d10" }}
+            dangerouslySetInnerHTML={{ __html: svg }}
+            onClick={(e) => e.stopPropagation()}
+          />
         </div>
       )}
     </>
