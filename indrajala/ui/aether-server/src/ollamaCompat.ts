@@ -159,7 +159,7 @@ ollamaCompat.post("/api/generate", async (req, res) => {
   const stream = body.stream !== false; // default true (Ollama default)
   const createdAt = new Date().toISOString();
 
-  const reply = (await bcGenerate({ prompt, system: body.system ?? null, model } as Record<string, unknown>).catch(() => null)) as
+  const reply = (await bcGenerate({ prompt, system: body.system ?? null, model }).catch(() => null)) as
     | { text?: string; tokens?: number; completion?: string; response?: string }
     | null;
   const responseText = reply?.text ?? reply?.completion ?? reply?.response ?? "BrainCore offline — local inference unavailable.";
@@ -216,7 +216,7 @@ ollamaCompat.post("/api/chat", async (req, res) => {
     model,
     history: messages.slice(0, -1),
     prompt: messages[messages.length - 1]?.content ?? "",
-  } as Record<string, unknown>).catch(() => null)) as
+  }).catch(() => null)) as
     | { text?: string; tokens?: number; completion?: string; response?: string }
     | null;
   const responseText = reply?.text ?? reply?.completion ?? reply?.response ?? "BrainCore offline — local inference unavailable.";
@@ -258,7 +258,7 @@ ollamaCompat.post("/api/chat", async (req, res) => {
 // ─── /api/embeddings (legacy) ─────────────────────────────────────────────────
 ollamaCompat.post("/api/embeddings", async (req, res) => {
   const body = (req.body ?? {}) as { model?: string; prompt?: string };
-  const reply = (await bcEmbed({ text: body.prompt ?? "" } as Record<string, unknown>).catch(() => null)) as
+  const reply = (await bcEmbed({ text: body.prompt ?? "" }).catch(() => null)) as
     | { embedding?: number[]; vector?: number[] }
     | null;
   const embedding = reply?.embedding ?? reply?.vector ?? new Array(384).fill(0);
@@ -271,7 +271,7 @@ ollamaCompat.post("/api/embed", async (req, res) => {
   const inputs = Array.isArray(body.input) ? body.input : [body.input ?? ""];
   const embeddings: number[][] = [];
   for (const text of inputs) {
-    const reply = (await bcEmbed({ text } as Record<string, unknown>).catch(() => null)) as
+    const reply = (await bcEmbed({ text: text ?? "" }).catch(() => null)) as
       | { embedding?: number[]; vector?: number[] }
       | null;
     embeddings.push(reply?.embedding ?? reply?.vector ?? new Array(384).fill(0));
@@ -292,14 +292,14 @@ ollamaCompat.post("/api/pull", async (req, res) => {
   const stream = body.stream !== false;
 
   if (!stream) {
-    const result = await bcModelImportOllama({ model: name } as Record<string, unknown>).catch(() => null);
+    const result = await bcModelImportOllama({ model: name }).catch(() => null);
     res.json({ status: result ? "success" : "error", error: result ? undefined : "BrainCore offline" });
     return;
   }
 
   const send = startNdjson(res);
   send({ status: "pulling manifest" });
-  const result = await bcModelImportOllama({ model: name } as Record<string, unknown>).catch(() => null);
+  const result = await bcModelImportOllama({ model: name }).catch(() => null);
   if (result) {
     send({ status: "verifying sha256 digest" });
     send({ status: "writing manifest" });
