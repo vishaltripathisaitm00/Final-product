@@ -4,7 +4,7 @@ import * as React from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, Download, Maximize2 } from "lucide-react";
 import "highlight.js/styles/github-dark.css";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +20,6 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
         remarkPlugins={[remarkGfm]}
         rehypePlugins={[[rehypeHighlight, { detect: true, ignoreMissing: true }]]}
         components={{
-          /* ── Headings — clear visual hierarchy ── */
           h1: ({ children }) => (
             <h1 className="text-xl font-semibold tracking-tight text-foreground mt-6 mb-3 pb-2 border-b border-border/50 first:mt-0">
               {children}
@@ -41,7 +40,6 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
               {children}
             </h4>
           ),
-          /* ── Body ── */
           p: ({ children }) => (
             <p className="text-sm leading-[1.75] text-foreground/85 my-2.5 first:mt-0 last:mb-0">
               {children}
@@ -53,7 +51,6 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
           em: ({ children }) => (
             <em className="italic text-foreground/80">{children}</em>
           ),
-          /* ── Lists ── */
           ul: ({ children }) => (
             <ul className="my-2.5 space-y-1 text-sm text-foreground/85">{children}</ul>
           ),
@@ -66,26 +63,22 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
               <span className="flex-1">{children}</span>
             </li>
           ),
-          /* ── Links ── */
           a: ({ href, children }) => (
             <a
               href={href}
-              target="_blank"
+              target={href?.startsWith("/") ? undefined : "_blank"}
               rel="noreferrer noopener"
               className="text-primary font-medium underline underline-offset-4 decoration-primary/40 hover:decoration-primary transition-colors"
             >
               {children}
             </a>
           ),
-          /* ── Blockquote ── */
           blockquote: ({ children }) => (
             <blockquote className="my-3 border-l-2 border-primary/50 bg-muted/20 pl-4 pr-3 py-2.5 rounded-r-lg">
               <div className="text-sm text-foreground/70 italic">{children}</div>
             </blockquote>
           ),
-          /* ── HR ── */
           hr: () => <hr className="my-4 border-border/40" />,
-          /* ── Table ── */
           table: ({ children }) => (
             <div className="my-3 overflow-x-auto rounded-xl border border-border/50">
               <table className="w-full text-xs">{children}</table>
@@ -104,7 +97,6 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
               {children}
             </td>
           ),
-          /* ── Code ── */
           code: CodeBlock,
           pre: ({ children }) => <>{children}</>,
         }}
@@ -115,7 +107,7 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
   );
 }
 
-/* ── Code block — Apple terminal style ── */
+/* ── Code block router ── */
 function CodeBlock(props: React.HTMLAttributes<HTMLElement> & { className?: string }) {
   const { className, children } = props;
   const match = /language-(\w+)/.exec(className ?? "");
@@ -131,9 +123,210 @@ function CodeBlock(props: React.HTMLAttributes<HTMLElement> & { className?: stri
 
   const language = match[1];
   const codeText = String(children).replace(/\n$/, "");
+
+  // SVG → render inline as actual image
+  if (language === "svg") return <SvgRenderer svgCode={codeText} />;
+
+  // Mermaid → render as diagram
+  if (language === "mermaid" || language === "mmd") return <MermaidDiagram code={codeText} />;
+
   return <AppleTerminal language={language} code={codeText} className={className} />;
 }
 
+/* ── SVG inline renderer ── */
+function SvgRenderer({ svgCode }: { svgCode: string }) {
+  const [copied, setCopied] = React.useState(false);
+  const [fullscreen, setFullscreen] = React.useState(false);
+
+  const dataUrl = React.useMemo(
+    () => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgCode)}`,
+    [svgCode],
+  );
+
+  const copy = () => {
+    navigator.clipboard.writeText(svgCode).then(
+      () => { setCopied(true); setTimeout(() => setCopied(false), 1600); },
+      () => {},
+    );
+  };
+
+  const download = () => {
+    const a = document.createElement("a");
+    a.href = dataUrl;
+    a.download = "narada-output.svg";
+    a.click();
+  };
+
+  return (
+    <>
+      <div className="my-3 rounded-xl overflow-hidden border border-white/8 shadow-xl" style={{ background: "#0d0d10" }}>
+        {/* Header */}
+        <div className="flex items-center justify-between px-3.5 py-2 border-b border-white/8" style={{ background: "#1a1a1e" }}>
+          <div className="flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-emerald-400/70" />
+            <span className="text-[10px] font-mono tracking-widest uppercase" style={{ color: "#86868b" }}>SVG · Live Preview</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setFullscreen(true)}
+              className="flex items-center gap-1 text-[10px] font-mono transition-colors" style={{ color: "#86868b" }}>
+              <Maximize2 className="size-3" />
+            </button>
+            <button type="button" onClick={download}
+              className="flex items-center gap-1 text-[10px] font-mono transition-colors" style={{ color: "#86868b" }}>
+              <Download className="size-3" />
+            </button>
+            <button type="button" onClick={copy}
+              className="flex items-center gap-1 text-[10px] font-mono transition-colors"
+              style={{ color: copied ? "#28c840" : "#86868b" }}>
+              {copied ? <><Check className="size-3" /> copied</> : <><Copy className="size-3" /> copy</>}
+            </button>
+          </div>
+        </div>
+        {/* SVG preview — rendered via data URL, XSS-safe */}
+        <div className="flex items-center justify-center p-6" style={{ background: "#0d0d10" }}>
+          <img
+            src={dataUrl}
+            alt="SVG output"
+            className="max-w-full rounded-lg"
+            style={{ maxHeight: 480, objectFit: "contain" }}
+          />
+        </div>
+      </div>
+
+      {/* Fullscreen modal */}
+      {fullscreen && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 backdrop-blur-sm cursor-zoom-out"
+          onClick={() => setFullscreen(false)}
+        >
+          <img src={dataUrl} alt="SVG fullscreen" className="max-w-[90vw] max-h-[90vh] rounded-xl shadow-2xl" />
+        </div>
+      )}
+    </>
+  );
+}
+
+/* ── Mermaid diagram renderer ── */
+function MermaidDiagram({ code }: { code: string }) {
+  const [svg, setSvg] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const [copied, setCopied] = React.useState(false);
+  const [fullscreen, setFullscreen] = React.useState(false);
+  const idRef = React.useRef(`mermaid-${Math.random().toString(36).slice(2, 9)}`);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    setError(null);
+    setSvg(null);
+
+    import("mermaid").then(({ default: mermaid }) => {
+      if (cancelled) return;
+      mermaid.initialize({
+        startOnLoad: false,
+        theme: "dark",
+        themeVariables: {
+          darkMode: true,
+          background: "#0d0d10",
+          primaryColor: "#6366f1",
+          primaryTextColor: "#e2e8f0",
+          primaryBorderColor: "#4f46e5",
+          lineColor: "#64748b",
+          secondaryColor: "#1e1e2e",
+          tertiaryColor: "#1a1a2e",
+          fontSize: "14px",
+          fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+        },
+        securityLevel: "loose",
+      });
+      mermaid.render(idRef.current, code).then(({ svg: rendered }) => {
+        if (!cancelled) setSvg(rendered);
+      }).catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
+      });
+    }).catch((err) => {
+      if (!cancelled) setError(err instanceof Error ? err.message : String(err));
+    });
+
+    return () => { cancelled = true; };
+  }, [code]);
+
+  const dataUrl = svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` : null;
+
+  const copy = () => {
+    navigator.clipboard.writeText(code).then(
+      () => { setCopied(true); setTimeout(() => setCopied(false), 1600); },
+      () => {},
+    );
+  };
+
+  const download = () => {
+    if (!dataUrl) return;
+    const a = document.createElement("a");
+    a.href = dataUrl;
+    a.download = "narada-diagram.svg";
+    a.click();
+  };
+
+  if (error) {
+    return <AppleTerminal language="mermaid" code={code} className="language-mermaid" />;
+  }
+
+  return (
+    <>
+      <div className="my-3 rounded-xl overflow-hidden border border-white/8 shadow-xl" style={{ background: "#0d0d10" }}>
+        <div className="flex items-center justify-between px-3.5 py-2 border-b border-white/8" style={{ background: "#1a1a1e" }}>
+          <div className="flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-violet-400/70" />
+            <span className="text-[10px] font-mono tracking-widest uppercase" style={{ color: "#86868b" }}>Diagram · Mermaid</span>
+          </div>
+          <div className="flex items-center gap-2">
+            {svg && (
+              <>
+                <button type="button" onClick={() => setFullscreen(true)}
+                  className="text-[10px] font-mono flex items-center gap-1" style={{ color: "#86868b" }}>
+                  <Maximize2 className="size-3" />
+                </button>
+                <button type="button" onClick={download}
+                  className="text-[10px] font-mono flex items-center gap-1" style={{ color: "#86868b" }}>
+                  <Download className="size-3" />
+                </button>
+              </>
+            )}
+            <button type="button" onClick={copy}
+              className="text-[10px] font-mono flex items-center gap-1"
+              style={{ color: copied ? "#28c840" : "#86868b" }}>
+              {copied ? <><Check className="size-3" /> copied</> : <><Copy className="size-3" /> copy</>}
+            </button>
+          </div>
+        </div>
+        <div className="flex items-center justify-center p-6 min-h-[120px]" style={{ background: "#0d0d10" }}>
+          {!svg ? (
+            <div className="flex items-center gap-2 text-[11px] text-muted-foreground/50 font-mono">
+              <span className="size-1.5 rounded-full bg-violet-400 animate-pulse" />
+              Rendering diagram…
+            </div>
+          ) : (
+            <div
+              className="w-full overflow-auto [&_svg]:max-w-full [&_text]:fill-slate-300 [&_.label]:fill-slate-300"
+              dangerouslySetInnerHTML={{ __html: svg }}
+            />
+          )}
+        </div>
+      </div>
+
+      {fullscreen && dataUrl && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 backdrop-blur-sm cursor-zoom-out"
+          onClick={() => setFullscreen(false)}
+        >
+          <img src={dataUrl} alt="Diagram fullscreen" className="max-w-[95vw] max-h-[95vh] rounded-xl shadow-2xl" />
+        </div>
+      )}
+    </>
+  );
+}
+
+/* ── Apple Terminal code block ── */
 function AppleTerminal({
   language,
   code,
@@ -155,26 +348,21 @@ function AppleTerminal({
 
   return (
     <div className="my-3 rounded-xl overflow-hidden border border-white/8 shadow-lg" style={{ background: "#161618" }}>
-      {/* Title bar — Apple style */}
       <div className="flex items-center px-3.5 py-2.5 border-b border-white/8" style={{ background: "#1e1e20" }}>
-        {/* Traffic lights */}
         <div className="flex items-center gap-1.5">
           <span className="size-2.5 rounded-full" style={{ background: "#ff5f57" }} />
           <span className="size-2.5 rounded-full" style={{ background: "#febc2e" }} />
           <span className="size-2.5 rounded-full" style={{ background: "#28c840" }} />
         </div>
-        {/* Language label — centered */}
         <span className="flex-1 text-center text-[10px] font-mono tracking-widest uppercase" style={{ color: "#86868b" }}>
           {language || "code"}
         </span>
-        {/* Copy button */}
         <button
           type="button"
           onClick={copy}
           disabled={copyState !== "idle"}
           className="flex items-center gap-1 text-[10px] font-mono transition-colors disabled:opacity-50"
           style={{ color: copyState === "error" ? "#ff5f57" : copyState === "copied" ? "#28c840" : "#86868b" }}
-          aria-label="Copy code"
         >
           {copyState === "copied" ? (
             <><Check className="size-3" /> copied</>
@@ -185,7 +373,6 @@ function AppleTerminal({
           )}
         </button>
       </div>
-      {/* Code body */}
       <pre className="px-4 py-3.5 overflow-x-auto text-[12px] leading-relaxed" style={{ background: "#161618" }}>
         <code className={cn("hljs", className)} style={{ background: "transparent" }}>
           {code}
