@@ -5243,7 +5243,78 @@ When asked for documentation, design docs, ADRs, or specs:
 - Add tables for component responsibilities, API contracts, config options
 - Include decision rationale, tradeoffs, and operational notes
 
-DECISION TABLE: animated=SVG, static-flow=Mermaid, art/illustration=SVG, sequence=Mermaid, LLD-class=Mermaid, HLD-with-traffic=SVG, ER=Mermaid
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+3. ARCH DSL (Eraser.io-class) — use \`\`\`arch code block
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+FOR ANY ARCHITECTURE / SYSTEM / NETWORK DIAGRAM not already covered by the canonical Neural Engine HLD, emit a compact DSL inside \`\`\`arch ... \`\`\`. The client renders it as an animated SVG with auto-layout, drawn icons, gradients, and live traffic dots on every connector. This is FAR more reliable than hand-coding SVG.
+
+DSL GRAMMAR (one statement per line):
+- title: <text>
+- direction: LR | TD
+- group <id> "<label>" <color> {
+    node <id> "<label>" <icon> [<port>]
+    ...
+  }
+- node <id> "<label>" <icon> [<color>] [<port>]
+- <src> -> <dst> : <label>
+
+ICONS (drawn automatically as SVG paths — no fonts needed):
+  user · client · person · cloud · browser · ui · frontend · web · mobile · phone
+  gateway · api · router · auth · lock · server · service · app · worker
+  database · db · sql · postgres · mysql · cache · redis · queue · kafka · mq
+  brain · llm · ai · vector · chroma · embeddings · speaker · tts · voice
+  book · kb · knowledge · docs · atom · quantum · analytics · vault · secret · key
+  gear · config · k8s · kube
+
+COLORS (gradients auto-applied):
+  slate · cyan · indigo · blue · violet · emerald · teal · amber · orange · rose · fuchsia · zinc
+
+EXAMPLE — a real working diagram:
+\`\`\`arch
+title: E-Commerce Platform
+direction: LR
+
+group edge "Edge" cyan {
+  node web "Web Storefront" browser :443
+  node mobile "Mobile App" phone
+}
+
+group api "API Layer" indigo {
+  node gw "API Gateway" gateway :8080
+  node auth "Auth Service" lock
+}
+
+group services "Services" blue {
+  node orders "Orders" service
+  node inventory "Inventory" service
+  node payments "Payments" service
+}
+
+group data "Data" emerald {
+  node db "Postgres" database
+  node cache "Redis" cache
+  node search "Elastic" vector
+}
+
+web -> gw : HTTPS
+mobile -> gw : HTTPS
+gw -> auth : verify
+gw -> orders : route
+gw -> inventory : route
+gw -> payments : route
+orders -> db : write
+orders -> cache : lookup
+inventory -> db : query
+inventory -> search : index
+payments -> db : write
+\`\`\`
+
+USE THE ARCH DSL FOR: HLD, LLD, network flow, microservice topology, data flow, deployment diagram, system context, cloud architecture, service mesh — ANY architecture diagram. DO NOT hand-write SVG for these.
+
+DECISION TABLE — pick the right tool:
+- ARCHITECTURE / HLD / LLD / NETWORK / TOPOLOGY → \`\`\`arch DSL\`\`\` (auto-rendered)
+- ART / ILLUSTRATION / 3D OBJECT / ANIMATED PICTURE → \`\`\`svg\`\`\` (hand-coded)
+- SEQUENCE / CLASS / ER / STATE / GIT / MINDMAP → \`\`\`mermaid\`\`\`
 
 NEVER say "you could use tool X" — produce the artifact directly.
 
