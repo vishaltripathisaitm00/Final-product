@@ -1974,6 +1974,7 @@ const BENTO_STARTERS = [
   {
     icon: Activity,
     label: "Summarize today's incidents",
+    desc: "Triage by severity and affected service",
     prompt: "Summarize the incidents opened in the last 24 hours by severity and affected service.",
     accent: "var(--chart-1)",
     wide: true,
@@ -1982,6 +1983,7 @@ const BENTO_STARTERS = [
   {
     icon: ShieldCheck,
     label: "Security threat analysis",
+    desc: "Scan for active threats and vulnerabilities",
     prompt: "Run a security analysis and show me any active threats or vulnerabilities in the platform.",
     accent: "var(--destructive)",
     wide: false,
@@ -1990,6 +1992,7 @@ const BENTO_STARTERS = [
   {
     icon: Brain,
     label: "Explain the Neural Engine",
+    desc: "Understand sovereign AI reasoning",
     prompt: "/neural Explain what you are, how you reason, and what makes you different from a typical AI.",
     accent: "var(--chart-5)",
     wide: false,
@@ -1998,6 +2001,7 @@ const BENTO_STARTERS = [
   {
     icon: Wand2,
     label: "Draft a remediation plan",
+    desc: "Step-by-step fix with rollback strategy",
     prompt: "Draft a step-by-step remediation plan for the top critical incident, including rollback.",
     accent: "var(--chart-3)",
     wide: false,
@@ -2006,6 +2010,7 @@ const BENTO_STARTERS = [
   {
     icon: BarChart2,
     label: "Show platform health",
+    desc: "Components status and healing actions",
     prompt: "Show the current health status of all platform components and recent healing actions.",
     accent: "var(--chart-2)",
     wide: false,
@@ -2014,6 +2019,7 @@ const BENTO_STARTERS = [
   {
     icon: Code2,
     label: "Generate an automation script",
+    desc: "Kubernetes health-check for CrashLoopBackOff",
     prompt: "/code Write a Kubernetes health-check script that alerts on CrashLoopBackOff pods.",
     accent: "var(--chart-4)",
     wide: true,
@@ -2022,87 +2028,113 @@ const BENTO_STARTERS = [
 ] as const;
 
 function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {
-  const title = useTypewriter("NĀRADA", 90, 150);
-  // Show blinking cursor while typewriter is in progress
-  const done = title === "NĀRADA";
+  const title = useTypewriter("NĀRADA", 85, 120);
+  const typing = title.length < "NĀRADA".length;
+
+  // Time-based greeting — computed once on mount
+  const greeting = React.useMemo(() => {
+    const h = new Date().getHours();
+    if (h < 12) return "Good morning";
+    if (h < 17) return "Good afternoon";
+    return "Good evening";
+  }, []);
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 12 }}
+      initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-      className="flex flex-col items-center py-10 px-4"
+      transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+      className="flex flex-col items-center py-6 px-2"
     >
-      {/* Typewriter headline */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.2 }}
-        className="mb-2 text-center"
+      {/* Neural orb */}
+      <div className="relative mb-5 mt-1">
+        <div className="size-14 rounded-full bg-gradient-to-br from-primary/25 via-violet-500/15 to-cyan-500/10 border border-primary/20 flex items-center justify-center shadow-[0_0_32px_rgba(14,165,233,0.18)]">
+          <Brain className="size-6 text-primary/80" />
+        </div>
+        <div
+          className="absolute inset-0 rounded-full"
+          style={{
+            background: "radial-gradient(circle, rgba(14,165,233,0.08) 0%, transparent 70%)",
+            animation: "ping 3s cubic-bezier(0,0,0.2,1) infinite",
+          }}
+        />
+      </div>
+
+      {/* Typewriter title */}
+      <h1
+        className="font-mono font-bold tracking-[0.28em] text-foreground select-none text-center leading-none"
+        style={{ fontSize: "clamp(1.8rem, 5vw, 3rem)" }}
       >
-        <h1
-          className="font-mono font-bold tracking-[0.25em] text-foreground select-none"
-          style={{ fontSize: "clamp(2rem, 6vw, 3.5rem)" }}
-        >
-          {title}
-          {!done && (
-            <span className="inline-block w-[3px] h-[0.85em] ml-1 bg-primary align-middle animate-pulse rounded-sm" />
-          )}
-        </h1>
-        <motion.p
-          initial={{ opacity: 0, y: 4 }}
-          animate={{ opacity: done ? 1 : 0, y: done ? 0 : 4 }}
-          transition={{ duration: 0.4, delay: 0.1 }}
-          className="text-sm text-muted-foreground mt-1.5 font-light tracking-wide"
-        >
+        {title}
+        {typing && (
+          <span className="inline-block w-[3px] h-[0.8em] ml-1.5 bg-primary align-middle animate-pulse rounded-sm" />
+        )}
+      </h1>
+
+      {/* Greeting — always visible after short delay, independent of typewriter */}
+      <motion.div
+        initial={{ opacity: 0, y: 4 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, delay: 0.55 }}
+        className="mt-3 text-center space-y-0.5"
+      >
+        <p className="text-[15px] font-light text-foreground/85 tracking-wide">{greeting}.</p>
+        <p className="text-sm text-muted-foreground/70 font-light tracking-wide">
           Sovereign intelligence. How may I assist you?
-        </motion.p>
+        </p>
       </motion.div>
 
-      {/* Bento suggestion grid */}
+      {/* Bento suggestion grid — 2 columns */}
       <motion.div
         initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: done ? 1 : 0, y: done ? 0 : 8 }}
-        transition={{ duration: 0.4, delay: 0.25 }}
-        className="w-full max-w-2xl mt-8 grid grid-cols-3 gap-2"
-        style={{ gridAutoRows: "auto" }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.45, delay: 0.65 }}
+        className="w-full max-w-2xl mt-6 grid grid-cols-2 gap-2"
       >
         {BENTO_STARTERS.map((s, i) => {
           const Icon = s.icon;
           return (
             <motion.button
               key={s.label}
-              initial={{ opacity: 0, scale: 0.96 }}
+              initial={{ opacity: 0, scale: 0.97 }}
               animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.3 + i * 0.05, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ delay: 0.7 + i * 0.045, ease: [0.16, 1, 0.3, 1] }}
               onClick={() => onPick(s.prompt)}
               className={cn(
-                "group text-left rounded-xl border border-border/50 bg-card/40 hover:bg-card hover:border-primary/25 p-3.5 transition-all duration-200 hover:shadow-md backdrop-blur-sm",
+                "group text-left rounded-xl border border-border/50 bg-card/50 hover:bg-card hover:border-primary/20 p-4 transition-all duration-200 hover:shadow-[0_4px_20px_rgba(0,0,0,0.12)] backdrop-blur-sm relative overflow-hidden",
                 s.wide ? "col-span-2" : "col-span-1",
               )}
             >
-              <div className="flex items-start justify-between gap-2 mb-2">
-                <div
-                  className="size-7 rounded-lg flex items-center justify-center shrink-0"
-                  style={{ background: `color-mix(in oklch, ${s.accent} 13%, transparent)`, color: s.accent }}
-                >
-                  <Icon className="size-3.5" />
+              {/* Hover glow */}
+              <div
+                className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none rounded-xl"
+                style={{ background: `radial-gradient(ellipse at top left, color-mix(in oklch, ${s.accent} 6%, transparent), transparent 65%)` }}
+              />
+              <div className="relative">
+                <div className="flex items-start justify-between gap-2 mb-2.5">
+                  <div
+                    className="size-8 rounded-lg flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
+                    style={{ background: `color-mix(in oklch, ${s.accent} 14%, transparent)`, color: s.accent }}
+                  >
+                    <Icon className="size-4" />
+                  </div>
+                  <span
+                    className="text-[9px] font-mono tracking-widest px-1.5 py-0.5 rounded border shrink-0 opacity-50 group-hover:opacity-90 transition-opacity"
+                    style={{ color: s.accent, borderColor: `color-mix(in oklch, ${s.accent} 28%, transparent)` }}
+                  >
+                    {s.tag}
+                  </span>
                 </div>
-                <span
-                  className="text-[9px] font-mono tracking-widest px-1.5 py-0.5 rounded border shrink-0 opacity-60 group-hover:opacity-100 transition-opacity"
-                  style={{ color: s.accent, borderColor: `color-mix(in oklch, ${s.accent} 30%, transparent)` }}
-                >
-                  {s.tag}
-                </span>
-              </div>
-              <p className="text-xs font-medium text-foreground group-hover:text-primary transition-colors leading-snug">
-                {s.label}
-              </p>
-              {s.wide && (
-                <p className="text-[10px] text-muted-foreground leading-relaxed mt-1 line-clamp-1">
-                  {s.prompt.replace(/^\/\w+\s+/, "")}
+                <p className="text-[13px] font-semibold text-foreground/90 group-hover:text-foreground transition-colors leading-snug">
+                  {s.label}
                 </p>
-              )}
+                <p className="text-[11px] text-muted-foreground/60 mt-0.5 leading-relaxed line-clamp-1">
+                  {s.desc}
+                </p>
+                <div className="flex items-center gap-1 mt-2.5">
+                  <ArrowRight className="size-3 text-muted-foreground/30 group-hover:text-primary/50 group-hover:translate-x-0.5 transition-all duration-200" />
+                </div>
+              </div>
             </motion.button>
           );
         })}
@@ -2110,11 +2142,11 @@ function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {
 
       <motion.p
         initial={{ opacity: 0 }}
-        animate={{ opacity: done ? 1 : 0 }}
-        transition={{ delay: 0.7 }}
-        className="text-[10px] text-muted-foreground/40 mt-6"
+        animate={{ opacity: 1 }}
+        transition={{ delay: 1.1 }}
+        className="text-[10px] text-muted-foreground/35 mt-5 text-center"
       >
-        Type <kbd className="font-mono bg-muted/50 rounded px-1">/</kbd> for commands · Shift+Enter for new line
+        Type <kbd className="font-mono bg-muted/60 rounded px-1 text-muted-foreground/60">/</kbd> for commands &middot; Shift+Enter for new line
       </motion.p>
     </motion.div>
   );
