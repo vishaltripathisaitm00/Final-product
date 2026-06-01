@@ -9,6 +9,7 @@ import { BackendHttpError } from "./backendClient.js";
 import { env } from "./env.js";
 import { httpLogger, logger } from "./logger.js";
 import { api } from "./routes/index.js";
+import { ollamaCompat } from "./ollamaCompat.js";
 import { cyberDefenseMiddleware, bodyScanner } from "./cyberDefense.js";
 
 // Scrub prototype-pollution keys from any parsed object (recursive, max 5 levels)
@@ -97,6 +98,10 @@ export function createAetherApp() {
     }),
   );
   app.use("/api/v1", api);
+
+  // Ollama API compatibility — root-level /api/tags, /api/chat, /api/generate, etc.
+  // Mounted AFTER /api/v1 so v1 routes win on collision, before the 404 handler.
+  app.use(ollamaCompat);
 
   app.use((req, res) => res.status(404).json({ error: "not_found", path: req.path }));
 
