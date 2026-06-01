@@ -2089,10 +2089,9 @@ const BENTO_STARTERS = [
 ] as const;
 
 function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {
-  const title = useTypewriter("NĀRADA", 85, 120);
+  const title = useTypewriter("NĀRADA", 80, 80);
   const typing = title.length < "NĀRADA".length;
 
-  // Time-based greeting — computed once on mount
   const greeting = React.useMemo(() => {
     const h = new Date().getHours();
     if (h < 12) return "Good morning";
@@ -2102,112 +2101,104 @@ function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 10 }}
+      initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-      className="flex flex-col items-center py-6 px-2"
+      transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+      className="flex flex-col items-center pt-8 pb-4 px-2"
     >
-      {/* Neural orb */}
-      <div className="relative mb-5 mt-1">
-        <div className="size-14 rounded-full bg-gradient-to-br from-primary/25 via-violet-500/15 to-cyan-500/10 border border-primary/20 flex items-center justify-center shadow-[0_0_32px_rgba(14,165,233,0.18)]">
-          <Brain className="size-6 text-primary/80" />
+      {/* ── Hero row: icon + typewriter title inline ── */}
+      <div className="flex items-center gap-3 mb-2">
+        <div className="size-9 rounded-xl bg-gradient-to-br from-primary/30 via-violet-500/20 to-cyan-500/10 border border-primary/20 flex items-center justify-center shadow-[0_0_18px_rgba(14,165,233,0.22)] shrink-0">
+          <Brain className="size-4.5 text-primary" />
         </div>
-        <div
-          className="absolute inset-0 rounded-full"
-          style={{
-            background: "radial-gradient(circle, rgba(14,165,233,0.08) 0%, transparent 70%)",
-            animation: "ping 3s cubic-bezier(0,0,0.2,1) infinite",
-          }}
-        />
+        <h1
+          className="font-mono font-bold tracking-[0.22em] text-foreground select-none leading-none"
+          style={{ fontSize: "clamp(1.55rem, 3.8vw, 2.4rem)" }}
+        >
+          {title}
+          {typing && (
+            <span className="inline-block w-[2.5px] h-[0.78em] ml-1 bg-primary align-middle animate-pulse rounded-sm" />
+          )}
+        </h1>
       </div>
 
-      {/* Typewriter title */}
-      <h1
-        className="font-mono font-bold tracking-[0.28em] text-foreground select-none text-center leading-none"
-        style={{ fontSize: "clamp(1.8rem, 5vw, 3rem)" }}
+      {/* ── Greeting + subtitle ── */}
+      <motion.p
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.45, delay: 0.45 }}
+        className="text-[13px] text-muted-foreground/65 font-light tracking-wide text-center mb-6"
       >
-        {title}
-        {typing && (
-          <span className="inline-block w-[3px] h-[0.8em] ml-1.5 bg-primary align-middle animate-pulse rounded-sm" />
-        )}
-      </h1>
+        {greeting} — Sovereign intelligence, ready to assist.
+      </motion.p>
 
-      {/* Greeting — always visible after short delay, independent of typewriter */}
+      {/* ── Bento grid — 2 columns ── */}
       <motion.div
-        initial={{ opacity: 0, y: 4 }}
+        initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, delay: 0.55 }}
-        className="mt-3 text-center space-y-0.5"
-      >
-        <p className="text-[15px] font-light text-foreground/85 tracking-wide">{greeting}.</p>
-        <p className="text-sm text-muted-foreground/70 font-light tracking-wide">
-          Sovereign intelligence. How may I assist you?
-        </p>
-      </motion.div>
-
-      {/* Bento suggestion grid — 2 columns */}
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45, delay: 0.65 }}
-        className="w-full max-w-2xl mt-6 grid grid-cols-2 gap-2"
+        transition={{ duration: 0.38, delay: 0.5 }}
+        className="w-full grid grid-cols-2 gap-2"
       >
         {BENTO_STARTERS.map((s, i) => {
           const Icon = s.icon;
           return (
             <motion.button
               key={s.label}
-              initial={{ opacity: 0, scale: 0.97 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.7 + i * 0.045, ease: [0.16, 1, 0.3, 1] }}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.52 + i * 0.04, ease: [0.16, 1, 0.3, 1] }}
               onClick={() => onPick(s.prompt)}
               className={cn(
-                "group text-left rounded-xl border border-border/50 bg-card/50 hover:bg-card hover:border-primary/20 p-4 transition-all duration-200 hover:shadow-[0_4px_20px_rgba(0,0,0,0.12)] backdrop-blur-sm relative overflow-hidden",
+                "group text-left rounded-xl border border-border/40 bg-card/60 hover:bg-card/90 p-3.5 transition-all duration-200 relative overflow-hidden",
+                "hover:border-border/70 hover:shadow-[0_2px_16px_rgba(0,0,0,0.18)]",
                 s.wide ? "col-span-2" : "col-span-1",
               )}
             >
-              {/* Hover glow */}
+              {/* Per-card accent glow on hover */}
               <div
-                className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none rounded-xl"
-                style={{ background: `radial-gradient(ellipse at top left, color-mix(in oklch, ${s.accent} 6%, transparent), transparent 65%)` }}
+                className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
+                style={{ background: `radial-gradient(ellipse at 20% 20%, color-mix(in oklch, ${s.accent} 8%, transparent), transparent 55%)` }}
               />
-              <div className="relative">
-                <div className="flex items-start justify-between gap-2 mb-2.5">
+              <div className="relative flex flex-col h-full">
+                {/* Icon + tag row */}
+                <div className="flex items-center justify-between gap-2 mb-2">
                   <div
-                    className="size-8 rounded-lg flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
-                    style={{ background: `color-mix(in oklch, ${s.accent} 14%, transparent)`, color: s.accent }}
+                    className="size-7 rounded-lg flex items-center justify-center shrink-0"
+                    style={{ background: `color-mix(in oklch, ${s.accent} 13%, transparent)`, color: s.accent }}
                   >
-                    <Icon className="size-4" />
+                    <Icon className="size-3.5" />
                   </div>
                   <span
-                    className="text-[9px] font-mono tracking-widest px-1.5 py-0.5 rounded border shrink-0 opacity-50 group-hover:opacity-90 transition-opacity"
-                    style={{ color: s.accent, borderColor: `color-mix(in oklch, ${s.accent} 28%, transparent)` }}
+                    className="text-[8.5px] font-mono tracking-widest px-1.5 py-0.5 rounded border opacity-40 group-hover:opacity-80 transition-opacity shrink-0"
+                    style={{ color: s.accent, borderColor: `color-mix(in oklch, ${s.accent} 22%, transparent)` }}
                   >
                     {s.tag}
                   </span>
                 </div>
-                <p className="text-[13px] font-semibold text-foreground/90 group-hover:text-foreground transition-colors leading-snug">
+                {/* Label */}
+                <p className="text-[12.5px] font-semibold text-foreground/80 group-hover:text-foreground transition-colors leading-snug">
                   {s.label}
                 </p>
-                <p className="text-[11px] text-muted-foreground/60 mt-0.5 leading-relaxed line-clamp-1">
+                {/* Desc */}
+                <p className="text-[10.5px] text-muted-foreground/50 mt-0.5 line-clamp-1 leading-relaxed">
                   {s.desc}
                 </p>
-                <div className="flex items-center gap-1 mt-2.5">
-                  <ArrowRight className="size-3 text-muted-foreground/30 group-hover:text-primary/50 group-hover:translate-x-0.5 transition-all duration-200" />
-                </div>
+                {/* Arrow indicator */}
+                <ArrowRight className="size-3 mt-2 text-muted-foreground/25 group-hover:text-primary/50 group-hover:translate-x-0.5 transition-all duration-200" />
               </div>
             </motion.button>
           );
         })}
       </motion.div>
 
+      {/* Hint */}
       <motion.p
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        transition={{ delay: 1.1 }}
-        className="text-[10px] text-muted-foreground/35 mt-5 text-center"
+        transition={{ delay: 0.95 }}
+        className="text-[10px] text-muted-foreground/30 mt-4 text-center"
       >
-        Type <kbd className="font-mono bg-muted/60 rounded px-1 text-muted-foreground/60">/</kbd> for commands &middot; Shift+Enter for new line
+        Type <kbd className="font-mono bg-muted/50 rounded px-1">/</kbd> for commands &middot; Shift+Enter for new line
       </motion.p>
     </motion.div>
   );
