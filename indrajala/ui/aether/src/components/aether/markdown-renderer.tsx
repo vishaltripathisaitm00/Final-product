@@ -7,6 +7,7 @@ import rehypeHighlight from "rehype-highlight";
 import { Check, Copy, Download, Maximize2, X } from "lucide-react";
 import "highlight.js/styles/github-dark.css";
 import { cn } from "@/lib/utils";
+import { ArchDiagram } from "./arch-renderer";
 
 interface MarkdownRendererProps {
   content: string;
@@ -160,6 +161,7 @@ function CodeBlock(props: React.HTMLAttributes<HTMLElement> & { className?: stri
 
   if (language === "svg") return <SvgRenderer svgCode={codeText} />;
   if (language === "mermaid" || language === "mmd") return <MermaidDiagram code={codeText} />;
+  if (language === "arch" || language === "architecture" || language === "diagram") return <ArchDiagram dsl={codeText} />;
 
   return <AppleTerminal language={language} code={codeText} className={className} />;
 }
