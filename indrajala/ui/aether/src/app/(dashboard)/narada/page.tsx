@@ -1106,35 +1106,35 @@ export default function NaradaPage() {
           </div>
         </div>
 
-        {/* Right panel toggles */}
-        <div className="flex items-center gap-1">
+        {/* Right panel toggles — icon only, tooltip on hover */}
+        <div className="flex items-center gap-0.5">
           <button
             type="button"
             onClick={() => toggleRightPanel("investigate")}
-            title="INVESTIGATE — Knowledge & Research context"
+            title="INVEST — Knowledge & Research"
+            aria-label="Toggle investigate panel"
             className={cn(
-              "flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[10px] font-mono font-medium tracking-wide transition-all duration-200 select-none",
+              "p-2 rounded-lg transition-all duration-200",
               rightPanel === "investigate"
-                ? "bg-orange-500/15 text-orange-300 border border-orange-500/30 shadow-[0_0_12px_rgba(249,115,22,0.12)]"
-                : "text-muted-foreground hover:bg-accent/60 hover:text-foreground border border-transparent hover:border-border/40"
+                ? "bg-orange-500/15 text-orange-300 border border-orange-500/25 shadow-[0_0_10px_rgba(249,115,22,0.15)]"
+                : "text-muted-foreground/70 hover:text-foreground hover:bg-accent/50 border border-transparent"
             )}
           >
-            <Microscope className="size-3.5 shrink-0" />
-            <span>INVEST</span>
+            <Microscope className="size-4" />
           </button>
           <button
             type="button"
             onClick={() => toggleRightPanel("observe")}
             title="OBSERVE — Platform health & alerts"
+            aria-label="Toggle observe panel"
             className={cn(
-              "flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[10px] font-mono font-medium tracking-wide transition-all duration-200 select-none",
+              "p-2 rounded-lg transition-all duration-200",
               rightPanel === "observe"
-                ? "bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shadow-[0_0_12px_rgba(6,182,212,0.12)]"
-                : "text-muted-foreground hover:bg-accent/60 hover:text-foreground border border-transparent hover:border-border/40"
+                ? "bg-cyan-500/15 text-cyan-300 border border-cyan-500/25 shadow-[0_0_10px_rgba(6,182,212,0.15)]"
+                : "text-muted-foreground/70 hover:text-foreground hover:bg-accent/50 border border-transparent"
             )}
           >
-            <Eye className="size-3.5 shrink-0" />
-            <span>OBSERVE</span>
+            <Eye className="size-4" />
           </button>
         </div>
       </div>
@@ -1432,7 +1432,7 @@ export default function NaradaPage() {
             style={{ overscrollBehavior: "contain" }}
           >
             {(!active || active.messages.length === 0) ? (
-              <div className="flex items-start justify-center h-full overflow-y-auto px-4 pt-4 pb-2">
+              <div className="flex justify-center px-4 py-2">
                 <div className="w-full max-w-2xl">
                   <EmptyState onPick={(p) => { abortRef.current.aborted = false; send(p); }} />
                 </div>
