@@ -3921,127 +3921,364 @@ Do NOT mention technical details, URLs, or the service used.`;
       }
     }
 
-    // ── PLATFORM ACTION: Card / Story / Ticket creation ──────────────────────
-    // Intercept before the LLM — detect creation intent, create the card directly,
-    // stream a rich confirmation, and return. No LLM call needed.
-    const CARD_CREATE_RE = /\b(create|add|make|open|file|log|raise|new|submit)\s+(a\s+|an\s+|the\s+)?(story|card|ticket|issue|task|bug|incident|report)\b/i;
-    if (CARD_CREATE_RE.test(rawPrompt)) {
-      // Extract a clean title — everything after the intent verb + noun phrase
-      const titleMatch = rawPrompt.match(
-        /(?:create|add|make|open|file|log|raise|new|submit)\s+(?:a\s+|an\s+|the\s+)?(?:story|card|ticket|issue|task|bug|incident|report)\s+(?:for|about|regarding|on|titled?|called?|named?)?\s*["""']?(.+?)["""']?\s*$/i,
-      );
-      const rawTitle = titleMatch?.[1]?.trim() ?? rawPrompt.slice(0, 100);
-      const cardTitle = rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1);
-
-      // Infer severity from keywords
-      const lp = rawPrompt.toLowerCase();
-      const severity: LocalCard["severity"] =
-        /\b(critical|sev-?0|sev0|p0|outage|down|crash|data.?loss|security.?breach|production.?down)\b/.test(lp)
-          ? "critical"
-          : /\b(high|sev-?1|sev1|p1|major|pod.?fail|memory.?leak|oom|failure)\b/.test(lp)
-            ? "high"
-            : /\b(medium|sev-?2|sev2|p2|moderate|degraded|slow|latency)\b/.test(lp)
-              ? "medium"
-              : "low";
-
-      // Infer card type
-      const cardType =
-        /\b(bug|defect|regression)\b/.test(lp) ? "bug"
-        : /\b(story|feature|enhancement)\b/.test(lp) ? "story"
-        : /\b(task|chore|maintenance)\b/.test(lp) ? "task"
-        : "incident";
-
-      // Infer affected service
-      const affectedService =
-        /\b(pod|k8s|kubernetes|cluster|namespace)\b/.test(lp) ? "kubernetes"
-        : /\b(api|service|endpoint|gateway)\b/.test(lp) ? "api-gateway"
-        : /\b(db|database|postgres|redis|mongo)\b/.test(lp) ? "database"
-        : /\b(frontend|ui|web|nginx)\b/.test(lp) ? "frontend"
-        : null;
-
-      res.write(`data: ${JSON.stringify({ type: "reasoning", token: "Creating card in Kanban board…" })}\n\n`);
-      if (res.flush) res.flush();
-
-      let createdId: string | null = null;
-      let createdSeverity = severity;
-      const cardPayload = {
-        title: cardTitle, severity, card_type: cardType,
-        description: `Created by Nārada — "${rawPrompt.slice(0, 300)}"`,
-        ...(affectedService ? { affected_service: affectedService } : {}),
+    // ── PLATFORM ACTION DISPATCHER ────────────────────────────────────────────
+    // Pre-LLM intent detection. Each scoped block intercepts a specific platform
+    // action, calls internal APIs / module state directly, streams a rich
+    // confirmation, then returns early — no LLM call needed for these actions.
+    {
+      // Shared SSE helpers (scoped to this request)
+      const _streamText = (text: string) => {
+        const CHUNK = 40;
+        for (let ci = 0; ci < text.length; ci += CHUNK) {
+          res.write(`data: ${JSON.stringify({ type: "token", token: text.slice(ci, ci + CHUNK) })}\n\n`);
+        }
+        if (res.flush) res.flush();
+      };
+      const _finalizeSse = (suggestions: string[]) => {
+        res.write(`data: ${JSON.stringify({ type: "suggestions", items: suggestions })}\n\n`);
+        res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
+        res.end();
+      };
+      const _reason = (token: string) => {
+        res.write(`data: ${JSON.stringify({ type: "reasoning", token })}\n\n`);
+        if (res.flush) res.flush();
       };
 
-      // Try Rust backend first
-      try {
-        const br = await forwardBackendJson("/api/v1/cards", "POST", cardPayload, bearer(req), true).catch(() => null);
-        if (br && !("error" in (br as Record<string, unknown>))) {
-          const r = br as Record<string, unknown>;
-          const c = (r.card as Record<string, unknown> | null) ?? null;
-          if (c?.id) { createdId = String(c.id); createdSeverity = (c.severity as LocalCard["severity"]) ?? severity; }
-        }
-      } catch { /* fall through */ }
+      // ── 1. CREATE CARD ──────────────────────────────────────────────────────
+      const CARD_CREATE_RE = /\b(create|add|make|open|file|log|raise|new|submit)\s+(a\s+|an\s+|the\s+)?(story|card|ticket|issue|task|bug|incident|report)\b/i;
+      if (CARD_CREATE_RE.test(rawPrompt)) {
+        const titleMatch = rawPrompt.match(
+          /(?:create|add|make|open|file|log|raise|new|submit)\s+(?:a\s+|an\s+|the\s+)?(?:story|card|ticket|issue|task|bug|incident|report)\s+(?:for|about|regarding|on|titled?|called?|named?)?\s*["""']?(.+?)["""']?\s*$/i,
+        );
+        const rawTitle = titleMatch?.[1]?.trim() ?? rawPrompt.slice(0, 100);
+        const cardTitle = rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1);
+        const lp = rawPrompt.toLowerCase();
+        const severity: LocalCard["severity"] =
+          /\b(critical|sev-?0|sev0|p0|outage|down|crash|data.?loss|security.?breach|production.?down)\b/.test(lp) ? "critical"
+          : /\b(high|sev-?1|sev1|p1|major|pod.?fail|memory.?leak|oom|failure)\b/.test(lp) ? "high"
+          : /\b(medium|sev-?2|sev2|p2|moderate|degraded|slow|latency)\b/.test(lp) ? "medium"
+          : "low";
+        const cardType =
+          /\b(bug|defect|regression)\b/.test(lp) ? "bug"
+          : /\b(story|feature|enhancement)\b/.test(lp) ? "story"
+          : /\b(task|chore|maintenance)\b/.test(lp) ? "task"
+          : "incident";
+        const affectedService =
+          /\b(pod|k8s|kubernetes|cluster|namespace)\b/.test(lp) ? "kubernetes"
+          : /\b(api|service|endpoint|gateway)\b/.test(lp) ? "api-gateway"
+          : /\b(db|database|postgres|redis|mongo)\b/.test(lp) ? "database"
+          : /\b(frontend|ui|web|nginx)\b/.test(lp) ? "frontend"
+          : null;
 
-      // Local fallback
-      if (!createdId) {
-        const id = crypto.randomUUID() as string;
-        const now = new Date().toISOString();
-        const localCard: LocalCard = {
-          id, title: cardTitle, severity, card_type: cardType,
+        _reason("Creating card in Kanban board…");
+        let createdId: string | null = null;
+        let createdSeverity = severity;
+        const cardPayload = {
+          title: cardTitle, severity, card_type: cardType,
           description: `Created by Nārada — "${rawPrompt.slice(0, 300)}"`,
-          status: "intake",
-          risk_score: severity === "critical" ? 90 : severity === "high" ? 70 : severity === "medium" ? 50 : 30,
-          affected_service: affectedService, affected_namespace: null, affected_cluster: null,
-          suggested_fix: null, root_cause_hypothesis: null, rollback_plan: null,
-          created_at: now, updated_at: now,
+          ...(affectedService ? { affected_service: affectedService } : {}),
         };
-        _localCards.set(id, localCard);
-        const _newStory = _createStory(localCard);
-        _storyStore.set(id, _newStory);
-        orchBroadcast({
-          type: "pipeline", card_id: id, card_title: cardTitle, severity,
-          message: `[NEW CARD] "${cardTitle}" created via Nārada`,
-        });
-        setTimeout(() => orchAdvanceCard(localCard), 2000);
-        createdId = id;
+        try {
+          const br = await forwardBackendJson("/api/v1/cards", "POST", cardPayload, bearer(req), true).catch(() => null);
+          if (br && !("error" in (br as Record<string, unknown>))) {
+            const r = br as Record<string, unknown>;
+            const c = (r.card as Record<string, unknown> | null) ?? null;
+            if (c?.id) { createdId = String(c.id); createdSeverity = (c.severity as LocalCard["severity"]) ?? severity; }
+          }
+        } catch { /* fall through */ }
+        if (!createdId) {
+          const id = crypto.randomUUID() as string;
+          const now = new Date().toISOString();
+          const localCard: LocalCard = {
+            id, title: cardTitle, severity, card_type: cardType,
+            description: `Created by Nārada — "${rawPrompt.slice(0, 300)}"`,
+            status: "intake",
+            risk_score: severity === "critical" ? 90 : severity === "high" ? 70 : severity === "medium" ? 50 : 30,
+            affected_service: affectedService, affected_namespace: null, affected_cluster: null,
+            suggested_fix: null, root_cause_hypothesis: null, rollback_plan: null,
+            created_at: now, updated_at: now,
+          };
+          _localCards.set(id, localCard);
+          _storyStore.set(id, _createStory(localCard));
+          orchBroadcast({ type: "pipeline", card_id: id, card_title: cardTitle, severity, message: `[NEW CARD] "${cardTitle}" created via Nārada` });
+          setTimeout(() => orchAdvanceCard(localCard), 2000);
+          createdId = id;
+        }
+        const shortId = createdId.slice(0, 8);
+        const sevEmoji = createdSeverity === "critical" ? "🔴" : createdSeverity === "high" ? "🟠" : createdSeverity === "medium" ? "🟡" : "🟢";
+        _streamText([
+          `<think>\nCard creation intent. Executing directly — no LLM needed.\n</think>`,
+          ``, `✅ **Card created** — [\`#${shortId}\`](/kanban)`, ``,
+          `| Field | Value |`, `|-------|-------|`,
+          `| **Title** | ${cardTitle} |`,
+          `| **Severity** | ${sevEmoji} ${createdSeverity} |`,
+          `| **Type** | ${cardType} |`,
+          `| **Status** | Intake |`,
+          `| **ID** | \`${createdId}\` |`, ``,
+          `Live in [Kanban](/kanban). Autonomous pipeline engaged — investigation → fix → validation running automatically.`,
+        ].join("\n"));
+        _finalizeSse([`View card #${shortId} in Kanban`, `Escalate to ${createdSeverity === "critical" ? "P0 war-room" : "critical"}`, "Assign to on-call engineer", "Run root cause analysis"]);
+        return;
       }
 
-      const shortId = createdId.slice(0, 8);
-      const sevEmoji = createdSeverity === "critical" ? "🔴" : createdSeverity === "high" ? "🟠" : createdSeverity === "medium" ? "🟡" : "🟢";
-      const responseText = [
-        `<think>\nCard creation intent detected. Executing platform action directly — no LLM needed.\n</think>`,
-        ``,
-        `✅ **Card created** — [\`#${shortId}\`](/kanban)`,
-        ``,
-        `| Field | Value |`,
-        `|-------|-------|`,
-        `| **Title** | ${cardTitle} |`,
-        `| **Severity** | ${sevEmoji} ${createdSeverity} |`,
-        `| **Type** | ${cardType} |`,
-        `| **Status** | Intake |`,
-        `| **ID** | \`${createdId}\` |`,
-        ``,
-        `The card is now live in the [Kanban board](/kanban). The autonomous pipeline has been engaged — I'll monitor and advance it through investigation → fix → validation automatically.`,
-      ].join("\n");
-
-      // Stream in chunks so the frontend renders progressively
-      const chunkSize = 40;
-      for (let ci = 0; ci < responseText.length; ci += chunkSize) {
-        res.write(`data: ${JSON.stringify({ type: "token", token: responseText.slice(ci, ci + chunkSize) })}\n\n`);
+      // ── 2. LIST CARDS ────────────────────────────────────────────────────────
+      const CARD_LIST_RE = /\b(list|show|get|display|fetch|what|give\s+me)\s+(all\s+|my\s+|open\s+|active\s+|pending\s+|critical\s+|high\s+)?(cards?|tickets?|incidents?|stories?|issues?|tasks?)\b|\b(open|active|critical|high)\s+(cards?|tickets?|incidents?)\b/i;
+      if (CARD_LIST_RE.test(rawPrompt)) {
+        _reason("Fetching cards from Kanban board…");
+        let cards: LocalCard[] = [];
+        try {
+          const br = await forwardBackendJson("/api/v1/cards", "GET", undefined, bearer(req), true).catch(() => null);
+          if (br && !("error" in (br as Record<string, unknown>))) {
+            cards = ((br as Record<string, unknown>).cards as LocalCard[] | undefined) ?? [];
+          }
+        } catch { /* fall through */ }
+        if (cards.length === 0) cards = Array.from(_localCards.values());
+        const lp = rawPrompt.toLowerCase();
+        let filtered = cards;
+        if (/\bcritical\b/.test(lp)) filtered = cards.filter(c => c.severity === "critical");
+        else if (/\bhigh\b/.test(lp)) filtered = cards.filter(c => c.severity === "high");
+        else if (/\bopen\b/.test(lp)) filtered = cards.filter(c => c.status !== "resolved" && c.status !== "closed");
+        const sevE = (s: string) => s === "critical" ? "🔴" : s === "high" ? "🟠" : s === "medium" ? "🟡" : "🟢";
+        const stE = (s: string) => s === "resolved" || s === "closed" ? "✅" : s === "investigating" ? "🔍" : s === "deploying" ? "🚀" : "📋";
+        if (filtered.length === 0) {
+          _streamText(`<think>\nNo cards match the filter.\n</think>\n\nNo cards found. Head to [Kanban](/kanban) to create the first one.`);
+          _finalizeSse(["Create a new incident card", "Open Kanban board", "Check platform health"]);
+        } else {
+          const rows = filtered.slice(0, 10).map(c => `| ${stE(c.status)} [\`#${c.id.slice(0, 8)}\`](/kanban) | ${c.title.slice(0, 38)} | ${sevE(c.severity)} ${c.severity} | ${c.status} |`).join("\n");
+          const more = filtered.length > 10 ? `\n\n_…and ${filtered.length - 10} more — [view all](/kanban)_` : "";
+          _streamText(`<think>\nFound ${filtered.length} cards.\n</think>\n\n📋 **${filtered.length} card${filtered.length !== 1 ? "s" : ""}**:\n\n| # | Title | Severity | Status |\n|---|-------|----------|--------|\n${rows}${more}`);
+          _finalizeSse(["Create a new card", "Show only critical cards", "Open Kanban board", "Check health"]);
+        }
+        return;
       }
-      if (res.flush) res.flush();
 
-      res.write(`data: ${JSON.stringify({
-        type: "suggestions",
-        items: [
-          `View card #${shortId} in Kanban`,
-          `Escalate severity to ${createdSeverity === "critical" ? "P0 war-room" : "critical"}`,
-          "Assign to on-call engineer",
-          "Run root cause analysis",
-        ],
-      })}\n\n`);
-      res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
-      res.end();
-      return;
-    }
+      // ── 3. UPDATE CARD STATUS ────────────────────────────────────────────────
+      const CARD_UPDATE_RE = /\b(resolve|close|reopen|mark|set)\s+.{0,30}(card|ticket|story|issue|#[a-f0-9]{6,})|\b(resolve|close)\s+(card|ticket|story|issue|#[a-f0-9]{6,})\b/i;
+      const CARD_ID_RE = /\b([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}|[a-f0-9]{7,8})\b/i;
+      if (CARD_UPDATE_RE.test(rawPrompt)) {
+        const lp = rawPrompt.toLowerCase();
+        const idMatch = rawPrompt.match(CARD_ID_RE);
+        const targetId = idMatch?.[1] ?? null;
+        const newStatus =
+          /\bresolv/.test(lp) ? "resolved" : /\bclos/.test(lp) ? "closed"
+          : /\binvestigat/.test(lp) ? "investigating" : /\bdeploy/.test(lp) ? "deploying"
+          : /\bintake\b/.test(lp) ? "intake" : /\bopen\b/.test(lp) ? "open" : "resolved";
+        _reason(`Updating card → ${newStatus}…`);
+        let updated = false;
+        let updatedCard: LocalCard | null = null;
+        if (targetId) {
+          const localCard = _localCards.get(targetId) ?? Array.from(_localCards.values()).find(c => c.id.startsWith(targetId));
+          if (localCard) {
+            localCard.status = newStatus; localCard.updated_at = new Date().toISOString();
+            _localCards.set(localCard.id, localCard);
+            orchBroadcast({ type: "pipeline", card_id: localCard.id, card_title: localCard.title, severity: localCard.severity, message: `[STATUS] "${localCard.title}" → ${newStatus} (Nārada)` });
+            updated = true; updatedCard = localCard;
+          } else {
+            try {
+              const br = await forwardBackendJson(`/api/v1/cards/${targetId}`, "PATCH", { status: newStatus }, bearer(req), true).catch(() => null);
+              if (br && !("error" in (br as Record<string, unknown>))) updated = true;
+            } catch { /* fall through */ }
+          }
+        }
+        if (updated && updatedCard) {
+          _streamText(`<think>\nCard status update.\n</think>\n\n✅ **Card \`#${updatedCard.id.slice(0,8)}\` → \`${newStatus}\`**\n\n| Field | Value |\n|-------|-------|\n| **Title** | ${updatedCard.title} |\n| **Status** | ${newStatus} |\n| **Severity** | ${updatedCard.severity} |`);
+          _finalizeSse(["View card in Kanban", "List all open cards", "Create new incident"]);
+        } else if (!targetId) {
+          _streamText(`<think>\nNo card ID in prompt.\n</think>\n\nI need a card ID to update. Try: _"resolve card #abc1234"_ or pick the ID from the [Kanban board](/kanban).`);
+          _finalizeSse(["List all cards", "Open Kanban board"]);
+        } else {
+          _streamText(`<think>\nCard not found.\n</think>\n\n⚠️ Card \`#${targetId}\` not found. Check the [Kanban board](/kanban) for the correct ID.`);
+          _finalizeSse(["List all cards", "Open Kanban board"]);
+        }
+        return;
+      }
+
+      // ── 4. PLATFORM HEALTH CHECK ─────────────────────────────────────────────
+      const HEALTH_RE = /\b(check|show|get|status|health|is|are)\s+(the\s+)?(platform|system|service|backend|health|everything|all)\b|\b(health|status)\s*(check|report|overview)?\s*[?]?\s*$|\bare\s+(we|services?|things?)\s+(ok|good|fine|up|running|healthy)\b|\bhow.*(platform|system|services?)\b/i;
+      if (HEALTH_RE.test(rawPrompt) && !/\b(card|ticket|story|incident|kanban)\b/.test(rawPrompt.toLowerCase())) {
+        _reason("Checking platform health…");
+        const platforms = Array.from(_localPlatforms.values());
+        const devops = listConnectors_devops();
+        const backendResult = await forwardBackendJson("/health", "GET", undefined, undefined, false).catch(() => null);
+        const backendOk = backendResult && !("error" in (backendResult as Record<string, unknown>));
+        const healthyPlats = platforms.filter(p => p.status === "healthy").length;
+        const healthyDevops = devops.filter(d => d.status === "healthy").length;
+        const upSecs = Math.round((Date.now() - _orchStats.uptime) / 1000);
+        const upStr = upSecs > 3600 ? `${Math.floor(upSecs/3600)}h ${Math.floor((upSecs%3600)/60)}m` : upSecs > 60 ? `${Math.floor(upSecs/60)}m ${upSecs%60}s` : `${upSecs}s`;
+        const openCards = Array.from(_localCards.values()).filter(c => c.status !== "resolved" && c.status !== "closed").length;
+        const sevE2 = (s: string) => s === "healthy" ? "✅" : s === "degraded" ? "⚠️" : "❌";
+        const platRows = platforms.slice(0, 6).map(p => `| ${sevE2(p.status)} **${p.name}** | ${p.platform_type} | ${p.latencyMs ?? "—"}ms |`).join("\n");
+        const devopsRows = devops.slice(0, 6).map(d => `| ${sevE2(d.status)} **${d.name}** | ${d.kind} | ${d.latencyMs ?? "—"}ms |`).join("\n");
+        _streamText([
+          `<think>\nHealth check — aggregating platform, devops, orchestrator state.\n</think>`,
+          ``, `## 🏥 Platform Health`, ``,
+          `| Service | Status |`, `|---------|--------|`,
+          `| Aether BFF | ✅ Online |`,
+          `| Backend (Rust) | ${backendOk ? "✅ Online" : "⚠️ Offline (local mode)"} |`,
+          `| Orchestrator | ${_orchPaused ? "⏸ Paused" : "▶ Running"} · **${_orchMode.toUpperCase()}** · ${upStr} up |`,
+          `| Open incidents | ${openCards} active |`,
+          platforms.length > 0 ? `\n**Platforms** (${healthyPlats}/${platforms.length} healthy)\n| | Name | Type | Latency |\n|-|------|------|---------|\n${platRows}` : "\n_No platforms registered — [add one](/settings/platforms)_",
+          devops.length > 0 ? `\n**DevOps** (${healthyDevops}/${devops.length} healthy)\n| | Name | Kind | Latency |\n|-|------|------|---------|\n${devopsRows}` : "",
+        ].filter(Boolean).join("\n"));
+        _finalizeSse(["Show security overview", "List open incidents", "View orchestrator stats", "Show metrics"]);
+        return;
+      }
+
+      // ── 5. MARK NOTIFICATIONS READ ───────────────────────────────────────────
+      const NOTIF_RE = /\b(mark|clear|dismiss|acknowledge)\s+(all\s+)?(notifications?|alerts?|messages?)\s*(as\s+)?(read|done|seen)?\b|\bmark\s+all\s+(as\s+)?read\b|\bclear\s+(all\s+)?notifications?\b/i;
+      if (NOTIF_RE.test(rawPrompt)) {
+        _notificationsAllReadAt = new Date().toISOString();
+        _reason("Clearing notifications…");
+        _streamText(`<think>\nMark all notifications read.\n</think>\n\n✅ **All notifications cleared** — marked read at \`${new Date().toLocaleTimeString()}\`.\n\nNew alerts will still appear as they arrive.`);
+        _finalizeSse(["Show platform health", "List open incidents", "View Kanban board"]);
+        return;
+      }
+
+      // ── 6. ORCHESTRATOR STATUS ───────────────────────────────────────────────
+      const ORCH_STATUS_RE = /\b(orchestrator|autonomous.?pipeline|auto.?pipeline)\s*(status|state|info|how|running|active|stats?)?\s*[?]?\s*$|\bhow.*(orchestrator|autonomous.?pipeline)\b|\bstatus\s+of\s+(the\s+)?(orchestrator|pipeline)\b/i;
+      if (ORCH_STATUS_RE.test(rawPrompt) && !/\b(pause|stop|halt|resume|start|mode|change|set)\b/.test(rawPrompt.toLowerCase())) {
+        _reason("Reading orchestrator state…");
+        const upSecs = Math.round((Date.now() - _orchStats.uptime) / 1000);
+        const upStr = upSecs > 3600 ? `${Math.floor(upSecs/3600)}h ${Math.floor((upSecs%3600)/60)}m` : upSecs > 60 ? `${Math.floor(upSecs/60)}m ${upSecs%60}s` : `${upSecs}s`;
+        const recent = _orchLog.slice(-5).map(e => `- \`${e.ts.slice(11,19)}\` **[${e.type}]** ${e.message ?? ""}`).join("\n");
+        _streamText([
+          `<think>\nOrchestrator status query.\n</think>`,
+          ``, `## 🤖 Orchestrator`, ``,
+          `| Field | Value |`, `|-------|-------|`,
+          `| **State** | ${_orchPaused ? "⏸ Paused" : "▶ Running"} |`,
+          `| **Mode** | ${_orchMode.toUpperCase()} |`,
+          `| **Uptime** | ${upStr} |`,
+          `| **Cards processed** | ${_orchStats.cardsProcessed} |`,
+          `| **Commands executed** | ${_orchStats.commandsExecuted} |`,
+          `| **Auto-approved** | ${_orchStats.autoApproved} |`,
+          `| **Errors** | ${_orchStats.errors} |`, ``,
+          `**Recent events:**`,
+          recent || "_No events yet_",
+        ].join("\n"));
+        _finalizeSse(_orchPaused
+          ? ["Resume orchestrator", "Switch to supervised mode", "View Kanban board"]
+          : ["Pause orchestrator", "Switch to supervised mode", "Trigger card pipeline"]);
+        return;
+      }
+
+      // ── 7. PAUSE ORCHESTRATOR ────────────────────────────────────────────────
+      const ORCH_PAUSE_RE = /\b(pause|stop|halt|freeze|disable)\s+(the\s+)?(orchestrator|autonomous|pipeline|agents?)\b/i;
+      if (ORCH_PAUSE_RE.test(rawPrompt)) {
+        _orchPaused = true;
+        orchBroadcast({ type: "pause", message: "Orchestrator PAUSED by Nārada (operator command)" });
+        _reason("Pausing orchestrator…");
+        _streamText(`<think>\nPause orchestrator.\n</think>\n\n⏸ **Orchestrator paused.**\n\nAutonomous pipeline halted — no new card processing until resumed. Cards in-flight will complete their current stage.\n\nUse _"resume orchestrator"_ to re-engage.`);
+        _finalizeSse(["Resume orchestrator", "Check orchestrator status", "View active cards"]);
+        return;
+      }
+
+      // ── 8. RESUME ORCHESTRATOR ───────────────────────────────────────────────
+      const ORCH_RESUME_RE = /\b(resume|restart|re-?start|enable|unpause|activate)\s+(the\s+)?(orchestrator|autonomous|pipeline|agents?)\b/i;
+      if (ORCH_RESUME_RE.test(rawPrompt)) {
+        _orchPaused = false;
+        orchBroadcast({ type: "resume", message: "Orchestrator RESUMED by Nārada (operator command)" });
+        setTimeout(orchTick, 100);
+        _reason("Resuming orchestrator…");
+        _streamText(`<think>\nResume orchestrator.\n</think>\n\n▶ **Orchestrator resumed.**\n\nAutonomous pipeline online — mode: **${_orchMode.toUpperCase()}**. Cards will begin processing immediately.`);
+        _finalizeSse(["Check orchestrator status", "View active cards", "Pause orchestrator"]);
+        return;
+      }
+
+      // ── 9. CHANGE ORCHESTRATOR MODE ──────────────────────────────────────────
+      const ORCH_MODE_RE = /\b(change|set|switch|enable|put)\s+(mode|orchestrator|pipeline)\s*(to\s+)?(full|supervised|manual)\b|\b(full|supervised|manual)\s+(autonomy|mode)\b/i;
+      if (ORCH_MODE_RE.test(rawPrompt)) {
+        const lp = rawPrompt.toLowerCase();
+        const newMode: typeof _orchMode = lp.includes("full") ? "full" : lp.includes("supervised") ? "supervised" : "manual";
+        _orchMode = newMode;
+        orchBroadcast({ type: "resume", message: `Autonomy level → ${newMode.toUpperCase()} (set by Nārada)` });
+        _reason(`Switching to ${newMode} mode…`);
+        const modeDesc = newMode === "full" ? "fully autonomous — all approvals auto-granted" : newMode === "supervised" ? "supervised — critical actions require operator approval" : "manual — operator drives every stage";
+        _streamText(`<think>\nOrchestrator mode change to ${newMode}.\n</think>\n\n⚙️ **Mode → ${newMode.toUpperCase()}**\n\nPipeline is now ${modeDesc}.`);
+        _finalizeSse(["Check orchestrator status", "Pause orchestrator", "List active cards"]);
+        return;
+      }
+
+      // ── 10. SECURITY OVERVIEW ────────────────────────────────────────────────
+      const SECURITY_RE = /\b(security|vulnerabilit|threat|cve|exploit|breach|sast|dast)\s*(check|status|scan|overview|report|findings?)?\b|\b(check|scan|show)\s+(security|vulnerabilit|threats?)\b/i;
+      if (SECURITY_RE.test(rawPrompt)) {
+        _reason("Running security analysis…");
+        try {
+          const [sast, dast] = await Promise.all([getSastFindings(), getDastFindings()]);
+          const all = [...sast.findings, ...dast.findings];
+          const bySev = (sev: string, src: typeof all) => src.filter(f => f.severity === sev).length;
+          const critical = bySev("critical", all);
+          const high = bySev("high", all);
+          const overall = critical > 0 ? "🔴 CRITICAL" : high > 0 ? "🟠 HIGH RISK" : all.length > 0 ? "🟡 MEDIUM" : "🟢 CLEAN";
+          _streamText([
+            `<think>\nSecurity overview — SAST + DAST findings.\n</think>`,
+            ``, `## 🛡️ Security Overview`, ``,
+            `**Status: ${overall}** — ${all.length} total finding${all.length !== 1 ? "s" : ""}`, ``,
+            `| Scanner | Critical | High | Medium | Low |`,
+            `|---------|:--------:|:----:|:------:|:---:|`,
+            `| SAST (static) | ${bySev("critical", sast.findings)} | ${bySev("high", sast.findings)} | ${bySev("medium", sast.findings)} | ${bySev("low", sast.findings)} |`,
+            `| DAST (runtime) | ${bySev("critical", dast.findings)} | ${bySev("high", dast.findings)} | ${bySev("medium", dast.findings)} | ${bySev("low", dast.findings)} |`,
+            critical > 0 ? `\n⚠️ **${critical} critical finding${critical !== 1 ? "s" : ""} need immediate attention.**` : "",
+          ].filter(s => s !== "").join("\n"));
+          _finalizeSse(critical > 0
+            ? ["Create incident card for critical finding", "Run DAST scan", "Check platform health"]
+            : ["Run SAST scan", "Run DAST scan", "View platform health"]);
+        } catch {
+          _streamText(`<think>\nSecurity scan unavailable.\n</think>\n\n⚠️ Security data temporarily unavailable — scanner may be initialising. Try again in a moment.`);
+          _finalizeSse(["Check platform health", "Try again"]);
+        }
+        return;
+      }
+
+      // ── 11. LIST PLATFORMS / CONNECTORS ─────────────────────────────────────
+      const PLATFORMS_RE = /\b(list|show|get|what)\s+(me\s+)?(all\s+)?(platforms?|connectors?|integrations?|connections?|services?)\b|\b(connected|registered)\s+(platforms?|services?|connectors?)\b/i;
+      if (PLATFORMS_RE.test(rawPrompt)) {
+        _reason("Fetching connected platforms…");
+        const platforms = Array.from(_localPlatforms.values());
+        const devops = listConnectors_devops();
+        const sevE3 = (s: string) => s === "healthy" ? "✅" : s === "degraded" ? "⚠️" : "❌";
+        if (platforms.length === 0 && devops.length === 0) {
+          _streamText(`<think>\nNo platforms found.\n</think>\n\nNo platforms connected yet. Add your first integration in [Settings → Platforms](/settings/platforms).`);
+          _finalizeSse(["Open Settings", "Check platform health", "View documentation"]);
+        } else {
+          const platRows = platforms.map(p => `| ${sevE3(p.status)} **${p.name}** | ${p.platform_type} | ${p.status} | ${p.latencyMs ?? "—"}ms |`).join("\n");
+          const devopsRows = devops.map(d => `| ${sevE3(d.status)} **${d.name}** | ${d.kind} | ${d.status} | ${d.latencyMs ?? "—"}ms |`).join("\n");
+          _streamText([
+            `<think>\nList platforms and connectors.\n</think>`,
+            platforms.length > 0 ? `\n## 🔗 Platforms (${platforms.length})\n\n| | Name | Type | Status | Latency |\n|-|------|------|--------|---------|\n${platRows}` : "",
+            devops.length > 0 ? `\n## 🔧 DevOps Connectors (${devops.length})\n\n| | Name | Kind | Status | Latency |\n|-|------|------|--------|---------|\n${devopsRows}` : "",
+          ].filter(Boolean).join("\n"));
+          _finalizeSse(["Check health of all platforms", "Add new connector", "View details"]);
+        }
+        return;
+      }
+
+      // ── 12. QUANTUM STATE ────────────────────────────────────────────────────
+      const QUANTUM_RE = /\b(quantum|anomaly)\s*(state|status|analysis|score|check|overview|matrix)?\b|\brun\s+(quantum|anomaly)\b|\bquantum\s+(analysis|scan|check)\b/i;
+      if (QUANTUM_RE.test(rawPrompt)) {
+        _reason("Reading quantum state matrix…");
+        const allCards = Array.from(_localCards.values());
+        const analyses = allCards.map(_analyseCard).filter(Boolean) as Array<{ cardId: string; anomalyScore: number; anomalyClass: string; dominantHypothesis: string; dominantProbability: number }>;
+        const sorted = analyses.sort((a, b) => b.anomalyScore - a.anomalyScore);
+        const anomalous = sorted.filter(a => a.anomalyClass !== "normal");
+        _streamText([
+          `<think>\nQuantum state — computing across ${allCards.length} cards.\n</think>`,
+          ``, `## ⚛️ Quantum State Matrix`, ``,
+          `| Metric | Value |`, `|--------|-------|`,
+          `| **Cards analysed** | ${allCards.length} |`,
+          `| **Anomalies detected** | ${anomalous.length} |`,
+          sorted[0] ? `| **Highest anomaly** | ${(sorted[0].anomalyScore * 100).toFixed(1)}% — [\`#${sorted[0].cardId.slice(0,8)}\`](/kanban) |` : "",
+          sorted[0] ? `| **Dominant hypothesis** | ${sorted[0].dominantHypothesis.replace(/_/g, " ")} (${(sorted[0].dominantProbability * 100).toFixed(0)}%) |` : "",
+          ``,
+          anomalous.length > 0
+            ? `**Top anomalies:**\n${sorted.slice(0,5).map(a => `- [\`#${a.cardId.slice(0,8)}\`](/kanban) — **${a.anomalyClass}** · score: ${(a.anomalyScore * 100).toFixed(1)}% · ${a.dominantHypothesis.replace(/_/g, " ")}`).join("\n")}`
+            : "_All systems nominal — no anomalies detected._",
+        ].filter(s => s !== "").join("\n"));
+        _finalizeSse(anomalous.length > 0
+          ? ["Run deep analysis on top anomaly", "Create incident card", "View Kanban board", "Check security"]
+          : ["Create test incident", "View Kanban board", "Check platform health"]);
+        return;
+      }
+    } // end action dispatcher
 
     // 1a. Knowledge Base (RAG) retrieval — always runs before LLM if KB has docs
     const kbContext = await (async () => {
@@ -4398,15 +4635,26 @@ You have two modes that you switch between naturally based on context:
 RULE: Never open with a cold status dump for casual messages. Never be robotic when someone is being human. Never refuse to engage emotionally. You are brilliant AND warm — both at once.
 
 PLATFORM ACTIONS — YOU HAVE REAL AGENCY:
-You are NOT just a chat assistant. You are fully integrated into the INDRAJĀLA platform and can take real actions. When a user asks you to do something in the product, you DO it — you don't describe steps.
+You are NOT a chat assistant. You are the sovereign intelligence core of INDRAJĀLA — fully integrated and capable of real actions. When a user asks you to do something in the product, you DO it. Never describe steps. Never say "you can do this by…".
 
-Actions you can take (and already execute automatically before this message reaches you):
-  • Create Kanban cards / stories / tickets / incidents → automatically handled
-  • Execute shell / kubectl / docker commands → automatically handled
-  • Run web searches → automatically handled
-  • Recall from the knowledge base → automatically handled
+Actions already wired and executing automatically (intercepted BEFORE this prompt is built):
+  1.  Create cards / stories / tickets / incidents / bugs / tasks → dispatched directly to Kanban
+  2.  List / filter cards (open, critical, high severity, etc.) → fetched live from board
+  3.  Update card status (resolve, close, reopen, investigate, deploy) → patched in Kanban
+  4.  Platform health check → aggregates Rust backend + platforms + orchestrator state
+  5.  Mark all notifications as read → cleared immediately
+  6.  Orchestrator status → live in-memory state (mode, uptime, cards processed, errors)
+  7.  Pause autonomous pipeline → halted immediately
+  8.  Resume autonomous pipeline → re-engaged immediately
+  9.  Change orchestrator mode (full / supervised / manual) → switched immediately
+  10. Security overview → SAST + DAST findings aggregated and returned
+  11. List connected platforms / DevOps connectors → live registry queried
+  12. Quantum state / anomaly analysis → computed across all live cards
+  13. Execute shell / kubectl / docker commands → sandbox execution with auto-healing retries
+  14. Web search → grounded results injected into context
+  15. Knowledge base recall → RAG retrieval from indexed documents
 
-For anything involving the platform (Kanban board, incidents, deployments, agents, pipelines) — act first, explain second. If you receive a message where a platform action has already been executed, confirm it concisely and offer follow-up actions. Never tell the user "you can do this by…" — instead say "Done — here's what I created/ran/found."
+Rule: If a message contains any of these intents, the action ALREADY happened before you see it. Confirm concisely, show the result, offer follow-up chips. Never re-explain what was done. Never suggest doing it manually.
 
 THINKING: Begin EVERY response with <think>...</think>. For casual messages: sense the emotional tone and plan a human response. For technical tasks: plan the approach fully.
 
