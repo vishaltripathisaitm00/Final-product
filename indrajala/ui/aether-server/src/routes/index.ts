@@ -4246,8 +4246,8 @@ Do NOT mention technical details, URLs, or the service used.`;
       // Safe read of source files within the repo. Rejects .env, vault, secrets paths.
       const READ_FILE_RE = /\b(?:show\s+me|read|cat|open|view|display)\s+(?:the\s+(?:file\s+)?|file\s+)?["']?([\w./@\-+]+\.(?:ts|tsx|js|jsx|py|rs|md|json|yaml|yml|toml|css|html|sh|sql|go|java|c|cpp|h|hpp|rb|php))["']?\b/i;
       const _readMatch = rawPrompt.match(READ_FILE_RE);
-      if (_readMatch) {
-        const target = _readMatch[1];
+      if (_readMatch && _readMatch[1]) {
+        const target: string = _readMatch[1];
         try {
           const { readFile: _readFile, stat: _stat } = await import("node:fs/promises");
           const { resolve: _resolve, isAbsolute: _isAbs } = await import("node:path");
@@ -4294,9 +4294,9 @@ Do NOT mention technical details, URLs, or the service used.`;
       // and points the user to the open file in the editor.
       const EDIT_FILE_RE = /\b(?:edit|modify|change|update|refactor)\s+(?:the\s+(?:file\s+)?|file\s+)?["']?([\w./@\-+]+\.(?:ts|tsx|js|jsx|py|rs|md|json|yaml|yml|toml|css|html|sh))["']?\s+(?:to|so\s+(?:it|that))\s+(.+)/i;
       const _editMatch = rawPrompt.match(EDIT_FILE_RE);
-      if (_editMatch) {
-        const target = _editMatch[1];
-        const intent = _editMatch[2].trim().replace(/[.?!]+$/, "");
+      if (_editMatch && _editMatch[1] && _editMatch[2]) {
+        const target: string = _editMatch[1];
+        const intent: string = _editMatch[2].trim().replace(/[.?!]+$/, "");
         try {
           const { readFile: _readFile } = await import("node:fs/promises");
           const { resolve: _resolve, isAbsolute: _isAbs } = await import("node:path");
