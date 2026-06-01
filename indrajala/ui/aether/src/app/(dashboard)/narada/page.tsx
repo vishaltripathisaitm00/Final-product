@@ -1082,36 +1082,45 @@ export default function NaradaPage() {
           </div>
         </div>
 
-        {/* Right: panel toggles — icons only */}
-        <button
-          type="button"
-          onClick={() => toggleRightPanel("investigate")}
-          title="INVEST — Knowledge & Research"
-          aria-label="Toggle investigate panel"
-          className={cn(
-            "p-1.5 rounded-md transition-all duration-200",
-            rightPanel === "investigate"
-              ? "bg-orange-500/15 text-orange-300 border border-orange-500/20"
-              : "text-muted-foreground/60 hover:text-foreground hover:bg-accent/50 border border-transparent"
-          )}
-        >
-          <Microscope className="size-3.5" />
-        </button>
+        {/* Right: quick-action icon shortcuts — each sends a Nārada command */}
+        <div className="flex items-center gap-0.5">
+          {/* Platform Health */}
+          <button type="button" onClick={() => quickAction("show platform health")} title="Platform Health"
+            className="p-1.5 rounded-md text-muted-foreground/50 hover:text-emerald-400 hover:bg-emerald-500/10 transition-all duration-150">
+            <Activity className="size-3.5" />
+          </button>
 
-        <button
-          type="button"
-          onClick={() => toggleRightPanel("observe")}
-          title="OBSERVE — Platform health & alerts"
-          aria-label="Toggle observe panel"
-          className={cn(
-            "p-1.5 rounded-md transition-all duration-200",
-            rightPanel === "observe"
-              ? "bg-cyan-500/15 text-cyan-300 border border-cyan-500/20"
-              : "text-muted-foreground/60 hover:text-foreground hover:bg-accent/50 border border-transparent"
-          )}
-        >
-          <Eye className="size-3.5" />
-        </button>
+          {/* Security Overview */}
+          <button type="button" onClick={() => quickAction("security overview")} title="Security Overview"
+            className="p-1.5 rounded-md text-muted-foreground/50 hover:text-orange-400 hover:bg-orange-500/10 transition-all duration-150">
+            <ShieldCheck className="size-3.5" />
+          </button>
+
+          {/* Kanban Cards */}
+          <button type="button" onClick={() => quickAction("list all cards")} title={`Kanban Cards${openCardCount > 0 ? ` · ${openCardCount} open` : ""}`}
+            className="relative p-1.5 rounded-md text-muted-foreground/50 hover:text-violet-400 hover:bg-violet-500/10 transition-all duration-150">
+            <Layers className="size-3.5" />
+            {openCardCount > 0 && (
+              <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-violet-400" />
+            )}
+          </button>
+
+          {/* Quantum State */}
+          <button type="button" onClick={() => quickAction("quantum state")} title="Quantum Anomaly Matrix"
+            className="p-1.5 rounded-md text-muted-foreground/50 hover:text-cyan-400 hover:bg-cyan-500/10 transition-all duration-150">
+            <Zap className="size-3.5" />
+          </button>
+
+          {/* Notifications */}
+          <button type="button" onClick={() => quickAction(unreadCount > 0 ? "mark all notifications as read" : "show platform health")}
+            title={unreadCount > 0 ? `${unreadCount} unread — click to clear` : "No new alerts"}
+            className="relative p-1.5 rounded-md text-muted-foreground/50 hover:text-amber-400 hover:bg-amber-500/10 transition-all duration-150">
+            <AlertCircle className="size-3.5" />
+            {unreadCount > 0 && (
+              <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-amber-400 animate-pulse" />
+            )}
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-1 min-h-0">
@@ -1598,37 +1607,6 @@ export default function NaradaPage() {
           </div>
         </section>
 
-        {/* Right context panels — INVESTIGATE & OBSERVE */}
-        <AnimatePresence initial={false}>
-          {rightPanel !== "none" && (
-            <motion.aside
-              key={rightPanel}
-              initial={{ width: 0, opacity: 0 }}
-              animate={{ width: 360, opacity: 1 }}
-              exit={{ width: 0, opacity: 0 }}
-              transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-              className="flex flex-col border-l bg-card/30 backdrop-blur-sm overflow-hidden shrink-0"
-              style={{ minWidth: 0 }}
-            >
-              {rightPanel === "investigate" && (
-                <InvestigatePanel
-                  knowledgeSources={(knowledgeData as { sources?: Array<{ id: string; name: string; source_type: string; chunk_count: number }> } | undefined)?.sources ?? []}
-                  agentSessions={(agentSessionsData as Array<{ session_id: string; objective: string; status: string; created_at: string }> | undefined) ?? []}
-                  braincoreOnline={(braincoreAvail as { available?: boolean } | undefined)?.available ?? false}
-                  onClose={() => setRightPanel("none")}
-                />
-              )}
-              {rightPanel === "observe" && (
-                <ObservePanel
-                  health={healthData as { status?: string; version?: string } | undefined}
-                  cards={(cardsData as { cards?: Array<{ id: string; title: string; severity: string; status: string; affected_service: string | null }> } | undefined)?.cards ?? []}
-                  notifications={(notificationsData as { items?: Array<{ id: string; title: string; body: string; severity: string; created_at: string; read: boolean }> } | undefined)?.items ?? []}
-                  onClose={() => setRightPanel("none")}
-                />
-              )}
-            </motion.aside>
-          )}
-        </AnimatePresence>
       </div>
     </div>
   );
