@@ -162,6 +162,19 @@ function iconDefaultColor(icon: string): string {
     cloud: "slate",
     vault: "zinc", secret: "zinc", key: "zinc",
     gear: "orange", config: "orange", k8s: "orange", kube: "orange",
+    /* AWS → orange theme, GCP/Azure → blue theme, K8s → blue */
+    "aws-ec2": "orange", "aws-lambda": "orange", "aws-rds": "indigo", "aws-s3": "emerald",
+    "aws-dynamodb": "indigo", "aws-sqs": "rose", "aws-sns": "rose", "aws-apigateway": "rose",
+    "aws-cloudfront": "rose", "aws-cognito": "rose", "aws-eks": "orange", "aws-ecs": "orange",
+    "aws-cloudwatch": "rose", "aws-iam": "rose",
+    "gcp-gke": "blue", "gcp-gce": "blue", "gcp-cloudrun": "blue", "gcp-functions": "blue",
+    "gcp-cloudsql": "blue", "gcp-firestore": "amber", "gcp-bigquery": "blue",
+    "gcp-storage": "blue", "gcp-pubsub": "blue", "gcp-loadbalancer": "blue", "gcp-iam": "blue",
+    "azure-vm": "blue", "azure-functions": "blue", "azure-aks": "blue", "azure-sql": "blue",
+    "azure-cosmos": "blue", "azure-storage": "blue", "azure-blob": "blue", "azure-ad": "blue",
+    "k8s-pod": "blue", "k8s-service": "blue", "k8s-ingress": "blue", "k8s-deployment": "blue",
+    cdn: "cyan", loadbalancer: "indigo", cicd: "emerald", monitor: "amber",
+    metrics: "amber", logs: "emerald",
   };
   return m[icon] || "blue";
 }
@@ -220,6 +233,54 @@ function renderIcon(icon: string): string {
     config: `<polygon points="0,-12 3,-9 7,-10 9,-6 11,-4 9,0 11,4 9,6 7,10 3,9 0,12 -3,9 -7,10 -9,6 -11,4 -9,0 -11,-4 -9,-6 -7,-10 -3,-9" fill="#fff"/>`,
     k8s: `<polygon points="0,-12 11,-4 8,8 -8,8 -11,-4" fill="#fff"/>`,
     kube: `<polygon points="0,-12 11,-4 8,8 -8,8 -11,-4" fill="#fff"/>`,
+    /* ─── AWS service icons (orange cube base) ─── */
+    "aws-ec2":         `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#ff9900"/><rect x="-8" y="-8" width="16" height="16" fill="none" stroke="#fff" stroke-width="1.5"/><path d="M-4,-4 L4,-4 L4,4 L-4,4 Z M-2,-2 L2,-2 L2,2 L-2,2 Z" fill="#fff"/>`,
+    "aws-lambda":      `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#ff9900"/><path d="M-7,-7 L-2,-7 L4,7 L1,7 L-1,3 L-4,3 L-5,7 L-8,7 Z" fill="#fff"/>`,
+    "aws-rds":         `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#3b48cc"/><ellipse cx="0" cy="-5" rx="8" ry="2.5" fill="#fff"/><path d="M -8,-5 L -8,5 a8,2.5 0 0,0 16,0 L 8,-5" fill="#fff" opacity="0.95"/>`,
+    "aws-s3":          `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#569a31"/><path d="M-7,-6 L7,-6 L5,7 L-5,7 Z" fill="#fff"/><ellipse cx="0" cy="-6" rx="7" ry="1.5" fill="#fff"/>`,
+    "aws-dynamodb":    `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#3b48cc"/><rect x="-7" y="-6" width="14" height="3" fill="#fff"/><rect x="-7" y="-1" width="14" height="3" fill="#fff"/><rect x="-7" y="4" width="14" height="3" fill="#fff"/>`,
+    "aws-sqs":         `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#ff4f8b"/><rect x="-8" y="-4" width="4" height="8" fill="#fff"/><rect x="-2" y="-4" width="4" height="8" fill="#fff"/><rect x="4" y="-4" width="4" height="8" fill="#fff"/>`,
+    "aws-sns":         `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#ff4f8b"/><circle cx="0" cy="0" r="3" fill="#fff"/><path d="M-7,-7 L-3,-3 M7,-7 L3,-3 M-7,7 L-3,3 M7,7 L3,3" stroke="#fff" stroke-width="1.5"/>`,
+    "aws-apigateway":  `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#ff4f8b"/><circle cx="-5" cy="0" r="2" fill="#fff"/><circle cx="5" cy="0" r="2" fill="#fff"/><circle cx="0" cy="-5" r="2" fill="#fff"/><circle cx="0" cy="5" r="2" fill="#fff"/><line x1="-5" y1="0" x2="5" y2="0" stroke="#fff" stroke-width="1"/><line x1="0" y1="-5" x2="0" y2="5" stroke="#fff" stroke-width="1"/>`,
+    "aws-cloudfront":  `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#ff4f8b"/><circle cx="0" cy="0" r="7" fill="none" stroke="#fff" stroke-width="1.5"/><line x1="-7" y1="0" x2="7" y2="0" stroke="#fff" stroke-width="1.2"/><path d="M0,-7 Q-4,0 0,7 Q4,0 0,-7 Z" fill="none" stroke="#fff" stroke-width="1.2"/>`,
+    "aws-cognito":     `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#dd344c"/><circle cx="0" cy="-3" r="3.5" fill="#fff"/><path d="M-6,8 a6,6 0 0,1 12,0 Z" fill="#fff"/>`,
+    "aws-eks":         `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#ff9900"/><polygon points="0,-7 6,-2 4,5 -4,5 -6,-2" fill="#fff"/>`,
+    "aws-ecs":         `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#ff9900"/><rect x="-8" y="-6" width="6" height="6" fill="#fff"/><rect x="2" y="-6" width="6" height="6" fill="#fff"/><rect x="-8" y="2" width="6" height="6" fill="#fff"/><rect x="2" y="2" width="6" height="6" fill="#fff"/>`,
+    "aws-cloudwatch":  `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#ff4f8b"/><polyline points="-7,4 -3,0 0,3 4,-2 7,1" fill="none" stroke="#fff" stroke-width="1.5"/>`,
+    "aws-iam":         `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#dd344c"/><circle cx="0" cy="-3" r="3.5" fill="#fff"/><path d="M-7,8 L-3,3 L3,3 L7,8 Z" fill="#fff"/>`,
+    /* ─── GCP service icons (blue/multi-color) ─── */
+    "gcp-gke":         `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#4285f4"/><polygon points="0,-8 7,-3 5,6 -5,6 -7,-3" fill="#fff"/>`,
+    "gcp-gce":         `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#4285f4"/><rect x="-8" y="-6" width="16" height="4" rx="0.5" fill="#fff"/><rect x="-8" y="-1" width="16" height="3" rx="0.5" fill="#fff"/><rect x="-8" y="3" width="16" height="3" rx="0.5" fill="#fff"/>`,
+    "gcp-cloudrun":    `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#4285f4"/><circle cx="0" cy="0" r="6" fill="none" stroke="#fff" stroke-width="2"/><path d="M-3,-3 L4,0 L-3,3 Z" fill="#fff"/>`,
+    "gcp-functions":   `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#4285f4"/><text x="0" y="4" text-anchor="middle" font-family="ui-monospace" font-weight="700" font-size="13" fill="#fff">ƒ</text>`,
+    "gcp-cloudsql":    `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#4285f4"/><ellipse cx="0" cy="-5" rx="8" ry="2.5" fill="#fff"/><path d="M -8,-5 L -8,5 a8,2.5 0 0,0 16,0 L 8,-5" fill="#fff" opacity="0.95"/>`,
+    "gcp-firestore":   `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#ffa000"/><path d="M-7,5 L0,-8 L7,5 Z" fill="#fff"/><path d="M-3,-1 L0,-8 L3,-1 Z" fill="#ffa000"/>`,
+    "gcp-bigquery":    `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#4285f4"/><circle cx="-2" cy="-2" r="5" fill="none" stroke="#fff" stroke-width="1.5"/><line x1="2" y1="2" x2="6" y2="6" stroke="#fff" stroke-width="2"/>`,
+    "gcp-storage":     `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#4285f4"/><rect x="-7" y="-5" width="14" height="10" rx="1" fill="#fff"/><rect x="-7" y="-3" width="14" height="1" fill="#4285f4"/><rect x="-7" y="0" width="14" height="1" fill="#4285f4"/><rect x="-7" y="3" width="14" height="1" fill="#4285f4"/>`,
+    "gcp-pubsub":      `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#4285f4"/><circle cx="0" cy="0" r="2.5" fill="#fff"/><circle cx="0" cy="0" r="5" fill="none" stroke="#fff" stroke-width="1"/><circle cx="0" cy="0" r="8" fill="none" stroke="#fff" stroke-width="1" opacity="0.6"/>`,
+    "gcp-loadbalancer":`<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#4285f4"/><path d="M0,-7 L-7,7 L7,7 Z" fill="none" stroke="#fff" stroke-width="1.5"/><line x1="-3" y1="3" x2="3" y2="3" stroke="#fff" stroke-width="1.5"/>`,
+    "gcp-iam":         `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#4285f4"/><circle cx="0" cy="-3" r="3.5" fill="#fff"/><path d="M-7,8 L-3,3 L3,3 L7,8 Z" fill="#fff"/>`,
+    /* ─── Azure service icons (blue) ─── */
+    "azure-vm":        `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#0078d4"/><rect x="-7" y="-5" width="14" height="10" rx="1" fill="none" stroke="#fff" stroke-width="1.5"/><rect x="-5" y="-3" width="3" height="3" fill="#fff"/><rect x="-1" y="-3" width="3" height="3" fill="#fff"/><rect x="3" y="-3" width="3" height="3" fill="#fff"/>`,
+    "azure-functions": `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#0078d4"/><path d="M-6,-7 L-1,-7 L4,7 L0,7 L-2,2 L-4,2 L-5,7 L-9,7 Z" fill="#fff"/>`,
+    "azure-aks":       `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#0078d4"/><polygon points="0,-8 7,-3 5,6 -5,6 -7,-3" fill="#fff"/>`,
+    "azure-sql":       `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#0078d4"/><ellipse cx="0" cy="-5" rx="8" ry="2.5" fill="#fff"/><path d="M -8,-5 L -8,5 a8,2.5 0 0,0 16,0 L 8,-5" fill="#fff" opacity="0.95"/>`,
+    "azure-cosmos":    `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#0078d4"/><circle cx="0" cy="0" r="7" fill="none" stroke="#fff" stroke-width="1.5"/><ellipse cx="0" cy="0" rx="7" ry="3" fill="none" stroke="#fff" stroke-width="1"/><line x1="-7" y1="0" x2="7" y2="0" stroke="#fff" stroke-width="1"/>`,
+    "azure-storage":   `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#0078d4"/><path d="M-7,-5 L7,-5 L5,7 L-5,7 Z" fill="#fff"/><ellipse cx="0" cy="-5" rx="7" ry="1.5" fill="#fff"/>`,
+    "azure-blob":      `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#0078d4"/><path d="M-7,-5 L7,-5 L5,7 L-5,7 Z" fill="#fff"/>`,
+    "azure-ad":        `<rect x="-11" y="-11" width="22" height="22" rx="2" fill="#0078d4"/><circle cx="0" cy="-3" r="3.5" fill="#fff"/><path d="M-7,8 L-3,3 L3,3 L7,8 Z" fill="#fff"/>`,
+    /* ─── Kubernetes ─── */
+    "k8s-pod":         `<polygon points="0,-12 11,-4 8,8 -8,8 -11,-4" fill="#326ce5"/><text x="0" y="3" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="8" font-weight="700">pod</text>`,
+    "k8s-service":     `<polygon points="0,-12 11,-4 8,8 -8,8 -11,-4" fill="#326ce5"/><text x="0" y="3" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="8" font-weight="700">svc</text>`,
+    "k8s-ingress":     `<polygon points="0,-12 11,-4 8,8 -8,8 -11,-4" fill="#326ce5"/><text x="0" y="3" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="7" font-weight="700">ing</text>`,
+    "k8s-deployment":  `<polygon points="0,-12 11,-4 8,8 -8,8 -11,-4" fill="#326ce5"/><text x="0" y="3" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="7" font-weight="700">dep</text>`,
+    /* ─── Vendor-neutral additions ─── */
+    cdn:               `<circle cx="0" cy="0" r="9" fill="none" stroke="#fff" stroke-width="1.5"/><path d="M-9,0 a9,4 0 0,1 18,0 a9,4 0 0,1 -18,0" fill="none" stroke="#fff" stroke-width="1.2"/><line x1="0" y1="-9" x2="0" y2="9" stroke="#fff" stroke-width="1.2"/>`,
+    loadbalancer:      `<path d="M0,-10 L-10,8 L10,8 Z" fill="none" stroke="#fff" stroke-width="1.5"/><line x1="-5" y1="2" x2="5" y2="2" stroke="#fff" stroke-width="1.5"/>`,
+    cicd:              `<circle cx="0" cy="0" r="8" fill="none" stroke="#fff" stroke-width="1.5"/><path d="M-3,-4 L4,0 L-3,4 Z" fill="#fff"/><circle cx="0" cy="0" r="2" fill="#0a0d14"/>`,
+    monitor:           `<rect x="-10" y="-8" width="20" height="14" rx="1" fill="none" stroke="#fff" stroke-width="1.5"/><polyline points="-7,2 -3,-2 0,1 4,-4 7,-1" fill="none" stroke="#fff" stroke-width="1.2"/>`,
+    metrics:           `<rect x="-10" y="2" width="4" height="8" fill="#fff"/><rect x="-3" y="-3" width="4" height="13" fill="#fff"/><rect x="4" y="-8" width="4" height="18" fill="#fff"/>`,
+    logs:              `<rect x="-10" y="-10" width="20" height="18" rx="1" fill="#fff"/><line x1="-7" y1="-5" x2="7" y2="-5" stroke="#0a0d14" stroke-width="1"/><line x1="-7" y1="-1" x2="3" y2="-1" stroke="#0a0d14" stroke-width="1"/><line x1="-7" y1="3" x2="5" y2="3" stroke="#0a0d14" stroke-width="1"/>`,
   };
   return map[icon] || map.service!;
 }
@@ -305,8 +366,9 @@ function layoutAndRender(doc: ArchDoc): string {
   }
   defs.push(
     `<filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`,
-    `<filter id="shadow" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000" flood-opacity="0.6"/></filter>`,
-    `<pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5" opacity="0.4"/></pattern>`
+    `<filter id="shadow" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000" flood-opacity="0.55"/></filter>`,
+    `<pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5" opacity="0.4"/></pattern>`,
+    `<marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0,0 L 10,5 L 0,10 z" fill="#94a3b8"/></marker>`
   );
 
   // Connector paths
@@ -324,7 +386,7 @@ function layoutAndRender(doc: ArchDoc): string {
     const d = `M ${startX},${startY} C ${midX},${startY} ${midX},${endY} ${endX},${endY}`;
     const palette = COLOR_PALETTE[a.color] || COLOR_PALETTE.blue!;
     edgePaths.push(
-      `<path id="path-${i}" d="${d}" stroke="#475569" stroke-width="1.5" fill="none" stroke-dasharray="5,4"/>`
+      `<path id="path-${i}" d="${d}" stroke="#64748b" stroke-width="1.5" fill="none" marker-end="url(#arrowhead)" opacity="0.85"/>`
     );
     if (e.label) {
       edgePaths.push(
