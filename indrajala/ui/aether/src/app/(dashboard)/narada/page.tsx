@@ -1027,7 +1027,6 @@ export default function NaradaPage() {
     (c) => !slashFilter || c.cmd.slice(1).startsWith(slashFilter) || c.label.toLowerCase().startsWith(slashFilter)
   );
 
-  // Derive the narada mode from the active right panel for tri-accent CSS
   // Badge counts for quick-action icons
   const unreadCount = (notificationsData as { items?: Array<{ read: boolean }> } | undefined)?.items?.filter(n => !n.read).length ?? 0;
   const openCardCount = (cardsData as { cards?: Array<{ status: string }> } | undefined)?.cards?.filter(c => c.status !== "resolved" && c.status !== "closed").length ?? 0;
@@ -1604,6 +1603,1137 @@ export default function NaradaPage() {
       </div>
     </div>
   );
+}
+
+function KbSidebarPanel({
+  docs,
+  uploading,
+  onUpload,
+  onDelete,
+}: {
+  docs: KbDoc[];
+  uploading: boolean;
+  onUpload: (file: File) => void;
+  onDelete: (id: string, name: string) => void;
+}) {
+  const ref = React.useRef<HTMLInputElement>(null);
+  return (
+    <div className="px-2 pb-2 space-y-1.5">
+      {docs.length === 0 ? (
+        <p className="text-[10px] text-muted-foreground text-center py-2 px-1 leading-relaxed">
+          No documents learned yet.<br />
+          <span className="text-primary/70">Tap the brain icon in the composer</span> to teach Nārada.
+        </p>
+      ) : (
+        <ul className="space-y-0.5 max-h-[160px] overflow-y-auto">
+          {docs.map((doc) => (
+            <li key={doc.id} className="flex items-center gap-1.5 rounded-lg px-2 py-1 hover:bg-accent/30 group transition-colors">
+              <FileText className="size-3 text-primary/50 shrink-0" />
+              <span className="text-[10px] truncate flex-1 text-foreground/80 font-mono">{doc.name}</span>
+              <span className="text-[9px] text-muted-foreground font-mono shrink-0 opacity-60">{doc.chunk_count}c</span>
+              <button
+                type="button"
+                onClick={() => onDelete(doc.id, doc.name)}
+                className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all shrink-0"
+                aria-label="Remove document"
+              >
+                <X className="size-3" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <input
+        ref={ref}
+        type="file"
+        multiple
+        hidden
+        accept=".txt,.md,.markdown,.pdf,.json,.csv,.yaml,.yml,.ts,.tsx,.js,.jsx,.py,.rs,.go,.java,.c,.cpp,.h"
+        onChange={(e) => {
+          if (e.target.files) Array.from(e.target.files).forEach((f) => onUpload(f));
+          e.target.value = "";
+        }}
+      />
+      <button
+        type="button"
+        onClick={() => ref.current?.click()}
+        disabled={uploading}
+        className={cn(
+          "w-full flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-primary/30 py-1.5 text-[10px] text-primary/70 hover:bg-primary/5 hover:text-primary transition-colors",
+          uploading && "opacity-50 cursor-wait"
+        )}
+      >
+        {uploading ? (
+          <><Loader2 className="size-3 animate-spin" /> Learning…</>
+        ) : (
+          <><Upload className="size-3" /> Add document</>
+        )}
+      </button>
+    </div>
+  );
+}
+
+/* Empty state with suggestion grid */
+// Typewriter hook — cycles through each character of `text` at `speed` ms/char
+function useTypewriter(text: string, speed = 60, startDelay = 200) {
+  const [displayed, setDisplayed] = React.useState("");
+  React.useEffect(() => {
+    setDisplayed("");
+    let idx = 0;
+    const t0 = setTimeout(() => {
+      const iv = setInterval(() => {
+        idx++;
+        setDisplayed(text.slice(0, idx));
+        if (idx >= text.length) clearInterval(iv);
+      }, speed);
+      return () => clearInterval(iv);
+    }, startDelay);
+    return () => clearTimeout(t0);
+  }, [text, speed, startDelay]);
+  return displayed;
+}
+
+// Bento card sizes: wide (col-span-2) or normal
+const BENTO_STARTERS = [
+  {
+    icon: Activity,
+    label: "Summarize today's incidents",
+    desc: "Triage by severity and affected service",
+    prompt: "Summarize the incidents opened in the last 24 hours by severity and affected service.",
+    accent: "var(--chart-1)",
+    wide: true,
+    tag: "TRIAGE",
+  },
+  {
+    icon: ShieldCheck,
+    label: "Security threat analysis",
+    desc: "Scan for active threats and vulnerabilities",
+    prompt: "Run a security analysis and show me any active threats or vulnerabilities in the platform.",
+    accent: "var(--destructive)",
+    wide: false,
+    tag: "SECURITY",
+  },
+  {
+    icon: Brain,
+    label: "Explain the Neural Engine",
+    desc: "Understand sovereign AI reasoning",
+    prompt: "/neural Explain what you are, how you reason, and what makes you different from a typical AI.",
+    accent: "var(--chart-5)",
+    wide: false,
+    tag: "NEURAL",
+  },
+  {
+    icon: Wand2,
+    label: "Draft a remediation plan",
+    desc: "Step-by-step fix with rollback strategy",
+    prompt: "Draft a step-by-step remediation plan for the top critical incident, including rollback.",
+    accent: "var(--chart-3)",
+    wide: false,
+    tag: "PLAN",
+  },
+  {
+    icon: BarChart2,
+    label: "Show platform health",
+    desc: "Components status and healing actions",
+    prompt: "Show the current health status of all platform components and recent healing actions.",
+    accent: "var(--chart-2)",
+    wide: false,
+    tag: "HEALTH",
+  },
+  {
+    icon: Code2,
+    label: "Generate an automation script",
+    desc: "Kubernetes health-check for CrashLoopBackOff",
+    prompt: "/code Write a Kubernetes health-check script that alerts on CrashLoopBackOff pods.",
+    accent: "var(--chart-4)",
+    wide: true,
+    tag: "CODE",
+  },
+] as const;
+
+function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {
+  const title = useTypewriter("NĀRADA", 85, 120);
+  const typing = title.length < "NĀRADA".length;
+
+  // Time-based greeting — computed once on mount
+  const greeting = React.useMemo(() => {
+    const h = new Date().getHours();
+    if (h < 12) return "Good morning";
+    if (h < 17) return "Good afternoon";
+    return "Good evening";
+  }, []);
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+      className="flex flex-col items-center py-6 px-2"
+    >
+      {/* Neural orb */}
+      <div className="relative mb-5 mt-1">
+        <div className="size-14 rounded-full bg-gradient-to-br from-primary/25 via-violet-500/15 to-cyan-500/10 border border-primary/20 flex items-center justify-center shadow-[0_0_32px_rgba(14,165,233,0.18)]">
+          <Brain className="size-6 text-primary/80" />
+        </div>
+        <div
+          className="absolute inset-0 rounded-full"
+          style={{
+            background: "radial-gradient(circle, rgba(14,165,233,0.08) 0%, transparent 70%)",
+            animation: "ping 3s cubic-bezier(0,0,0.2,1) infinite",
+          }}
+        />
+      </div>
+
+      {/* Typewriter title */}
+      <h1
+        className="font-mono font-bold tracking-[0.28em] text-foreground select-none text-center leading-none"
+        style={{ fontSize: "clamp(1.8rem, 5vw, 3rem)" }}
+      >
+        {title}
+        {typing && (
+          <span className="inline-block w-[3px] h-[0.8em] ml-1.5 bg-primary align-middle animate-pulse rounded-sm" />
+        )}
+      </h1>
+
+      {/* Greeting — always visible after short delay, independent of typewriter */}
+      <motion.div
+        initial={{ opacity: 0, y: 4 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, delay: 0.55 }}
+        className="mt-3 text-center space-y-0.5"
+      >
+        <p className="text-[15px] font-light text-foreground/85 tracking-wide">{greeting}.</p>
+        <p className="text-sm text-muted-foreground/70 font-light tracking-wide">
+          Sovereign intelligence. How may I assist you?
+        </p>
+      </motion.div>
+
+      {/* Bento suggestion grid — 2 columns */}
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.45, delay: 0.65 }}
+        className="w-full max-w-2xl mt-6 grid grid-cols-2 gap-2"
+      >
+        {BENTO_STARTERS.map((s, i) => {
+          const Icon = s.icon;
+          return (
+            <motion.button
+              key={s.label}
+              initial={{ opacity: 0, scale: 0.97 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: 0.7 + i * 0.045, ease: [0.16, 1, 0.3, 1] }}
+              onClick={() => onPick(s.prompt)}
+              className={cn(
+                "group text-left rounded-xl border border-border/50 bg-card/50 hover:bg-card hover:border-primary/20 p-4 transition-all duration-200 hover:shadow-[0_4px_20px_rgba(0,0,0,0.12)] backdrop-blur-sm relative overflow-hidden",
+                s.wide ? "col-span-2" : "col-span-1",
+              )}
+            >
+              {/* Hover glow */}
+              <div
+                className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none rounded-xl"
+                style={{ background: `radial-gradient(ellipse at top left, color-mix(in oklch, ${s.accent} 6%, transparent), transparent 65%)` }}
+              />
+              <div className="relative">
+                <div className="flex items-start justify-between gap-2 mb-2.5">
+                  <div
+                    className="size-8 rounded-lg flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
+                    style={{ background: `color-mix(in oklch, ${s.accent} 14%, transparent)`, color: s.accent }}
+                  >
+                    <Icon className="size-4" />
+                  </div>
+                  <span
+                    className="text-[9px] font-mono tracking-widest px-1.5 py-0.5 rounded border shrink-0 opacity-50 group-hover:opacity-90 transition-opacity"
+                    style={{ color: s.accent, borderColor: `color-mix(in oklch, ${s.accent} 28%, transparent)` }}
+                  >
+                    {s.tag}
+                  </span>
+                </div>
+                <p className="text-[13px] font-semibold text-foreground/90 group-hover:text-foreground transition-colors leading-snug">
+                  {s.label}
+                </p>
+                <p className="text-[11px] text-muted-foreground/60 mt-0.5 leading-relaxed line-clamp-1">
+                  {s.desc}
+                </p>
+                <div className="flex items-center gap-1 mt-2.5">
+                  <ArrowRight className="size-3 text-muted-foreground/30 group-hover:text-primary/50 group-hover:translate-x-0.5 transition-all duration-200" />
+                </div>
+              </div>
+            </motion.button>
+          );
+        })}
+      </motion.div>
+
+      <motion.p
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ delay: 1.1 }}
+        className="text-[10px] text-muted-foreground/35 mt-5 text-center"
+      >
+        Type <kbd className="font-mono bg-muted/60 rounded px-1 text-muted-foreground/60">/</kbd> for commands &middot; Shift+Enter for new line
+      </motion.p>
+    </motion.div>
+  );
+}
+
+/* Message component — memoised */
+// ── Neural Thinking Panel ─────────────────────────────────────────────────────
+
+const NEURAL_STEP_ICONS: Record<string, React.ReactNode> = {
+  start:      <Zap        className="size-3 text-violet-400" />,
+  perception: <Brain      className="size-3 text-violet-400" />,
+  memory:     <BookOpen   className="size-3 text-blue-400" />,
+  reasoning:  <Lightbulb  className="size-3 text-yellow-400" />,
+  plan:       <ListChecks className="size-3 text-cyan-400" />,
+  task:       <Loader2    className="size-3 text-orange-400 animate-spin" />,
+  task_done:  <CheckCircle2 className="size-3 text-emerald-400" />,
+  task_fail:  <XCircle    className="size-3 text-red-400" />,
+  synthesis:  <Sparkles   className="size-3 text-pink-400" />,
+  done:       <CheckCircle2 className="size-3 text-emerald-400" />,
+};
+
+function NeuralThinkingPanel({ steps, streaming }: { steps: NeuralStep[]; streaming: boolean }) {
+  const [open, setOpen] = React.useState(streaming);
+
+  React.useEffect(() => { if (streaming) setOpen(true); }, [streaming]);
+
+  const done  = steps.filter((s) => s.done).length;
+  const total = steps.length;
+  const finalStep = steps.find((s) => s.type === "done");
+  const avgConf = finalStep?.confidence ?? (steps.filter((s) => s.confidence).reduce((a, s) => a + (s.confidence ?? 0), 0) / Math.max(1, steps.filter((s) => s.confidence).length));
+
+  return (
+    <div className="rounded-xl border border-violet-500/20 bg-violet-500/5 overflow-hidden">
+      {/* Header */}
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="w-full flex items-center gap-2 px-3 py-2 hover:bg-violet-500/10 transition-colors"
+      >
+        <Brain className="size-3.5 text-violet-400 shrink-0" />
+        <span className="text-[10px] font-mono uppercase tracking-wider text-violet-400/80 flex-1 text-left">
+          Neural Cognition Engine · {done}/{total} steps
+        </span>
+        {avgConf > 0 && (
+          <span className="text-[10px] bg-violet-500/20 text-violet-300 px-1.5 rounded-full font-mono">
+            {Math.round(avgConf * 100)}% conf
+          </span>
+        )}
+        {streaming && <Loader2 className="size-3 text-violet-400 animate-spin shrink-0" />}
+        {!streaming && (open ? <ChevronDown className="size-3 text-violet-400/60 shrink-0" /> : <ChevronDown className="size-3 text-violet-400/60 shrink-0 -rotate-90" />)}
+      </button>
+
+      {/* Steps */}
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="overflow-hidden"
+          >
+            <div className="px-3 pb-3 space-y-1 max-h-56 overflow-y-auto">
+              {steps.map((step, i) => (
+                <div key={i} className={`flex items-start gap-2 text-[11px] py-0.5 ${step.type === "task_fail" ? "text-red-400/80" : step.done ? "text-foreground/70" : "text-violet-300"}`}>
+                  <span className="shrink-0 mt-0.5">{NEURAL_STEP_ICONS[step.type] ?? <Activity className="size-3 text-muted-foreground" />}</span>
+                  <div className="flex-1 min-w-0">
+                    <span className="line-clamp-2">{step.label}</span>
+                    {step.detail && <span className="block text-[10px] text-muted-foreground line-clamp-1">{step.detail}</span>}
+                  </div>
+                  {step.confidence !== undefined && step.confidence > 0 && (
+                    <span className="shrink-0 text-[9px] text-muted-foreground font-mono">{Math.round(step.confidence * 100)}%</span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+const Message = React.memo(function Message({
+  message,
+  onRegenerate,
+  onSuggestionClick,
+  showSuggestions,
+}: {
+  message: ChatMessage;
+  onRegenerate?: () => void;
+  onSuggestionClick?: (s: string) => void;
+  showSuggestions?: boolean;
+}) {
+  const [reasoningOpen, setReasoningOpen] = React.useState(true);
+  const [copied, setCopied] = React.useState(false);
+  const wasStreaming = React.useRef(message.streaming);
+
+  React.useEffect(() => {
+    if (wasStreaming.current && !message.streaming) {
+      setReasoningOpen(false);
+    }
+    wasStreaming.current = message.streaming;
+  }, [message.streaming]);
+
+  const isUser = message.role === "user";
+  const reasoningSecs = message.reasoning
+    ? Math.max(1, Math.round(message.reasoning.length / 80))
+    : 0;
+
+  const copyToClipboard = () => {
+    navigator.clipboard.writeText(message.content);
+    setCopied(true);
+    toast.success("Copied to clipboard");
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  if (isUser) {
+    return (
+      <motion.div
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="flex justify-end group"
+      >
+        <div className="max-w-[80%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-primary text-primary-foreground shadow-sm relative group">
+          <p className="text-sm whitespace-pre-wrap leading-relaxed optical">{message.content}</p>
+          <button
+            type="button"
+            onClick={() => { navigator.clipboard.writeText(message.content); toast.success("Copied"); }}
+            className="absolute -bottom-5 right-0 opacity-0 group-hover:opacity-100 transition-opacity text-[10px] text-muted-foreground flex items-center gap-1 hover:text-foreground"
+          >
+            <Copy className="size-2.5" /> copy
+          </button>
+        </div>
+      </motion.div>
+    );
+  }
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="flex gap-3 group"
+    >
+      <div className="size-7 rounded-full bg-gradient-to-br from-primary/15 to-violet-500/15 border border-primary/25 flex items-center justify-center overflow-hidden shrink-0 shadow-[0_0_10px_rgba(14,165,233,0.18)] neon-active">
+        <Brain className="size-3.5 text-primary" />
+      </div>
+      <div className="flex-1 min-w-0 space-y-2">
+
+        {/* Deep research mode badge */}
+        {message.isDeepResearch && (
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/8 px-2.5 py-1 text-[10px] font-mono text-primary">
+            <Microscope className="size-3" />
+            Deep Research Mode
+            {message.streaming && (
+              <span className="research-scanning w-8 h-1.5 rounded-full ml-1" />
+            )}
+          </div>
+        )}
+
+        {/* Reasoning block */}
+        {message.reasoning && (
+          <div className="space-y-1.5">
+            <button
+              onClick={() => setReasoningOpen(!reasoningOpen)}
+              className="inline-flex items-center gap-1.5 rounded-lg border bg-muted/30 hover:bg-muted/60 px-2.5 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors group/think"
+            >
+              {!message.streaming && (
+                <motion.span
+                  animate={{ rotate: reasoningOpen ? 90 : 0 }}
+                  transition={{ duration: 0.15 }}
+                  className="inline-block"
+                >
+                  ▸
+                </motion.span>
+              )}
+              {message.streaming ? (
+                <>
+                  <Brain className="size-3 text-primary animate-pulse" />
+                  <span className="inline-flex items-center gap-0.5">
+                    Thinking
+                    <motion.span
+                      animate={{ opacity: [0, 1, 0] }}
+                      transition={{ duration: 1.4, repeat: Infinity, ease: "easeInOut" }}
+                    >…</motion.span>
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Brain className="size-3" />
+                  <span>Thought for {reasoningSecs}s</span>
+                </>
+              )}
+            </button>
+            <AnimatePresence initial={false}>
+              {reasoningOpen && message.reasoning && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                  className="overflow-hidden"
+                >
+                  <div className="rounded-xl border-l-2 border-primary/40 bg-muted/20 px-3.5 py-3 text-xs italic text-muted-foreground whitespace-pre-wrap leading-relaxed font-mono">
+                    {message.reasoning}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        )}
+
+        {/* Web search citations */}
+        {message.toolCalls?.some((tc) => tc.name === "web_search") && (() => {
+          const webTc = message.toolCalls!.find((tc) => tc.name === "web_search");
+          let sources: Array<{ title: string; url: string }> = [];
+          try { sources = webTc?.result ? JSON.parse(webTc.result) : []; } catch { /* raw string */ }
+          return (
+            <div className="flex flex-col gap-1.5">
+              {sources.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {sources.slice(0, 5).map((s, i) => (
+                    <a
+                      key={i}
+                      href={s.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-full border bg-muted/30 hover:bg-muted/60 px-2 py-0.5 text-[10px] text-muted-foreground hover:text-foreground transition-colors max-w-[200px] suggestion-chip"
+                    >
+                      <Globe className="size-2.5 shrink-0" />
+                      <span className="truncate">{s.title || s.url}</span>
+                    </a>
+                  ))}
+                </div>
+              ) : (
+                <Badge variant="outline" className="h-5 gap-1 font-mono w-fit">
+                  <Globe className="size-3" />
+                  {message.streaming ? "Searching…" : "Web grounded"}
+                </Badge>
+              )}
+            </div>
+          );
+        })()}
+
+        {/* KB recall citations */}
+        {(message.kbSources ?? []).length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[10px] text-muted-foreground flex items-center gap-1 font-mono shrink-0">
+              <Brain className="size-2.5 text-primary/60" />
+              Recalled from:
+            </span>
+            {(message.kbSources ?? []).map((src, i) => (
+              <span
+                key={i}
+                className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/8 px-2 py-0.5 text-[10px] text-primary font-mono"
+              >
+                <FileText className="size-2.5 shrink-0" />
+                <span className="truncate max-w-[140px]">{src}</span>
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* Neural Thinking Panel */}
+        {message.isNeural && (message.neuralSteps ?? []).length > 0 && (
+          <NeuralThinkingPanel steps={message.neuralSteps ?? []} streaming={message.streaming ?? false} />
+        )}
+
+        {/* Tool calls (non web_search) — rich renderers per tool type */}
+        {message.toolCalls
+          ?.filter((tc) => tc.name !== "web_search")
+          .map((tc, i) => {
+            // Math result card
+            if (tc.name === "math_eval") {
+              let parsed: { expression?: string; answer?: number | string } = {};
+              try { parsed = tc.result ? JSON.parse(tc.result) : {}; } catch { /* raw */ }
+              return (
+                <div key={i} className="rounded-xl border border-primary/20 bg-gradient-to-br from-primary/5 to-primary/10 backdrop-blur-sm overflow-hidden">
+                  <div className="flex items-center gap-2 px-3 py-2 border-b border-primary/15">
+                    <Calculator className="size-3.5 text-primary" />
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-primary/70">Calculator</span>
+                  </div>
+                  <div className="px-4 py-3">
+                    <p className="text-xs font-mono text-muted-foreground mb-1">{parsed.expression ?? tc.args}</p>
+                    {parsed.answer !== undefined && (
+                      <div className="flex items-baseline gap-2">
+                        <Hash className="size-3 text-primary/60 shrink-0" />
+                        <span className="text-2xl font-bold font-mono text-primary">{String(parsed.answer)}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            }
+
+            // Web fetch result card
+            if (tc.name === "web_fetch") {
+              let parsed: { url?: string; snippets?: Array<{ title: string; snippet: string; url?: string }> } = {};
+              try { parsed = tc.result ? JSON.parse(tc.result) : {}; } catch { /* raw */ }
+              const targetUrl = parsed.url ?? tc.args;
+              let hostname = targetUrl;
+              try { hostname = new URL(targetUrl).hostname; } catch { /* keep raw */ }
+              return (
+                <div key={i} className="rounded-xl border border-border/60 bg-card/50 overflow-hidden">
+                  <div className="flex items-center gap-2 px-3 py-2 border-b bg-muted/20">
+                    <ExternalLink className="size-3.5 text-muted-foreground" />
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground">Web Fetch</span>
+                    <a href={targetUrl} target="_blank" rel="noreferrer" className="text-[10px] text-primary font-mono truncate flex-1 hover:underline">{hostname}</a>
+                  </div>
+                  {(parsed.snippets ?? []).slice(0, 3).map((s, si) => (
+                    <div key={si} className="px-3 py-2 border-b last:border-0 border-border/30">
+                      <p className="text-[11px] font-medium text-foreground/80 truncate">{s.title}</p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5 line-clamp-2">{s.snippet}</p>
+                    </div>
+                  ))}
+                </div>
+              );
+            }
+
+            // Image generate card
+            if (tc.name === "image_generate") {
+              let parsed: { url?: string; prompt?: string } = {};
+              try { parsed = tc.result ? JSON.parse(tc.result) : {}; } catch { /* raw */ }
+              return (
+                <div key={i} className="rounded-xl border border-purple-500/20 bg-purple-500/5 overflow-hidden">
+                  <div className="flex items-center gap-2 px-3 py-2 border-b border-purple-500/15">
+                    <Image className="size-3.5 text-purple-400" />
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-purple-400/70">Image Generated</span>
+                  </div>
+                  {parsed.prompt && <p className="px-3 py-2 text-[11px] text-muted-foreground italic">"{parsed.prompt}"</p>}
+                </div>
+              );
+            }
+
+            // Notion tool cards
+            if (tc.name.startsWith("notion_")) {
+              let parsed: Record<string, unknown> = {};
+              try { parsed = tc.result ? JSON.parse(tc.result) : {}; } catch { /* raw */ }
+              const action = tc.name.replace("notion_", "").replace(/_/g, " ");
+              const results = (parsed.results as unknown[] | undefined) ?? (parsed.nodes as unknown[] | undefined) ?? [];
+              return (
+                <div key={i} className="rounded-xl border border-orange-500/20 bg-orange-500/5 overflow-hidden">
+                  <div className="flex items-center gap-2 px-3 py-2 border-b border-orange-500/15">
+                    <span className="text-sm">📝</span>
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-orange-400/70">Notion · {action}</span>
+                    {results.length > 0 && <span className="ml-auto text-[10px] bg-orange-500/20 text-orange-300 px-1.5 rounded-full">{results.length}</span>}
+                  </div>
+                  {results.slice(0, 3).map((r, ri) => {
+                    const item = r as Record<string, unknown>;
+                    const title = (item.title as string | undefined) ?? (item.url as string | undefined) ?? String(ri + 1);
+                    return (
+                      <div key={ri} className="px-3 py-2 border-b last:border-0 border-orange-500/10 flex items-center gap-2">
+                        <ArrowRight className="size-2.5 text-orange-400/50 shrink-0" />
+                        <span className="text-[11px] text-foreground/80 truncate">{title}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            }
+
+            // GitHub tool cards
+            if (tc.name.startsWith("github_")) {
+              let parsed: Record<string, unknown> = {};
+              try { parsed = tc.result ? JSON.parse(tc.result) : {}; } catch { /* raw */ }
+              const action = tc.name.replace("github_", "").replace(/_/g, " ");
+              const items = (parsed.repos as unknown[] | undefined) ?? [];
+              return (
+                <div key={i} className="rounded-xl border border-slate-500/20 bg-slate-500/5 overflow-hidden">
+                  <div className="flex items-center gap-2 px-3 py-2 border-b border-slate-500/15">
+                    <GitBranch className="size-3.5 text-slate-400" />
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400/70">GitHub · {action}</span>
+                    {Array.isArray(items) && items.length > 0 && <span className="ml-auto text-[10px] bg-slate-500/20 text-slate-300 px-1.5 rounded-full">{items.length}</span>}
+                  </div>
+                  {Array.isArray(items) && items.slice(0, 3).map((r, ri) => {
+                    const item = r as Record<string, unknown>;
+                    const title = (item.full_name as string | undefined) ?? (item.title as string | undefined) ?? String(ri + 1);
+                    return (
+                      <div key={ri} className="px-3 py-2 border-b last:border-0 border-slate-500/10 flex items-center gap-2">
+                        <ArrowRight className="size-2.5 text-slate-400/50 shrink-0" />
+                        <span className="text-[11px] text-foreground/80 truncate">{title}</span>
+                      </div>
+                    );
+                  })}
+                  {parsed.content != null && (
+                    <div className="px-3 py-2">
+                      <code className="text-[10px] text-muted-foreground line-clamp-4 whitespace-pre-wrap">{String(parsed.content).slice(0, 300)}</code>
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
+            // Slack tool cards
+            if (tc.name.startsWith("slack_")) {
+              let parsed: Record<string, unknown> = {};
+              try { parsed = tc.result ? JSON.parse(tc.result) : {}; } catch { /* raw */ }
+              const action = tc.name.replace("slack_", "").replace(/_/g, " ");
+              const channels = (parsed.channels as unknown[] | undefined) ?? [];
+              const ok = (parsed.ok as boolean | undefined) ?? false;
+              return (
+                <div key={i} className="rounded-xl border border-green-500/20 bg-green-500/5 overflow-hidden">
+                  <div className="flex items-center gap-2 px-3 py-2 border-b border-green-500/15">
+                    <MessageCircle className="size-3.5 text-green-400" />
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-green-400/70">Slack · {action}</span>
+                    {ok && <span className="ml-auto text-[10px] bg-green-500/20 text-green-300 px-1.5 rounded-full">✓ sent</span>}
+                  </div>
+                  {channels.slice(0, 4).map((c, ci) => {
+                    const ch = c as Record<string, unknown>;
+                    return (
+                      <div key={ci} className="px-3 py-2 border-b last:border-0 border-green-500/10 flex items-center gap-2">
+                        <span className="text-[10px] text-green-400/60">#</span>
+                        <span className="text-[11px] text-foreground/80 truncate">{String(ch.name ?? ch.id ?? ci)}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            }
+
+            // Linear tool cards
+            if (tc.name.startsWith("linear_")) {
+              let parsed: Record<string, unknown> = {};
+              try { parsed = tc.result ? JSON.parse(tc.result) : {}; } catch { /* raw */ }
+              const action = tc.name.replace("linear_", "").replace(/_/g, " ");
+              const data = (parsed.data as Record<string, unknown> | undefined) ?? {};
+              const issuesData = (data.issues as Record<string, unknown> | undefined) ?? (data.projects as Record<string, unknown> | undefined);
+              const nodes = issuesData ? ((issuesData.nodes as unknown[]) ?? []) : [];
+              const created = (data.issueCreate as Record<string, unknown> | undefined);
+              return (
+                <div key={i} className="rounded-xl border border-violet-500/20 bg-violet-500/5 overflow-hidden">
+                  <div className="flex items-center gap-2 px-3 py-2 border-b border-violet-500/15">
+                    <span className="text-sm">🔷</span>
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-violet-400/70">Linear · {action}</span>
+                    {nodes.length > 0 && <span className="ml-auto text-[10px] bg-violet-500/20 text-violet-300 px-1.5 rounded-full">{nodes.length}</span>}
+                  </div>
+                  {created?.issue != null && (
+                    <div className="px-3 py-2 flex items-center gap-2">
+                      <span className="text-[10px] bg-violet-500/20 text-violet-300 px-1.5 rounded font-mono">{String((created.issue as Record<string, unknown>).identifier ?? "")}</span>
+                      <span className="text-[11px] text-foreground/80 truncate">{String((created.issue as Record<string, unknown>).title ?? "")}</span>
+                    </div>
+                  )}
+                  {nodes.slice(0, 3).map((n, ni) => {
+                    const node = n as Record<string, unknown>;
+                    return (
+                      <div key={ni} className="px-3 py-2 border-b last:border-0 border-violet-500/10 flex items-center gap-2">
+                        <span className="text-[10px] bg-violet-500/15 text-violet-300 px-1 rounded font-mono shrink-0">{String(node.identifier ?? "")}</span>
+                        <span className="text-[11px] text-foreground/80 truncate">{String(node.title ?? "")}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            }
+
+            // Airtable / Database tool cards
+            if (tc.name.startsWith("airtable_")) {
+              let parsed: Record<string, unknown> = {};
+              try { parsed = tc.result ? JSON.parse(tc.result) : {}; } catch { /* raw */ }
+              const action = tc.name.replace("airtable_", "").replace(/_/g, " ");
+              const records = (parsed.records as unknown[]) ?? (parsed.bases as unknown[]) ?? (parsed.tables as unknown[]) ?? [];
+              return (
+                <div key={i} className="rounded-xl border border-yellow-500/20 bg-yellow-500/5 overflow-hidden">
+                  <div className="flex items-center gap-2 px-3 py-2 border-b border-yellow-500/15">
+                    <Database className="size-3.5 text-yellow-400" />
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-yellow-400/70">Airtable · {action}</span>
+                    {records.length > 0 && <span className="ml-auto text-[10px] bg-yellow-500/20 text-yellow-300 px-1.5 rounded-full">{records.length} rows</span>}
+                  </div>
+                  {records.slice(0, 3).map((r, ri) => {
+                    const row = r as Record<string, unknown>;
+                    const label = (row.name as string | undefined) ?? (row.id as string | undefined) ?? `Row ${ri + 1}`;
+                    return (
+                      <div key={ri} className="px-3 py-2 border-b last:border-0 border-yellow-500/10 flex items-center gap-2">
+                        <ArrowRight className="size-2.5 text-yellow-400/50 shrink-0" />
+                        <span className="text-[11px] text-foreground/80 truncate">{label}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            }
+
+            // Jira tool cards
+            if (tc.name.startsWith("jira_")) {
+              let parsed: Record<string, unknown> = {};
+              try { parsed = tc.result ? JSON.parse(tc.result) : {}; } catch { /* raw */ }
+              const action = tc.name.replace("jira_", "").replace(/_/g, " ");
+              const issues = (parsed.issues as unknown[]) ?? (parsed.values as unknown[]) ?? [];
+              return (
+                <div key={i} className="rounded-xl border border-blue-500/20 bg-blue-500/5 overflow-hidden">
+                  <div className="flex items-center gap-2 px-3 py-2 border-b border-blue-500/15">
+                    <span className="text-sm">🎯</span>
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-blue-400/70">Jira · {action}</span>
+                    {issues.length > 0 && <span className="ml-auto text-[10px] bg-blue-500/20 text-blue-300 px-1.5 rounded-full">{issues.length}</span>}
+                  </div>
+                  {issues.slice(0, 3).map((iss, ii) => {
+                    const issue = iss as Record<string, unknown>;
+                    const fields = (issue.fields as Record<string, unknown> | undefined) ?? {};
+                    const key = issue.key as string | undefined;
+                    const summary = (fields.summary as string | undefined) ?? (issue.name as string | undefined) ?? String(ii + 1);
+                    return (
+                      <div key={ii} className="px-3 py-2 border-b last:border-0 border-blue-500/10 flex items-center gap-2">
+                        {key && <span className="text-[10px] bg-blue-500/15 text-blue-300 px-1 rounded font-mono shrink-0">{key}</span>}
+                        <span className="text-[11px] text-foreground/80 truncate">{summary}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            }
+
+            // Figma tool cards
+            if (tc.name.startsWith("figma_")) {
+              let parsed: Record<string, unknown> = {};
+              try { parsed = tc.result ? JSON.parse(tc.result) : {}; } catch { /* raw */ }
+              const action = tc.name.replace("figma_", "").replace(/_/g, " ");
+              const files = (parsed.files as unknown[]) ?? (parsed.images ? Object.entries(parsed.images as Record<string, string>) : []);
+              const docName = (parsed.name as string | undefined);
+              return (
+                <div key={i} className="rounded-xl border border-pink-500/20 bg-pink-500/5 overflow-hidden">
+                  <div className="flex items-center gap-2 px-3 py-2 border-b border-pink-500/15">
+                    <span className="text-sm">🎨</span>
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-pink-400/70">Figma · {action}</span>
+                    {files.length > 0 && <span className="ml-auto text-[10px] bg-pink-500/20 text-pink-300 px-1.5 rounded-full">{files.length}</span>}
+                  </div>
+                  {docName && <p className="px-3 py-2 text-[11px] text-foreground/80 font-medium">{docName}</p>}
+                  {files.slice(0, 3).map((f, fi) => {
+                    const file = f as Record<string, unknown>;
+                    const name = (file.name as string | undefined) ?? `File ${fi + 1}`;
+                    return (
+                      <div key={fi} className="px-3 py-2 border-b last:border-0 border-pink-500/10 flex items-center gap-2">
+                        <ArrowRight className="size-2.5 text-pink-400/50 shrink-0" />
+                        <span className="text-[11px] text-foreground/80 truncate">{name}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            }
+
+            // Confluence / Discord tool cards — generic but branded
+            if (tc.name.startsWith("confluence_") || tc.name.startsWith("discord_")) {
+              const isConfluence = tc.name.startsWith("confluence_");
+              const action = tc.name.replace(isConfluence ? "confluence_" : "discord_", "").replace(/_/g, " ");
+              return (
+                <div key={i} className={`rounded-xl border overflow-hidden ${isConfluence ? "border-cyan-500/20 bg-cyan-500/5" : "border-indigo-500/20 bg-indigo-500/5"}`}>
+                  <div className={`flex items-center gap-2 px-3 py-2 border-b ${isConfluence ? "border-cyan-500/15" : "border-indigo-500/15"}`}>
+                    <span className="text-sm">{isConfluence ? "📚" : "💬"}</span>
+                    <span className={`text-[10px] font-mono uppercase tracking-wider ${isConfluence ? "text-cyan-400/70" : "text-indigo-400/70"}`}>
+                      {isConfluence ? "Confluence" : "Discord"} · {action}
+                    </span>
+                  </div>
+                  {tc.args && <p className="px-3 py-2 text-[11px] text-muted-foreground truncate">{tc.args}</p>}
+                </div>
+              );
+            }
+
+            // Generic tool call card (fallback)
+            return (
+              <div key={i} className="rounded-lg border bg-card/50 px-3 py-2 text-xs space-y-1">
+                <div className="flex items-center gap-1.5 text-muted-foreground font-mono uppercase tracking-wider text-[10px]">
+                  <Cpu className="size-3" />
+                  {tc.name.replace(/_/g, " ")}
+                </div>
+                {tc.args && <code className="block text-[11px] text-foreground/80 truncate">{tc.args}</code>}
+              </div>
+            );
+          })}
+
+        {/* Assistant content — full markdown rendering */}
+        {message.content ? (
+          <div className="relative">
+            <MarkdownRenderer content={message.content} />
+            {message.streaming && (
+              <motion.span
+                className="inline-block w-1.5 h-3.5 bg-primary ml-0.5 align-middle"
+                animate={{ opacity: [1, 0.2, 1] }}
+                transition={{ duration: 0.8, repeat: Infinity }}
+              />
+            )}
+          </div>
+        ) : message.streaming ? (
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="size-1.5 rounded-full bg-primary animate-pulse" />
+            <span>Composing reply…</span>
+          </div>
+        ) : null}
+
+        {/* Generated images */}
+        {(message.imageUrls ?? []).length > 0 && (
+          <div className="space-y-3 mt-1">
+            {(message.imageUrls ?? []).map((url, i) => (
+              <motion.div
+                key={i}
+                initial={{ opacity: 0, scale: 0.97 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                className="rounded-2xl overflow-hidden border border-primary/25 bg-card/60 backdrop-blur-sm max-w-lg shadow-lg"
+              >
+                <div className="relative group/img">
+                  <img
+                    src={url}
+                    alt="AI-generated image"
+                    className="w-full object-cover block"
+                    loading="lazy"
+                    onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover/img:opacity-100 transition-opacity flex items-end justify-end p-3">
+                    <a
+                      href={url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white/20 backdrop-blur-md border border-white/30 px-3 py-1.5 text-[11px] text-white font-medium hover:bg-white/30 transition-colors"
+                    >
+                      <Wand2 className="size-3" />
+                      View full
+                    </a>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 px-3 py-2 border-t border-primary/10">
+                  <Wand2 className="size-3 text-primary/50" />
+                  <span className="text-[10px] text-muted-foreground font-mono flex-1">AI generated image</span>
+                </div>
+              </motion.div>
+            ))}
+          </div>
+        )}
+
+        {/* Agentic action proposals */}
+        {(message.actionProposals ?? []).length > 0 && (
+          <div className="space-y-2 mt-1">
+            {(message.actionProposals ?? []).map((p) => (
+              <AgentActionCard key={p.id} proposal={p} />
+            ))}
+          </div>
+        )}
+
+        {/* Smart follow-up suggestion chips */}
+        {showSuggestions && !message.streaming && (message.suggestions ?? []).length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.3, duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+            className="pt-1"
+          >
+            <p className="text-[10px] text-muted-foreground font-mono mb-2 flex items-center gap-1">
+              <Zap className="size-2.5 text-primary/60" />
+              Follow-up suggestions
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {(message.suggestions ?? []).map((chip, i) => (
+                <motion.button
+                  key={chip}
+                  type="button"
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.35 + i * 0.06 }}
+                  onClick={() => onSuggestionClick?.(chip)}
+                  className="chip-enter suggestion-chip inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/6 hover:bg-primary/12 px-3 py-1.5 text-[11px] text-foreground/80 hover:text-foreground font-medium transition-colors"
+                >
+                  <Sparkles className="size-2.5 text-primary/70" />
+                  {chip}
+                </motion.button>
+              ))}
+            </div>
+          </motion.div>
+        )}
+
+        {/* Message action bar */}
+        {!message.streaming && message.content && (
+          <div className="flex items-center justify-end gap-2 pt-2 opacity-0 group-hover:opacity-100 transition-opacity">
+            <div className="flex items-center gap-0.5">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-7"
+                onClick={copyToClipboard}
+                title="Copy response"
+              >
+                {copied ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
+              </Button>
+              {onRegenerate && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-7"
+                  onClick={onRegenerate}
+                  title="Regenerate"
+                >
+                  <RefreshCw className="size-3" />
+                </Button>
+              )}
+              <Button variant="ghost" size="icon" className="size-7" title="Good response">
+                <ThumbsUp className="size-3" />
+              </Button>
+              <Button variant="ghost" size="icon" className="size-7" title="Bad response">
+                <ThumbsDown className="size-3" />
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    </motion.div>
+  );
+}, (prev, next) =>
+  prev.message.id === next.message.id &&
+  prev.message.content === next.message.content &&
+  prev.message.streaming === next.message.streaming &&
+  prev.message.reasoning === next.message.reasoning &&
+  prev.message.kbSources === next.message.kbSources &&
+  prev.message.suggestions === next.message.suggestions &&
+  prev.message.imageUrls === next.message.imageUrls &&
+  prev.message.toolCalls === next.message.toolCalls &&
+  prev.message.neuralSteps === next.message.neuralSteps &&
+  prev.message.isNeural === next.message.isNeural &&
+  prev.showSuggestions === next.showSuggestions &&
+  prev.onRegenerate === next.onRegenerate
+);
+
+/* Inline agentic action card */
+function AgentActionCard({ proposal }: { proposal: ActionProposal }) {
+  const [status, setStatus] = React.useState<ActionProposal["status"]>(proposal.status);
+  const [output, setOutput] = React.useState("");
+  const [dismissed, setDismissed] = React.useState(false);
+
+  if (dismissed) return null;
+
+  const RISK_CONFIG = {
+    safe:     { color: "var(--success, #22c55e)",      label: "SAFE",      Icon: CheckCircle2 },
+    moderate: { color: "var(--warning, #f59e0b)",      label: "MODERATE",  Icon: AlertTriangle },
+    high:     { color: "var(--destructive, #ef4444)",  label: "HIGH RISK", Icon: ShieldAlert  },
+  } as const;
+  const rc = RISK_CONFIG[proposal.risk];
+  const Icon = rc.Icon;
+
+  const callBff = async (path: string, method = "POST") => {
+    const tok = typeof window !== "undefined" ? (window.localStorage.getItem("aether.token") ?? "") : "";
+    return fetch(path, { method, headers: tok ? { Authorization: `Bearer ${tok}` } : {} });
+  };
+
+  const approve = async () => {
+    try {
+      const r = await callBff(`/api/v1/ai/actions/${proposal.id}/approve`);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      setStatus("approved");
+      toast.success("Action approved — click Execute to run");
+    } catch (e) {
+      toast.error(`Approve failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  const execute = async () => {
+    setStatus("running");
+    setOutput("");
+    try {
+      const r = await callBff(`/api/v1/ai/actions/${proposal.id}/execute`);
+      if (!r.body) throw new Error("No stream body");
+      const reader = r.body.getReader();
+      const dec = new TextDecoder();
+      let buf = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split("\n");
+        buf = lines.pop() ?? "";
+        for (const line of lines) {
+          const clean = line.trim();
+          if (!clean.startsWith("data: ")) continue;
+          try {
+            const d = JSON.parse(clean.slice(6));
+            if (d.type === "output") setOutput((p) => p + d.line + "\n");
+            else if (d.type === "done") setStatus((d.status ?? (d.exit_code === 0 ? "completed" : "failed")) as ActionProposal["status"]);
+          } catch { /* skip malformed lines */ }
+        }
+      }
+    } catch (e) {
+      toast.error(`Execute failed: ${e instanceof Error ? e.message : String(e)}`);
+      setStatus("failed");
+    }
+  };
+
+  const isTerminal = status === "completed" || status === "failed";
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="rounded-xl border bg-card/80 overflow-hidden text-xs premium-panel"
+    >
+      <div className="flex items-center justify-between gap-2 px-3 py-2 border-b bg-muted/20">
+        <div className="flex items-center gap-2 min-w-0">
+          <Terminal className="size-3.5 text-muted-foreground shrink-0" />
+          <span className="font-mono uppercase tracking-wider text-[10px] text-muted-foreground">Command Proposal</span>
+          <span
+            className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px]"
+            style={{ borderColor: rc.color, color: rc.color }}
+          >
+            <Icon className="size-2.5" />
+            {rc.label}
+          </span>
+          {status === "running" && <Loader2 className="size-3 animate-spin text-primary ml-1" />}
+          {status === "completed" && <CheckCircle2 className="size-3 text-success ml-1" />}
+          {status === "failed" && <XCircle className="size-3 text-destructive ml-1" />}
+        </div>
+        {!isTerminal && (
+          <button type="button" onClick={() => setDismissed(true)} className="text-muted-foreground hover:text-foreground shrink-0" aria-label="Dismiss">
+            <X className="size-3.5" />
+          </button>
+        )}
+      </div>
+
+      <pre className="px-3 py-2.5 font-mono text-[11px] text-foreground/90 bg-background/30 overflow-x-auto whitespace-pre-wrap break-words">
+        {proposal.command}
+      </pre>
+
+      {proposal.context && (
+        <p className="px-3 pb-1 text-[10px] text-muted-foreground font-mono truncate border-t border-dashed">
+          {proposal.context}
+        </p>
+      )}
+
+      {output && (
+        <div className="border-t bg-black/60 max-h-[200px] overflow-y-auto">
+          <pre className="px-3 py-2.5 text-[11px] font-mono text-emerald-400 whitespace-pre-wrap leading-relaxed">
+            {output}
+          </pre>
+        </div>
+      )}
+
+      <div className="flex items-center gap-2 px-3 py-2 border-t">
+        {isTerminal ? (
+          status === "completed" ? (
+            <span className="flex items-center gap-1 text-[11px] text-success font-mono"><CheckCircle2 className="size-3" /> Completed successfully</span>
+          ) : (
+            <span className="flex items-center gap-1 text-[11px] text-destructive font-mono"><XCircle className="size-3" /> Execution failed</span>
+          )
+        ) : status === "pending_approval" ? (
+          <>
+            <Button size="sm" variant="outline" className="h-7 text-xs gap-1.5" onClick={approve}>
+              <CheckCircle2 className="size-3" /> Approve
+            </Button>
+            <Button size="sm" variant="ghost" className="h-7 text-xs gap-1.5 text-destructive hover:text-destructive" onClick={() => setDismissed(true)}>
+              <XCircle className="size-3" /> Reject
+            </Button>
+          </>
+        ) : (
+          <Button size="sm" variant="default" className="h-7 text-xs gap-1.5" onClick={execute} disabled={status === "running"}>
+            {status === "running" ? <Loader2 className="size-3 animate-spin" /> : <Play className="size-3" />}
+            {status === "running" ? "Running…" : "Execute"}
+          </Button>
+        )}
+      </div>
+    </motion.div>
+  );
+}
+
+/* Composer */
+interface Attachment {
+  id: string;
+  name: string;
+  size: number;
+  type: string;
 }
 
 /* Composer */
