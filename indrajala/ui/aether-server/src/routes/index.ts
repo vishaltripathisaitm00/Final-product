@@ -4338,8 +4338,8 @@ Do NOT mention technical details, URLs, or the service used.`;
       // "ingest <path>", "upload <path>", "add <path> to knowledge base"
       const INGEST_RE = /\b(?:ingest|upload|add|index)\s+(?:the\s+)?(?:document\s+|file\s+|doc\s+)?["']?([\w./@\-+]+\.(?:pdf|md|txt|docx|html|rst|csv|json))["']?(?:\s+(?:to|into)\s+(?:the\s+)?(?:knowledge.base|kb|chromadb|memory))?/i;
       const _ingestMatch = rawPrompt.match(INGEST_RE);
-      if (_ingestMatch) {
-        const target = _ingestMatch[1];
+      if (_ingestMatch && _ingestMatch[1]) {
+        const target: string = _ingestMatch[1];
         try {
           const { readFile: _readFile, stat: _stat } = await import("node:fs/promises");
           const { resolve: _resolve, isAbsolute: _isAbs, basename: _basename } = await import("node:path");
@@ -4352,13 +4352,14 @@ Do NOT mention technical details, URLs, or the service used.`;
             return;
           }
           _reason(`Ingesting ${target} into ChromaDB…`);
-          const content = await _readFile(absPath, "utf-8").catch(() => "");
+          const content: string = await _readFile(absPath, "utf-8").catch(() => "");
           const { bcIngestDocument: _bcIngest } = await import("../braincoreClient.js");
+          const _mime: string = target.endsWith(".pdf") ? "application/pdf" : target.endsWith(".md") ? "text/markdown" : "text/plain";
           const result = (await _bcIngest({
             source_id: _basename(absPath),
             title: _basename(absPath),
             content: content.slice(0, 200_000),
-            mime: target.endsWith(".pdf") ? "application/pdf" : target.endsWith(".md") ? "text/markdown" : "text/plain",
+            mime: _mime,
           }).catch(() => null)) as { chunks?: number; ingested?: boolean; status?: string } | null;
           if (!result) {
             _streamText(
