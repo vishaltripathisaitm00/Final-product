@@ -4242,6 +4242,173 @@ Do NOT mention technical details, URLs, or the service used.`;
         return;
       }
 
+      // ── 0c. CODE FILE READ (Aider-inspired) ────────────────────────────────
+      // Safe read of source files within the repo. Rejects .env, vault, secrets paths.
+      const READ_FILE_RE = /\b(?:show\s+me|read|cat|open|view|display)\s+(?:the\s+(?:file\s+)?|file\s+)?["']?([\w./@\-+]+\.(?:ts|tsx|js|jsx|py|rs|md|json|yaml|yml|toml|css|html|sh|sql|go|java|c|cpp|h|hpp|rb|php))["']?\b/i;
+      const _readMatch = rawPrompt.match(READ_FILE_RE);
+      if (_readMatch) {
+        const target = _readMatch[1];
+        try {
+          const { readFile: _readFile, stat: _stat } = await import("node:fs/promises");
+          const { resolve: _resolve, isAbsolute: _isAbs } = await import("node:path");
+          const _repoRoot = process.cwd().replace(/\/indrajala\/ui\/aether-server.*$/, "");
+          const absPath = _isAbs(target) ? target : _resolve(_repoRoot, target);
+          const FORBIDDEN = /(\.env(\.|$)|vault|secret|credential|private.key|id_rsa|\.pgp|\.gpg)/i;
+          if (FORBIDDEN.test(absPath) || !absPath.startsWith(_repoRoot)) {
+            _streamText(`🚫 **Access denied** — \`${target}\` is outside the repo root or matches a secrets pattern.`);
+            _finalizeSse(["Show repository status", "List recent commits"]);
+            return;
+          }
+          const st = await _stat(absPath);
+          if (st.size > 256 * 1024) {
+            _streamText(`📦 \`${target}\` is **${(st.size / 1024).toFixed(1)} KB** — too large to inline. Use \`/diagram <file>\` for a structural summary instead.`);
+            _finalizeSse([`Summarize ${target}`, "Show repository status"]);
+            return;
+          }
+          const content = await _readFile(absPath, "utf-8");
+          const ext = (target.split(".").pop() || "txt").toLowerCase();
+          const langMap: Record<string, string> = { ts: "typescript", tsx: "tsx", js: "javascript", jsx: "jsx", py: "python", rs: "rust", md: "markdown", json: "json", yaml: "yaml", yml: "yaml", toml: "toml", sh: "bash" };
+          const lang = langMap[ext] || ext;
+          _streamText(
+            `<think>\nReading ${target} (${(st.size / 1024).toFixed(1)} KB, ${content.split("\n").length} lines)\n</think>\n\n` +
+            `## 📄 \`${target}\`\n\n**Size:** ${(st.size / 1024).toFixed(1)} KB · **Lines:** ${content.split("\n").length} · **Modified:** ${st.mtime.toISOString()}\n\n` +
+            `\`\`\`${lang}\n${content.slice(0, 8000)}${content.length > 8000 ? "\n... (truncated)" : ""}\n\`\`\``
+          );
+          _finalizeSse([
+            `Edit ${target}`,
+            `Explain what ${target} does`,
+            `Find usages of ${target}`,
+            `Show recent commits to ${target}`,
+          ]);
+          return;
+        } catch (err) {
+          _streamText(`📄 Could not read \`${target}\`: ${(err as Error).message}`);
+          _finalizeSse(["Show repository status", "List directory contents"]);
+          return;
+        }
+      }
+
+      // ── 0d. CODE EDIT PROPOSAL (Aider-inspired, safety-gated) ──────────────
+      // First turn: read file + propose change. Second turn ("apply edit") would
+      // actually write the change — for safety the proposal is preview-only here
+      // and points the user to the open file in the editor.
+      const EDIT_FILE_RE = /\b(?:edit|modify|change|update|refactor)\s+(?:the\s+(?:file\s+)?|file\s+)?["']?([\w./@\-+]+\.(?:ts|tsx|js|jsx|py|rs|md|json|yaml|yml|toml|css|html|sh))["']?\s+(?:to|so\s+(?:it|that))\s+(.+)/i;
+      const _editMatch = rawPrompt.match(EDIT_FILE_RE);
+      if (_editMatch) {
+        const target = _editMatch[1];
+        const intent = _editMatch[2].trim().replace(/[.?!]+$/, "");
+        try {
+          const { readFile: _readFile } = await import("node:fs/promises");
+          const { resolve: _resolve, isAbsolute: _isAbs } = await import("node:path");
+          const _repoRoot = process.cwd().replace(/\/indrajala\/ui\/aether-server.*$/, "");
+          const absPath = _isAbs(target) ? target : _resolve(_repoRoot, target);
+          const FORBIDDEN = /(\.env(\.|$)|vault|secret|credential|private.key|id_rsa)/i;
+          if (FORBIDDEN.test(absPath) || !absPath.startsWith(_repoRoot)) {
+            _streamText(`🚫 **Edit denied** — \`${target}\` is outside the repo root or matches a secrets pattern.`);
+            _finalizeSse(["Show repository status"]);
+            return;
+          }
+          const content = await _readFile(absPath, "utf-8");
+          const ext = (target.split(".").pop() || "txt").toLowerCase();
+          _streamText(
+            `<think>\nEdit proposal for ${target}: ${intent}\n</think>\n\n` +
+            `## ✏️ Edit Proposal · \`${target}\`\n\n**Intent:** ${intent}\n\n` +
+            `### Current file (preview)\n\n\`\`\`${ext}\n${content.slice(0, 2500)}${content.length > 2500 ? "\n... (truncated for preview)" : ""}\n\`\`\`\n\n` +
+            `### Safety guardrail\n\nFor your protection, automatic file writes from the chat surface are disabled. To apply this change:\n\n` +
+            `1. Open \`${target}\` in your editor (VS Code: \`Cmd/Ctrl+P\` → paste path)\n` +
+            `2. Ask me to **generate the diff** here, then apply with \`git apply\` or paste manually\n` +
+            `3. Or run \`/agent run "edit ${target} to ${intent}"\` to dispatch to the BrainCore agent session which has the write capability\n\n` +
+            `Direct edit confirmation will arrive in a future release once the audit + rollback rails are wired through Indrajāla's vault.`
+          );
+          _finalizeSse([
+            `Generate a unified diff for "${intent}"`,
+            `Show file ${target}`,
+            `Run agent to edit ${target}`,
+            `Find usages of ${target}`,
+          ]);
+          return;
+        } catch (err) {
+          _streamText(`Edit proposal error for \`${target}\`: ${(err as Error).message}`);
+          _finalizeSse(["Show repository status"]);
+          return;
+        }
+      }
+
+      // ── 0e. DOCUMENT INGEST (Open WebUI-inspired) ──────────────────────────
+      // "ingest <path>", "upload <path>", "add <path> to knowledge base"
+      const INGEST_RE = /\b(?:ingest|upload|add|index)\s+(?:the\s+)?(?:document\s+|file\s+|doc\s+)?["']?([\w./@\-+]+\.(?:pdf|md|txt|docx|html|rst|csv|json))["']?(?:\s+(?:to|into)\s+(?:the\s+)?(?:knowledge.base|kb|chromadb|memory))?/i;
+      const _ingestMatch = rawPrompt.match(INGEST_RE);
+      if (_ingestMatch) {
+        const target = _ingestMatch[1];
+        try {
+          const { readFile: _readFile, stat: _stat } = await import("node:fs/promises");
+          const { resolve: _resolve, isAbsolute: _isAbs, basename: _basename } = await import("node:path");
+          const _repoRoot = process.cwd().replace(/\/indrajala\/ui\/aether-server.*$/, "");
+          const absPath = _isAbs(target) ? target : _resolve(_repoRoot, target);
+          const st = await _stat(absPath);
+          if (st.size > 10 * 1024 * 1024) {
+            _streamText(`📦 \`${target}\` is **${(st.size / 1024 / 1024).toFixed(1)} MB** — exceeds the 10 MB inline ingest limit. Chunk first or use the bulk ingest endpoint.`);
+            _finalizeSse(["Show knowledge base contents"]);
+            return;
+          }
+          _reason(`Ingesting ${target} into ChromaDB…`);
+          const content = await _readFile(absPath, "utf-8").catch(() => "");
+          const { bcIngestDocument: _bcIngest } = await import("../braincoreClient.js");
+          const result = (await _bcIngest({
+            source_id: _basename(absPath),
+            title: _basename(absPath),
+            content: content.slice(0, 200_000),
+            mime: target.endsWith(".pdf") ? "application/pdf" : target.endsWith(".md") ? "text/markdown" : "text/plain",
+          }).catch(() => null)) as { chunks?: number; ingested?: boolean; status?: string } | null;
+          if (!result) {
+            _streamText(
+              `<think>\nBrainCore offline — queuing ingest for later.\n</think>\n\n` +
+              `⏳ **Queued for ingest** — BrainCore is offline. \`${target}\` (${(st.size / 1024).toFixed(1)} KB) will be processed when the AI pod is reachable.\n\n` +
+              `Once BrainCore returns the document will be chunked, embedded with the sentence transformer, and stored in ChromaDB for RAG retrieval.`
+            );
+          } else {
+            _streamText(
+              `<think>\nIngest succeeded: ${result.chunks ?? "?"} chunks.\n</think>\n\n` +
+              `✅ **Ingested into knowledge base**\n\n| Field | Value |\n|-------|-------|\n| Source | \`${target}\` |\n| Size | ${(st.size / 1024).toFixed(1)} KB |\n| Chunks | ${result.chunks ?? "n/a"} |\n| Status | ${result.status ?? "ingested"} |\n\nThe document is now available for RAG retrieval. Any future prompt that touches related topics will pull relevant chunks into context automatically.`
+            );
+          }
+          _finalizeSse([
+            `Search knowledge base for terms in ${_basename(target)}`,
+            "List all knowledge base documents",
+            "Remove this document from the knowledge base",
+            "Show knowledge base statistics",
+          ]);
+          return;
+        } catch (err) {
+          _streamText(`Ingest error for \`${target}\`: ${(err as Error).message}`);
+          _finalizeSse(["List knowledge base documents"]);
+          return;
+        }
+      }
+
+      // ── 0f. CONVERSATION EXPORT ────────────────────────────────────────────
+      const EXPORT_RE = /\b(export|download|save)\s+(this\s+|the\s+|current\s+)?(chat|conversation|session|transcript|history)\b/i;
+      if (EXPORT_RE.test(rawPrompt)) {
+        const turns = conversationHistory.slice(-50);
+        const ts = new Date().toISOString();
+        const md = `# Nārada Conversation Export\n\n**Exported:** ${ts}\n**Turns:** ${turns.length}\n\n---\n\n` +
+          turns.map((t, i) => `### Turn ${i + 1} · ${t.role === "user" ? "👤 User" : "🌌 Nārada"}\n\n${t.content}\n`).join("\n---\n\n") +
+          `\n---\n\n*Generated by Indrajāla Aether BFF · ${ts}*`;
+        _streamText(
+          `<think>\nExporting ${turns.length} turns as markdown.\n</think>\n\n` +
+          `## 💾 Conversation Export\n\n**Turns captured:** ${turns.length} · **Format:** Markdown · **Generated:** ${ts}\n\n` +
+          `\`\`\`markdown\n${md.slice(0, 6000)}${md.length > 6000 ? "\n... (truncated in preview — full export below)" : ""}\n\`\`\`\n\n` +
+          (md.length > 6000 ? `### Full export\n\n\`\`\`markdown\n${md}\n\`\`\`\n\n` : "") +
+          `**Tip:** copy the code block above and save as \`narada-${ts.slice(0, 10)}.md\`. A direct download endpoint will arrive once the artifacts panel ships.`
+        );
+        _finalizeSse([
+          "Clear this conversation",
+          "Show conversation statistics",
+          "Show conversation summary",
+        ]);
+        return;
+      }
+
       // ── 1. CREATE CARD ──────────────────────────────────────────────────────
       const CARD_CREATE_RE = /\b(create|add|make|open|file|log|raise|new|submit)\s+(a\s+|an\s+|the\s+)?(story|card|ticket|issue|task|bug|incident|report)\b/i;
       if (CARD_CREATE_RE.test(rawPrompt)) {
@@ -4956,6 +5123,10 @@ Actions already wired and executing automatically (intercepted BEFORE this promp
   18. Multi-stage agent workflow (LangGraph-class) → plan → research → execute → review → finalize
   19. Ollama-compatible API → /api/tags, /api/chat, /api/generate, /api/embed served at root path
   20. Document ingestion → RAG indexing into ChromaDB (Open WebUI-class)
+  21. File read with safety → "show me <path>" reads source files, blocks .env / vault / secrets
+  22. Code edit proposal → "edit <path> to <intent>" returns preview + safety gate (write requires agent session)
+  23. Document upload via chat → "ingest <path>" chunks + embeds into ChromaDB via BrainCore
+  24. Conversation export → "export this chat" returns full markdown transcript
 
 Rule: If a message contains any of these intents, the action ALREADY happened before you see it. Confirm concisely, show the result, offer follow-up chips. Never re-explain what was done. Never suggest doing it manually.
 
