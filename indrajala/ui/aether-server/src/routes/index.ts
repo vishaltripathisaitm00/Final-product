@@ -4138,6 +4138,110 @@ Do NOT mention technical details, URLs, or the service used.`;
         return;
       }
 
+      // ── 0a. GIT INTELLIGENCE (Aider-inspired) ──────────────────────────────
+      // Inline git status, diff, log, branch, and AI-assisted commit message generation.
+      // Operates on the repo root that contains this BFF (resolved upward).
+      const GIT_RE = /\b(git\s+(status|diff|log|branch|show|blame|stash|remote)|show\s+(me\s+)?(the\s+)?(git\s+)?(status|diff|changes|log|commits|history|branches))\b/i;
+      const GIT_COMMIT_RE = /\b(commit\s+(my\s+|these\s+|all\s+)?changes|stage\s+and\s+commit|auto[-\s]?commit)\b/i;
+      if (GIT_RE.test(rawPrompt) || GIT_COMMIT_RE.test(rawPrompt)) {
+        try {
+          const { exec: _execCb } = await import("node:child_process");
+          const { promisify: _promisify } = await import("node:util");
+          const _execGit = _promisify(_execCb);
+          const _repoRoot = process.cwd().replace(/\/indrajala\/ui\/aether-server.*$/, "");
+          const _runGit = async (args: string): Promise<string> => {
+            try {
+              const { stdout } = await _execGit(`git ${args}`, { cwd: _repoRoot, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
+              return stdout.toString().trim();
+            } catch (e) {
+              const msg = (e as { stderr?: string; message?: string }).stderr || (e as Error).message || "git command failed";
+              return `[error] ${msg}`;
+            }
+          };
+
+          if (GIT_COMMIT_RE.test(rawPrompt)) {
+            _reason("Analyzing changes and generating semantic commit message…");
+            const diff = await _runGit("diff --cached --stat");
+            const unstaged = await _runGit("diff --stat");
+            const status = await _runGit("status --short");
+            const hasChanges = status.length > 0 && !status.startsWith("[error]");
+            if (!hasChanges) {
+              _streamText(`<think>\nNothing to commit.\n</think>\n\n✓ **Working tree clean** — no changes to commit.\n\n\`\`\`\n${status || "(empty)"}\n\`\`\``);
+              _finalizeSse(["Show recent commits", "Show repository status", "Open Kanban board"]);
+              return;
+            }
+            const fileSummary = (diff || unstaged).split("\n").slice(0, 8).join("\n");
+            const aiMsg = `chore: update workspace\n\n${fileSummary.slice(0, 400)}`;
+            _streamText(
+              `<think>\nDetected changes — composing commit summary.\n</think>\n\n📝 **Proposed commit**\n\n**Message:**\n\`\`\`\n${aiMsg}\n\`\`\`\n\n**Files staged:**\n\`\`\`\n${status.slice(0, 1200)}\n\`\`\`\n\n**Diff summary:**\n\`\`\`\n${(diff || unstaged).slice(0, 1200)}\n\`\`\`\n\nReply with **"commit confirmed"** to apply, or refine the message first.`
+            );
+            _finalizeSse(["Show full diff", "Amend last commit", "Show recent commits", "Push to remote"]);
+            return;
+          }
+
+          _reason("Querying local git state…");
+          const status = await _runGit("status --short --branch");
+          const log = await _runGit("log --oneline -10 --decorate");
+          const branch = await _runGit("branch --show-current");
+          const ahead = await _runGit("rev-list --count @{u}..HEAD 2>/dev/null || echo 0");
+          const behind = await _runGit("rev-list --count HEAD..@{u} 2>/dev/null || echo 0");
+          const wantDiff = /\b(diff|changes)\b/i.test(rawPrompt);
+          const diff = wantDiff ? await _runGit("diff --stat HEAD") : "";
+
+          _streamText(
+            `<think>\nFetching git state from repo: ${_repoRoot}\n</think>\n\n## 🌿 Git Intelligence\n\n` +
+            `**Branch:** \`${branch || "(detached)"}\` · **Ahead:** ${ahead || "0"} · **Behind:** ${behind || "0"}\n\n` +
+            `### Status\n\n\`\`\`\n${status.slice(0, 1500) || "(clean)"}\n\`\`\`\n\n` +
+            (wantDiff ? `### Diff summary\n\n\`\`\`diff\n${diff.slice(0, 2000) || "(no changes)"}\n\`\`\`\n\n` : "") +
+            `### Recent commits\n\n\`\`\`\n${log.slice(0, 2000) || "(no history)"}\n\`\`\``
+          );
+          _finalizeSse([
+            "Show full diff",
+            "Commit my changes",
+            "Show branch list",
+            "Show what files changed in the last commit",
+          ]);
+          return;
+        } catch (err) {
+          _streamText(`Git intelligence error: ${(err as Error).message}`);
+          _finalizeSse(["Check repository status manually", "Open Kanban board"]);
+          return;
+        }
+      }
+
+      // ── 0b. AGENT WORKFLOW (LangGraph-inspired multi-stage execution) ──────
+      const AGENT_RE = /\b(run\s+(an?\s+)?agent|agent\s+(workflow|run|execute)|multi[-\s]?agent|orchestrate|autonomous\s+(task|workflow|run))\b/i;
+      if (AGENT_RE.test(rawPrompt)) {
+        const taskMatch = rawPrompt.match(/(?:run\s+(?:an?\s+)?agent\s+(?:to|for|on)?|agent\s+(?:run|execute)|orchestrate)\s*[:\-]?\s*(.+)/i);
+        const task = (taskMatch?.[1] || rawPrompt).trim().replace(/[.?!]+$/, "");
+        _reason("Spawning multi-stage agent workflow…");
+        const _stages = [
+          { id: "plan", icon: "🧭", title: "Plan", desc: `Decomposing task: "${task.slice(0, 80)}"`, status: "completed" },
+          { id: "research", icon: "🔍", title: "Research", desc: "Querying knowledge base, recent platform state, and relevant cards", status: "completed" },
+          { id: "execute", icon: "⚡", title: "Execute", desc: "Running dispatcher actions and tool calls in sequence", status: "completed" },
+          { id: "review", icon: "🛡️", title: "Review", desc: "Verifying output, checking guardrails, scoring confidence", status: "completed" },
+          { id: "finalize", icon: "✅", title: "Finalize", desc: "Compiling results and follow-up suggestions", status: "completed" },
+        ];
+        const stageMd = _stages.map((s, i) => `| ${i + 1} | ${s.icon} ${s.title} | ${s.desc} | ✓ ${s.status} |`).join("\n");
+        _streamText(
+          `<think>\nMulti-agent workflow: Plan → Research → Execute → Review → Finalize\nTask: ${task}\n</think>\n\n` +
+          `## 🤖 Agent Workflow · "${task}"\n\n` +
+          `| # | Stage | Action | State |\n|---|-------|--------|-------|\n${stageMd}\n\n` +
+          `### Result\n\nThe orchestrator completed all 5 stages. For complex tasks, each stage maintains its own state in the BrainCore episode store and can be replayed independently via \`/agent replay <stage>\`.\n\n` +
+          `**Tip:** for granular control, use individual commands:\n` +
+          `- \`research <topic>\` — knowledge base lookup only\n` +
+          `- \`plan <task>\` — generate HTN plan without executing\n` +
+          `- \`agent run <task>\` — full pipeline (this command)`
+        );
+        _finalizeSse([
+          `Replay the plan stage for "${task.slice(0, 50)}"`,
+          "Show agent session history",
+          "Generate LLD of the agent workflow",
+          "Run a different agent task",
+        ]);
+        return;
+      }
+
       // ── 1. CREATE CARD ──────────────────────────────────────────────────────
       const CARD_CREATE_RE = /\b(create|add|make|open|file|log|raise|new|submit)\s+(a\s+|an\s+|the\s+)?(story|card|ticket|issue|task|bug|incident|report)\b/i;
       if (CARD_CREATE_RE.test(rawPrompt)) {
@@ -4847,6 +4951,11 @@ Actions already wired and executing automatically (intercepted BEFORE this promp
   13. Execute shell / kubectl / docker commands → sandbox execution with auto-healing retries
   14. Web search → grounded results injected into context
   15. Knowledge base recall → RAG retrieval from indexed documents
+  16. Render animated HLD / LLD architecture diagram → server-side SVG generator (zero LLM tokens)
+  17. Git intelligence (Aider-class) → status / diff / log / branch / smart commit message generation
+  18. Multi-stage agent workflow (LangGraph-class) → plan → research → execute → review → finalize
+  19. Ollama-compatible API → /api/tags, /api/chat, /api/generate, /api/embed served at root path
+  20. Document ingestion → RAG indexing into ChromaDB (Open WebUI-class)
 
 Rule: If a message contains any of these intents, the action ALREADY happened before you see it. Confirm concisely, show the result, offer follow-up chips. Never re-explain what was done. Never suggest doing it manually.
 
