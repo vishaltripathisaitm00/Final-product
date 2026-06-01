@@ -76,6 +76,9 @@ import {
   AlertCircle,
   Server,
   Clock,
+  Boxes,
+  Download,
+  Copy,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -106,6 +109,52 @@ interface ActionProposal {
   risk: "safe" | "moderate" | "high";
   status: "pending_approval" | "approved" | "rejected" | "running" | "completed" | "failed";
   context?: string;
+}
+
+interface Artifact {
+  id: string;
+  language: string;
+  code: string;
+  messageId: string;
+  timestamp: number;
+  kind: "svg" | "mermaid" | "code";
+  title: string;
+}
+
+function extractArtifacts(messages: Array<{ id: string; role: string; content: string; ts: number }>): Artifact[] {
+  const result: Artifact[] = [];
+  for (const m of messages) {
+    if (m.role !== "assistant" || !m.content) continue;
+    const re = /```(\w+)?\n([\s\S]+?)```/g;
+    let match: RegExpExecArray | null;
+    let idx = 0;
+    while ((match = re.exec(m.content)) !== null) {
+      const lang = (match[1] || "text").toLowerCase();
+      const code = match[2] || "";
+      // Only track meaningful artifacts: SVG, Mermaid, or sizeable code blocks
+      const isSvg = lang === "svg";
+      const isMermaid = lang === "mermaid" || lang === "mmd";
+      const isCode = !isSvg && !isMermaid && code.length > 80;
+      if (!isSvg && !isMermaid && !isCode) continue;
+      const kind: Artifact["kind"] = isSvg ? "svg" : isMermaid ? "mermaid" : "code";
+      const firstLine = code.split("\n").find((l) => l.trim().length > 0) ?? "";
+      const title = isSvg
+        ? "SVG · Live Preview"
+        : isMermaid
+        ? "Diagram · Mermaid"
+        : `${lang.toUpperCase()} · ${firstLine.slice(0, 40)}${firstLine.length > 40 ? "…" : ""}`;
+      result.push({
+        id: `${m.id}-${idx++}`,
+        language: lang,
+        code,
+        messageId: m.id,
+        timestamp: m.ts,
+        kind,
+        title,
+      });
+    }
+  }
+  return result.reverse(); // newest first
 }
 
 // Internal model ID → branded display label. Internal IDs never appear in the UI.
@@ -255,6 +304,10 @@ export default function NaradaPage() {
 
   // Sidebar — starts collapsed; user toggles it open
   const [sidebarOpen, setSidebarOpen] = React.useState(false);
+
+  // Artifacts side-over panel — captures every SVG / Mermaid / code block produced in chat
+  const [artifactsOpen, setArtifactsOpen] = React.useState(false);
+  const [focusedArtifactId, setFocusedArtifactId] = React.useState<string | null>(null);
 
   // Badge data for quick-action icons
   const { data: cardsData } = useCards();
