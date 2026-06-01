@@ -4673,27 +4673,68 @@ MANDATORY SVG RULES:
 - Rich saturated colors — gradients, never flat fills
 - Detailed and polished — not rough sketches
 
-ANIMATED ARCHITECTURE / HLD / LLD in SVG:
-When asked for HLD, LLD, architecture, system diagram, or traffic flow visualization — use SVG (NOT Mermaid) to create an animated professional diagram:
-- Draw boxes/rounded-rects for each service/component with gradient fills
-- Use distinct color coding: API Gateway=indigo, Services=blue, Databases=emerald, Cache=amber, Queue=violet, External=slate
-- Add platform icons as simple geometric symbols inside boxes (circle=DB, cylinder=cache, hexagon=gateway, rounded-rect=service)
-- Animate data flow with <animateMotion> dots traveling along <path> connectors between services
-- Use dashed animated paths for async flows, solid for sync
-- Add a legend, service labels, and annotation text
-- Example traffic dot: <circle r="4" fill="#6366f1"><animateMotion dur="2s" repeatCount="indefinite"><mpath xlink:href="#path-id"/></animateMotion></circle>
+ANIMATED ARCHITECTURE / HLD / LLD in SVG (MANDATORY APPROACH):
+When asked for HLD, LLD, architecture, system diagram, network flow, or traffic visualization — ALWAYS use SVG (NOT Mermaid) with this template. Minimum viewBox="0 0 1200 700":
 
-ICON CONVENTIONS in SVG (draw these as shapes — no external font needed):
-- 🐳 Docker: blue whale outline using bezier paths
-- ☸ Kubernetes: 6-spoke wheel (polygon)
-- 🐙 GitHub: octocat as circles+paths
-- ⚡ Redis: lightning bolt polygon, red
-- 🐘 PostgreSQL: blue elephant head silhouette
-- 🔶 AWS: orange trapezoid stack
-- ☁ Cloud: 3 overlapping circles forming cloud shape
-- 🔐 Auth: lock shape (rectangle + arc)
-- 📨 Queue/Kafka: stack of rectangles
-- Always embed these as <path> or simple shapes, colored and labeled
+REQUIRED ELEMENTS (every architecture SVG MUST have all of these):
+1. <defs> block with: 3+ linearGradients (one per layer color), 1 glow filter, 1 dropshadow filter, named <path id="flow-N"> for each connector
+2. Title text at top with project/service name in bold
+3. Subtitle showing data flow direction
+4. 5-10 service boxes drawn as <rect rx="14"> with gradient fills + dropshadow + glow + border
+5. Each service box MUST contain an ICON drawn as SVG paths INSIDE the rect (top portion) and a LABEL text below the icon
+6. Connection paths between services drawn as smooth bezier curves with <path id="flow-N">
+7. Animated traffic dots on EVERY connection — <circle r="5"><animateMotion dur="2s" repeatCount="indefinite"><mpath xlink:href="#flow-N"/></animateMotion></circle>
+8. Color-coded glowing dots (different colors for different data types — requests=blue, responses=green, errors=red, async=violet)
+9. Legend at bottom showing service categories with color swatches
+10. Subtle grid background pattern for professional feel
+
+COLOR PALETTE (use gradients, never flat):
+- API Gateway / Entry: indigo gradient (#6366f1 → #4338ca)
+- Frontend / UI: cyan gradient (#06b6d4 → #0891b2)
+- Microservices / API: blue gradient (#3b82f6 → #1d4ed8)
+- LLM / AI / Brain: violet gradient (#8b5cf6 → #6d28d9)
+- Database (SQL): emerald gradient (#10b981 → #047857)
+- Database (Vector/NoSQL): teal gradient (#14b8a6 → #0f766e)
+- Cache: amber gradient (#f59e0b → #d97706)
+- Queue / Stream: rose gradient (#f43f5e → #be123c)
+- External APIs: slate gradient (#64748b → #334155)
+- Background: #0a0d14 (deep navy)
+- Text: #e2e8f0 (light slate)
+
+EXAMPLE TRAFFIC DOT (copy this pattern for every connector):
+<circle r="5" fill="#6366f1" filter="url(#glow)">
+  <animateMotion dur="2.5s" repeatCount="indefinite">
+    <mpath xlink:href="#flow-1"/>
+  </animateMotion>
+</circle>
+
+EXAMPLE BEZIER FLOW PATH:
+<path id="flow-1" d="M 200,180 C 300,180 300,340 400,340" stroke="#475569" stroke-width="2" fill="none" stroke-dasharray="6,4"/>
+
+EXAMPLE GLOW FILTER (put in <defs>):
+<filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+  <feGaussianBlur stdDeviation="4" result="blur"/>
+  <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+</filter>
+
+ICON CONVENTIONS in SVG (every service box MUST have a recognizable icon drawn in SVG paths):
+Draw each icon at ~28×28px positioned at top of the service box. Use these path templates:
+
+- Database (cylinder): <ellipse cx="0" cy="-10" rx="14" ry="4" fill="..."/><rect x="-14" y="-10" width="28" height="20" fill="..."/><ellipse cx="0" cy="10" rx="14" ry="4" fill="..." opacity="0.7"/>
+- Cache/Redis: lightning bolt <path d="M-6,-12 L4,-2 L-2,-2 L6,12 L-4,2 L2,2 Z" fill="#dc2626"/>
+- Server/API: stacked rect <rect x="-12" y="-10" width="24" height="6" rx="2"/><rect x="-12" y="-2" width="24" height="6" rx="2"/><rect x="-12" y="6" width="24" height="6" rx="2"/>
+- Cloud: <path d="M-14,4 a8,8 0 0,1 8,-8 a10,10 0 0,1 18,2 a6,6 0 0,1 2,12 h-26 a4,4 0 0,1 -2,-6 Z"/>
+- Auth/Lock: <rect x="-8" y="-2" width="16" height="14" rx="2"/><path d="M-5,-2 v-6 a5,5 0 0,1 10,0 v6" stroke="#fbbf24" stroke-width="2" fill="none"/>
+- Queue: <rect x="-12" y="-6" width="6" height="12"/><rect x="-3" y="-6" width="6" height="12"/><rect x="6" y="-6" width="6" height="12"/>
+- LLM/Brain: <circle cx="-5" cy="0" r="6"/><circle cx="5" cy="0" r="6"/><path d="M-5,0 Q0,-8 5,0" stroke="#fff" fill="none"/>
+- User/Client: <circle cx="0" cy="-6" r="5"/><path d="M-10,12 a10,10 0 0,1 20,0 Z"/>
+- Kubernetes: <polygon points="0,-12 10,-4 8,8 -8,8 -10,-4" fill="#326ce5"/>
+- Docker: <rect x="-10" y="-2" width="20" height="10"/><rect x="-8" y="-8" width="4" height="4"/><rect x="-2" y="-8" width="4" height="4"/>
+- Search/Elastic: <circle cx="-2" cy="-2" r="6" fill="none" stroke="..."/><line x1="3" y1="3" x2="9" y2="9" stroke="..." stroke-width="2"/>
+- Analytics: bar chart <rect x="-10" y="2" width="4" height="8"/><rect x="-3" y="-3" width="4" height="13"/><rect x="4" y="-8" width="4" height="18"/>
+- Vector DB: dots in grid <circle cx="-6" cy="-6" r="2"/><circle cx="0" cy="-6" r="2"/><circle cx="6" cy="-6" r="2"/><circle cx="-6" cy="0" r="2"/><circle cx="0" cy="0" r="2"/><circle cx="6" cy="0" r="2"/><circle cx="-6" cy="6" r="2"/><circle cx="0" cy="6" r="2"/><circle cx="6" cy="6" r="2"/>
+
+Position icons with <g transform="translate(BOX_CX, BOX_CY-15)"> wrapping the icon paths.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 2. MERMAID DIAGRAMS — use \`\`\`mermaid code block
