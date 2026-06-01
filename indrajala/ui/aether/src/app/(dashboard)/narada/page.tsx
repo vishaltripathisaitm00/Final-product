@@ -1767,6 +1767,8 @@ function ObservePanel({
   notifications: Array<{ id: string; title: string; body: string; severity: string; created_at: string; read: boolean }>;
   onClose: () => void;
 }) {
+  const isLoading = health === undefined;
+
   const severityColor = (s: string) => ({
     critical: "text-red-400 border-red-500/30 bg-red-500/10",
     high:     "text-orange-400 border-orange-500/30 bg-orange-500/10",
@@ -1775,105 +1777,164 @@ function ObservePanel({
     info:     "text-muted-foreground border-border/30",
   }[s] ?? "text-muted-foreground border-border/30");
 
-  const activeCards = cards.filter((c) =>
-    !["closed", "failed"].includes(c.status)
-  );
+  const statusOk = health?.status === "ok" || health?.status === "healthy";
+  const activeCards = cards.filter((c) => !["closed", "failed", "resolved"].includes(c.status));
   const critCount = activeCards.filter((c) => c.severity === "critical").length;
+  const highCount = activeCards.filter((c) => c.severity === "high").length;
 
   return (
     <div className="flex flex-col h-full">
       {/* Panel header */}
-      <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b shrink-0">
+      <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b border-cyan-500/10 bg-cyan-500/3 shrink-0">
         <div className="flex items-center gap-2">
-          <div className="size-5 rounded-md bg-cyan-500/15 flex items-center justify-center">
-            <Eye className="size-3 text-cyan-400" />
+          <div className="size-6 rounded-md bg-cyan-500/15 flex items-center justify-center">
+            <Eye className="size-3.5 text-cyan-400" />
           </div>
-          <span className="text-[10px] font-mono uppercase tracking-widest text-cyan-400 font-medium">Observe</span>
+          <span className="text-[11px] font-mono uppercase tracking-widest text-cyan-300 font-semibold">Observe</span>
           {critCount > 0 && (
-            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded-full bg-red-500/15 text-red-400 border border-red-500/25">
+            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded-full bg-red-500/15 text-red-400 border border-red-500/25 animate-pulse">
               {critCount} CRIT
             </span>
           )}
+          {highCount > 0 && critCount === 0 && (
+            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded-full bg-orange-500/12 text-orange-400 border border-orange-500/25">
+              {highCount} HIGH
+            </span>
+          )}
         </div>
-        <button type="button" onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors">
-          <PanelRightClose className="size-3.5" />
+        <button
+          type="button"
+          onClick={onClose}
+          className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors"
+          title="Close panel"
+        >
+          <X className="size-3.5" />
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 space-y-4">
-        {/* Platform status */}
-        <div className="rounded-lg border border-border/50 bg-background/40 px-3 py-2 flex items-center justify-between">
+      <div className="flex-1 overflow-y-auto p-3 space-y-3 min-h-0">
+        {/* Platform status tile */}
+        <div className={cn(
+          "rounded-xl border px-3 py-2.5 flex items-center justify-between transition-colors",
+          isLoading ? "border-border/40 bg-muted/20" :
+          statusOk  ? "border-emerald-500/20 bg-emerald-500/5" :
+                      "border-amber-500/20 bg-amber-500/5"
+        )}>
           <div className="flex items-center gap-2">
-            <Server className="size-3.5 text-cyan-400/70" />
-            <span className="text-[10px] font-medium text-foreground/80">Platform</span>
+            <Server className={cn("size-3.5 shrink-0", isLoading ? "text-muted-foreground/40" : statusOk ? "text-emerald-400/80" : "text-amber-400/80")} />
+            <span className="text-[11px] font-medium text-foreground/80">Platform Status</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className={cn(
-              "size-2 rounded-full",
-              health?.status === "ok" ? "bg-emerald-500 animate-pulse" : "bg-amber-500 animate-pulse"
-            )} />
-            <span className="text-[10px] font-mono text-muted-foreground">
-              {health?.status === "ok" ? "Operational" : health?.status ?? "Unknown"}
-            </span>
+            {isLoading ? (
+              <Loader2 className="size-3 animate-spin text-muted-foreground/40" />
+            ) : (
+              <>
+                <span className={cn(
+                  "size-2 rounded-full",
+                  statusOk ? "bg-emerald-500 animate-pulse" : "bg-amber-500 animate-pulse"
+                )} />
+                <span className={cn("text-[10px] font-mono", statusOk ? "text-emerald-400" : "text-amber-400")}>
+                  {statusOk ? "Operational" : health?.status ?? "Checking…"}
+                </span>
+              </>
+            )}
           </div>
         </div>
 
+        {/* Incident summary chips */}
+        {!isLoading && (
+          <div className="grid grid-cols-3 gap-1.5">
+            {[
+              { label: "Critical", count: activeCards.filter(c => c.severity === "critical").length, color: "text-red-400 bg-red-500/8 border-red-500/20" },
+              { label: "High",     count: activeCards.filter(c => c.severity === "high").length,     color: "text-orange-400 bg-orange-500/8 border-orange-500/20" },
+              { label: "Medium",   count: activeCards.filter(c => c.severity === "medium").length,   color: "text-yellow-400 bg-yellow-500/8 border-yellow-500/20" },
+            ].map((chip) => (
+              <div key={chip.label} className={cn("rounded-lg border px-2 py-1.5 text-center", chip.color)}>
+                <p className="text-base font-bold font-mono leading-none">{chip.count}</p>
+                <p className="text-[9px] mt-0.5 opacity-70 font-mono">{chip.label}</p>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Skeleton when loading */}
+        {isLoading && (
+          <div className="space-y-1.5">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="rounded-lg border border-border/30 bg-muted/20 h-10 animate-pulse" />
+            ))}
+          </div>
+        )}
+
         {/* Active incident cards */}
-        <div>
-          <p className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground mb-1.5 flex items-center gap-1">
-            <AlertCircle className="size-2.5" /> Active Incidents ({activeCards.length})
-          </p>
-          {activeCards.length === 0 ? (
-            <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-2.5 text-center">
-              <CheckCircle2 className="size-4 text-emerald-400 mx-auto mb-1" />
-              <p className="text-[10px] text-emerald-400/80 font-mono">All clear — no active incidents</p>
-            </div>
-          ) : (
-            <ul className="space-y-1">
-              {activeCards.slice(0, 5).map((c) => (
-                <li key={c.id} className="rounded-lg border border-border/40 bg-background/40 px-2 py-1.5 space-y-0.5">
-                  <div className="flex items-center gap-1.5">
-                    <span className={cn(
-                      "text-[8px] font-mono px-1 py-0.5 rounded border shrink-0",
-                      severityColor(c.severity)
-                    )}>{c.severity.toUpperCase()}</span>
-                    <p className="text-[10px] text-foreground/80 line-clamp-1 flex-1">{c.title}</p>
-                  </div>
-                  {c.affected_service && (
-                    <p className="text-[9px] text-muted-foreground font-mono truncate pl-0.5">{c.affected_service}</p>
-                  )}
-                </li>
-              ))}
-              {activeCards.length > 5 && (
-                <p className="text-[9px] text-muted-foreground/50 text-center">+{activeCards.length - 5} more</p>
-              )}
-            </ul>
-          )}
-        </div>
+        {!isLoading && (
+          <div>
+            <p className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground/60 mb-1.5 flex items-center gap-1">
+              <AlertCircle className="size-2.5" /> Active Incidents ({activeCards.length})
+            </p>
+            {activeCards.length === 0 ? (
+              <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3 text-center">
+                <CheckCircle2 className="size-4 text-emerald-400 mx-auto mb-1" />
+                <p className="text-[10px] text-emerald-400/80 font-mono">All clear — no active incidents</p>
+              </div>
+            ) : (
+              <ul className="space-y-1">
+                {activeCards.slice(0, 6).map((c) => (
+                  <li key={c.id} className="rounded-lg border border-border/30 bg-background/40 px-2.5 py-2 space-y-0.5 hover:border-border/60 transition-colors">
+                    <div className="flex items-center gap-1.5">
+                      <span className={cn("text-[8px] font-mono px-1.5 py-0.5 rounded border shrink-0", severityColor(c.severity))}>
+                        {c.severity.toUpperCase()}
+                      </span>
+                      <p className="text-[10px] text-foreground/80 line-clamp-1 flex-1 font-medium">{c.title}</p>
+                    </div>
+                    {c.affected_service && (
+                      <p className="text-[9px] text-muted-foreground/60 font-mono truncate pl-0.5 flex items-center gap-1">
+                        <Server className="size-2 shrink-0" />{c.affected_service}
+                      </p>
+                    )}
+                  </li>
+                ))}
+                {activeCards.length > 6 && (
+                  <p className="text-[9px] text-muted-foreground/40 text-center py-1">+{activeCards.length - 6} more incidents</p>
+                )}
+              </ul>
+            )}
+          </div>
+        )}
 
         {/* Recent platform events */}
-        <div>
-          <p className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground mb-1.5 flex items-center gap-1">
-            <Clock className="size-2.5" /> Platform Events
+        {!isLoading && (
+          <div>
+            <p className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground/60 mb-1.5 flex items-center gap-1">
+              <Clock className="size-2.5" /> Recent Events
+            </p>
+            {notifications.length === 0 ? (
+              <p className="text-[10px] text-muted-foreground/50 italic px-1">No recent platform events</p>
+            ) : (
+              <ul className="space-y-1">
+                {notifications.slice(0, 5).map((n) => (
+                  <li key={n.id} className={cn(
+                    "rounded-lg px-2.5 py-2 border border-border/30 space-y-0.5 transition-colors",
+                    n.read ? "bg-background/15" : "bg-background/50 border-primary/15"
+                  )}>
+                    <div className="flex items-center gap-1.5">
+                      {!n.read && <span className="size-1.5 rounded-full bg-primary shrink-0 animate-pulse" />}
+                      <p className="text-[10px] text-foreground/85 line-clamp-1 flex-1 font-medium">{n.title}</p>
+                    </div>
+                    <p className="text-[10px] text-muted-foreground/60 line-clamp-1">{n.body}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+
+        {/* Tip */}
+        <div className="rounded-lg border border-cyan-500/15 bg-cyan-500/4 p-2.5">
+          <p className="text-[9px] font-mono uppercase tracking-widest text-cyan-400/60 mb-1">Quick action</p>
+          <p className="text-[10px] text-muted-foreground/70 leading-relaxed">
+            Ask Nārada to <strong className="text-foreground/70">draft a remediation plan</strong> for any incident, or use <kbd className="font-mono bg-muted/50 rounded px-1">/deep</kbd> to investigate root cause.
           </p>
-          {notifications.length === 0 ? (
-            <p className="text-[10px] text-muted-foreground/60 italic px-1">No recent events</p>
-          ) : (
-            <ul className="space-y-1">
-              {notifications.slice(0, 5).map((n) => (
-                <li key={n.id} className={cn(
-                  "rounded-lg px-2 py-1.5 border border-border/40 space-y-0.5",
-                  n.read ? "bg-background/20" : "bg-background/50"
-                )}>
-                  <div className="flex items-center gap-1.5">
-                    {!n.read && <span className="size-1.5 rounded-full bg-primary shrink-0" />}
-                    <p className="text-[10px] text-foreground/80 line-clamp-1 flex-1 font-medium">{n.title}</p>
-                  </div>
-                  <p className="text-[10px] text-muted-foreground line-clamp-1">{n.body}</p>
-                </li>
-              ))}
-            </ul>
-          )}
         </div>
       </div>
     </div>
