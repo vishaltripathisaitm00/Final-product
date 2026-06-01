@@ -1075,12 +1075,15 @@ export default function NaradaPage() {
       data-narada-mode={naradaMode}
     >
       {/* Top bar — minimal chrome */}
-      <div className="flex items-center gap-1.5 px-3 py-2 border-b bg-background/90 backdrop-blur-sm shrink-0 h-12">
+      <div className="flex items-center gap-1.5 px-3 py-2 border-b bg-background/95 backdrop-blur-sm shrink-0 h-12">
         {/* Sidebar toggle */}
         <button
           type="button"
           onClick={() => setSidebarOpen((o) => !o)}
-          className="p-1.5 rounded-lg hover:bg-accent/60 text-muted-foreground hover:text-foreground transition-colors"
+          className={cn(
+            "p-1.5 rounded-lg transition-colors text-muted-foreground hover:text-foreground",
+            sidebarOpen ? "bg-accent/60 text-foreground" : "hover:bg-accent/50"
+          )}
           title={sidebarOpen ? "Collapse sidebar" : "Open sidebar"}
         >
           <MessageSquare className="size-4" />
@@ -1089,53 +1092,49 @@ export default function NaradaPage() {
         <button
           type="button"
           onClick={() => { abortRef.current.aborted = false; newConvo(); }}
-          className="p-1.5 rounded-lg hover:bg-accent/60 text-muted-foreground hover:text-foreground transition-colors"
+          className="p-1.5 rounded-lg hover:bg-accent/50 text-muted-foreground hover:text-foreground transition-colors"
           title="New conversation"
         >
           <Plus className="size-4" />
         </button>
 
-        {/* Narada title — centered */}
-        <div className="flex-1 flex items-center justify-center gap-2">
-          <Brain className="size-4 text-primary" />
-          <span className="text-sm font-semibold tracking-wide">Nārada</span>
-        </div>
-
-        {/* Current engine indicator — no internal IDs shown */}
-        <div className="flex items-center gap-1.5 text-[10px] font-mono text-muted-foreground/70">
-          <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="hidden sm:inline">{_modelLabel(selectedModel)}</span>
+        {/* Center: engine indicator */}
+        <div className="flex-1 flex items-center justify-center">
+          <div className="flex items-center gap-1.5 rounded-full border border-border/40 bg-muted/30 px-2.5 py-1">
+            <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+            <span className="text-[10px] font-mono text-muted-foreground/80 leading-none">{_modelLabel(selectedModel)}</span>
+          </div>
         </div>
 
         {/* Right panel toggles */}
-        <div className="flex items-center gap-0.5">
+        <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={() => toggleRightPanel("investigate")}
             title="INVESTIGATE — Knowledge & Research context"
             className={cn(
-              "p-1.5 rounded-lg text-muted-foreground transition-colors text-[10px] font-mono flex items-center gap-1",
+              "flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[10px] font-mono font-medium tracking-wide transition-all duration-200 select-none",
               rightPanel === "investigate"
-                ? "bg-orange-500/15 text-orange-400 border border-orange-500/25"
-                : "hover:bg-accent/60 hover:text-foreground"
+                ? "bg-orange-500/15 text-orange-300 border border-orange-500/30 shadow-[0_0_12px_rgba(249,115,22,0.12)]"
+                : "text-muted-foreground hover:bg-accent/60 hover:text-foreground border border-transparent hover:border-border/40"
             )}
           >
-            <Microscope className="size-3.5" />
-            <span className="hidden md:inline">INVEST</span>
+            <Microscope className="size-3.5 shrink-0" />
+            <span>INVEST</span>
           </button>
           <button
             type="button"
             onClick={() => toggleRightPanel("observe")}
             title="OBSERVE — Platform health & alerts"
             className={cn(
-              "p-1.5 rounded-lg text-muted-foreground transition-colors text-[10px] font-mono flex items-center gap-1",
+              "flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[10px] font-mono font-medium tracking-wide transition-all duration-200 select-none",
               rightPanel === "observe"
-                ? "bg-cyan-500/15 text-cyan-400 border border-cyan-500/25"
-                : "hover:bg-accent/60 hover:text-foreground"
+                ? "bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shadow-[0_0_12px_rgba(6,182,212,0.12)]"
+                : "text-muted-foreground hover:bg-accent/60 hover:text-foreground border border-transparent hover:border-border/40"
             )}
           >
-            <Eye className="size-3.5" />
-            <span className="hidden md:inline">OBSERVE</span>
+            <Eye className="size-3.5 shrink-0" />
+            <span>OBSERVE</span>
           </button>
         </div>
       </div>
@@ -1433,7 +1432,7 @@ export default function NaradaPage() {
             style={{ overscrollBehavior: "contain" }}
           >
             {(!active || active.messages.length === 0) ? (
-              <div className="flex items-center justify-center h-full min-h-[440px] px-4">
+              <div className="flex items-start justify-center h-full overflow-y-auto px-4 pt-4 pb-2">
                 <div className="w-full max-w-2xl">
                   <EmptyState onPick={(p) => { abortRef.current.aborted = false; send(p); }} />
                 </div>
