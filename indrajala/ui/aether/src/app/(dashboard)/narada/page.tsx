@@ -1084,6 +1084,16 @@ export default function NaradaPage() {
   const unreadCount = (notificationsData as { items?: Array<{ read: boolean }> } | undefined)?.items?.filter(n => !n.read).length ?? 0;
   const openCardCount = (cardsData as { cards?: Array<{ status: string }> } | undefined)?.cards?.filter(c => c.status !== "resolved" && c.status !== "closed").length ?? 0;
 
+  // Artifacts captured from assistant messages — recomputed when conversation changes
+  const artifacts: Artifact[] = React.useMemo(
+    () => (active ? extractArtifacts(active.messages) : []),
+    [active]
+  );
+  const focusedArtifact = React.useMemo(
+    () => artifacts.find((a) => a.id === focusedArtifactId) ?? artifacts[0] ?? null,
+    [artifacts, focusedArtifactId]
+  );
+
   // Quick-action: injects a prompt and sends immediately
   const quickAction = React.useCallback((prompt: string) => {
     send(prompt);
@@ -1164,6 +1174,21 @@ export default function NaradaPage() {
             <AlertCircle className="size-3.5" />
             {unreadCount > 0 && (
               <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-amber-400 animate-pulse" />
+            )}
+          </button>
+
+          {/* Artifacts */}
+          <button type="button" onClick={() => setArtifactsOpen((v) => !v)}
+            title={artifacts.length > 0 ? `Artifacts (${artifacts.length})` : "No artifacts yet"}
+            className={cn(
+              "relative p-1.5 rounded-md transition-all duration-150",
+              artifactsOpen ? "text-sky-400 bg-sky-500/10" : "text-muted-foreground/50 hover:text-sky-400 hover:bg-sky-500/10"
+            )}>
+            <Boxes className="size-3.5" />
+            {artifacts.length > 0 && (
+              <span className="absolute top-0.5 right-0.5 min-w-[14px] h-[14px] px-1 rounded-full bg-sky-500/90 text-[8px] font-bold text-white flex items-center justify-center leading-none">
+                {artifacts.length > 99 ? "99+" : artifacts.length}
+              </span>
             )}
           </button>
         </div>
