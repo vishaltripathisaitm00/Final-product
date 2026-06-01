@@ -205,6 +205,155 @@ import {
 } from "../cyberDefense.js";
 import { getNeuralMemory } from "../neuralMemory.js";
 
+/* ───────────────────────────────────────────────────────────────────────────
+ * NEURAL ENGINE · ANIMATED HIGH-LEVEL ARCHITECTURE SVG
+ * ─────────────────────────────────────────────────────────────────────────── */
+function buildNeuralEngineHldSvg(): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1400 820" style="background:#0a0d14">
+  <defs>
+    <linearGradient id="g-user" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#94a3b8"/><stop offset="100%" stop-color="#475569"/></linearGradient>
+    <linearGradient id="g-ui" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#22d3ee"/><stop offset="100%" stop-color="#0891b2"/></linearGradient>
+    <linearGradient id="g-bff" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#818cf8"/><stop offset="100%" stop-color="#4338ca"/></linearGradient>
+    <linearGradient id="g-rust" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#fb923c"/><stop offset="100%" stop-color="#c2410c"/></linearGradient>
+    <linearGradient id="g-brain" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#c084fc"/><stop offset="100%" stop-color="#7e22ce"/></linearGradient>
+    <linearGradient id="g-llm" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#fb7185"/><stop offset="100%" stop-color="#be123c"/></linearGradient>
+    <linearGradient id="g-vec" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#2dd4bf"/><stop offset="100%" stop-color="#0f766e"/></linearGradient>
+    <linearGradient id="g-tts" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#fbbf24"/><stop offset="100%" stop-color="#d97706"/></linearGradient>
+    <linearGradient id="g-kb" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#34d399"/><stop offset="100%" stop-color="#047857"/></linearGradient>
+    <linearGradient id="g-q" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#e879f9"/><stop offset="100%" stop-color="#a21caf"/></linearGradient>
+    <linearGradient id="g-vault" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#71717a"/><stop offset="100%" stop-color="#27272a"/></linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="shadow" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000" flood-opacity="0.6"/></filter>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5" opacity="0.4"/></pattern>
+    <path id="flow-user-ui" d="M 700,95 L 700,170" stroke="#475569" stroke-width="1.5" fill="none" stroke-dasharray="5,4"/>
+    <path id="flow-ui-bff" d="M 700,250 L 700,340" stroke="#0891b2" stroke-width="1.5" fill="none" stroke-dasharray="5,4"/>
+    <path id="flow-bff-rust" d="M 600,420 C 480,420 380,470 300,490" stroke="#4338ca" stroke-width="1.5" fill="none" stroke-dasharray="5,4"/>
+    <path id="flow-bff-brain" d="M 700,420 L 700,490" stroke="#4338ca" stroke-width="1.5" fill="none" stroke-dasharray="5,4"/>
+    <path id="flow-bff-vault" d="M 800,420 C 920,420 1020,470 1100,490" stroke="#4338ca" stroke-width="1.5" fill="none" stroke-dasharray="5,4"/>
+    <path id="flow-brain-llm" d="M 620,640 C 500,640 380,690 290,710" stroke="#7e22ce" stroke-width="1.5" fill="none" stroke-dasharray="5,4"/>
+    <path id="flow-brain-vec" d="M 670,640 C 580,650 480,700 470,710" stroke="#7e22ce" stroke-width="1.5" fill="none" stroke-dasharray="5,4"/>
+    <path id="flow-brain-tts" d="M 700,640 L 700,710" stroke="#7e22ce" stroke-width="1.5" fill="none" stroke-dasharray="5,4"/>
+    <path id="flow-brain-kb" d="M 730,640 C 820,650 920,700 940,710" stroke="#7e22ce" stroke-width="1.5" fill="none" stroke-dasharray="5,4"/>
+    <path id="flow-brain-q" d="M 780,640 C 900,640 1020,690 1120,710" stroke="#7e22ce" stroke-width="1.5" fill="none" stroke-dasharray="5,4"/>
+  </defs>
+  <rect width="1400" height="820" fill="url(#grid)"/>
+  <text x="700" y="40" text-anchor="middle" fill="#e2e8f0" font-family="ui-monospace, SFMono-Regular, monospace" font-size="22" font-weight="bold" letter-spacing="3">INDRAJĀLA · NEURAL ENGINE</text>
+  <text x="700" y="62" text-anchor="middle" fill="#64748b" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" letter-spacing="4">HIGH-LEVEL ARCHITECTURE · LIVE TRAFFIC FLOW</text>
+  <g transform="translate(640, 70)">
+    <rect width="120" height="25" rx="12" fill="url(#g-user)" filter="url(#shadow)"/>
+    <circle cx="22" cy="12" r="4" fill="#e2e8f0"/>
+    <path d="M 16,21 a6,6 0 0,1 12,0" fill="#e2e8f0"/>
+    <text x="74" y="16" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="11" font-weight="500">USER</text>
+  </g>
+  <g transform="translate(580, 170)">
+    <rect width="240" height="80" rx="14" fill="url(#g-ui)" filter="url(#shadow)" stroke="#67e8f9" stroke-width="1.2"/>
+    <g transform="translate(30, 30)"><rect x="-12" y="-10" width="24" height="20" rx="2" fill="none" stroke="#fff" stroke-width="1.5"/><line x1="-12" y1="-4" x2="12" y2="-4" stroke="#fff" stroke-width="1.5"/><circle cx="-8" cy="-7" r="1" fill="#fff"/><circle cx="-5" cy="-7" r="1" fill="#fff"/></g>
+    <text x="120" y="36" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="14" font-weight="700">NĀRADA UI</text>
+    <text x="120" y="54" text-anchor="middle" fill="#cffafe" font-family="ui-monospace" font-size="10">Next.js 15 · Chat + Orb</text>
+    <text x="120" y="68" text-anchor="middle" fill="#cffafe" font-family="ui-monospace" font-size="9" opacity="0.8">:5173</text>
+  </g>
+  <g transform="translate(580, 340)">
+    <rect width="240" height="80" rx="14" fill="url(#g-bff)" filter="url(#shadow)" stroke="#a5b4fc" stroke-width="1.2"/>
+    <g transform="translate(30, 32)"><rect x="-10" y="-12" width="20" height="6" rx="1" fill="#fff"/><rect x="-10" y="-4" width="20" height="6" rx="1" fill="#fff"/><rect x="-10" y="4" width="20" height="6" rx="1" fill="#fff"/><circle cx="6" cy="-9" r="1" fill="#4338ca"/><circle cx="6" cy="-1" r="1" fill="#4338ca"/><circle cx="6" cy="7" r="1" fill="#4338ca"/></g>
+    <text x="120" y="36" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="14" font-weight="700">AETHER BFF</text>
+    <text x="120" y="54" text-anchor="middle" fill="#e0e7ff" font-family="ui-monospace" font-size="10">Express · SSE · Dispatcher</text>
+    <text x="120" y="68" text-anchor="middle" fill="#e0e7ff" font-family="ui-monospace" font-size="9" opacity="0.8">:4317</text>
+  </g>
+  <g transform="translate(180, 490)">
+    <rect width="200" height="80" rx="14" fill="url(#g-rust)" filter="url(#shadow)" stroke="#fdba74" stroke-width="1.2"/>
+    <g transform="translate(30, 32)"><polygon points="0,-11 4,-8 9,-9 9,-3 12,0 9,3 9,9 4,8 0,11 -4,8 -9,9 -9,3 -12,0 -9,-3 -9,-9 -4,-8" fill="#fff"/><circle cx="0" cy="0" r="4" fill="#c2410c"/></g>
+    <text x="100" y="36" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="13" font-weight="700">RUST CORE</text>
+    <text x="100" y="54" text-anchor="middle" fill="#fed7aa" font-family="ui-monospace" font-size="10">Indrajāla · Cards · K8s</text>
+    <text x="100" y="68" text-anchor="middle" fill="#fed7aa" font-family="ui-monospace" font-size="9" opacity="0.8">:8443</text>
+  </g>
+  <g transform="translate(560, 490)">
+    <rect width="280" height="150" rx="16" fill="url(#g-brain)" filter="url(#shadow)" stroke="#d8b4fe" stroke-width="1.5"/>
+    <g transform="translate(40, 32)"><circle cx="-7" cy="0" r="9" fill="#fff" opacity="0.95"/><circle cx="7" cy="0" r="9" fill="#fff" opacity="0.95"/><path d="M-12,-3 Q-8,-12 0,-9 Q8,-12 12,-3" stroke="#7e22ce" stroke-width="1.5" fill="none"/><path d="M-12,3 Q-8,12 0,9 Q8,12 12,3" stroke="#7e22ce" stroke-width="1.5" fill="none"/></g>
+    <text x="140" y="36" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="14" font-weight="700">BRAINCORE NEURAL ENGINE</text>
+    <text x="140" y="54" text-anchor="middle" fill="#f3e8ff" font-family="ui-monospace" font-size="10">Python FastAPI · 28 intents · HTN planner</text>
+    <text x="140" y="68" text-anchor="middle" fill="#f3e8ff" font-family="ui-monospace" font-size="9" opacity="0.8">:8000</text>
+    <rect x="20" y="85" width="55" height="50" rx="6" fill="#5b21b6" opacity="0.55"/>
+    <text x="47.5" y="105" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="9" font-weight="600">Intent</text>
+    <text x="47.5" y="120" text-anchor="middle" fill="#e9d5ff" font-family="ui-monospace" font-size="7">28 rules</text>
+    <rect x="85" y="85" width="55" height="50" rx="6" fill="#5b21b6" opacity="0.55"/>
+    <text x="112.5" y="105" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="9" font-weight="600">HTN</text>
+    <text x="112.5" y="120" text-anchor="middle" fill="#e9d5ff" font-family="ui-monospace" font-size="7">Planner</text>
+    <rect x="150" y="85" width="55" height="50" rx="6" fill="#5b21b6" opacity="0.55"/>
+    <text x="177.5" y="105" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="9" font-weight="600">RAG</text>
+    <text x="177.5" y="120" text-anchor="middle" fill="#e9d5ff" font-family="ui-monospace" font-size="7">Retrieval</text>
+    <rect x="215" y="85" width="55" height="50" rx="6" fill="#5b21b6" opacity="0.55"/>
+    <text x="242.5" y="105" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="9" font-weight="600">Memory</text>
+    <text x="242.5" y="120" text-anchor="middle" fill="#e9d5ff" font-family="ui-monospace" font-size="7">Episodes</text>
+  </g>
+  <g transform="translate(1020, 490)">
+    <rect width="200" height="80" rx="14" fill="url(#g-vault)" filter="url(#shadow)" stroke="#a1a1aa" stroke-width="1.2"/>
+    <g transform="translate(30, 32)"><rect x="-8" y="-2" width="16" height="14" rx="2" fill="#fff"/><path d="M-5,-2 v-6 a5,5 0 0,1 10,0 v6" stroke="#fbbf24" stroke-width="2" fill="none"/></g>
+    <text x="100" y="36" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="13" font-weight="700">VAULT</text>
+    <text x="100" y="54" text-anchor="middle" fill="#e4e4e7" font-family="ui-monospace" font-size="10">Encrypted Secrets</text>
+    <text x="100" y="68" text-anchor="middle" fill="#e4e4e7" font-family="ui-monospace" font-size="9" opacity="0.8">XChaCha20</text>
+  </g>
+  <g transform="translate(180, 710)">
+    <rect width="200" height="80" rx="14" fill="url(#g-llm)" filter="url(#shadow)" stroke="#fda4af" stroke-width="1.2"/>
+    <g transform="translate(30, 32)"><rect x="-10" y="-10" width="20" height="20" rx="2" fill="#fff"/><rect x="-6" y="-6" width="12" height="12" fill="#be123c"/><line x1="-12" y1="-6" x2="-10" y2="-6" stroke="#fff" stroke-width="1.5"/><line x1="-12" y1="0" x2="-10" y2="0" stroke="#fff" stroke-width="1.5"/><line x1="-12" y1="6" x2="-10" y2="6" stroke="#fff" stroke-width="1.5"/><line x1="10" y1="-6" x2="12" y2="-6" stroke="#fff" stroke-width="1.5"/><line x1="10" y1="0" x2="12" y2="0" stroke="#fff" stroke-width="1.5"/><line x1="10" y1="6" x2="12" y2="6" stroke="#fff" stroke-width="1.5"/></g>
+    <text x="100" y="36" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="13" font-weight="700">LLM</text>
+    <text x="100" y="54" text-anchor="middle" fill="#fecdd3" font-family="ui-monospace" font-size="10">Gemma-2-2B · GGUF</text>
+    <text x="100" y="68" text-anchor="middle" fill="#fecdd3" font-family="ui-monospace" font-size="9" opacity="0.8">llama.cpp local</text>
+  </g>
+  <g transform="translate(360, 710)">
+    <rect width="200" height="80" rx="14" fill="url(#g-vec)" filter="url(#shadow)" stroke="#5eead4" stroke-width="1.2"/>
+    <g transform="translate(30, 32)"><circle cx="-6" cy="-6" r="1.6" fill="#fff"/><circle cx="0" cy="-6" r="1.6" fill="#fff"/><circle cx="6" cy="-6" r="1.6" fill="#fff"/><circle cx="-6" cy="0" r="1.6" fill="#fff"/><circle cx="0" cy="0" r="2.2" fill="#fff"/><circle cx="6" cy="0" r="1.6" fill="#fff"/><circle cx="-6" cy="6" r="1.6" fill="#fff"/><circle cx="0" cy="6" r="1.6" fill="#fff"/><circle cx="6" cy="6" r="1.6" fill="#fff"/></g>
+    <text x="100" y="36" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="13" font-weight="700">CHROMA DB</text>
+    <text x="100" y="54" text-anchor="middle" fill="#ccfbf1" font-family="ui-monospace" font-size="10">Vector Store</text>
+    <text x="100" y="68" text-anchor="middle" fill="#ccfbf1" font-family="ui-monospace" font-size="9" opacity="0.8">RAG embeddings</text>
+  </g>
+  <g transform="translate(600, 710)">
+    <rect width="200" height="80" rx="14" fill="url(#g-tts)" filter="url(#shadow)" stroke="#fcd34d" stroke-width="1.2"/>
+    <g transform="translate(30, 32)"><path d="M-8,-4 L-4,-4 L2,-10 L2,10 L-4,4 L-8,4 Z" fill="#fff"/><path d="M4,-6 a8,8 0 0,1 0,12" stroke="#fff" stroke-width="1.5" fill="none"/><path d="M7,-9 a12,12 0 0,1 0,18" stroke="#fff" stroke-width="1.5" fill="none"/></g>
+    <text x="100" y="36" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="13" font-weight="700">TTS</text>
+    <text x="100" y="54" text-anchor="middle" fill="#fef3c7" font-family="ui-monospace" font-size="10">Edge TTS · GCloud</text>
+    <text x="100" y="68" text-anchor="middle" fill="#fef3c7" font-family="ui-monospace" font-size="9" opacity="0.8">Voice synthesis</text>
+  </g>
+  <g transform="translate(840, 710)">
+    <rect width="200" height="80" rx="14" fill="url(#g-kb)" filter="url(#shadow)" stroke="#6ee7b7" stroke-width="1.2"/>
+    <g transform="translate(30, 32)"><rect x="-10" y="-10" width="20" height="18" rx="1" fill="#fff"/><line x1="-7" y1="-5" x2="7" y2="-5" stroke="#047857" stroke-width="1"/><line x1="-7" y1="-1" x2="7" y2="-1" stroke="#047857" stroke-width="1"/><line x1="-7" y1="3" x2="5" y2="3" stroke="#047857" stroke-width="1"/></g>
+    <text x="100" y="36" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="13" font-weight="700">KNOWLEDGE BASE</text>
+    <text x="100" y="54" text-anchor="middle" fill="#a7f3d0" font-family="ui-monospace" font-size="10">Documents · Chunks</text>
+    <text x="100" y="68" text-anchor="middle" fill="#a7f3d0" font-family="ui-monospace" font-size="9" opacity="0.8">Indexed corpus</text>
+  </g>
+  <g transform="translate(1020, 710)">
+    <rect width="200" height="80" rx="14" fill="url(#g-q)" filter="url(#shadow)" stroke="#f0abfc" stroke-width="1.2"/>
+    <g transform="translate(30, 32)"><circle cx="0" cy="0" r="3" fill="#fff"/><ellipse cx="0" cy="0" rx="12" ry="5" fill="none" stroke="#fff" stroke-width="1.5"/><ellipse cx="0" cy="0" rx="12" ry="5" fill="none" stroke="#fff" stroke-width="1.5" transform="rotate(60)"/><ellipse cx="0" cy="0" rx="12" ry="5" fill="none" stroke="#fff" stroke-width="1.5" transform="rotate(-60)"/></g>
+    <text x="100" y="36" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="13" font-weight="700">QUANTUM</text>
+    <text x="100" y="54" text-anchor="middle" fill="#f5d0fe" font-family="ui-monospace" font-size="10">16-dim Bayesian</text>
+    <text x="100" y="68" text-anchor="middle" fill="#f5d0fe" font-family="ui-monospace" font-size="9" opacity="0.8">Anomaly engine</text>
+  </g>
+  <use href="#flow-user-ui"/><use href="#flow-ui-bff"/><use href="#flow-bff-rust"/><use href="#flow-bff-brain"/><use href="#flow-bff-vault"/><use href="#flow-brain-llm"/><use href="#flow-brain-vec"/><use href="#flow-brain-tts"/><use href="#flow-brain-kb"/><use href="#flow-brain-q"/>
+  <circle r="4" fill="#22d3ee" filter="url(#glow)"><animateMotion dur="1.8s" repeatCount="indefinite"><mpath xlink:href="#flow-user-ui"/></animateMotion></circle>
+  <circle r="4" fill="#818cf8" filter="url(#glow)"><animateMotion dur="1.8s" repeatCount="indefinite" begin="0.4s"><mpath xlink:href="#flow-ui-bff"/></animateMotion></circle>
+  <circle r="4" fill="#fb923c" filter="url(#glow)"><animateMotion dur="2.2s" repeatCount="indefinite" begin="0.8s"><mpath xlink:href="#flow-bff-rust"/></animateMotion></circle>
+  <circle r="4" fill="#c084fc" filter="url(#glow)"><animateMotion dur="2s" repeatCount="indefinite" begin="0.8s"><mpath xlink:href="#flow-bff-brain"/></animateMotion></circle>
+  <circle r="4" fill="#71717a" filter="url(#glow)"><animateMotion dur="2.2s" repeatCount="indefinite" begin="1.2s"><mpath xlink:href="#flow-bff-vault"/></animateMotion></circle>
+  <circle r="4" fill="#fb7185" filter="url(#glow)"><animateMotion dur="2.4s" repeatCount="indefinite" begin="1.4s"><mpath xlink:href="#flow-brain-llm"/></animateMotion></circle>
+  <circle r="4" fill="#2dd4bf" filter="url(#glow)"><animateMotion dur="2.4s" repeatCount="indefinite" begin="1.6s"><mpath xlink:href="#flow-brain-vec"/></animateMotion></circle>
+  <circle r="4" fill="#fbbf24" filter="url(#glow)"><animateMotion dur="2s" repeatCount="indefinite" begin="1.8s"><mpath xlink:href="#flow-brain-tts"/></animateMotion></circle>
+  <circle r="4" fill="#34d399" filter="url(#glow)"><animateMotion dur="2.4s" repeatCount="indefinite" begin="2s"><mpath xlink:href="#flow-brain-kb"/></animateMotion></circle>
+  <circle r="4" fill="#e879f9" filter="url(#glow)"><animateMotion dur="2.4s" repeatCount="indefinite" begin="2.2s"><mpath xlink:href="#flow-brain-q"/></animateMotion></circle>
+  <g transform="translate(60, 808)">
+    <text x="0" y="0" fill="#94a3b8" font-family="ui-monospace" font-size="9" font-weight="700" letter-spacing="2">LEGEND</text>
+    <circle cx="68" cy="-3" r="3" fill="#22d3ee"/><text x="76" y="0" fill="#cbd5e1" font-family="ui-monospace" font-size="9">UI</text>
+    <circle cx="108" cy="-3" r="3" fill="#818cf8"/><text x="116" y="0" fill="#cbd5e1" font-family="ui-monospace" font-size="9">BFF</text>
+    <circle cx="156" cy="-3" r="3" fill="#fb923c"/><text x="164" y="0" fill="#cbd5e1" font-family="ui-monospace" font-size="9">Rust</text>
+    <circle cx="208" cy="-3" r="3" fill="#c084fc"/><text x="216" y="0" fill="#cbd5e1" font-family="ui-monospace" font-size="9">Brain</text>
+    <circle cx="263" cy="-3" r="3" fill="#fb7185"/><text x="271" y="0" fill="#cbd5e1" font-family="ui-monospace" font-size="9">LLM</text>
+    <circle cx="313" cy="-3" r="3" fill="#2dd4bf"/><text x="321" y="0" fill="#cbd5e1" font-family="ui-monospace" font-size="9">Vector</text>
+    <circle cx="373" cy="-3" r="3" fill="#fbbf24"/><text x="381" y="0" fill="#cbd5e1" font-family="ui-monospace" font-size="9">TTS</text>
+    <circle cx="420" cy="-3" r="3" fill="#34d399"/><text x="428" y="0" fill="#cbd5e1" font-family="ui-monospace" font-size="9">KB</text>
+    <circle cx="465" cy="-3" r="3" fill="#e879f9"/><text x="473" y="0" fill="#cbd5e1" font-family="ui-monospace" font-size="9">Quantum</text>
+    <circle cx="530" cy="-3" r="3" fill="#71717a"/><text x="538" y="0" fill="#cbd5e1" font-family="ui-monospace" font-size="9">Vault</text>
+  </g>
+</svg>`;
+}
+
 export const api = Router();
 
 // Start self-healing monitor as soon as this module loads (non-blocking)
@@ -3943,6 +4092,51 @@ Do NOT mention technical details, URLs, or the service used.`;
         res.write(`data: ${JSON.stringify({ type: "reasoning", token })}\n\n`);
         if (res.flush) res.flush();
       };
+
+      // ── 0. ARCHITECTURE / HLD / LLD / NETWORK FLOW DIAGRAM ──────────────────
+      // Intercepts diagram requests and returns a pre-built animated SVG of the
+      // Neural Engine instead of relying on the LLM to generate it from scratch.
+      const HLD_RE = /\b(hld|lld|architecture|architectural|system\s+diagram|network\s+(flow|architecture|diagram|topology)|data\s+flow|design\s+diagram|deployment\s+diagram|topology|neural\s+engine\s+(diagram|flow|architecture|design|hld|lld))\b/i;
+      if (HLD_RE.test(rawPrompt)) {
+        const hldSvg = buildNeuralEngineHldSvg();
+        _reason("Generating animated High-Level Architecture of the Neural Engine…");
+        _streamText(
+          `<think>\nUser requested an architecture / HLD diagram. Producing the canonical animated SVG of the Indrajāla Neural Engine — showing every layer, every subsystem, and live traffic flow on every connector.\n</think>\n\n` +
+          `Here is the **animated High-Level Architecture** of your Neural Engine — every connector shows live traffic dots representing real request paths.\n\n` +
+          `\`\`\`svg\n${hldSvg}\n\`\`\`\n\n` +
+          `### Components\n\n` +
+          `| Layer | Component | Role | Tech |\n` +
+          `|-------|-----------|------|------|\n` +
+          `| Edge | **Nārada UI** | Chat interface + Neural Orb | Next.js 15 · :5173 |\n` +
+          `| BFF | **Aether Server** | Action dispatcher · SSE streaming | Express · :4317 |\n` +
+          `| Core | **Rust Backend** | Cards · Vault · OIDC · K8s ops | Indrajāla · :8443 |\n` +
+          `| AI | **BrainCore** | Intent · HTN · RAG · Memory | Python FastAPI · :8000 |\n` +
+          `| LLM | **Gemma-2-2B** | Local quantized model | llama.cpp · GGUF |\n` +
+          `| Vector | **ChromaDB** | RAG embeddings + episodes | Sentence transformers |\n` +
+          `| Speech | **TTS Engine** | Voice synthesis | Edge TTS / GCloud TTS |\n` +
+          `| Memory | **Knowledge Base** | Document chunks · retrieval | Indexed corpus |\n` +
+          `| Analytics | **Quantum Bayesian** | 16-dim anomaly archetypes | Self-trained |\n` +
+          `| Secrets | **Vault** | Encrypted API keys | XChaCha20-Poly1305 |\n\n` +
+          `### Traffic Legend\n\n` +
+          `- 🔵 **Cyan dot** → User-facing request from UI\n` +
+          `- 🟣 **Indigo dot** → BFF dispatch to backend services\n` +
+          `- 🟠 **Orange dot** → Rust core operation\n` +
+          `- 🟪 **Violet dot** → BrainCore neural processing\n` +
+          `- 🌸 **Rose dot** → LLM inference\n` +
+          `- 🟢 **Teal dot** → Vector retrieval\n` +
+          `- 🟡 **Amber dot** → TTS synthesis\n` +
+          `- 🌿 **Emerald dot** → Knowledge base lookup\n` +
+          `- 💜 **Fuchsia dot** → Quantum anomaly check\n` +
+          `- ⚪ **Slate dot** → Vault secret fetch`
+        );
+        _finalizeSse([
+          "Show LLD with class breakdown",
+          "Show sequence diagram of a chat request",
+          "Show data layer ER diagram",
+          "Show deployment topology with k8s pods",
+        ]);
+        return;
+      }
 
       // ── 1. CREATE CARD ──────────────────────────────────────────────────────
       const CARD_CREATE_RE = /\b(create|add|make|open|file|log|raise|new|submit)\s+(a\s+|an\s+|the\s+)?(story|card|ticket|issue|task|bug|incident|report)\b/i;
