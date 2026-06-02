@@ -741,6 +741,356 @@ warehouse -> bi : query
 marts -> ml : features`,
   },
   {
+    templateId: "azure-3tier",
+    title: "Azure 3-Tier Web Application",
+    description: "Front Door → App Gateway → App Service → SQL Database Hyperscale + Redis + Blob.",
+    category: "azure",
+    tags: ["azure", "web", "3-tier"],
+    paramsSchema: [],
+    build: () => `title: Azure 3-Tier Web Application
+direction: LR
+
+group edge "Edge" cyan {
+  node fd "Azure Front Door" cloud
+  node waf "WAF" azure-ad
+}
+
+group web "Web Tier" indigo {
+  node agw "Application Gateway" gateway
+  node app "App Service" azure-vm
+}
+
+group app "App Tier" blue {
+  node func "Azure Functions" azure-functions
+  node aks "AKS Cluster" azure-aks
+}
+
+group data "Data Tier" emerald {
+  node sql "SQL Hyperscale" azure-sql
+  node cosmos "Cosmos DB" azure-cosmos
+  node redis "Azure Cache" cache
+  node blob "Blob Storage" azure-blob
+}
+
+group obs "Observability" amber {
+  node ai "App Insights" monitor
+  node logs "Log Analytics" logs
+}
+
+fd -> waf : edge
+waf -> agw : HTTPS
+agw -> app : route
+app -> func : invoke
+app -> aks : route
+aks -> sql : query
+aks -> cosmos : NoSQL
+aks -> redis : cache
+aks -> blob : objects
+ai -> aks : telemetry
+ai -> logs : ship`,
+  },
+  {
+    templateId: "gcp-3tier",
+    title: "GCP 3-Tier Web Application",
+    description: "Cloud DNS → CDN → Armor → LB → GKE → Cloud SQL + Memorystore + GCS.",
+    category: "gcp",
+    tags: ["gcp", "web", "3-tier"],
+    paramsSchema: [],
+    build: () => `title: GCP 3-Tier Web Application
+direction: LR
+
+group edge "Edge" cyan {
+  node dns "Cloud DNS" cloud
+  node cdn "Cloud CDN" cdn
+  node armor "Cloud Armor" gcp-iam
+}
+
+group web "Web Tier" indigo {
+  node lb "Global LB" gcp-loadbalancer
+  node gke_fe "GKE Frontend" gcp-gke
+}
+
+group app "App Tier" blue {
+  node gke_app "GKE Workloads" gcp-gke
+  node func "Cloud Functions" gcp-functions
+  node run "Cloud Run" gcp-cloudrun
+}
+
+group data "Data Tier" emerald {
+  node sql "Cloud SQL" gcp-cloudsql
+  node fire "Firestore" gcp-firestore
+  node bq "BigQuery" gcp-bigquery
+  node mem "Memorystore" cache
+  node gcs "Cloud Storage" gcp-storage
+}
+
+group bus "Messaging" violet {
+  node ps "Pub/Sub" gcp-pubsub
+}
+
+group obs "Observability" amber {
+  node ops "Cloud Ops" monitor
+  node trace "Cloud Trace" metrics
+}
+
+dns -> cdn : DNS
+cdn -> armor : edge
+armor -> lb : HTTPS
+lb -> gke_fe : forward
+gke_fe -> gke_app : REST
+gke_app -> func : invoke
+gke_app -> run : invoke
+gke_app -> sql : query
+gke_app -> fire : NoSQL
+gke_app -> bq : analytics
+gke_app -> mem : cache
+gke_app -> gcs : objects
+gke_app -> ps : publish
+ps -> run : trigger
+ops -> gke_app : metrics`,
+  },
+  {
+    templateId: "zero-trust",
+    title: "Zero-Trust Network Architecture",
+    description: "Identity-first security with ZTNA broker, mTLS service mesh, vault, and SIEM.",
+    category: "custom",
+    tags: ["security", "zero-trust", "service-mesh"],
+    paramsSchema: [],
+    build: () => `title: Zero-Trust Architecture
+direction: LR
+
+group ext "External Users" slate {
+  node user "Remote User" user
+  node device "Managed Device" phone
+}
+
+group ztna "ZTNA Broker" indigo {
+  node access "Access Proxy" gateway
+  node idp "Identity Provider" auth
+  node mfa "MFA / FIDO2" lock
+  node posture "Device Posture" gear
+}
+
+group mesh "Service Mesh (Istio)" violet {
+  node ingress "Ingress Gateway" k8s-ingress
+  node sa "Service A (mTLS)" service
+  node sb "Service B (mTLS)" service
+  node sc "Service C (mTLS)" service
+  node sidecar "Envoy Sidecars" router
+}
+
+group sec "Secrets & PKI" emerald {
+  node vault "HashiCorp Vault" vault
+  node ca "Internal CA" key
+}
+
+group obs "SIEM / SOC" rose {
+  node siem "SIEM" monitor
+  node soar "SOAR" service
+  node audit "Audit Log" logs
+}
+
+user -> mfa : auth
+device -> posture : check
+mfa -> idp : token
+posture -> access : verify
+idp -> access : SAML / OIDC
+access -> ingress : mTLS
+ingress -> sa : route
+ingress -> sb : route
+sa -> sb : mTLS
+sb -> sc : mTLS
+sa -> vault : fetch secret
+sb -> vault : fetch secret
+vault -> ca : sign cert
+sidecar -> siem : telemetry
+audit -> siem : events
+siem -> soar : alert`,
+  },
+  {
+    templateId: "iot-pipeline",
+    title: "IoT Telemetry Pipeline",
+    description: "Edge devices → IoT Hub → stream processor → time-series DB → real-time dashboard.",
+    category: "data-platform",
+    tags: ["iot", "streaming", "time-series"],
+    paramsSchema: [],
+    build: () => `title: IoT Telemetry Pipeline
+direction: LR
+
+group edge "Edge Devices" cyan {
+  node sensors "Field Sensors" service
+  node gateway "Edge Gateway" gateway
+}
+
+group ingest "Ingestion" indigo {
+  node iothub "IoT Hub / Core" aws-apigateway
+  node stream "Kinesis / Kafka" kafka
+}
+
+group proc "Stream Processing" violet {
+  node flink "Flink / Beam" gear
+  node enrich "Enrichment Service" service
+}
+
+group store "Storage" emerald {
+  node tsdb "TimescaleDB / Influx" database
+  node lake "S3 / Data Lake" aws-s3
+  node hot "Redis (hot path)" cache
+}
+
+group serve "Serving" rose {
+  node api "Query API" service
+  node ws "WebSocket" router
+}
+
+group ui "Dashboards" amber {
+  node graf "Grafana" metrics
+  node app "Operator UI" browser
+  node alert "Alertmanager" aws-sns
+}
+
+sensors -> gateway : MQTT
+gateway -> iothub : TLS
+iothub -> stream : ingest
+stream -> flink : consume
+flink -> enrich : enrich
+enrich -> tsdb : write
+enrich -> lake : archive
+enrich -> hot : recent
+api -> tsdb : query
+api -> hot : recent
+ws -> api : stream
+graf -> api : dashboard
+app -> ws : live
+flink -> alert : threshold`,
+  },
+  {
+    templateId: "ml-training",
+    title: "ML Training & Serving Pipeline",
+    description: "Data lake → feature store → distributed training → model registry → inference serving.",
+    category: "ai-ml",
+    tags: ["ml", "mlops", "training"],
+    paramsSchema: [],
+    build: () => `title: ML Training & Serving Pipeline
+direction: LR
+
+group data "Data" cyan {
+  node lake "Data Lake (S3)" aws-s3
+  node features "Feature Store (Feast)" vector
+  node labels "Labelling Pipeline" service
+}
+
+group train "Training" violet {
+  node sched "Kubeflow / Argo" gear
+  node gpus "GPU Training Cluster" k8s-pod
+  node hp "Hyperparam Tuner" service
+  node mlflow "MLflow Tracking" monitor
+}
+
+group registry "Model Registry" indigo {
+  node reg "Model Registry" database
+  node ci "Model CI" cicd
+}
+
+group serve "Serving" rose {
+  node kserve "KServe / Triton" service
+  node abtest "A/B Router" gateway
+  node cache "Prediction Cache" cache
+}
+
+group obs "Observability" amber {
+  node monitor "Drift Monitor" monitor
+  node feed "Feedback Loop" router
+}
+
+group app "Application" emerald {
+  node api "Inference API" service
+  node ui "Client App" browser
+}
+
+lake -> features : compute
+labels -> features : labels
+features -> gpus : train data
+sched -> gpus : orchestrate
+sched -> hp : tune
+gpus -> mlflow : metrics
+mlflow -> reg : log
+reg -> ci : promote
+ci -> kserve : deploy
+ui -> api : request
+api -> abtest : route
+abtest -> kserve : predict
+abtest -> cache : check
+kserve -> monitor : telemetry
+monitor -> feed : drift
+feed -> labels : relabel`,
+  },
+  {
+    templateId: "cqrs-event-sourcing",
+    title: "CQRS + Event Sourcing",
+    description: "Commands → event store → read-model projections → query API; full audit trail.",
+    category: "event-driven",
+    tags: ["cqrs", "event-sourcing", "kafka"],
+    paramsSchema: [],
+    build: () => `title: CQRS + Event Sourcing Architecture
+direction: LR
+
+group client "Clients" cyan {
+  node web "Web App" browser
+  node mobile "Mobile App" phone
+}
+
+group write "Write Side (Commands)" indigo {
+  node api_w "Command API" gateway
+  node cmd "Command Handler" service
+  node val "Validator + Aggregate" gear
+}
+
+group store "Event Store" violet {
+  node es "Event Store DB" database
+  node bus "Kafka Topics" kafka
+}
+
+group projections "Projections" blue {
+  node p_users "User View Projector" service
+  node p_orders "Order View Projector" service
+  node p_search "Search Indexer" service
+}
+
+group read "Read Side (Queries)" emerald {
+  node api_r "Query API" gateway
+  node v_users "Users View" database
+  node v_orders "Orders View" database
+  node v_search "Elasticsearch" vector
+  node cache "Read Cache" cache
+}
+
+group integration "Integration" rose {
+  node webhook "Webhook Dispatcher" service
+  node external "External Systems" cloud
+}
+
+web -> api_w : POST cmd
+mobile -> api_w : POST cmd
+api_w -> cmd : dispatch
+cmd -> val : validate
+val -> es : append event
+es -> bus : publish
+bus -> p_users : consume
+bus -> p_orders : consume
+bus -> p_search : consume
+p_users -> v_users : upsert
+p_orders -> v_orders : upsert
+p_search -> v_search : index
+web -> api_r : GET query
+api_r -> cache : check
+api_r -> v_users : read
+api_r -> v_orders : read
+api_r -> v_search : search
+bus -> webhook : route
+webhook -> external : push`,
+  },
+  {
     templateId: "ai-ml-rag",
     title: "RAG Application Architecture",
     description: "Retrieval-Augmented Generation pipeline with vector DB and LLM.",
@@ -843,6 +1193,30 @@ export function detectCatalogFromPrompt(prompt: string): { template: DiagramTemp
   }
   if (/\b(lakehouse|data\s+platform|bronze\s+silver\s+gold|etl)\b/.test(p)) {
     const t = getCatalogTemplate("data-platform");
+    if (t) return { template: t, params: {} };
+  }
+  if (/\bazure\b/.test(p) && /\b(3[-\s]?tier|web\s+app|application)\b/.test(p)) {
+    const t = getCatalogTemplate("azure-3tier");
+    if (t) return { template: t, params: {} };
+  }
+  if (/\b(gcp|google\s+cloud)\b/.test(p) && /\b(3[-\s]?tier|web\s+app|application)\b/.test(p)) {
+    const t = getCatalogTemplate("gcp-3tier");
+    if (t) return { template: t, params: {} };
+  }
+  if (/\b(zero[-\s]?trust|ztna|service\s+mesh\s+security)\b/.test(p)) {
+    const t = getCatalogTemplate("zero-trust");
+    if (t) return { template: t, params: {} };
+  }
+  if (/\b(iot|telemetry|sensors?\s+pipeline|edge\s+devices?)\b/.test(p)) {
+    const t = getCatalogTemplate("iot-pipeline");
+    if (t) return { template: t, params: {} };
+  }
+  if (/\b(ml\s+(training|pipeline|serving|ops)|mlops|model\s+(training|serving))\b/.test(p)) {
+    const t = getCatalogTemplate("ml-training");
+    if (t) return { template: t, params: {} };
+  }
+  if (/\b(cqrs|event[-\s]?sourcing)\b/.test(p)) {
+    const t = getCatalogTemplate("cqrs-event-sourcing");
     if (t) return { template: t, params: {} };
   }
   return null;

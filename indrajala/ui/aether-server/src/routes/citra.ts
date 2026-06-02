@@ -189,6 +189,25 @@ citra.patch("/diagrams/:id", async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// ── Public share view (read-only, no auth) — for embedding / sharing URLs ──
+citra.get("/diagrams/public/:id", async (req, res, next) => {
+  try {
+    const d = await getDiagram(req.params.id!);
+    if (!d) { res.status(404).json({ error: "not_found" }); return; }
+    if (d.status !== "published") { res.status(403).json({ error: "not_published", message: "Mark the diagram as published to share it." }); return; }
+    res.json({
+      id: d.id,
+      title: d.title,
+      description: d.description,
+      dsl: d.dsl,
+      category: d.category,
+      tags: d.tags,
+      version: d.version,
+      updatedAt: d.updatedAt,
+    });
+  } catch (err) { next(err); }
+});
+
 citra.delete("/diagrams/:id", async (req, res, next) => {
   try {
     const ok = await deleteDiagram(req.params.id!);
