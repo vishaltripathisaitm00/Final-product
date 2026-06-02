@@ -355,8 +355,7 @@ function renderIcon(icon: string): string {
     database: `<ellipse cx="0" cy="-10" rx="12" ry="3.5" fill="#fff"/><path d="M -12,-10 L -12,10 a12,3.5 0 0,0 24,0 L 12,-10" fill="#fff" opacity="0.85"/><ellipse cx="0" cy="-3" rx="12" ry="3.5" fill="none" stroke="#0a0d14" stroke-width="1" opacity="0.4"/><ellipse cx="0" cy="4" rx="12" ry="3.5" fill="none" stroke="#0a0d14" stroke-width="1" opacity="0.4"/>`,
     db: `<ellipse cx="0" cy="-10" rx="12" ry="3.5" fill="#fff"/><path d="M -12,-10 L -12,10 a12,3.5 0 0,0 24,0 L 12,-10" fill="#fff" opacity="0.85"/>`,
     sql: `<ellipse cx="0" cy="-10" rx="12" ry="3.5" fill="#fff"/><path d="M -12,-10 L -12,10 a12,3.5 0 0,0 24,0 L 12,-10" fill="#fff" opacity="0.85"/>`,
-    postgres: `<ellipse cx="0" cy="-10" rx="12" ry="3.5" fill="#fff"/><path d="M -12,-10 L -12,10 a12,3.5 0 0,0 24,0 L 12,-10" fill="#fff" opacity="0.85"/>`,
-    mysql: `<ellipse cx="0" cy="-10" rx="12" ry="3.5" fill="#fff"/><path d="M -12,-10 L -12,10 a12,3.5 0 0,0 24,0 L 12,-10" fill="#fff" opacity="0.85"/>`,
+    /* (postgres + mysql moved to vendor-icon section below for brand-accurate rendering) */
     cache: `<path d="M-6,-12 L4,-2 L-2,-2 L6,12 L-4,2 L2,2 Z" fill="#fff"/>`,
     redis: `<path d="M-6,-12 L4,-2 L-2,-2 L6,12 L-4,2 L2,2 Z" fill="#fff"/>`,
     queue: `<rect x="-12" y="-6" width="6" height="12" fill="#fff"/><rect x="-3" y="-6" width="6" height="12" fill="#fff"/><rect x="6" y="-6" width="6" height="12" fill="#fff"/>`,
