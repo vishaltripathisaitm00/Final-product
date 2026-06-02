@@ -58,7 +58,7 @@ interface ArchEdge {
   from: string;
   to: string;
   label?: string;
-  style: "solid" | "dashed";
+  style: "solid" | "dashed" | "bold" | "bidir";
 }
 
 interface ArchDoc {
@@ -255,19 +255,28 @@ function parseArch(dsl: string): ArchDoc {
       }
       const parent = doc.nodes.get(currentNodeId);
       if (parent) {
-        const subColor = subExplicitColor || iconDefaultColor(subIcon);
-        parent.subnodes.push({ id: subId, label: subLabel, icon: subIcon, color: subColor });
+        const resolvedSubIcon = resolveIcon(subLabel, subIcon);
+        const subColor = subExplicitColor || iconDefaultColor(resolvedSubIcon);
+        parent.subnodes.push({ id: subId, label: subLabel, icon: resolvedSubIcon, color: subColor });
       }
       continue;
     }
-    // edge: <src> (-->|->|=>|..->) <dst> [: label]
-    const edgeMatch = line.match(/^([\w-]+)\s*(-->|->|\.\.->|=>)\s*([\w-]+)(?:\s*:\s*(.+))?$/);
+    // edge: <src> (==>|<->|<-->|-->|->|..->|.->) <dst> [: label]
+    //   ->/-->   solid (default sync flow)
+    //   ==>/=>   bold  (high-volume / critical flow)
+    //   ..>/->/. dashed (async / event-driven)
+    //   <->/<--> bidirectional
+    const edgeMatch = line.match(/^([\w-]+)\s*(<-->|<->|==>|=>|-->|->|\.\.->|\.->)\s*([\w-]+)(?:\s*:\s*(.+))?$/);
     if (edgeMatch) {
       const from = edgeMatch[1]!;
       const arrow = edgeMatch[2]!;
       const to = edgeMatch[3]!;
       const label = edgeMatch[4]?.trim();
-      const style: "solid" | "dashed" = arrow.includes(".") || arrow.includes("=") ? "dashed" : "solid";
+      const style: ArchEdge["style"] =
+        arrow.startsWith("<") ? "bidir" :
+        arrow.includes("=") ? "bold" :
+        arrow.includes(".") ? "dashed" :
+        "solid";
       const edge: ArchEdge = { from, to, style };
       if (label) edge.label = label;
       doc.edges.push(edge);
@@ -610,13 +619,14 @@ function layoutAndRender(doc: ArchDoc): string {
     `<marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0,0 L 10,5 L 0,10 z" fill="#94a3b8"/></marker>`
   );
 
-  // Connector paths
+  // Connector paths — 4 styles: solid · dashed · bold · bidir, with label pills
   const edgePaths: string[] = [];
   const trafficDots: string[] = [];
   doc.edges.forEach((e, i) => {
     const a = nodePositions.get(e.from);
     const b = nodePositions.get(e.to);
     if (!a || !b) return;
+    // Smart endpoint: come out the right edge of source, into the left edge of target
     const startX = a.x + a.w;
     const startY = a.y + a.h / 2;
     const endX = b.x;
@@ -624,17 +634,42 @@ function layoutAndRender(doc: ArchDoc): string {
     const midX = (startX + endX) / 2;
     const d = `M ${startX},${startY} C ${midX},${startY} ${midX},${endY} ${endX},${endY}`;
     const palette = COLOR_PALETTE[a.color] || COLOR_PALETTE.blue!;
+
+    let strokeWidth = 1.5;
+    let strokeDash = "";
+    let markerStart = "";
+    let markerEnd = "marker-end=\"url(#arrowhead)\"";
+    let strokeColor = "#64748b";
+    let opacity = "0.85";
+    let labelPrefix = "";
+    if (e.style === "dashed") { strokeDash = "stroke-dasharray=\"6,4\""; opacity = "0.7"; labelPrefix = "⇢ "; }
+    if (e.style === "bold")   { strokeWidth = 2.6; strokeColor = palette.from; opacity = "1"; labelPrefix = "▶ "; }
+    if (e.style === "bidir")  { markerStart = "marker-start=\"url(#arrowhead)\""; opacity = "0.95"; labelPrefix = "⇄ "; }
+
     edgePaths.push(
-      `<path id="path-${i}" d="${d}" stroke="#64748b" stroke-width="1.5" fill="none" marker-end="url(#arrowhead)" opacity="0.85"/>`
+      `<path id="path-${i}" d="${d}" stroke="${strokeColor}" stroke-width="${strokeWidth}" ${strokeDash} fill="none" ${markerStart} ${markerEnd} opacity="${opacity}"/>`
     );
+
     if (e.label) {
+      const labelText = `${labelPrefix}${e.label}`;
+      const charW = 5.6;
+      const pillW = Math.max(28, labelText.length * charW + 12);
+      const labelX = midX;
+      const labelY = (startY + endY) / 2 - 8;
       edgePaths.push(
-        `<text x="${midX}" y="${(startY + endY) / 2 - 6}" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace" font-size="10" opacity="0.9">${escapeXml(e.label)}</text>`
+        `<g transform="translate(${labelX - pillW / 2}, ${labelY - 9})">
+          <rect width="${pillW}" height="16" rx="8" fill="#0d1119" stroke="${strokeColor}" stroke-opacity="0.5" stroke-width="0.8"/>
+          <text x="${pillW / 2}" y="11" text-anchor="middle" fill="#e2e8f0" font-family="ui-monospace" font-size="9.5" font-weight="500">${escapeXml(labelText)}</text>
+        </g>`
       );
     }
-    trafficDots.push(
-      `<circle r="5" fill="${palette.from}" filter="url(#glow)"><animateMotion dur="${(2 + (i % 3) * 0.3).toFixed(1)}s" repeatCount="indefinite" begin="${(i * 0.2).toFixed(1)}s"><mpath xlink:href="#path-${i}"/></animateMotion></circle>`
-    );
+
+    // Traffic dot — skip on bold (already visually heavy) to reduce clutter
+    if (e.style !== "bold") {
+      trafficDots.push(
+        `<circle r="${e.style === "bidir" ? 4 : 5}" fill="${palette.from}" filter="url(#glow)"><animateMotion dur="${(2 + (i % 3) * 0.3).toFixed(1)}s" repeatCount="indefinite" begin="${(i * 0.2).toFixed(1)}s"><mpath xlink:href="#path-${i}"/></animateMotion></circle>`
+      );
+    }
   });
 
   // Group rectangles
