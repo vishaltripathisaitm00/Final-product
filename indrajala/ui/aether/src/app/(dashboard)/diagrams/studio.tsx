@@ -167,11 +167,38 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftDsl]);
 
-  const filteredDiagrams = (diagrams.data?.items || []).filter((d) => {
-    if (!search) return true;
-    const q = search.toLowerCase();
-    return d.title.toLowerCase().includes(q) || d.tags.join(" ").toLowerCase().includes(q) || d.category.includes(q);
-  });
+  const allTags = React.useMemo(() => {
+    const s = new Set<string>();
+    for (const d of diagrams.data?.items || []) for (const t of d.tags) s.add(t);
+    return Array.from(s).sort();
+  }, [diagrams.data]);
+
+  const filteredDiagrams = React.useMemo(() => {
+    let items = (diagrams.data?.items || []).slice();
+    if (search) {
+      const q = search.toLowerCase();
+      items = items.filter((d) =>
+        d.title.toLowerCase().includes(q) || d.tags.join(" ").toLowerCase().includes(q) || d.category.includes(q),
+      );
+    }
+    if (filterCategory !== "all") items = items.filter((d) => d.category === filterCategory);
+    if (filterTag) items = items.filter((d) => d.tags.includes(filterTag));
+    items.sort((a, b) => {
+      switch (sortBy) {
+        case "recent": return b.updatedAt.localeCompare(a.updatedAt);
+        case "oldest": return a.updatedAt.localeCompare(b.updatedAt);
+        case "a-z":    return a.title.localeCompare(b.title);
+        case "z-a":    return b.title.localeCompare(a.title);
+      }
+    });
+    return items;
+  }, [diagrams.data, search, filterCategory, filterTag, sortBy]);
+
+  const usedCategories = React.useMemo(() => {
+    const s = new Set<DiagramCategory>();
+    for (const d of diagrams.data?.items || []) s.add(d.category);
+    return Array.from(s).sort();
+  }, [diagrams.data]);
 
   const onNew = () => {
     setSelectedId(null);
@@ -296,19 +323,78 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
         {
           onSuccess: () => {
             setDraftStatus("published");
-            const url = `${window.location.origin}/api/v1/diagrams/public/${selectedId}`;
-            navigator.clipboard.writeText(url);
-            toast.success("Published — share URL copied");
+            setEmbedOpen(true);
+            toast.success("Published");
           },
           onError: (e) => toast.error("Publish failed: " + (e as Error).message),
         },
       );
     } else {
-      const url = `${window.location.origin}/api/v1/diagrams/public/${selectedId}`;
-      navigator.clipboard.writeText(url);
-      toast.success("Share URL copied");
+      setEmbedOpen(true);
     }
   };
+
+  const onFork = () => {
+    if (!selectedId) { toast.error("Save the diagram first to fork it"); return; }
+    duplicate.mutate(selectedId, {
+      onSuccess: (r) => {
+        setSelectedId(r.diagram.id);
+        toast.success(`Forked as "${r.diagram.title}"`);
+      },
+      onError: (e) => toast.error("Fork failed: " + (e as Error).message),
+    });
+  };
+
+  const onStylize = () => {
+    setStylizeImg(null);
+    setStylizeOpen(true);
+    const vaultKeys = JSON.parse(localStorage.getItem("aether.vaultKeys") || "{}") as Record<string, string>;
+    stylize.mutate(
+      { dsl: draftDsl, title: draftTitle, style: stylizeStyle, vaultKeys },
+      {
+        onSuccess: (r) => { setStylizeImg(r.dataUrl); toast.success("Nano Banana render ready"); },
+        onError: (e) => toast.error("Stylize failed: " + (e as Error).message),
+      },
+    );
+  };
+
+  const onExportMermaid = () => {
+    exportMermaid.mutate(draftDsl, {
+      onSuccess: (r) => { setMermaidText(r.mermaid); setMermaidOpen(true); },
+      onError: (e) => toast.error("Mermaid export failed: " + (e as Error).message),
+    });
+  };
+
+  // Keyboard shortcuts
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const meta = e.metaKey || e.ctrlKey;
+      if (!meta) return;
+      const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
+      const inEditableInput = tag === "input" || tag === "textarea" || (e.target as HTMLElement)?.isContentEditable;
+      // Allow Cmd+S to work even inside the textarea, since that's expected
+      if (e.key.toLowerCase() === "s") {
+        e.preventDefault(); if (dirty) onSave();
+      } else if (e.key.toLowerCase() === "n" && !inEditableInput) {
+        e.preventDefault(); onNew();
+      } else if (e.key.toLowerCase() === "b" && !inEditableInput) {
+        e.preventDefault(); setShowCatalog((v) => !v);
+      } else if (e.key.toLowerCase() === "j" && !inEditableInput) {
+        e.preventDefault(); setShowAi((v) => !v);
+      } else if (e.key.toLowerCase() === "f" && !inEditableInput) {
+        e.preventDefault(); setFullscreen((v) => !v);
+      } else if (e.key === "=" || e.key === "+") {
+        if (!inEditableInput) { e.preventDefault(); setZoom((z) => Math.min(z + 0.1, 3)); }
+      } else if (e.key === "-" || e.key === "_") {
+        if (!inEditableInput) { e.preventDefault(); setZoom((z) => Math.max(z - 0.1, 0.3)); }
+      } else if (e.key === "0") {
+        if (!inEditableInput) { e.preventDefault(); setZoom(1); }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dirty, draftDsl, draftTitle, selectedId]);
 
   const onGenerate = () => {
     if (!aiPrompt.trim()) return;
@@ -392,12 +478,25 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
             {create.isPending || update.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
             Save
           </button>
+          {/* Stylize with Nano Banana */}
+          <button onClick={onStylize}
+            title="Photoreal stylize via Gemini 2.5 Flash Image"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-mono bg-yellow-500/10 text-yellow-400 hover:bg-yellow-500/20 transition-colors">
+            <Banana className="size-3.5" /> Stylize
+          </button>
+          {/* Fork */}
+          {selectedId && (
+            <button onClick={onFork} title="Fork (Cmd+D)" disabled={duplicate.isPending}
+              className="p-1.5 rounded-md text-muted-foreground/70 hover:text-foreground hover:bg-muted/40 transition-colors disabled:opacity-50">
+              <Copy className="size-3.5" />
+            </button>
+          )}
           {/* Export dropdown */}
           <div className="relative group">
             <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-mono bg-muted/30 text-foreground/80 hover:bg-muted/50 transition-colors">
               <Download className="size-3.5" /> Export
             </button>
-            <div className="absolute right-0 top-full mt-1 w-40 rounded-md border border-border/40 shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-50" style={{ background: "#11151d" }}>
+            <div className="absolute right-0 top-full mt-1 w-44 rounded-md border border-border/40 shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-50" style={{ background: "#11151d" }}>
               <button onClick={exportSvg} className="w-full text-left px-3 py-2 text-xs font-mono text-foreground/85 hover:bg-muted/30 flex items-center gap-2">
                 <FileCode className="size-3" /> SVG
               </button>
@@ -406,6 +505,9 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
               </button>
               <button onClick={exportJson} className="w-full text-left px-3 py-2 text-xs font-mono text-foreground/85 hover:bg-muted/30 flex items-center gap-2">
                 <FileText className="size-3" /> JSON
+              </button>
+              <button onClick={onExportMermaid} className="w-full text-left px-3 py-2 text-xs font-mono text-foreground/85 hover:bg-muted/30 flex items-center gap-2">
+                <Code2 className="size-3" /> Mermaid syntax
               </button>
             </div>
           </div>
