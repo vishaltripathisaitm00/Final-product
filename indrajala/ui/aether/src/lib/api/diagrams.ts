@@ -138,6 +138,27 @@ export function useGenerateDiagram() {
   });
 }
 
+export function useDuplicateDiagram() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => jpost<{ diagram: Diagram }>(`/diagrams/${id}/duplicate`, {}),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["diagrams"] }); },
+  });
+}
+
+export function useStylizeDiagram() {
+  return useMutation({
+    mutationFn: (input: { dsl: string; title: string; style?: string; vaultKeys?: Record<string, string> }) =>
+      jpost<{ dataUrl: string; mime: string; prompt: string; style: string }>("/diagrams/stylize", input),
+  });
+}
+
+export function useExportMermaid() {
+  return useMutation({
+    mutationFn: (dsl: string) => jpost<{ mermaid: string }>("/diagrams/export/mermaid", { dsl }),
+  });
+}
+
 export function useInstantiateTemplate() {
   const qc = useQueryClient();
   return useMutation({

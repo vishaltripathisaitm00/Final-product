@@ -189,6 +189,96 @@ citra.patch("/diagrams/:id", async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// ── Nano Banana (Gemini 2.5 Flash Image) stylize ────────────────────────────
+// Generates a photorealistic / isometric / blueprint-style version of the
+// diagram using Google's Gemini Flash Image model. Output is a base64 data URL.
+citra.post("/diagrams/stylize", async (req, res, next) => {
+  try {
+    const body = req.body as { dsl?: string; title?: string; style?: string; vaultKeys?: Record<string, string> };
+    const dsl = body.dsl ?? "";
+    const title = body.title ?? "Architecture";
+    const style = body.style ?? "isometric";
+    if (!dsl) { res.status(400).json({ error: "no_dsl" }); return; }
+
+    // Extract component summary from DSL for the prompt
+    const lines = dsl.split("\n");
+    const nodes: string[] = [];
+    const groups: string[] = [];
+    for (const l of lines) {
+      const t = l.trim();
+      const nm = t.match(/^node\s+\S+\s+"([^"]+)"/i);
+      if (nm && nm[1]) nodes.push(nm[1]);
+      const gm = t.match(/^group\s+\S+\s+"([^"]+)"/i);
+      if (gm && gm[1]) groups.push(gm[1]);
+    }
+
+    const styleDescs: Record<string, string> = {
+      isometric: "3D isometric architecture diagram, blueprint cyber aesthetic, glowing neon data flow lines, dark navy background with electric blue and orange accents, technical illustration, ultra-detailed, vendor-accurate component icons, depth and lighting",
+      photorealistic: "photorealistic 3D render of a data-center architecture, server racks and network cables, dramatic studio lighting, marketing-quality, hyper-detailed",
+      blueprint: "technical blueprint architecture diagram, white lines on dark cyan grid background, hand-drafted schematic style with engineering annotations",
+      whitepaper: "clean professional architecture diagram for a technical whitepaper, flat 2D vector style, neutral grays with subtle color accents, labeled boxes, axis-aligned",
+      neon: "futuristic neon cyberpunk architecture diagram, vibrant magenta and cyan glows, holographic data streams, dark void background",
+    };
+    const stylePrompt = styleDescs[style] || styleDescs.isometric;
+
+    const prompt = `${stylePrompt}. TITLE displayed prominently at the top: "${title.toUpperCase()}". The diagram MUST clearly show these labelled groups: ${groups.slice(0, 8).join(", ") || "main components"}. And these labelled components: ${nodes.slice(0, 16).join(", ") || "services"}. Show data flow with directional arrows between components. Crisp readable labels.`;
+
+    const apiKey = body.vaultKeys?.gemini || body.vaultKeys?.google || process.env.GEMINI_API_KEY || "";
+    if (!apiKey) {
+      res.status(400).json({ error: "no_gemini_key", message: "Set a Gemini API key in vault (gemini or google) to use Nano Banana stylize." });
+      return;
+    }
+
+    const { generateNanoBanana } = await import("../nanoBanana.js");
+    const result = await generateNanoBanana({ prompt, apiKey, timeoutMs: 90_000 });
+    if (!result.ok || !result.dataUrl) {
+      res.status(502).json({ error: result.error || "gemini_error", message: result.textResponse?.slice(0, 400) });
+      return;
+    }
+    res.json({ dataUrl: result.dataUrl, mime: result.mime, prompt, style });
+  } catch (err) { next(err); }
+});
+
+// ── Export DSL to Mermaid syntax (legacy-tool compatibility) ────────────────
+citra.post("/diagrams/export/mermaid", (req, res, next) => {
+  try {
+    const { dsl } = (req.body as { dsl?: string });
+    if (!dsl) { res.status(400).json({ error: "no_dsl" }); return; }
+    res.json({ mermaid: dslToMermaid(dsl) });
+  } catch (err) { next(err); }
+});
+
+function dslToMermaid(dsl: string): string {
+  const doc = parseDsl(dsl);
+  const lines: string[] = [`flowchart ${doc.direction}`];
+  for (const g of doc.groups.values()) {
+    lines.push(`  subgraph ${g.id}["${g.label}"]`);
+    for (const nid of g.nodeIds) {
+      const n = doc.nodes.get(nid);
+      if (!n) continue;
+      const portSuffix = n.port ? `\\n${n.port}` : "";
+      lines.push(`    ${n.id}["${n.label}${portSuffix}"]`);
+      for (const s of n.subnodes) {
+        lines.push(`    ${s.id}(("${s.label}"))`);
+        lines.push(`    ${n.id} -.- ${s.id}`);
+      }
+    }
+    lines.push(`  end`);
+  }
+  // Orphan nodes
+  for (const n of doc.nodes.values()) {
+    if (!n.groupId) {
+      lines.push(`  ${n.id}["${n.label}"]`);
+    }
+  }
+  for (const e of doc.edges) {
+    const arrow = "-->";
+    if (e.label) lines.push(`  ${e.from} ${arrow}|${e.label}| ${e.to}`);
+    else lines.push(`  ${e.from} ${arrow} ${e.to}`);
+  }
+  return lines.join("\n");
+}
+
 // ── Duplicate / fork a diagram ──────────────────────────────────────────────
 citra.post("/diagrams/:id/duplicate", async (req, res, next) => {
   try {

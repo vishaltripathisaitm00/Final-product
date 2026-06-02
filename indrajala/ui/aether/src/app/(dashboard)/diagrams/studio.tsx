@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   Boxes, Plus, Save, Trash2, Wand2, Search, AlertCircle, CheckCircle2,
   Library, Sparkles, FileText, Download, X, Loader2, Share2, Globe, Image as ImageIcon, FileCode,
+  Copy, ZoomIn, ZoomOut, Maximize2, Minimize2, RotateCcw, Banana, ArrowUpDown, Code2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { ArchDiagram } from "@/components/aether/arch-renderer";
@@ -12,6 +13,7 @@ import { cn } from "@/lib/utils";
 import {
   useDiagrams, useDiagram, useCatalog, useCreateDiagram, useUpdateDiagram,
   useDeleteDiagram, useValidateDsl, useGenerateDiagram, useInstantiateTemplate,
+  useDuplicateDiagram, useStylizeDiagram, useExportMermaid,
   type Diagram, type DiagramCategory, type ValidationResult,
 } from "@/lib/api/diagrams";
 
@@ -69,6 +71,68 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
   const validate = useValidateDsl();
   const generate = useGenerateDiagram();
   const instantiate = useInstantiateTemplate();
+  const duplicate = useDuplicateDiagram();
+  const stylize = useStylizeDiagram();
+  const exportMermaid = useExportMermaid();
+
+  // Sort + filter state
+  const [sortBy, setSortBy] = React.useState<"recent" | "oldest" | "a-z" | "z-a">("recent");
+  const [filterCategory, setFilterCategory] = React.useState<DiagramCategory | "all">("all");
+  const [filterTag, setFilterTag] = React.useState<string | null>(null);
+
+  // Canvas zoom + fullscreen
+  const [zoom, setZoom] = React.useState(1);
+  const [fullscreen, setFullscreen] = React.useState(false);
+
+  // Stylize modal
+  const [stylizeOpen, setStylizeOpen] = React.useState(false);
+  const [stylizeImg, setStylizeImg] = React.useState<string | null>(null);
+  const [stylizeStyle, setStylizeStyle] = React.useState("isometric");
+
+  // Embed modal
+  const [embedOpen, setEmbedOpen] = React.useState(false);
+
+  // Mermaid export modal
+  const [mermaidOpen, setMermaidOpen] = React.useState(false);
+  const [mermaidText, setMermaidText] = React.useState("");
+
+  // Auto-save to localStorage (debounced) — recovers on reload if unsaved
+  const AUTOSAVE_KEY = "citra.autosave.draft";
+  React.useEffect(() => {
+    if (!dirty) return;
+    const t = setTimeout(() => {
+      try {
+        localStorage.setItem(AUTOSAVE_KEY, JSON.stringify({
+          selectedId, draftTitle, draftDescription, draftCategory, draftTags, draftDsl, draftStatus, at: Date.now(),
+        }));
+      } catch { /* quota — ignore */ }
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [dirty, selectedId, draftTitle, draftDescription, draftCategory, draftTags, draftDsl, draftStatus]);
+
+  // Restore autosave on first mount IF there's no initialId
+  React.useEffect(() => {
+    if (initialId) return;
+    try {
+      const raw = localStorage.getItem(AUTOSAVE_KEY);
+      if (!raw) return;
+      const s = JSON.parse(raw) as { selectedId?: string | null; draftTitle: string; draftDescription: string; draftCategory: DiagramCategory; draftTags: string; draftDsl: string; draftStatus: "draft" | "published"; at: number };
+      // Only restore if recent (< 24h) and there's something meaningful
+      if (Date.now() - s.at > 24 * 3600_000) return;
+      if (s.draftDsl && s.draftDsl !== EMPTY_DSL) {
+        setDraftTitle(s.draftTitle);
+        setDraftDescription(s.draftDescription);
+        setDraftCategory(s.draftCategory);
+        setDraftTags(s.draftTags);
+        setDraftDsl(s.draftDsl);
+        setDraftStatus(s.draftStatus);
+        if (s.selectedId) setSelectedId(s.selectedId);
+        setDirty(true);
+        toast.info("Recovered unsaved draft", { duration: 2500 });
+      }
+    } catch { /* ignore */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Load selected diagram into editor
   React.useEffect(() => {
