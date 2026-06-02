@@ -189,6 +189,25 @@ citra.patch("/diagrams/:id", async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// ── Duplicate / fork a diagram ──────────────────────────────────────────────
+citra.post("/diagrams/:id/duplicate", async (req, res, next) => {
+  try {
+    const src = await getDiagram(req.params.id!);
+    if (!src) { res.status(404).json({ error: "not_found" }); return; }
+    const copy = await createDiagram({
+      title: `${src.title} (copy)`,
+      description: src.description,
+      dsl: src.dsl,
+      category: src.category,
+      tags: src.tags,
+      status: "draft",
+      source: "user",
+      ...(src.catalogTemplateId !== undefined ? { catalogTemplateId: src.catalogTemplateId } : {}),
+    });
+    res.status(201).json({ diagram: copy });
+  } catch (err) { next(err); }
+});
+
 // ── Public share view (read-only, no auth) — for embedding / sharing URLs ──
 citra.get("/diagrams/public/:id", async (req, res, next) => {
   try {
