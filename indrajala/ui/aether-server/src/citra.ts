@@ -164,6 +164,19 @@ export const KNOWN_ICONS = [
   "azure-storage", "azure-blob", "azure-ad",
   // K8s
   "k8s-pod", "k8s-service", "k8s-ingress", "k8s-deployment",
+  // Vendor icons (databases, messaging, observability, runtime, CI/CD, secrets, languages)
+  "postgres", "mongodb", "mysql", "mariadb", "sqlite", "elasticsearch", "opensearch",
+  "kafka-stream", "rabbitmq", "nats", "nginx", "haproxy", "traefik", "envoy",
+  "istio", "linkerd", "prometheus", "grafana", "jaeger", "loki-stack", "tempo",
+  "datadog", "sentry", "vault-hashi", "consul", "terraform", "ansible",
+  "jenkins-ci", "argocd", "helm", "docker-whale", "podman", "k8s-wheel", "ocp-hat",
+  "quay", "harbor", "nexus", "artifactory", "gitlab-fox", "github-oct",
+  "react-atom", "nodejs", "python", "java", "golang", "rustlang", "spring",
+  "django", "flask-py", "rails", "nextjs", "angular", "vuejs",
+  "snowflake", "databricks", "spark", "airflow", "dbt", "kibana", "splunk",
+  "fluentd", "keycloak", "okta", "auth0",
+  // Disconnected env-specific
+  "mirror-reg", "bastion", "firewall", "dmz", "airgap", "ntp", "dhcp", "dns", "pxe", "sync-host",
 ] as const;
 
 const ICON_SET = new Set<string>(KNOWN_ICONS);
@@ -1089,6 +1102,309 @@ api_r -> v_orders : read
 api_r -> v_search : search
 bus -> webhook : route
 webhook -> external : push`,
+  },
+  {
+    templateId: "ocp-disconnected",
+    title: "OpenShift Disconnected (Air-Gapped) Install",
+    description: "Production OCP cluster in a network-isolated environment with mirror registry, sync host, and zero internet egress.",
+    category: "openshift",
+    tags: ["openshift", "disconnected", "airgap", "mirror-registry"],
+    paramsSchema: [{ name: "nodeCount", type: "number", default: 6, label: "Total nodes" }],
+    build: ({ nodeCount = 6 }) => {
+      const n = Math.max(3, Math.min(Number(nodeCount) || 6, 12));
+      const workers = Math.max(2, n - 3);
+      return `title: OpenShift Disconnected (Air-Gapped) Cluster
+direction: LR
+
+group internet "Internet (External)" slate {
+  node redhat "Red Hat Registry" cloud
+  node operators "Operator Hub" cloud
+}
+
+group dmz "DMZ / Sync Zone" amber {
+  node sync "Sync Host (oc-mirror)" sync-host
+  node mirror "Mirror Registry (Quay)" quay
+  node airgap "Air Gap Boundary" airgap
+}
+
+group infra "Disconnected Infrastructure" indigo {
+  node bastion "Bastion Host" bastion
+  node dns "Internal DNS" dns
+  node ntp "Internal NTP" ntp
+  node dhcp "DHCP / PXE" dhcp
+  node firewall "Network Firewall" firewall
+}
+
+group lb "Load Balancer" indigo {
+  node haproxy "HAProxy + Keepalived" haproxy
+  node vip "Virtual IP" gateway
+}
+
+group cp "Control Plane (3 masters)" violet {
+  node m1 "master-1" k8s-wheel {
+    sub m1_etcd "etcd" database
+    sub m1_api "kube-apiserver" gateway
+    sub m1_sched "scheduler" gear
+    sub m1_ctrm "controller-manager" service
+  }
+  node m2 "master-2" k8s-wheel {
+    sub m2_etcd "etcd" database
+    sub m2_api "kube-apiserver" gateway
+  }
+  node m3 "master-3" k8s-wheel {
+    sub m3_etcd "etcd" database
+    sub m3_api "kube-apiserver" gateway
+  }
+}
+
+group wn "Workers (${workers})" blue {
+${Array.from({ length: workers }, (_, i) =>
+  `  node w${i + 1} "worker-${i + 1}" k8s-wheel {
+    sub w${i + 1}_kubelet "kubelet" service
+    sub w${i + 1}_crio "CRI-O" k8s-pod
+    sub w${i + 1}_ovn "OVN-K" router
+  }`
+).join("\n")}
+}
+
+group plat "Platform Services" emerald {
+  node router "OCP Router" k8s-ingress
+  node oauth "OAuth Server" auth
+  node console "Web Console" browser
+  node icsp "ImageContentSourcePolicy" config
+}
+
+group obs "Observability" amber {
+  node prom "Prometheus" prometheus
+  node graf "Grafana" grafana
+  node loki "Loki + Vector" loki-stack
+  node alert "Alertmanager" aws-sns
+}
+
+redhat -> sync : oc mirror
+operators -> sync : oc mirror
+sync ..-> airgap : sneakernet
+sync -> mirror : push images
+mirror -> bastion : pull
+bastion -> haproxy : install
+vip -> haproxy : forward
+haproxy -> m1 : :6443
+haproxy -> m2 : :6443
+haproxy -> m3 : :6443
+m1 -> m2 : etcd raft
+m2 -> m3 : etcd raft
+icsp -> mirror : resolve
+${Array.from({ length: workers }, (_, i) => `m1 -> w${i + 1} : kubelet`).join("\n")}
+${Array.from({ length: Math.min(workers, 3) }, (_, i) => `router -> w${i + 1} : :443`).join("\n")}
+prom -> m1 : scrape
+prom -> alert : fire
+dns -> m1 : A records
+dns -> mirror : A record
+ntp -> m1 : time sync
+firewall -> mirror : allow :5000
+firewall -> airgap : deny *`;
+    },
+  },
+  {
+    templateId: "k8s-airgapped",
+    title: "Kubernetes Air-Gapped Cluster",
+    description: "Vendor-neutral K8s in an isolated network: local registry, helm repo, OS mirror, no internet.",
+    category: "kubernetes",
+    tags: ["kubernetes", "disconnected", "airgap"],
+    paramsSchema: [],
+    build: () => `title: Kubernetes Air-Gapped Cluster
+direction: LR
+
+group ext "External (DMZ only)" slate {
+  node upstream "Upstream Registry" cloud
+  node sync "Sync Workstation" sync-host
+}
+
+group air "Air Gap" amber {
+  node boundary "Network Boundary" airgap
+}
+
+group mirrors "Local Mirrors" blue {
+  node reg "Container Registry (Harbor)" harbor
+  node helm "Helm Chart Museum" helm
+  node os "OS Package Mirror (Yum/Apt)" mirror-reg
+  node npm "NPM Mirror (Verdaccio)" nexus
+}
+
+group infra "Infrastructure" indigo {
+  node bastion "Bastion" bastion
+  node dns "DNS" dns
+  node firewall "Firewall" firewall
+}
+
+group cp "Control Plane" violet {
+  node api "kube-apiserver" gateway
+  node etcd "etcd" database
+  node sched "scheduler" gear
+  node ctrm "controller-manager" service
+}
+
+group nodes "Workers" blue {
+  node n1 "node-1" k8s-wheel
+  node n2 "node-2" k8s-wheel
+  node n3 "node-3" k8s-wheel
+}
+
+group apps "Workloads" emerald {
+  node ingress "Ingress (Traefik)" traefik
+  node ops "ArgoCD (GitOps mirror)" argocd
+}
+
+group obs "Observability" amber {
+  node prom "Prometheus" prometheus
+  node graf "Grafana" grafana
+}
+
+upstream -> sync : pull
+sync ..-> boundary : transfer (USB/Sneakernet)
+sync -> reg : push images
+sync -> helm : push charts
+sync -> os : push RPMs
+sync -> npm : push packages
+bastion -> api : kubectl
+api -> etcd : state
+api -> n1 : schedule
+api -> n2 : schedule
+api -> n3 : schedule
+n1 -> reg : pull
+n2 -> reg : pull
+n3 -> reg : pull
+n1 -> os : updates
+ops -> reg : deploy
+ops -> helm : install
+ingress -> n1 : route
+ingress -> n2 : route
+prom -> api : scrape
+graf -> prom : query`,
+  },
+  {
+    templateId: "ci-cd-airgapped",
+    title: "Air-Gapped CI/CD Pipeline",
+    description: "GitOps pipeline entirely behind firewall: GitLab + Nexus + Vault + Harbor. No external dependencies.",
+    category: "custom",
+    tags: ["cicd", "disconnected", "airgap", "gitops"],
+    paramsSchema: [],
+    build: () => `title: Air-Gapped CI/CD Pipeline
+direction: LR
+
+group dev "Developers" cyan {
+  node user "Engineer" user
+  node ide "VS Code (proxy)" browser
+}
+
+group scm "Source Control" indigo {
+  node gitlab "GitLab CE (self-hosted)" gitlab-fox
+  node sonar "SonarQube" service
+}
+
+group build "Build Infrastructure" blue {
+  node runners "GitLab Runners" cicd
+  node nexus "Nexus (artifacts)" nexus
+  node harbor "Harbor (containers)" harbor
+}
+
+group sec "Secrets / Policy" violet {
+  node vault "Vault" vault-hashi
+  node opa "OPA Gatekeeper" service
+  node tfix "Terraform State (local)" terraform
+}
+
+group artifacts "Mirrors" emerald {
+  node maven "Maven Mirror" artifactory
+  node pypi "PyPI Mirror" python
+  node npm "NPM Mirror" nodejs
+  node osrpm "OS Mirror" mirror-reg
+}
+
+group deploy "Deployment Targets" amber {
+  node staging "Staging Cluster" k8s-wheel
+  node prod "Production Cluster" k8s-wheel
+}
+
+group obs "Observability" rose {
+  node logs "Loki" loki-stack
+  node metrics "Prometheus" prometheus
+  node alerts "Alertmanager" aws-sns
+}
+
+user -> ide : code
+ide -> gitlab : push
+gitlab -> runners : trigger
+runners -> sonar : scan
+runners -> maven : pull deps
+runners -> pypi : pull deps
+runners -> npm : pull deps
+runners -> nexus : push artifact
+runners -> harbor : push image
+runners -> vault : fetch creds
+runners -> opa : policy check
+runners -> staging : deploy
+staging -> prod : promote
+prod -> logs : ship
+prod -> metrics : scrape
+metrics -> alerts : fire`,
+  },
+  {
+    templateId: "mirror-registry",
+    title: "Disconnected Mirror Registry Infrastructure",
+    description: "Standalone mirror infra: DMZ sync host pulls from internet, transfers via approved channel to air-gapped target.",
+    category: "custom",
+    tags: ["disconnected", "airgap", "registry-mirror", "infrastructure"],
+    paramsSchema: [],
+    build: () => `title: Disconnected Mirror Registry Infrastructure
+direction: LR
+
+group ext "External Internet" slate {
+  node quay "Quay.io" cloud
+  node dockerhub "Docker Hub" cloud
+  node ghcr "GitHub Container Reg" github-oct
+  node rh "Red Hat Catalog" cloud
+}
+
+group dmz "DMZ (Sync Zone)" amber {
+  node fw_ext "External Firewall" firewall
+  node sync "Sync Host" sync-host
+  node staging "Staging Registry" mirror-reg
+  node scanner "Image Scanner (Trivy)" service
+}
+
+group transfer "Approved Transfer" amber {
+  node airgap "Air Gap" airgap
+  node csv "Content Signature Verifier" auth
+}
+
+group internal "Internal Network" indigo {
+  node fw_int "Internal Firewall" firewall
+  node mirror "Production Mirror (Quay)" quay
+  node ds_cert "Disconnected Cert Authority" key
+}
+
+group consumers "Internal Consumers" emerald {
+  node ocp "OCP Cluster" ocp-hat
+  node k8s "K8s Cluster" k8s-wheel
+  node ci "Internal CI" cicd
+}
+
+quay -> fw_ext : pull
+dockerhub -> fw_ext : pull
+ghcr -> fw_ext : pull
+rh -> fw_ext : pull
+fw_ext -> sync : allow :443
+sync -> staging : oc-mirror push
+staging -> scanner : scan
+scanner ..-> airgap : sign + transfer
+airgap -> csv : verify
+csv -> fw_int : authorized push
+fw_int -> mirror : ingest
+mirror -> ds_cert : issue cert
+ocp -> mirror : pull
+k8s -> mirror : pull
+ci -> mirror : pull`,
   },
   {
     templateId: "ai-ml-rag",
