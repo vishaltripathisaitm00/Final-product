@@ -30,6 +30,13 @@
 
 import * as React from "react";
 
+interface ArchSubnode {
+  id: string;
+  label: string;
+  icon: string;
+  color: string;
+}
+
 interface ArchNode {
   id: string;
   label: string;
@@ -37,6 +44,7 @@ interface ArchNode {
   port?: string;
   color: string;
   groupId?: string;
+  subnodes: ArchSubnode[];
 }
 
 interface ArchGroup {
