@@ -235,7 +235,9 @@ export function parseDsl(dsl: string): ParsedDoc {
       }
       const groupColor = currentGroupId ? doc.groups.get(currentGroupId)?.color : undefined;
       const color = explicitColor || groupColor || "blue";
-      const node: ParsedNode = { id, label, icon, color, subnodes: [] };
+      // Auto-resolve icon from label if user gave us the default "service"
+      const resolvedIcon = resolveIconFromLabel(label, icon);
+      const node: ParsedNode = { id, label, icon: resolvedIcon, color, subnodes: [] };
       if (m[4]) node.port = m[4];
       if (currentGroupId) node.groupId = currentGroupId;
       doc.nodes.set(id, node);
@@ -256,7 +258,10 @@ export function parseDsl(dsl: string): ParsedDoc {
         subColor = tokens[1]!.toLowerCase();
       }
       const parent = doc.nodes.get(currentNodeId);
-      if (parent) parent.subnodes.push({ id: m[1]!, label: m[2]!, icon: subIcon, color: subColor || "blue" });
+      if (parent) {
+        const resolvedSubIcon = resolveIconFromLabel(m[2]!, subIcon);
+        parent.subnodes.push({ id: m[1]!, label: m[2]!, icon: resolvedSubIcon, color: subColor || "blue" });
+      }
       continue;
     }
     if ((m = line.match(/^([\w-]+)\s*(-->|->|\.\.->|=>)\s*([\w-]+)(?:\s*:\s*(.+))?$/))) {
@@ -1535,7 +1540,108 @@ export function detectCatalogFromPrompt(prompt: string): { template: DiagramTemp
     const t = getCatalogTemplate("cqrs-event-sourcing");
     if (t) return { template: t, params: {} };
   }
+  // Disconnected / air-gapped
+  if (/\b(ocp|openshift)\b/.test(p) && /\b(disconnect(ed)?|air[-\s]?gap(ped)?|offline)\b/.test(p)) {
+    const m = p.match(/(\d+)\s*[-\s]*node/);
+    const n = m && m[1] ? Math.max(3, Math.min(parseInt(m[1], 10), 12)) : 6;
+    const t = getCatalogTemplate("ocp-disconnected");
+    if (t) return { template: t, params: { nodeCount: n } };
+  }
+  if (/\b(kubernetes|k8s)\b/.test(p) && /\b(disconnect(ed)?|air[-\s]?gap(ped)?|offline)\b/.test(p)) {
+    const t = getCatalogTemplate("k8s-airgapped");
+    if (t) return { template: t, params: {} };
+  }
+  if (/\b(ci[-/\s]?cd|gitops|pipeline)\b/.test(p) && /\b(disconnect(ed)?|air[-\s]?gap(ped)?|offline)\b/.test(p)) {
+    const t = getCatalogTemplate("ci-cd-airgapped");
+    if (t) return { template: t, params: {} };
+  }
+  if (/\b(mirror|registry|harbor|quay)\b/.test(p) && /\b(disconnect(ed)?|air[-\s]?gap(ped)?|offline|standalone)\b/.test(p)) {
+    const t = getCatalogTemplate("mirror-registry");
+    if (t) return { template: t, params: {} };
+  }
   return null;
+}
+
+/* ─── Auto-icon resolver: maps tech keywords in a node label → icon name ─── */
+const ICON_KEYWORDS: Array<[RegExp, string]> = [
+  [/postgres|postgis|pgvector/i, "postgres"],
+  [/mongodb?|mongo\b/i, "mongodb"],
+  [/mariadb/i, "mariadb"],
+  [/mysql/i, "mysql"],
+  [/sqlite/i, "sqlite"],
+  [/elasticsearch|elastic\b/i, "elasticsearch"],
+  [/opensearch/i, "opensearch"],
+  [/kafka/i, "kafka-stream"],
+  [/rabbitmq|rabbit/i, "rabbitmq"],
+  [/nats\b/i, "nats"],
+  [/nginx/i, "nginx"],
+  [/haproxy/i, "haproxy"],
+  [/traefik/i, "traefik"],
+  [/envoy/i, "envoy"],
+  [/istio/i, "istio"],
+  [/linkerd/i, "linkerd"],
+  [/prometheus/i, "prometheus"],
+  [/grafana/i, "grafana"],
+  [/jaeger/i, "jaeger"],
+  [/loki/i, "loki-stack"],
+  [/tempo/i, "tempo"],
+  [/datadog/i, "datadog"],
+  [/sentry/i, "sentry"],
+  [/vault\b/i, "vault-hashi"],
+  [/consul/i, "consul"],
+  [/terraform/i, "terraform"],
+  [/ansible/i, "ansible"],
+  [/jenkins/i, "jenkins-ci"],
+  [/argo\s*cd|argocd/i, "argocd"],
+  [/\bhelm\b/i, "helm"],
+  [/docker/i, "docker-whale"],
+  [/podman/i, "podman"],
+  [/openshift|ocp\b/i, "ocp-hat"],
+  [/kubernetes|k8s\b/i, "k8s-wheel"],
+  [/quay/i, "quay"],
+  [/harbor/i, "harbor"],
+  [/nexus/i, "nexus"],
+  [/artifactory/i, "artifactory"],
+  [/gitlab/i, "gitlab-fox"],
+  [/github/i, "github-oct"],
+  [/react\b/i, "react-atom"],
+  [/node\.?js/i, "nodejs"],
+  [/python|django|flask/i, "python"],
+  [/django/i, "django"],
+  [/flask/i, "flask-py"],
+  [/rails|ruby/i, "rails"],
+  [/next\.?js/i, "nextjs"],
+  [/angular/i, "angular"],
+  [/vue\.?js/i, "vuejs"],
+  [/java\b|spring/i, "spring"],
+  [/golang|go\s+service/i, "golang"],
+  [/rust\b/i, "rustlang"],
+  [/snowflake/i, "snowflake"],
+  [/databricks/i, "databricks"],
+  [/spark/i, "spark"],
+  [/airflow/i, "airflow"],
+  [/\bdbt\b/i, "dbt"],
+  [/kibana/i, "kibana"],
+  [/splunk/i, "splunk"],
+  [/fluent(d|bit)/i, "fluentd"],
+  [/keycloak/i, "keycloak"],
+  [/okta/i, "okta"],
+  [/auth0/i, "auth0"],
+  [/redis/i, "redis"],
+  [/cassandra/i, "database"],
+  [/dynamodb/i, "aws-dynamodb"],
+  [/lambda/i, "aws-lambda"],
+  [/rds\b/i, "aws-rds"],
+  [/s3\b/i, "aws-s3"],
+];
+
+export function resolveIconFromLabel(label: string, currentIcon: string): string {
+  // Don't override an explicit icon
+  if (currentIcon && currentIcon !== "service" && currentIcon !== "node") return currentIcon;
+  for (const [pat, icon] of ICON_KEYWORDS) {
+    if (pat.test(label)) return icon;
+  }
+  return currentIcon || "service";
 }
 
 logger.info?.(`Citra storage directory: ${STORAGE_DIR}`);

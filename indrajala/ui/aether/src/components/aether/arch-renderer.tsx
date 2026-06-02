@@ -89,6 +89,82 @@ const COLOR_NAMES = new Set([
   "teal", "amber", "orange", "rose", "fuchsia", "zinc",
 ]);
 
+/* Auto-icon resolver: maps tech keywords in a label → specific vendor icon. */
+const ICON_KEYWORDS: Array<[RegExp, string]> = [
+  [/postgres|postgis|pgvector/i, "postgres"],
+  [/mongodb?|mongo\b/i, "mongodb"],
+  [/mariadb/i, "mariadb"],
+  [/mysql/i, "mysql"],
+  [/sqlite/i, "sqlite"],
+  [/elasticsearch|elastic\b/i, "elasticsearch"],
+  [/opensearch/i, "opensearch"],
+  [/kafka/i, "kafka-stream"],
+  [/rabbitmq|rabbit/i, "rabbitmq"],
+  [/nats\b/i, "nats"],
+  [/nginx/i, "nginx"],
+  [/haproxy/i, "haproxy"],
+  [/traefik/i, "traefik"],
+  [/envoy/i, "envoy"],
+  [/istio/i, "istio"],
+  [/linkerd/i, "linkerd"],
+  [/prometheus/i, "prometheus"],
+  [/grafana/i, "grafana"],
+  [/jaeger/i, "jaeger"],
+  [/loki/i, "loki-stack"],
+  [/tempo/i, "tempo"],
+  [/datadog/i, "datadog"],
+  [/sentry/i, "sentry"],
+  [/vault\b/i, "vault-hashi"],
+  [/consul/i, "consul"],
+  [/terraform/i, "terraform"],
+  [/ansible/i, "ansible"],
+  [/jenkins/i, "jenkins-ci"],
+  [/argo\s*cd|argocd/i, "argocd"],
+  [/\bhelm\b/i, "helm"],
+  [/docker/i, "docker-whale"],
+  [/podman/i, "podman"],
+  [/openshift|ocp\b/i, "ocp-hat"],
+  [/kubernetes|k8s\b/i, "k8s-wheel"],
+  [/quay/i, "quay"],
+  [/harbor/i, "harbor"],
+  [/nexus/i, "nexus"],
+  [/artifactory/i, "artifactory"],
+  [/gitlab/i, "gitlab-fox"],
+  [/github/i, "github-oct"],
+  [/react\b/i, "react-atom"],
+  [/node\.?js/i, "nodejs"],
+  [/django/i, "django"],
+  [/flask/i, "flask-py"],
+  [/rails|ruby/i, "rails"],
+  [/next\.?js/i, "nextjs"],
+  [/angular/i, "angular"],
+  [/vue\.?js/i, "vuejs"],
+  [/python/i, "python"],
+  [/java\b|spring/i, "spring"],
+  [/golang|go\s+service/i, "golang"],
+  [/rust\b/i, "rustlang"],
+  [/snowflake/i, "snowflake"],
+  [/databricks/i, "databricks"],
+  [/spark/i, "spark"],
+  [/airflow/i, "airflow"],
+  [/\bdbt\b/i, "dbt"],
+  [/kibana/i, "kibana"],
+  [/splunk/i, "splunk"],
+  [/fluent(d|bit)/i, "fluentd"],
+  [/keycloak/i, "keycloak"],
+  [/okta/i, "okta"],
+  [/auth0/i, "auth0"],
+  [/redis/i, "redis"],
+];
+
+function resolveIcon(label: string, currentIcon: string): string {
+  if (currentIcon && currentIcon !== "service" && currentIcon !== "node") return currentIcon;
+  for (const [pat, icon] of ICON_KEYWORDS) {
+    if (pat.test(label)) return icon;
+  }
+  return currentIcon || "service";
+}
+
 function parseArch(dsl: string): ArchDoc {
   const doc: ArchDoc = {
     title: "Architecture",
@@ -152,8 +228,9 @@ function parseArch(dsl: string): ArchDoc {
         explicitColor = tokens[1]!.toLowerCase();
       }
       const groupColor = currentGroupId ? doc.groups.get(currentGroupId)?.color : undefined;
-      const color = explicitColor || groupColor || iconDefaultColor(icon);
-      const node: ArchNode = { id, label, icon, color, subnodes: [], groupId: currentGroupId };
+      const resolvedIcon = resolveIcon(label, icon);
+      const color = explicitColor || groupColor || iconDefaultColor(resolvedIcon);
+      const node: ArchNode = { id, label, icon: resolvedIcon, color, subnodes: [], groupId: currentGroupId };
       if (port) node.port = port;
       doc.nodes.set(id, node);
       if (currentGroupId) doc.groups.get(currentGroupId)!.nodeIds.push(id);
