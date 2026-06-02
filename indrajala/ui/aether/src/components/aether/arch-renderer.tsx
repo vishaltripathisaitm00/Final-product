@@ -84,6 +84,11 @@ const COLOR_PALETTE: Record<string, { from: string; to: string; border: string }
   zinc:    { from: "#71717a", to: "#27272a", border: "#a1a1aa" },
 };
 
+const COLOR_NAMES = new Set([
+  "slate", "cyan", "indigo", "blue", "violet", "emerald",
+  "teal", "amber", "orange", "rose", "fuchsia", "zinc",
+]);
+
 function parseArch(dsl: string): ArchDoc {
   const doc: ArchDoc = {
     title: "Architecture",
@@ -93,12 +98,15 @@ function parseArch(dsl: string): ArchDoc {
     edges: [],
   };
   let currentGroupId: string | undefined;
+  let currentNodeId: string | undefined;
   const lines = dsl.split("\n");
   for (const rawLine of lines) {
     const line = rawLine.trim();
     if (!line || line.startsWith("#")) continue;
     if (line === "}" || line === "end") {
-      currentGroupId = undefined;
+      // Closing brace: close the innermost open scope (node before group)
+      if (currentNodeId) currentNodeId = undefined;
+      else if (currentGroupId) currentGroupId = undefined;
       continue;
     }
     const titleMatch = line.match(/^title\s*:\s*(.+)$/i);
@@ -111,37 +119,78 @@ function parseArch(dsl: string): ArchDoc {
       doc.direction = dirMatch[1]!.toUpperCase() === "LR" ? "LR" : "TD";
       continue;
     }
-    const groupMatch = line.match(/^group\s+(\w+)\s+"([^"]+)"(?:\s+(\w+))?\s*\{?\s*$/i);
+    // group <id> "<label>" [<color>] {
+    const groupMatch = line.match(/^group\s+([\w-]+)\s+"([^"]+)"(?:\s+(\w+))?\s*\{?\s*$/i);
     if (groupMatch) {
       const id = groupMatch[1]!;
       const label = groupMatch[2]!;
       const color = (groupMatch[3] || "indigo").toLowerCase();
       doc.groups.set(id, { id, label, color, nodeIds: [] });
       currentGroupId = id;
+      currentNodeId = undefined;
       continue;
     }
-    const nodeMatch = line.match(/^node\s+(\w+)\s+"([^"]+)"(?:\s+(\w+))?(?:\s+(\w+))?(?:\s+(:\d+))?\s*$/i);
+    // node <id> "<label>" [<icon>] [<color>] [<:port>] [{]
+    // icon and id may contain dashes (k8s-pod, aws-ec2, my-service)
+    const nodeMatch = line.match(/^node\s+([\w-]+)\s+"([^"]+)"((?:\s+[\w-]+)*)\s*(:\d+)?\s*(\{)?\s*$/i);
     if (nodeMatch) {
       const id = nodeMatch[1]!;
       const label = nodeMatch[2]!;
-      const icon = (nodeMatch[3] || "service").toLowerCase();
-      const explicitColor = nodeMatch[4]?.toLowerCase();
+      const tokensRaw = (nodeMatch[3] || "").trim();
       const port = nodeMatch[5];
+      const opensBlock = !!nodeMatch[6];
+      const tokens = tokensRaw ? tokensRaw.split(/\s+/) : [];
+      // Disambiguate: if first token is a color name, treat as color (icon defaults)
+      let icon = "service";
+      let explicitColor: string | undefined;
+      if (tokens.length === 1) {
+        const t = tokens[0]!.toLowerCase();
+        if (COLOR_NAMES.has(t)) explicitColor = t;
+        else icon = t;
+      } else if (tokens.length >= 2) {
+        icon = tokens[0]!.toLowerCase();
+        explicitColor = tokens[1]!.toLowerCase();
+      }
       const groupColor = currentGroupId ? doc.groups.get(currentGroupId)?.color : undefined;
       const color = explicitColor || groupColor || iconDefaultColor(icon);
-      const node: ArchNode = { id, label, icon, color, groupId: currentGroupId };
+      const node: ArchNode = { id, label, icon, color, subnodes: [], groupId: currentGroupId };
       if (port) node.port = port;
       doc.nodes.set(id, node);
       if (currentGroupId) doc.groups.get(currentGroupId)!.nodeIds.push(id);
+      currentNodeId = opensBlock ? id : undefined;
       continue;
     }
-    const edgeMatch = line.match(/^(\w+)\s*(-->|->|\.\.->|=>)\s*(\w+)(?:\s*:\s*(.+))?$/);
+    // sub <id> "<label>" [<icon>] [<color>] — only valid inside a node block
+    const subMatch = line.match(/^sub\s+([\w-]+)\s+"([^"]+)"((?:\s+[\w-]+)*)\s*$/i);
+    if (subMatch && currentNodeId) {
+      const subId = subMatch[1]!;
+      const subLabel = subMatch[2]!;
+      const subTokens = (subMatch[3] || "").trim().split(/\s+/).filter(Boolean);
+      let subIcon = "service";
+      let subExplicitColor: string | undefined;
+      if (subTokens.length === 1) {
+        const t = subTokens[0]!.toLowerCase();
+        if (COLOR_NAMES.has(t)) subExplicitColor = t;
+        else subIcon = t;
+      } else if (subTokens.length >= 2) {
+        subIcon = subTokens[0]!.toLowerCase();
+        subExplicitColor = subTokens[1]!.toLowerCase();
+      }
+      const parent = doc.nodes.get(currentNodeId);
+      if (parent) {
+        const subColor = subExplicitColor || iconDefaultColor(subIcon);
+        parent.subnodes.push({ id: subId, label: subLabel, icon: subIcon, color: subColor });
+      }
+      continue;
+    }
+    // edge: <src> (-->|->|=>|..->) <dst> [: label]
+    const edgeMatch = line.match(/^([\w-]+)\s*(-->|->|\.\.->|=>)\s*([\w-]+)(?:\s*:\s*(.+))?$/);
     if (edgeMatch) {
       const from = edgeMatch[1]!;
       const arrow = edgeMatch[2]!;
       const to = edgeMatch[3]!;
       const label = edgeMatch[4]?.trim();
-      const style: "solid" | "dashed" = arrow.includes(".") || arrow.includes("=") ? "dashed" : "dashed";
+      const style: "solid" | "dashed" = arrow.includes(".") || arrow.includes("=") ? "dashed" : "solid";
       const edge: ArchEdge = { from, to, style };
       if (label) edge.label = label;
       doc.edges.push(edge);
@@ -311,19 +360,29 @@ function layoutAndRender(doc: ArchDoc): string {
     }
   }
 
-  const NODE_W = 220;
-  const NODE_H = 90;
+  const NODE_W = 240;
+  const NODE_H_BASE = 90;
+  const SUB_H = 30;
+  const SUB_PAD_TOP = 12;
+  const SUB_PAD_BOTTOM = 12;
   const NODE_GAP_Y = 28;
-  const COL_GAP_X = 80;
+  const COL_GAP_X = 100;
   const GROUP_PAD = 24;
   const TITLE_AREA = 90;
   const LEGEND_AREA = 60;
 
+  // Per-node height (dynamic with subnodes)
+  const nodeHeight = (n: ArchNode): number =>
+    n.subnodes.length === 0
+      ? NODE_H_BASE
+      : NODE_H_BASE - 30 + SUB_PAD_TOP + n.subnodes.length * SUB_H + SUB_PAD_BOTTOM;
+
   // Compute column dimensions
   const colDims = columns.map((c) => {
     const w = NODE_W + (c.groupId ? GROUP_PAD * 2 : 0);
+    const sumNodeH = c.nodes.reduce((acc, n) => acc + nodeHeight(n), 0);
     const h =
-      c.nodes.length * NODE_H +
+      sumNodeH +
       (c.nodes.length - 1) * NODE_GAP_Y +
       (c.groupId ? GROUP_PAD * 2 + 28 : 0);
     return { w, h };
@@ -355,8 +414,9 @@ function layoutAndRender(doc: ArchDoc): string {
     let nodeY = colTop + (col.groupId ? GROUP_PAD + 28 : 0);
     const nodeX = cursorX + (col.groupId ? GROUP_PAD : 0);
     for (const n of col.nodes) {
-      nodePositions.set(n.id, { x: nodeX, y: nodeY, w: NODE_W, h: NODE_H, color: n.color });
-      nodeY += NODE_H + NODE_GAP_Y;
+      const h = nodeHeight(n);
+      nodePositions.set(n.id, { x: nodeX, y: nodeY, w: NODE_W, h, color: n.color });
+      nodeY += h + NODE_GAP_Y;
     }
     cursorX += dim.w + COL_GAP_X;
   }
@@ -414,19 +474,48 @@ function layoutAndRender(doc: ArchDoc): string {
     )
     .join("");
 
-  // Nodes
+  // Nodes — with optional subnodes rendered as chips inside
   let nodesSvg = "";
   for (const n of doc.nodes.values()) {
     const p = nodePositions.get(n.id);
     if (!p) continue;
     const palette = COLOR_PALETTE[n.color] || COLOR_PALETTE.blue!;
-    const iconPaths = renderIcon(n.icon);
-    nodesSvg += `<g transform="translate(${p.x},${p.y})">
-      <rect width="${p.w}" height="${p.h}" rx="14" fill="url(#grad-${n.color})" filter="url(#shadow)" stroke="${palette.border}" stroke-width="1.2"/>
-      <g transform="translate(36, 34)">${iconPaths}</g>
-      <text x="110" y="40" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="13" font-weight="700">${escapeXml(n.label)}</text>
-      ${n.port ? `<text x="110" y="58" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="10" opacity="0.85">${escapeXml(n.port)}</text>` : ""}
-    </g>`;
+    const hasSubs = n.subnodes.length > 0;
+
+    if (!hasSubs) {
+      // Standard leaf node: icon + centered label + optional port
+      const iconPaths = renderIcon(n.icon);
+      nodesSvg += `<g transform="translate(${p.x},${p.y})">
+        <rect width="${p.w}" height="${p.h}" rx="14" fill="url(#grad-${n.color})" filter="url(#shadow)" stroke="${palette.border}" stroke-width="1.2"/>
+        <g transform="translate(36, 34)">${iconPaths}</g>
+        <text x="${p.w / 2 + 12}" y="40" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="13" font-weight="700">${escapeXml(n.label)}</text>
+        ${n.port ? `<text x="${p.w / 2 + 12}" y="58" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="10" opacity="0.85">${escapeXml(n.port)}</text>` : ""}
+      </g>`;
+    } else {
+      // Container node: header band with icon + label, divider, then subnode chips
+      const iconPaths = renderIcon(n.icon);
+      let subsSvg = "";
+      n.subnodes.forEach((s, si) => {
+        const subPal = COLOR_PALETTE[s.color] || COLOR_PALETTE.blue!;
+        const subY = 56 + si * SUB_H + 4;
+        const subIconPaths = renderIcon(s.icon);
+        subsSvg += `<g transform="translate(0, ${subY})">
+          <rect x="10" y="0" width="${p.w - 20}" height="${SUB_H - 4}" rx="6" fill="rgba(15,23,42,0.55)" stroke="${subPal.from}" stroke-opacity="0.6" stroke-width="1"/>
+          <rect x="10" y="0" width="3" height="${SUB_H - 4}" rx="1.5" fill="${subPal.from}"/>
+          <g transform="translate(28, ${(SUB_H - 4) / 2}) scale(0.55)">${subIconPaths}</g>
+          <text x="46" y="${(SUB_H - 4) / 2 + 4}" fill="#e2e8f0" font-family="ui-monospace" font-size="11" font-weight="500">${escapeXml(s.label)}</text>
+        </g>`;
+      });
+      nodesSvg += `<g transform="translate(${p.x},${p.y})">
+        <rect width="${p.w}" height="${p.h}" rx="14" fill="url(#grad-${n.color})" filter="url(#shadow)" stroke="${palette.border}" stroke-width="1.4"/>
+        <rect x="0" y="0" width="${p.w}" height="48" rx="14" fill="rgba(0,0,0,0.18)"/>
+        <g transform="translate(28, 24)">${iconPaths}</g>
+        <text x="${(p.w + 32) / 2}" y="28" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="13" font-weight="700">${escapeXml(n.label)}</text>
+        ${n.port ? `<text x="${p.w - 14}" y="28" text-anchor="end" fill="#fff" font-family="ui-monospace" font-size="9" opacity="0.85">${escapeXml(n.port)}</text>` : ""}
+        <line x1="10" y1="48" x2="${p.w - 10}" y2="48" stroke="rgba(255,255,255,0.25)" stroke-width="1"/>
+        ${subsSvg}
+      </g>`;
+    }
   }
 
   // Legend
