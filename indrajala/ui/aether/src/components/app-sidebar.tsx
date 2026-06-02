@@ -28,6 +28,7 @@ import {
   GitMerge,
   ShieldAlert,
   Rocket,
+  Boxes,
 } from "lucide-react";
 
 import { Logo } from "@/components/logo";
@@ -81,6 +82,7 @@ const navData = {
       items: [
         { title: "Cards", url: "/cards", icon: Layers },
         { title: "Kanban", url: "/kanban", icon: KanbanSquare },
+        { title: "Diagrams", url: "/diagrams", icon: Boxes },
         { title: "Approvals", url: "/approvals", icon: ShieldCheck },
         { title: "Sandbox", url: "/sandbox", icon: Beaker },
         { title: "Terminal", url: "/terminal", icon: TerminalIcon },
