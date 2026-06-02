@@ -535,16 +535,52 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
       <div className="flex flex-1 min-h-0">
         {/* Left rail: saved diagrams */}
         <aside className="w-[260px] border-r border-border/40 flex flex-col">
-          <div className="px-3 py-2 border-b border-border/40">
+          <div className="px-3 py-2 border-b border-border/40 space-y-1.5">
             <div className="relative">
               <Search className="absolute left-2 top-1/2 -translate-y-1/2 size-3 text-muted-foreground/50" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search diagrams…"
+                placeholder="Search…"
                 className="w-full pl-7 pr-2 py-1.5 text-xs font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-sky-500/50"
               />
             </div>
+            <div className="flex items-center gap-1">
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+                className="flex-1 px-1.5 py-1 text-[10px] font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-sky-500/50"
+              >
+                <option value="recent">↓ Recent</option>
+                <option value="oldest">↑ Oldest</option>
+                <option value="a-z">A→Z</option>
+                <option value="z-a">Z→A</option>
+              </select>
+              <select
+                value={filterCategory}
+                onChange={(e) => setFilterCategory(e.target.value as typeof filterCategory)}
+                className="flex-1 px-1.5 py-1 text-[10px] font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-sky-500/50"
+              >
+                <option value="all">All</option>
+                {usedCategories.map((c) => <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>)}
+              </select>
+            </div>
+            {allTags.length > 0 && (
+              <div className="flex flex-wrap gap-1 pt-0.5">
+                {allTags.slice(0, 10).map((t) => (
+                  <button
+                    key={t}
+                    onClick={() => setFilterTag((cur) => cur === t ? null : t)}
+                    className={cn(
+                      "px-1.5 py-0.5 rounded text-[9px] font-mono transition-colors",
+                      filterTag === t ? "bg-sky-500/30 text-sky-200" : "bg-muted/20 text-muted-foreground/70 hover:bg-muted/40"
+                    )}
+                  >
+                    #{t}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <div className="flex-1 overflow-y-auto py-1">
             {diagrams.isLoading && <div className="text-[11px] text-muted-foreground/50 px-3 py-2 font-mono">Loading…</div>}
@@ -577,8 +613,21 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
         </aside>
 
         {/* Center: live render */}
-        <div className="flex-1 overflow-auto p-4 min-w-0" ref={canvasRef}>
-          <DiagramCanvas dsl={draftDsl} />
+        <div className={cn("flex-1 overflow-auto p-4 min-w-0 relative", fullscreen && "fixed inset-0 z-[80] p-8")} style={fullscreen ? { background: "#0a0d14" } : {}} ref={canvasRef}>
+          {/* Zoom + fullscreen overlay */}
+          <div className="absolute top-3 right-3 z-10 flex items-center gap-0.5 rounded-md border border-border/40 px-1 py-0.5" style={{ background: "rgba(15,23,42,0.85)", backdropFilter: "blur(8px)" }}>
+            <button onClick={() => setZoom((z) => Math.max(z - 0.1, 0.3))} title="Zoom out (Cmd -)" className="p-1 rounded text-muted-foreground/70 hover:text-foreground hover:bg-muted/40"><ZoomOut className="size-3.5" /></button>
+            <button onClick={() => setZoom(1)} title="Reset zoom (Cmd 0)" className="px-1.5 text-[10px] font-mono text-muted-foreground/70 hover:text-foreground min-w-[40px]">{Math.round(zoom * 100)}%</button>
+            <button onClick={() => setZoom((z) => Math.min(z + 0.1, 3))} title="Zoom in (Cmd +)" className="p-1 rounded text-muted-foreground/70 hover:text-foreground hover:bg-muted/40"><ZoomIn className="size-3.5" /></button>
+            <span className="h-3 w-px bg-border/40 mx-1" />
+            <button onClick={() => { setZoom(1); }} title="Fit" className="p-1 rounded text-muted-foreground/70 hover:text-foreground hover:bg-muted/40"><RotateCcw className="size-3.5" /></button>
+            <button onClick={() => setFullscreen((v) => !v)} title="Fullscreen (Cmd F)" className="p-1 rounded text-muted-foreground/70 hover:text-foreground hover:bg-muted/40">
+              {fullscreen ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+            </button>
+          </div>
+          <div style={{ transform: `scale(${zoom})`, transformOrigin: "top left", transition: "transform 0.1s ease-out" }}>
+            <DiagramCanvas dsl={draftDsl} />
+          </div>
 
           {/* Validation summary */}
           {validation && (
