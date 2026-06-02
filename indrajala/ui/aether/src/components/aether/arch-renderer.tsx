@@ -291,7 +291,7 @@ function iconDefaultColor(icon: string): string {
     gateway: "indigo", api: "indigo", router: "indigo",
     auth: "rose", lock: "rose",
     server: "blue", service: "blue", app: "blue", worker: "blue",
-    database: "emerald", db: "emerald", sql: "emerald", postgres: "emerald", mysql: "emerald",
+    database: "emerald", db: "emerald", sql: "emerald",
     cache: "amber", redis: "amber",
     queue: "violet", kafka: "violet", mq: "violet",
     brain: "violet", llm: "violet", ai: "violet",
