@@ -96,6 +96,11 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
   const [mermaidOpen, setMermaidOpen] = React.useState(false);
   const [mermaidText, setMermaidText] = React.useState("");
 
+  // Doc attach for AI panel
+  const [attachedDocText, setAttachedDocText] = React.useState<string>("");
+  const [attachedDocName, setAttachedDocName] = React.useState<string>("");
+  const [alsoGenerateLld, setAlsoGenerateLld] = React.useState<boolean>(false);
+
   // Auto-save to localStorage (debounced) — recovers on reload if unsaved
   const AUTOSAVE_KEY = "citra.autosave.draft";
   React.useEffect(() => {
@@ -348,7 +353,12 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
   const onStylize = () => {
     setStylizeImg(null);
     setStylizeOpen(true);
-    const vaultKeys = JSON.parse(localStorage.getItem("aether.vaultKeys") || "{}") as Record<string, string>;
+    const { vaultKeys } = readVaultState();
+    if (!vaultKeys.gemini && !vaultKeys.google) {
+      toast.error("Set Gemini API key in Settings → Providers to use Nano Banana");
+      setStylizeOpen(false);
+      return;
+    }
     stylize.mutate(
       { dsl: draftDsl, title: draftTitle, style: stylizeStyle, vaultKeys },
       {
@@ -396,19 +406,44 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dirty, draftDsl, draftTitle, selectedId]);
 
+  // Read vault keys from the canonical storage keys used by the rest of the app
+  const readVaultState = () => ({
+    vaultKeys: JSON.parse(localStorage.getItem("aether.providers.keys") || "{}") as Record<string, string>,
+    vaultUrls: JSON.parse(localStorage.getItem("aether.providers.urls") || "{}") as Record<string, string>,
+    vaultEnabled: JSON.parse(localStorage.getItem("aether.providers.enabled") || "{}") as Record<string, boolean>,
+    vaultChain: JSON.parse(localStorage.getItem("aether.providers.chain") || "[]") as string[],
+  });
+
   const onGenerate = () => {
     if (!aiPrompt.trim()) return;
-    const vaultKeys = JSON.parse(localStorage.getItem("aether.vaultKeys") || "{}") as Record<string, string>;
-    const vaultUrls = JSON.parse(localStorage.getItem("aether.vaultUrls") || "{}") as Record<string, string>;
+    const { vaultKeys, vaultUrls, vaultEnabled, vaultChain } = readVaultState();
+    // Auto-pick the first enabled provider that has a key. Order: explicit chain → enabled → any with a key.
+    const enabledOrder = vaultChain.filter((p) => vaultEnabled[p] && vaultKeys[p]);
+    const fallbackOrder = Object.keys(vaultKeys).filter((p) => vaultKeys[p] && vaultEnabled[p] !== false);
+    const preferredProvider = enabledOrder[0] || fallbackOrder[0];
+
+    if (!preferredProvider) {
+      // No keys yet — let the server still try (will hit catalog fast-path for canonical prompts)
+      toast.message("No provider key found — using catalog match only", { duration: 2500 });
+    }
+
     generate.mutate(
-      { prompt: aiPrompt, vaultKeys, vaultUrls },
+      { prompt: aiPrompt, vaultKeys, vaultUrls, ...(preferredProvider ? { preferredProvider } : {}), attachedText: attachedDocText, generateLld: alsoGenerateLld },
       {
         onSuccess: (r) => {
           setDraftDsl(r.dsl);
           setDraftTitle(r.title);
           setDirty(true);
           setShowAi(false);
-          toast.success(`Generated from ${r.source === "catalog" ? "catalog" : "AI"}`);
+          if (preferredProvider) toast.success(`Generated via ${preferredProvider.toUpperCase()}`);
+          else toast.success(`Generated from ${r.source}`);
+          if (r.lldDsl) {
+            // Save the LLD as a sibling diagram if returned
+            create.mutate(
+              { title: `${r.title} · LLD`, description: "Low-level breakdown auto-generated alongside HLD.", dsl: r.lldDsl, category: draftCategory, tags: [...draftTags.split(",").map(s=>s.trim()).filter(Boolean), "lld"], status: "draft", source: "ai" },
+              { onSuccess: (cr) => toast.success(`LLD also saved: ${cr.diagram.title}`) },
+            );
+          }
         },
         onError: (e) => toast.error("Generation failed: " + (e as Error).message),
       },
@@ -675,6 +710,23 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
                 <span className="text-[10px] font-mono uppercase tracking-wider text-violet-400 font-semibold">AI Generation</span>
                 <button onClick={() => setShowAi(false)} className="text-muted-foreground/50 hover:text-foreground"><X className="size-3.5" /></button>
               </div>
+              {/* Provider auto-detection indicator */}
+              {(() => {
+                const { vaultKeys, vaultChain, vaultEnabled } = readVaultState();
+                const available = (vaultChain.length ? vaultChain : Object.keys(vaultKeys))
+                  .filter((p) => vaultKeys[p] && vaultEnabled[p] !== false);
+                return (
+                  <div className="flex items-center gap-1 text-[10px] font-mono">
+                    <span className="text-muted-foreground/60">Routing:</span>
+                    {available.length > 0 ? (
+                      <span className="text-emerald-400">→ {available[0]?.toUpperCase()}</span>
+                    ) : (
+                      <span className="text-amber-400">catalog only (no keys configured)</span>
+                    )}
+                    {available.length > 1 && <span className="text-muted-foreground/50">· fallback: {available.slice(1, 3).join(", ")}</span>}
+                  </div>
+                );
+              })()}
               <textarea
                 value={aiPrompt}
                 onChange={(e) => setAiPrompt(e.target.value)}
@@ -682,13 +734,46 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
                 rows={4}
                 className="w-full px-2 py-1.5 text-xs font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-violet-500/50 resize-none"
               />
+
+              {/* Attach docs to AI context */}
+              <div className="flex items-center gap-1.5">
+                <label className="flex-1 flex items-center gap-1.5 px-2 py-1 rounded border border-dashed border-violet-500/30 cursor-pointer hover:bg-violet-500/10 transition-colors text-[10px] font-mono text-violet-400">
+                  <FileText className="size-3" />
+                  {attachedDocName ? `📎 ${attachedDocName} (${(attachedDocText.length/1024).toFixed(1)}KB)` : "Attach doc (md/txt/pdf-text)"}
+                  <input
+                    type="file"
+                    accept=".md,.markdown,.txt,.rst,.html,.json,.yaml,.yml,.csv,.log,.adoc"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      const text = await f.text();
+                      setAttachedDocText(text.slice(0, 100_000));
+                      setAttachedDocName(f.name);
+                      toast.success(`Attached ${f.name} — AI will read it`);
+                    }}
+                  />
+                </label>
+                {attachedDocName && (
+                  <button onClick={() => { setAttachedDocText(""); setAttachedDocName(""); }} className="p-1 rounded text-muted-foreground/60 hover:text-rose-400">
+                    <X className="size-3" />
+                  </button>
+                )}
+              </div>
+
+              {/* Generate HLD + LLD checkbox */}
+              <label className="flex items-center gap-1.5 cursor-pointer text-[10px] font-mono text-foreground/80">
+                <input type="checkbox" checked={alsoGenerateLld} onChange={(e) => setAlsoGenerateLld(e.target.checked)} className="accent-violet-500" />
+                Also generate a low-level (LLD) variant as a sibling diagram
+              </label>
+
               <button onClick={onGenerate} disabled={!aiPrompt.trim() || generate.isPending}
                 className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-mono bg-violet-500/90 text-white hover:bg-violet-500 disabled:opacity-40 transition-colors">
                 {generate.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
-                Generate DSL
+                {alsoGenerateLld ? "Generate HLD + LLD" : "Generate DSL"}
               </button>
               <p className="text-[10px] text-muted-foreground/60 font-mono">
-                Catalog-matching prompts (OCP, k8s, AWS, microservices…) use deterministic templates. Custom prompts route through your configured LLM provider.
+                Catalog-matching prompts route to deterministic templates. Custom prompts auto-route to your first configured provider with fallback chain. Attached docs are read as context.
               </p>
             </div>
           )}
