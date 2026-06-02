@@ -13,130 +13,196 @@ export interface ArchTemplate {
   notes: string;
 }
 
+/** Generate a control-plane+worker node block with all the services that
+ *  actually run inside an OCP node (etcd member, apiserver, scheduler,
+ *  controller-manager, kubelet, CRI-O runtime, OVN-K SDN). */
+function ocpNodeWithSubs(id: string, label: string, isControlPlane: boolean): string {
+  const subs = isControlPlane
+    ? `    sub ${id}_etcd "etcd member" database
+    sub ${id}_api "kube-apiserver" gateway
+    sub ${id}_sched "kube-scheduler" gear
+    sub ${id}_ctrm "controller-manager" service
+    sub ${id}_kubelet "kubelet" service
+    sub ${id}_crio "CRI-O runtime" k8s-pod
+    sub ${id}_ovn "OVN-Kubernetes" router`
+    : `    sub ${id}_kubelet "kubelet" service
+    sub ${id}_crio "CRI-O runtime" k8s-pod
+    sub ${id}_ovn "OVN-Kubernetes" router
+    sub ${id}_apps "application pods" k8s-pod`;
+  return `  node ${id} "${label}" k8s-pod {
+${subs}
+  }`;
+}
+
 /** OCP / OpenShift cluster — compact (3 nodes that act as both control plane and workers)
- *  or standard (separate masters + workers). Defaults to 3-node compact when nodeCount === 3. */
+ *  or standard (separate masters + workers). */
 export function buildOcpArch(opts: { nodeCount: number; mode?: "compact" | "standard" }): ArchTemplate {
   const n = Math.max(1, Math.min(opts.nodeCount, 12));
   const mode = opts.mode ?? (n <= 3 ? "compact" : "standard");
 
   if (mode === "compact") {
-    const nodeLines = Array.from({ length: n }, (_, i) =>
-      `  node node${i + 1} "Node ${i + 1}" k8s-pod`
-    ).join("\n");
-    const lbToApi = Array.from({ length: n }, (_, i) =>
-      `haproxy -> node${i + 1} : :6443`
-    ).join("\n");
-    const routerToNodes = Array.from({ length: n }, (_, i) =>
-      `router -> node${i + 1} : :443`
-    ).join("\n");
+    // Compact cluster: each node runs control plane + workloads
+    const nodeBlocks = Array.from({ length: n }, (_, i) =>
+      ocpNodeWithSubs(`node${i + 1}`, `Node ${i + 1} · master+worker`, true)
+    ).join("\n\n");
+
+    // Connections: LB → every node, etcd raft between nodes, router → every node
+    const lbConns = Array.from({ length: n }, (_, i) => `haproxy -> node${i + 1} : :6443 apiserver`).join("\n");
+    const raftConns = Array.from({ length: n }, (_, i) => {
+      const next = ((i + 1) % n) + 1;
+      return `node${i + 1} -> node${next} : etcd raft`;
+    }).join("\n");
+    const routerConns = Array.from({ length: n }, (_, i) => `router -> node${i + 1} : :443 ingress`).join("\n");
+    const promConns = Array.from({ length: n }, (_, i) => `prom -> node${i + 1} : scrape`).join("\n");
+
     const dsl = `title: OpenShift ${n}-Node Compact Cluster
 direction: LR
 
-group lb "Load Balancer" indigo {
-  node haproxy "HAProxy" loadbalancer
+group ext "External" slate {
+  node users "Users / Clients" user
+  node devops "Cluster Admins" person
 }
 
-group cluster "Control-Plane + Workers (${n} nodes)" blue {
-${nodeLines}
+group lb "Load Balancer (HA)" indigo {
+  node haproxy "HAProxy + Keepalived" loadbalancer
+  node vip "Virtual IP" gateway
 }
 
-group ctrl "Control-Plane Services (per node)" violet {
-  node etcd "etcd cluster" database
-  node api "kube-apiserver" gateway
-  node sched "kube-scheduler" gear
-  node ctrm "kube-controller-manager" service
+group cluster "Cluster Nodes (${n} × master+worker)" blue {
+${nodeBlocks}
 }
 
-group ingress "Cluster Services" cyan {
-  node router "OCP Router" k8s-ingress
+group plat "Platform Services" emerald {
+  node router "OCP Router (HAProxy)" k8s-ingress
   node reg "Internal Registry" aws-s3
-  node mon "Monitoring (Prometheus)" monitor
+  node oauth "OAuth Server" auth
+  node console "Web Console" browser
 }
 
-${lbToApi}
-api -> etcd : raft
-api -> sched : schedule
-api -> ctrm : reconcile
-${routerToNodes}
-mon -> api : scrape
-reg -> etcd : metadata`;
+group obs "Observability Stack" amber {
+  node prom "Prometheus" monitor
+  node graf "Grafana" metrics
+  node loki "Loki + Vector" logs
+  node alert "Alertmanager" aws-sns
+}
+
+users -> vip : HTTPS
+devops -> vip : oc / kubectl
+vip -> haproxy : forward
+${lbConns}
+${raftConns}
+${routerConns}
+${promConns}
+prom -> alert : fire
+graf -> prom : query
+graf -> loki : query
+oauth -> node1 : :6443
+reg -> node1 : :5000 push/pull
+console -> node1 : :6443`;
 
     return {
       title: `OpenShift ${n}-Node Compact Cluster`,
       dsl,
       notes:
-        `**Compact cluster** — each of the ${n} nodes runs BOTH control-plane and workload pods. ` +
-        `This is the recommended topology for edge / lab / small-prod deployments where running ` +
-        `dedicated master nodes would be wasteful. Supported natively by OCP 4.x via the ` +
-        `\`mastersSchedulable: true\` install-config option.\n\n` +
-        `**Components per node:** etcd member · kube-apiserver · kube-scheduler · kube-controller-manager · ` +
-        `kubelet · CRI-O runtime · OpenShift SDN/OVN-Kubernetes. **Workloads:** application pods, OCP Router, ` +
-        `internal image registry, monitoring stack.\n\n` +
-        `**External:** HAProxy load-balances :6443 (kube-apiserver) across all ${n} nodes and :443/:80 ` +
-        `(ingress router) across the nodes where the Router pods are scheduled.`,
+        `**Compact cluster topology** — each of the ${n} nodes runs the FULL control plane stack ` +
+        `(etcd, kube-apiserver, kube-scheduler, controller-manager) AND application workloads. ` +
+        `This is the production-supported topology for edge sites, lab clusters, and small-prod ` +
+        `deployments. Enabled by setting \`mastersSchedulable: true\` in install-config.yaml.\n\n` +
+        `**Per-node stack (shown as chips inside each node):** etcd member · kube-apiserver · ` +
+        `kube-scheduler · controller-manager · kubelet · CRI-O runtime · OVN-Kubernetes SDN · ` +
+        `application pods.\n\n` +
+        `**HA load-balancer**: HAProxy + Keepalived front a Virtual IP; clients hit the VIP only. ` +
+        `HAProxy balances :6443 (kube-apiserver) across all ${n} nodes and :443/:80 (ingress) ` +
+        `across nodes running Router pods.\n\n` +
+        `**etcd quorum**: ${n} members form a Raft ring (tolerates ${Math.floor((n - 1) / 2)} failure${Math.floor((n - 1) / 2) === 1 ? "" : "s"}). ` +
+        `Platform services (OAuth, internal registry, Web Console) and the observability stack ` +
+        `(Prometheus + Grafana + Loki + Alertmanager) run as workloads on the same nodes.`,
     };
   }
 
-  // standard: 3 masters + (n-3) workers when n>3, or 3+3 when n<=3
+  // Standard topology: 3 masters + N workers
   const masters = 3;
   const workers = Math.max(3, n);
-  const masterLines = Array.from({ length: masters }, (_, i) =>
-    `  node m${i + 1} "master-${i + 1}" k8s-pod`
-  ).join("\n");
-  const workerLines = Array.from({ length: workers }, (_, i) =>
-    `  node w${i + 1} "worker-${i + 1}" k8s-pod`
-  ).join("\n");
+  const masterBlocks = Array.from({ length: masters }, (_, i) =>
+    ocpNodeWithSubs(`m${i + 1}`, `master-${i + 1}`, true)
+  ).join("\n\n");
+  const workerBlocks = Array.from({ length: workers }, (_, i) =>
+    ocpNodeWithSubs(`w${i + 1}`, `worker-${i + 1}`, false)
+  ).join("\n\n");
   const lbToMasters = Array.from({ length: masters }, (_, i) =>
-    `haproxy -> m${i + 1} : :6443`
+    `haproxy -> m${i + 1} : :6443 apiserver`
   ).join("\n");
+  const raftBetweenMasters = Array.from({ length: masters }, (_, i) => {
+    const next = ((i + 1) % masters) + 1;
+    return `m${i + 1} -> m${next} : etcd raft`;
+  }).join("\n");
   const routerToWorkers = Array.from({ length: Math.min(workers, 3) }, (_, i) =>
-    `router -> w${i + 1} : :443`
+    `router -> w${i + 1} : :443 ingress`
+  ).join("\n");
+  const apiToWorkers = Array.from({ length: workers }, (_, i) =>
+    `m1 -> w${i + 1} : kubelet API`
   ).join("\n");
 
   const dsl = `title: OpenShift Standard Cluster (${masters} masters + ${workers} workers)
 direction: LR
 
-group lb "Load Balancer" indigo {
-  node haproxy "HAProxy" loadbalancer
+group ext "External" slate {
+  node users "Users / Clients" user
+  node devops "Cluster Admins" person
+}
+
+group lb "Load Balancer (HA)" indigo {
+  node haproxy "HAProxy + Keepalived" loadbalancer
+  node vip "Virtual IP" gateway
 }
 
 group cp "Control Plane (${masters} masters)" violet {
-${masterLines}
+${masterBlocks}
 }
 
 group wn "Workers (${workers} nodes)" blue {
-${workerLines}
+${workerBlocks}
 }
 
-group ctrl "Control-Plane Services" amber {
-  node etcd "etcd cluster" database
-  node api "kube-apiserver" gateway
-  node sched "kube-scheduler" gear
-  node ctrm "controller-manager" service
+group plat "Platform Services" emerald {
+  node router "OCP Router (HAProxy)" k8s-ingress
+  node reg "Internal Registry" aws-s3
+  node oauth "OAuth Server" auth
+  node console "Web Console" browser
 }
 
-group apps "Cluster Services" cyan {
-  node router "OCP Router" k8s-ingress
-  node reg "Image Registry" aws-s3
-  node mon "Monitoring" monitor
+group obs "Observability Stack" amber {
+  node prom "Prometheus" monitor
+  node graf "Grafana" metrics
+  node loki "Loki + Vector" logs
+  node alert "Alertmanager" aws-sns
 }
 
+users -> vip : HTTPS
+devops -> vip : oc / kubectl
+vip -> haproxy : forward
 ${lbToMasters}
-m1 -> etcd : raft
-api -> sched : queue
-api -> ctrm : events
+${raftBetweenMasters}
+${apiToWorkers}
 ${routerToWorkers}
-mon -> api : scrape`;
+prom -> m1 : scrape
+prom -> alert : fire
+graf -> prom : query`;
 
   return {
     title: `OpenShift Standard Cluster · ${masters} masters + ${workers} workers`,
     dsl,
     notes:
-      `**Standard topology** — dedicated control-plane separates raft consensus from workload scheduling. ` +
-      `Use for production clusters with predictable scale. ${masters} masters guarantee quorum tolerance ` +
-      `to 1 failure; ${workers} workers provide app capacity with N+1 redundancy.\n\n` +
-      `**HAProxy** balances :6443 across the 3 masters (kube-apiserver) and :443/:80 across workers ` +
-      `running the OCP Router. Add a second HAProxy + keepalived VIP for HA at the LB tier.`,
+      `**Standard topology** — dedicated control-plane masters separate raft consensus from ` +
+      `workload scheduling. Use for production clusters with predictable scale and strict ` +
+      `tenancy/isolation requirements.\n\n` +
+      `**Masters (${masters})**: each runs the full control plane stack as chips inside the node ` +
+      `box — etcd member, kube-apiserver, kube-scheduler, controller-manager. Quorum tolerates 1 ` +
+      `master failure.\n\n` +
+      `**Workers (${workers})**: each runs kubelet, CRI-O, OVN-Kubernetes, and application pods. ` +
+      `N+1 redundancy is recommended for production.\n\n` +
+      `**HA load-balancer**: HAProxy + Keepalived VIP at the edge. Workers expose :443/:80 for ingress.\n\n` +
+      `**Platform services and observability** run as workloads on the worker tier.`,
   };
 }
 
