@@ -1485,6 +1485,27 @@ export function buildFromCatalog(id: string, params: Record<string, unknown> = {
 /* ─── Helper: heuristic catalog detection from a natural-language prompt ─── */
 export function detectCatalogFromPrompt(prompt: string): { template: DiagramTemplate; params: Record<string, unknown> } | null {
   const p = prompt.toLowerCase();
+
+  // ─── Disconnected / air-gapped variants FIRST so they win over the regular OCP/K8s match ───
+  if (/\b(ocp|openshift)\b/.test(p) && /\b(disconnect(ed)?|air[-\s]?gap(ped)?|offline)\b/.test(p)) {
+    const m = p.match(/(\d+)\s*[-\s]*node/);
+    const n = m && m[1] ? Math.max(3, Math.min(parseInt(m[1], 10), 12)) : 6;
+    const t = getCatalogTemplate("ocp-disconnected");
+    if (t) return { template: t, params: { nodeCount: n } };
+  }
+  if (/\b(kubernetes|k8s)\b/.test(p) && /\b(disconnect(ed)?|air[-\s]?gap(ped)?|offline)\b/.test(p)) {
+    const t = getCatalogTemplate("k8s-airgapped");
+    if (t) return { template: t, params: {} };
+  }
+  if (/\b(ci[-/\s]?cd|gitops|pipeline)\b/.test(p) && /\b(disconnect(ed)?|air[-\s]?gap(ped)?|offline)\b/.test(p)) {
+    const t = getCatalogTemplate("ci-cd-airgapped");
+    if (t) return { template: t, params: {} };
+  }
+  if (/\b(mirror|registry|harbor|quay)\b/.test(p) && /\b(disconnect(ed)?|air[-\s]?gap(ped)?|offline|standalone)\b/.test(p)) {
+    const t = getCatalogTemplate("mirror-registry");
+    if (t) return { template: t, params: {} };
+  }
+
   if (/\b(ocp|openshift)\b/.test(p)) {
     const m = p.match(/(\d+)\s*[-\s]*node/);
     const n = m && m[1] ? Math.max(1, Math.min(parseInt(m[1], 10), 12)) : 3;
@@ -1538,25 +1559,6 @@ export function detectCatalogFromPrompt(prompt: string): { template: DiagramTemp
   }
   if (/\b(cqrs|event[-\s]?sourcing)\b/.test(p)) {
     const t = getCatalogTemplate("cqrs-event-sourcing");
-    if (t) return { template: t, params: {} };
-  }
-  // Disconnected / air-gapped
-  if (/\b(ocp|openshift)\b/.test(p) && /\b(disconnect(ed)?|air[-\s]?gap(ped)?|offline)\b/.test(p)) {
-    const m = p.match(/(\d+)\s*[-\s]*node/);
-    const n = m && m[1] ? Math.max(3, Math.min(parseInt(m[1], 10), 12)) : 6;
-    const t = getCatalogTemplate("ocp-disconnected");
-    if (t) return { template: t, params: { nodeCount: n } };
-  }
-  if (/\b(kubernetes|k8s)\b/.test(p) && /\b(disconnect(ed)?|air[-\s]?gap(ped)?|offline)\b/.test(p)) {
-    const t = getCatalogTemplate("k8s-airgapped");
-    if (t) return { template: t, params: {} };
-  }
-  if (/\b(ci[-/\s]?cd|gitops|pipeline)\b/.test(p) && /\b(disconnect(ed)?|air[-\s]?gap(ped)?|offline)\b/.test(p)) {
-    const t = getCatalogTemplate("ci-cd-airgapped");
-    if (t) return { template: t, params: {} };
-  }
-  if (/\b(mirror|registry|harbor|quay)\b/.test(p) && /\b(disconnect(ed)?|air[-\s]?gap(ped)?|offline|standalone)\b/.test(p)) {
-    const t = getCatalogTemplate("mirror-registry");
     if (t) return { template: t, params: {} };
   }
   return null;
