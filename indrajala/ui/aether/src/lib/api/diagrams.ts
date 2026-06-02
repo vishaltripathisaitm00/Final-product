@@ -133,8 +133,23 @@ export function useValidateDsl() {
 
 export function useGenerateDiagram() {
   return useMutation({
-    mutationFn: (input: { prompt: string; vaultKeys?: Record<string, string>; vaultUrls?: Record<string, string>; preferredProvider?: string }) =>
-      jpost<{ source: "ai" | "catalog"; dsl: string; title: string; validation: ValidationResult; templateId?: string }>("/diagrams/generate", input),
+    mutationFn: (input: {
+      prompt: string;
+      vaultKeys?: Record<string, string>;
+      vaultUrls?: Record<string, string>;
+      preferredProvider?: string;
+      attachedText?: string;
+      generateLld?: boolean;
+    }) =>
+      jpost<{
+        source: "ai" | "catalog";
+        dsl: string;
+        title: string;
+        validation: ValidationResult;
+        templateId?: string;
+        lldDsl?: string;
+        providerUsed?: string;
+      }>("/diagrams/generate", input),
   });
 }
 

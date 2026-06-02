@@ -58,6 +58,8 @@ const generateSchema = z.object({
   vaultKeys: z.record(z.string()).optional().default({}),
   vaultUrls: z.record(z.string()).optional().default({}),
   preferredProvider: z.string().optional(),
+  attachedText: z.string().max(120_000).optional().default(""),
+  generateLld: z.boolean().optional().default(false),
 });
 
 const instantiateSchema = z.object({
@@ -114,42 +116,55 @@ citra.post("/diagrams/validate", (req, res, next) => {
 // ── AI-generate DSL from a natural-language prompt ──────────────────────────
 citra.post("/diagrams/generate", async (req, res, next) => {
   try {
-    const { prompt, vaultKeys, vaultUrls, preferredProvider } = generateSchema.parse(req.body ?? {});
+    const { prompt, vaultKeys, vaultUrls, preferredProvider, attachedText, generateLld } = generateSchema.parse(req.body ?? {});
 
-    // Fast path: if the prompt maps to a canonical catalog template, return it deterministically
+    // Fast path: catalog detection — works without any LLM key
     const det = detectCatalogFromPrompt(prompt);
-    if (det) {
+    if (det && !attachedText) {
       const dsl = det.template.build(det.params);
       const validation = validateDsl(dsl);
-      res.json({
-        source: "catalog",
-        templateId: det.template.templateId,
-        title: det.template.title,
-        dsl,
-        validation,
-      });
+      res.json({ source: "catalog", templateId: det.template.templateId, title: det.template.title, dsl, validation });
       return;
     }
 
-    // Otherwise call the configured LLM provider chain
-    const fullPrompt = buildGeneratorPrompt(prompt);
-    const reply = await callLlmForDsl(fullPrompt, vaultKeys, vaultUrls, preferredProvider);
+    // Smart provider selection: any provider with a key + enabled, preferred first
+    const usableProviders = ["gemini", "openai", "anthropic", "ollama"].filter((p) => vaultKeys[p] || p === "ollama");
+    if (usableProviders.length === 0) {
+      res.status(400).json({ error: "no_provider", message: "No LLM provider key configured. Add a Gemini, OpenAI, or Anthropic key in Settings → Providers, or use a catalog match.", availableTemplates: listCatalogTemplates().map((t) => t.templateId) });
+      return;
+    }
+
+    // Build a context-aware prompt — includes attached doc content if present
+    const fullPrompt = attachedText
+      ? `${buildGeneratorPrompt(prompt)}\n\n=== ATTACHED REFERENCE DOCUMENT (read carefully, use as primary source) ===\n\n${attachedText.slice(0, 100_000)}\n\n=== END DOCUMENT ===\n\nUse the attached document as the authoritative source for system components, names, ports, and flows. Produce the DSL grounded in this document.`
+      : buildGeneratorPrompt(prompt);
+
+    const { text: reply, providerUsed } = await callLlmForDslSmart(fullPrompt, vaultKeys, vaultUrls, preferredProvider, usableProviders);
     const extracted = reply ? extractDslFromText(reply) : null;
     if (!extracted) {
       res.status(502).json({
         error: "no_dsl_from_llm",
-        message: "Configure a Gemini, OpenAI, Anthropic, or Ollama key in the vault to generate custom architectures, or pick from the catalog.",
+        message: `Reached ${providerUsed || "no provider"} but no valid DSL was produced. Either try a more specific prompt, attach a reference document, or pick from the catalog.`,
+        providerUsed,
         raw: reply?.slice(0, 800),
       });
       return;
     }
     const validation = validateDsl(extracted);
-    res.json({
-      source: "ai",
-      dsl: extracted,
-      validation,
-      title: extractTitle(extracted) || "Custom Architecture",
-    });
+    const title = extractTitle(extracted) || "Custom Architecture";
+
+    // Optionally generate an LLD as well
+    let lldDsl: string | undefined;
+    if (generateLld) {
+      const lldPrompt = `Now produce a LOW-LEVEL (LLD) variant of the architecture you just designed. The HLD you produced was:\n\`\`\`arch\n${extracted}\n\`\`\`\n\nFor the LLD, EXPAND every node into sub-components running inside it using \`sub <id> "<label>" <icon>\` lines. For example, a Kubernetes node should expand into kubelet, kube-proxy, CRI-O, OVN-K, app pods. A database node should expand into the engine, replication, backup, monitoring sidecars. A web service should expand into the runtime, middleware, business logic, persistence client. Add internal flows between sub-components where meaningful. Keep the same groups and main nodes but show 4-8 sub-components inside each. Output ONLY the new DSL inside a single \`\`\`arch ... \`\`\` block.`;
+      const { text: lldReply } = await callLlmForDslSmart(lldPrompt, vaultKeys, vaultUrls, providerUsed, usableProviders);
+      if (lldReply) {
+        const lldExtracted = extractDslFromText(lldReply);
+        if (lldExtracted) lldDsl = lldExtracted;
+      }
+    }
+
+    res.json({ source: "ai", dsl: extracted, validation, title, providerUsed, ...(lldDsl ? { lldDsl } : {}) });
   } catch (err) { next(err); }
 });
 
@@ -331,6 +346,75 @@ function extractTitle(dsl: string): string | undefined {
   return m && m[1] ? m[1].trim() : undefined;
 }
 
+async function callLlmForDslSmart(
+  fullPrompt: string,
+  vaultKeys: Record<string, string>,
+  vaultUrls: Record<string, string>,
+  preferredProvider?: string,
+  usable?: string[],
+): Promise<{ text: string | null; providerUsed?: string }> {
+  // Build try-order: explicit preference first, then any provider with a key, then ollama as fallback
+  const allKeyed = ["gemini", "openai", "anthropic"].filter((p) => vaultKeys[p]);
+  const candidates = preferredProvider
+    ? [preferredProvider, ...allKeyed.filter((p) => p !== preferredProvider), "ollama"]
+    : [...allKeyed, "ollama"];
+  const order = usable ? candidates.filter((p) => usable.includes(p)) : candidates;
+  for (const p of order) {
+    const k = vaultKeys[p];
+    if (!k && p !== "ollama") continue;
+    const text = await tryOneProvider(p, k || "", fullPrompt, vaultUrls);
+    if (text) return { text, providerUsed: p };
+  }
+  return { text: null };
+}
+
+async function tryOneProvider(p: string, k: string, fullPrompt: string, vaultUrls: Record<string, string>): Promise<string | null> {
+  try {
+    if (p === "gemini" && k) {
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(k)}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contents: [{ parts: [{ text: fullPrompt }] }] }),
+      });
+      if (!resp.ok) return null;
+      const json = await resp.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+      return json?.candidates?.[0]?.content?.parts?.map((x) => x.text || "").join("") || null;
+    }
+    if (p === "openai" && k) {
+      const resp = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${k}` },
+        body: JSON.stringify({ model: "gpt-4o-mini", messages: [{ role: "user", content: fullPrompt }] }),
+      });
+      if (!resp.ok) return null;
+      const json = await resp.json() as { choices?: Array<{ message?: { content?: string } }> };
+      return json?.choices?.[0]?.message?.content || null;
+    }
+    if (p === "anthropic" && k) {
+      const resp = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST", headers: { "Content-Type": "application/json", "x-api-key": k, "anthropic-version": "2023-06-01" },
+        body: JSON.stringify({ model: "claude-3-5-sonnet-latest", max_tokens: 4000, messages: [{ role: "user", content: fullPrompt }] }),
+      });
+      if (!resp.ok) return null;
+      const json = await resp.json() as { content?: Array<{ text?: string }> };
+      return json?.content?.map((c) => c.text || "").join("") || null;
+    }
+    if (p === "ollama") {
+      const base = vaultUrls.ollama || "http://localhost:11434";
+      const resp = await fetch(`${base}/api/generate`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model: "gemma2:2b", prompt: fullPrompt, stream: false }),
+      });
+      if (!resp.ok) return null;
+      const json = await resp.json() as { response?: string };
+      return json?.response || null;
+    }
+    return null;
+  } catch (err) {
+    logger.warn(`Citra LLM ${p} error: ${(err as Error).message}`);
+    return null;
+  }
+}
+
+// Legacy wrapper kept for backward compat
 async function callLlmForDsl(
   fullPrompt: string,
   vaultKeys: Record<string, string>,
