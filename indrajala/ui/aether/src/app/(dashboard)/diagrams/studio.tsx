@@ -1,9 +1,10 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import {
-  Boxes, Plus, Save, Trash2, Wand2, Search, Tag, AlertCircle, CheckCircle2,
-  Library, Sparkles, FileText, Download, X, Loader2,
+  Boxes, Plus, Save, Trash2, Wand2, Search, AlertCircle, CheckCircle2,
+  Library, Sparkles, FileText, Download, X, Loader2, Share2, Globe, Image as ImageIcon, FileCode,
 } from "lucide-react";
 import { toast } from "sonner";
 import { ArchDiagram } from "@/components/aether/arch-renderer";
@@ -40,8 +41,13 @@ group data "Data" emerald {
 
 gw -> db : query`;
 
-export default function DiagramsStudioPage() {
-  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+interface DiagramsStudioProps { initialId?: string }
+
+export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
+  const router = useRouter();
+  const canvasRef = React.useRef<HTMLDivElement | null>(null);
+  const [selectedId, setSelectedId] = React.useState<string | null>(initialId ?? null);
+  const [draftStatus, setDraftStatus] = React.useState<"draft" | "published">("draft");
   const [showCatalog, setShowCatalog] = React.useState(false);
   const [showAi, setShowAi] = React.useState(false);
   const [draftDsl, setDraftDsl] = React.useState<string>(EMPTY_DSL);
@@ -73,10 +79,19 @@ export default function DiagramsStudioPage() {
       setDraftDescription(d.description);
       setDraftCategory(d.category);
       setDraftTags(d.tags.join(", "));
+      setDraftStatus(d.status);
       setValidation(selected.data.validation);
       setDirty(false);
     }
   }, [selected.data]);
+
+  // Sync selectedId → URL (so /diagrams/:id is shareable)
+  React.useEffect(() => {
+    if (selectedId && selectedId !== initialId) {
+      router.replace(`/diagrams/${selectedId}`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId]);
 
   // Re-validate on DSL changes (debounced)
   React.useEffect(() => {
@@ -101,14 +116,16 @@ export default function DiagramsStudioPage() {
     setDraftDescription("");
     setDraftCategory("custom");
     setDraftTags("");
+    setDraftStatus("draft");
     setDirty(true);
+    router.replace("/diagrams");
   };
 
   const onSave = () => {
     const tags = draftTags.split(",").map((s) => s.trim()).filter(Boolean);
     if (selectedId) {
       update.mutate(
-        { id: selectedId, patch: { title: draftTitle, description: draftDescription, dsl: draftDsl, category: draftCategory, tags } },
+        { id: selectedId, patch: { title: draftTitle, description: draftDescription, dsl: draftDsl, category: draftCategory, tags, status: draftStatus } },
         {
           onSuccess: () => { toast.success("Saved"); setDirty(false); },
           onError: (e) => toast.error("Save failed: " + (e as Error).message),
@@ -116,7 +133,7 @@ export default function DiagramsStudioPage() {
       );
     } else {
       create.mutate(
-        { title: draftTitle, description: draftDescription, dsl: draftDsl, category: draftCategory, tags, status: "draft", source: "user" },
+        { title: draftTitle, description: draftDescription, dsl: draftDsl, category: draftCategory, tags, status: draftStatus, source: "user" },
         {
           onSuccess: (r) => { setSelectedId(r.diagram.id); toast.success("Created"); setDirty(false); },
           onError: (e) => toast.error("Create failed: " + (e as Error).message),
@@ -132,6 +149,101 @@ export default function DiagramsStudioPage() {
       onSuccess: () => { toast.success("Deleted"); onNew(); },
       onError: (e) => toast.error("Delete failed: " + (e as Error).message),
     });
+  };
+
+  // ── Export helpers ─────────────────────────────────────────────────────
+  const getRenderedSvg = (): string | null => {
+    const el = canvasRef.current?.querySelector("svg");
+    if (!el) return null;
+    const clone = el.cloneNode(true) as SVGElement;
+    if (!clone.getAttribute("xmlns")) clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    return new XMLSerializer().serializeToString(clone);
+  };
+
+  const downloadBlob = (blob: Blob, name: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const exportSvg = () => {
+    const svg = getRenderedSvg();
+    if (!svg) { toast.error("No diagram rendered"); return; }
+    downloadBlob(new Blob([svg], { type: "image/svg+xml" }), `${draftTitle.replace(/[^\w]+/g, "_") || "diagram"}.svg`);
+    toast.success("SVG exported");
+  };
+
+  const exportPng = async () => {
+    const svg = getRenderedSvg();
+    if (!svg) { toast.error("No diagram rendered"); return; }
+    try {
+      const svgBlob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(svgBlob);
+      const img = new Image();
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error("svg load failed"));
+        img.src = url;
+      });
+      const SCALE = 2;
+      const canvas = document.createElement("canvas");
+      canvas.width = (img.naturalWidth || 1400) * SCALE;
+      canvas.height = (img.naturalHeight || 800) * SCALE;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("no canvas ctx");
+      ctx.fillStyle = "#0a0d14";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.scale(SCALE, SCALE);
+      ctx.drawImage(img, 0, 0);
+      canvas.toBlob((blob) => {
+        if (!blob) { toast.error("PNG render failed"); return; }
+        downloadBlob(blob, `${draftTitle.replace(/[^\w]+/g, "_") || "diagram"}.png`);
+        toast.success("PNG exported (2x retina)");
+        URL.revokeObjectURL(url);
+      }, "image/png");
+    } catch (e) { toast.error("PNG export failed: " + (e as Error).message); }
+  };
+
+  const exportJson = () => {
+    const payload = {
+      title: draftTitle,
+      description: draftDescription,
+      dsl: draftDsl,
+      category: draftCategory,
+      tags: draftTags.split(",").map((s) => s.trim()).filter(Boolean),
+      status: draftStatus,
+      exportedAt: new Date().toISOString(),
+      validation,
+    };
+    downloadBlob(
+      new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }),
+      `${draftTitle.replace(/[^\w]+/g, "_") || "diagram"}.json`,
+    );
+    toast.success("JSON exported");
+  };
+
+  const onShare = () => {
+    if (!selectedId) { toast.error("Save the diagram before sharing"); return; }
+    if (draftStatus !== "published") {
+      if (!confirm("Mark this diagram as published to make the share link public?")) return;
+      update.mutate(
+        { id: selectedId, patch: { status: "published" } },
+        {
+          onSuccess: () => {
+            setDraftStatus("published");
+            const url = `${window.location.origin}/api/v1/diagrams/public/${selectedId}`;
+            navigator.clipboard.writeText(url);
+            toast.success("Published — share URL copied");
+          },
+          onError: (e) => toast.error("Publish failed: " + (e as Error).message),
+        },
+      );
+    } else {
+      const url = `${window.location.origin}/api/v1/diagrams/public/${selectedId}`;
+      navigator.clipboard.writeText(url);
+      toast.success("Share URL copied");
+    }
   };
 
   const onGenerate = () => {
@@ -270,7 +382,7 @@ export default function DiagramsStudioPage() {
         </aside>
 
         {/* Center: live render */}
-        <div className="flex-1 overflow-auto p-4 min-w-0">
+        <div className="flex-1 overflow-auto p-4 min-w-0" ref={canvasRef}>
           <DiagramCanvas dsl={draftDsl} />
 
           {/* Validation summary */}
