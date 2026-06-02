@@ -772,6 +772,117 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
           </div>
         </aside>
       </div>
+
+      {/* Stylize / Nano Banana modal */}
+      {stylizeOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={() => setStylizeOpen(false)}>
+          <div className="w-[820px] max-w-[95vw] max-h-[90vh] rounded-xl border border-border/40 shadow-2xl flex flex-col overflow-hidden" style={{ background: "#0d1119" }} onClick={(e) => e.stopPropagation()}>
+            <header className="flex items-center justify-between px-4 py-3 border-b border-border/40">
+              <div className="flex items-center gap-2">
+                <Banana className="size-4 text-yellow-400" />
+                <h2 className="text-sm font-mono font-semibold tracking-wider uppercase">Nano Banana · Stylize</h2>
+              </div>
+              <button onClick={() => setStylizeOpen(false)} className="p-1.5 rounded text-muted-foreground/60 hover:text-foreground hover:bg-muted/40"><X className="size-4" /></button>
+            </header>
+            <div className="p-4 flex items-center gap-2 border-b border-border/40">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground/60">Style:</span>
+              {["isometric", "photorealistic", "blueprint", "whitepaper", "neon"].map((s) => (
+                <button key={s} onClick={() => { setStylizeStyle(s); onStylize(); }}
+                  className={cn("px-2.5 py-1 rounded text-[10px] font-mono transition-colors",
+                    stylizeStyle === s ? "bg-yellow-500/30 text-yellow-200" : "bg-muted/20 text-muted-foreground/70 hover:bg-muted/40")}>{s}</button>
+              ))}
+            </div>
+            <div className="flex-1 overflow-auto p-4 flex items-center justify-center min-h-[400px]">
+              {stylize.isPending && !stylizeImg ? (
+                <div className="flex flex-col items-center gap-3 text-muted-foreground/60">
+                  <Loader2 className="size-8 animate-spin" />
+                  <p className="text-xs font-mono">Calling Gemini 2.5 Flash Image…</p>
+                  <p className="text-[10px] font-mono opacity-50">(can take 20-60s)</p>
+                </div>
+              ) : stylizeImg ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={stylizeImg} alt="Stylized diagram" className="max-w-full max-h-[60vh] rounded-lg shadow-2xl" />
+              ) : (
+                <p className="text-xs text-muted-foreground/60 font-mono">No image yet</p>
+              )}
+            </div>
+            {stylizeImg && (
+              <footer className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border/40">
+                <button onClick={() => { const a = document.createElement("a"); a.href = stylizeImg; a.download = `${draftTitle.replace(/[^\w]+/g, "_")}_${stylizeStyle}.png`; a.click(); }}
+                  className="px-3 py-1.5 rounded-md text-xs font-mono bg-yellow-500/90 text-black hover:bg-yellow-500 flex items-center gap-1.5">
+                  <Download className="size-3.5" /> Download
+                </button>
+              </footer>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Embed / share URL modal */}
+      {embedOpen && selectedId && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={() => setEmbedOpen(false)}>
+          <div className="w-[640px] max-w-[95vw] rounded-xl border border-border/40 shadow-2xl flex flex-col" style={{ background: "#0d1119" }} onClick={(e) => e.stopPropagation()}>
+            <header className="flex items-center justify-between px-4 py-3 border-b border-border/40">
+              <div className="flex items-center gap-2">
+                <Share2 className="size-4 text-emerald-400" />
+                <h2 className="text-sm font-mono font-semibold tracking-wider uppercase">Share</h2>
+              </div>
+              <button onClick={() => setEmbedOpen(false)} className="p-1.5 rounded text-muted-foreground/60 hover:text-foreground"><X className="size-4" /></button>
+            </header>
+            <div className="p-4 space-y-3">
+              <div>
+                <label className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground/60">Share URL (read-only)</label>
+                <div className="mt-1 flex gap-1">
+                  <input readOnly value={`${typeof window !== "undefined" ? window.location.origin : ""}/diagrams/share/${selectedId}`} className="flex-1 px-2 py-1.5 text-xs font-mono bg-muted/20 border border-border/30 rounded" />
+                  <button onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/diagrams/share/${selectedId}`); toast.success("Copied"); }} className="px-2 py-1.5 rounded text-xs font-mono bg-sky-500/90 text-white hover:bg-sky-500">Copy</button>
+                </div>
+              </div>
+              <div>
+                <label className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground/60">Embed iframe</label>
+                <div className="mt-1 flex gap-1">
+                  <textarea readOnly value={`<iframe src="${typeof window !== "undefined" ? window.location.origin : ""}/diagrams/share/${selectedId}/embed" width="100%" height="600" frameborder="0" style="background:#0a0d14"></iframe>`} rows={3} className="flex-1 px-2 py-1.5 text-[11px] font-mono bg-muted/20 border border-border/30 rounded resize-none" />
+                  <button onClick={() => { navigator.clipboard.writeText(`<iframe src="${window.location.origin}/diagrams/share/${selectedId}/embed" width="100%" height="600" frameborder="0" style="background:#0a0d14"></iframe>`); toast.success("Copied"); }} className="self-start px-2 py-1.5 rounded text-xs font-mono bg-sky-500/90 text-white hover:bg-sky-500">Copy</button>
+                </div>
+              </div>
+              <div>
+                <label className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground/60">JSON endpoint</label>
+                <div className="mt-1 flex gap-1">
+                  <input readOnly value={`${typeof window !== "undefined" ? window.location.origin : ""}/api/v1/diagrams/public/${selectedId}`} className="flex-1 px-2 py-1.5 text-xs font-mono bg-muted/20 border border-border/30 rounded" />
+                  <button onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/api/v1/diagrams/public/${selectedId}`); toast.success("Copied"); }} className="px-2 py-1.5 rounded text-xs font-mono bg-sky-500/90 text-white hover:bg-sky-500">Copy</button>
+                </div>
+              </div>
+              <p className="text-[10px] text-muted-foreground/50 font-mono">Diagram must remain published for these links to work.</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mermaid export modal */}
+      {mermaidOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={() => setMermaidOpen(false)}>
+          <div className="w-[720px] max-w-[95vw] max-h-[85vh] rounded-xl border border-border/40 shadow-2xl flex flex-col" style={{ background: "#0d1119" }} onClick={(e) => e.stopPropagation()}>
+            <header className="flex items-center justify-between px-4 py-3 border-b border-border/40">
+              <div className="flex items-center gap-2">
+                <Code2 className="size-4 text-violet-400" />
+                <h2 className="text-sm font-mono font-semibold tracking-wider uppercase">Mermaid syntax</h2>
+              </div>
+              <button onClick={() => setMermaidOpen(false)} className="p-1.5 rounded text-muted-foreground/60 hover:text-foreground"><X className="size-4" /></button>
+            </header>
+            <div className="p-4 flex-1 overflow-auto">
+              <pre className="text-[11px] font-mono p-3 rounded border border-border/30 overflow-auto" style={{ background: "#0a0d14" }}>{mermaidText}</pre>
+            </div>
+            <footer className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border/40">
+              <button onClick={() => { navigator.clipboard.writeText(mermaidText); toast.success("Copied"); }} className="px-3 py-1.5 rounded text-xs font-mono bg-sky-500/90 text-white hover:bg-sky-500">Copy</button>
+              <button onClick={() => { const blob = new Blob([mermaidText], { type: "text/plain" }); const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = `${draftTitle.replace(/[^\w]+/g, "_")}.mmd`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }} className="px-3 py-1.5 rounded text-xs font-mono bg-muted/30 hover:bg-muted/50 flex items-center gap-1.5"><Download className="size-3.5" />Download .mmd</button>
+            </footer>
+          </div>
+        </div>
+      )}
+
+      {/* Keyboard shortcuts hint */}
+      <div className="fixed bottom-3 left-3 text-[9px] font-mono text-muted-foreground/40 pointer-events-none">
+        Cmd+S save · Cmd+N new · Cmd+B catalog · Cmd+J AI · Cmd+F fullscreen · Cmd+/- zoom
+      </div>
     </div>
   );
 }
