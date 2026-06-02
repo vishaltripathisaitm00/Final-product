@@ -1,0 +1,271 @@
+/* ───────────────────────────────────────────────────────────────────────────
+ * /api/v1/diagrams · Citra REST API
+ * ─────────────────────────────────────────────────────────────────────────── */
+
+import { Router } from "express";
+import { z } from "zod";
+import {
+  buildFromCatalog,
+  buildGeneratorPrompt,
+  createDiagram,
+  deleteDiagram,
+  detectCatalogFromPrompt,
+  extractDslFromText,
+  getDiagram,
+  listCatalogTemplates,
+  listDiagrams,
+  parseDsl,
+  updateDiagram,
+  validateDsl,
+  type DiagramCategory,
+  type DiagramStatus,
+  type DiagramSource,
+} from "../citra.js";
+import { logger } from "../logger.js";
+
+export const citra = Router();
+
+const DiagramCategoryZ = z.enum([
+  "kubernetes", "openshift", "aws", "gcp", "azure",
+  "microservices", "event-driven", "serverless",
+  "data-platform", "ai-ml", "custom",
+]);
+
+const createSchema = z.object({
+  title: z.string().min(1).max(200),
+  description: z.string().max(2000).optional().default(""),
+  dsl: z.string().min(1).max(60_000),
+  category: DiagramCategoryZ.optional().default("custom"),
+  tags: z.array(z.string().max(40)).max(20).optional().default([]),
+  status: z.enum(["draft", "published"]).optional().default("draft"),
+  source: z.enum(["user", "ai", "catalog"]).optional().default("user"),
+  catalogTemplateId: z.string().optional(),
+});
+
+const updateSchema = z.object({
+  title: z.string().min(1).max(200).optional(),
+  description: z.string().max(2000).optional(),
+  dsl: z.string().min(1).max(60_000).optional(),
+  category: DiagramCategoryZ.optional(),
+  tags: z.array(z.string().max(40)).max(20).optional(),
+  status: z.enum(["draft", "published"]).optional(),
+});
+
+const validateSchema = z.object({ dsl: z.string().min(1).max(60_000) });
+
+const generateSchema = z.object({
+  prompt: z.string().min(3).max(2000),
+  vaultKeys: z.record(z.string()).optional().default({}),
+  vaultUrls: z.record(z.string()).optional().default({}),
+  preferredProvider: z.string().optional(),
+});
+
+const instantiateSchema = z.object({
+  params: z.record(z.unknown()).optional().default({}),
+  save: z.boolean().optional().default(false),
+});
+
+// ── List diagrams ────────────────────────────────────────────────────────────
+citra.get("/diagrams", async (_req, res, next) => {
+  try { res.json({ items: await listDiagrams() }); }
+  catch (err) { next(err); }
+});
+
+// ── Catalog templates ────────────────────────────────────────────────────────
+citra.get("/diagrams/catalog", (_req, res) => {
+  res.json({ templates: listCatalogTemplates() });
+});
+
+// ── Instantiate from catalog (build DSL, optionally save as a Diagram) ──────
+citra.post("/diagrams/catalog/:templateId/instantiate", async (req, res, next) => {
+  try {
+    const { params, save } = instantiateSchema.parse(req.body ?? {});
+    const built = buildFromCatalog(req.params.templateId!, params);
+    if (!built) {
+      res.status(404).json({ error: "template_not_found" });
+      return;
+    }
+    if (save) {
+      const created = await createDiagram({
+        title: built.template.title,
+        description: built.template.description,
+        dsl: built.dsl,
+        category: built.template.category as DiagramCategory,
+        tags: built.template.tags,
+        status: "draft" as DiagramStatus,
+        source: "catalog" as DiagramSource,
+        catalogTemplateId: built.template.templateId,
+      });
+      res.status(201).json({ diagram: created, dsl: built.dsl });
+      return;
+    }
+    res.json({ dsl: built.dsl, template: { ...built.template, build: undefined } });
+  } catch (err) { next(err); }
+});
+
+// ── Validate a DSL string ───────────────────────────────────────────────────
+citra.post("/diagrams/validate", (req, res, next) => {
+  try {
+    const { dsl } = validateSchema.parse(req.body ?? {});
+    res.json(validateDsl(dsl));
+  } catch (err) { next(err); }
+});
+
+// ── AI-generate DSL from a natural-language prompt ──────────────────────────
+citra.post("/diagrams/generate", async (req, res, next) => {
+  try {
+    const { prompt, vaultKeys, vaultUrls, preferredProvider } = generateSchema.parse(req.body ?? {});
+
+    // Fast path: if the prompt maps to a canonical catalog template, return it deterministically
+    const det = detectCatalogFromPrompt(prompt);
+    if (det) {
+      const dsl = det.template.build(det.params);
+      const validation = validateDsl(dsl);
+      res.json({
+        source: "catalog",
+        templateId: det.template.templateId,
+        title: det.template.title,
+        dsl,
+        validation,
+      });
+      return;
+    }
+
+    // Otherwise call the configured LLM provider chain
+    const fullPrompt = buildGeneratorPrompt(prompt);
+    const reply = await callLlmForDsl(fullPrompt, vaultKeys, vaultUrls, preferredProvider);
+    const extracted = reply ? extractDslFromText(reply) : null;
+    if (!extracted) {
+      res.status(502).json({
+        error: "no_dsl_from_llm",
+        message: "Configure a Gemini, OpenAI, Anthropic, or Ollama key in the vault to generate custom architectures, or pick from the catalog.",
+        raw: reply?.slice(0, 800),
+      });
+      return;
+    }
+    const validation = validateDsl(extracted);
+    res.json({
+      source: "ai",
+      dsl: extracted,
+      validation,
+      title: extractTitle(extracted) || "Custom Architecture",
+    });
+  } catch (err) { next(err); }
+});
+
+// ── Save / fetch / update / delete diagrams ────────────────────────────────
+citra.post("/diagrams", async (req, res, next) => {
+  try {
+    const input = createSchema.parse(req.body ?? {});
+    const validation = validateDsl(input.dsl);
+    const created = await createDiagram({
+      title: input.title,
+      description: input.description,
+      dsl: input.dsl,
+      category: input.category,
+      tags: input.tags,
+      status: input.status,
+      source: input.source,
+      ...(input.catalogTemplateId !== undefined ? { catalogTemplateId: input.catalogTemplateId } : {}),
+    });
+    res.status(201).json({ diagram: created, validation });
+  } catch (err) { next(err); }
+});
+
+citra.get("/diagrams/:id", async (req, res, next) => {
+  try {
+    const d = await getDiagram(req.params.id!);
+    if (!d) { res.status(404).json({ error: "not_found" }); return; }
+    res.json({ diagram: d, validation: validateDsl(d.dsl) });
+  } catch (err) { next(err); }
+});
+
+citra.patch("/diagrams/:id", async (req, res, next) => {
+  try {
+    const patch = updateSchema.parse(req.body ?? {});
+    const updated = await updateDiagram(req.params.id!, patch);
+    if (!updated) { res.status(404).json({ error: "not_found" }); return; }
+    res.json({ diagram: updated, validation: validateDsl(updated.dsl) });
+  } catch (err) { next(err); }
+});
+
+citra.delete("/diagrams/:id", async (req, res, next) => {
+  try {
+    const ok = await deleteDiagram(req.params.id!);
+    if (!ok) { res.status(404).json({ error: "not_found" }); return; }
+    res.json({ deleted: true });
+  } catch (err) { next(err); }
+});
+
+/* ─── Helpers ─────────────────────────────────────────────────────────────── */
+function extractTitle(dsl: string): string | undefined {
+  const m = dsl.match(/^title\s*:\s*(.+)$/im);
+  return m && m[1] ? m[1].trim() : undefined;
+}
+
+async function callLlmForDsl(
+  fullPrompt: string,
+  vaultKeys: Record<string, string>,
+  vaultUrls: Record<string, string>,
+  preferredProvider?: string,
+): Promise<string | null> {
+  const order = preferredProvider
+    ? [preferredProvider, "gemini", "openai", "anthropic", "ollama"]
+    : ["gemini", "openai", "anthropic", "ollama"];
+  for (const p of order) {
+    const k = vaultKeys[p];
+    if (!k && p !== "ollama") continue;
+    try {
+      if (p === "gemini" && k) {
+        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(k)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ contents: [{ parts: [{ text: fullPrompt }] }] }),
+        });
+        if (!resp.ok) continue;
+        const json = await resp.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+        const text = json?.candidates?.[0]?.content?.parts?.map((x) => x.text || "").join("") || "";
+        if (text) return text;
+      }
+      if (p === "openai" && k) {
+        const resp = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${k}` },
+          body: JSON.stringify({ model: "gpt-4o-mini", messages: [{ role: "user", content: fullPrompt }] }),
+        });
+        if (!resp.ok) continue;
+        const json = await resp.json() as { choices?: Array<{ message?: { content?: string } }> };
+        const text = json?.choices?.[0]?.message?.content || "";
+        if (text) return text;
+      }
+      if (p === "anthropic" && k) {
+        const resp = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-api-key": k, "anthropic-version": "2023-06-01" },
+          body: JSON.stringify({ model: "claude-3-5-sonnet-latest", max_tokens: 4000, messages: [{ role: "user", content: fullPrompt }] }),
+        });
+        if (!resp.ok) continue;
+        const json = await resp.json() as { content?: Array<{ text?: string }> };
+        const text = json?.content?.map((c) => c.text || "").join("") || "";
+        if (text) return text;
+      }
+      if (p === "ollama") {
+        const base = vaultUrls.ollama || "http://localhost:11434";
+        const resp = await fetch(`${base}/api/generate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ model: "gemma2:2b", prompt: fullPrompt, stream: false }),
+        });
+        if (!resp.ok) continue;
+        const json = await resp.json() as { response?: string };
+        if (json?.response) return json.response;
+      }
+    } catch (err) {
+      logger.warn(`Citra LLM ${p} error: ${(err as Error).message}`);
+    }
+  }
+  return null;
+}
+
+// Re-export parseDsl for tests / internal consumers
+export { parseDsl };
