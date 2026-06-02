@@ -204,6 +204,7 @@ import {
   resetAnomaly,
 } from "../cyberDefense.js";
 import { getNeuralMemory } from "../neuralMemory.js";
+import { citra as citraRouter } from "./citra.js";
 
 /* ───────────────────────────────────────────────────────────────────────────
  * NEURAL ENGINE · ANIMATED HIGH-LEVEL ARCHITECTURE SVG
@@ -355,6 +356,9 @@ function buildNeuralEngineHldSvg(): string {
 }
 
 export const api = Router();
+
+// Citra Architecture Studio routes — /api/v1/diagrams/*
+api.use(citraRouter);
 
 // Start self-healing monitor as soon as this module loads (non-blocking)
 startSelfHealingMonitor();
@@ -4093,29 +4097,52 @@ Do NOT mention technical details, URLs, or the service used.`;
         if (res.flush) res.flush();
       };
 
-      // ── 0pre. CANONICAL ARCHITECTURE TEMPLATES (OCP / K8s / AWS / microservices) ──
-      // Deterministic builders — work without any LLM key. Run BEFORE the
-      // Neural Engine HLD so OCP/AWS/k8s requests get the right diagram.
+      // ── 0pre. CITRA ARCHITECTURE STUDIO INTEGRATION ────────────────────────
+      // Architecture requests now create real Diagram entities in Citra
+      // (~/.indrajala/citra/) and link the user to the Studio. The dispatcher
+      // is a router, not a hardcoded template store — all templates live in
+      // citra.ts and the Studio UI can show/edit them.
       try {
-        const { detectArchTemplate: _detectArch } = await import("../archTemplates.js");
-        const tmpl = _detectArch(rawPrompt);
-        if (tmpl) {
-          _reason(`Building canonical ${tmpl.title} diagram…`);
+        const { detectCatalogFromPrompt: _detect, createDiagram: _create, validateDsl: _validate } =
+          await import("../citra.js");
+        const match = _detect(rawPrompt);
+        if (match) {
+          const dsl = match.template.build(match.params);
+          const validation = _validate(dsl);
+          _reason(`Building ${match.template.title} in Citra Studio…`);
+          // Persist as a real Diagram (so the user can open/edit in the Studio)
+          let diagramId: string | undefined;
+          try {
+            const created = await _create({
+              title: match.template.title,
+              description: match.template.description,
+              dsl,
+              category: match.template.category,
+              tags: match.template.tags,
+              status: "draft",
+              source: "catalog",
+              catalogTemplateId: match.template.templateId,
+            });
+            diagramId = created.id;
+          } catch { /* persistence is best-effort */ }
           _streamText(
-            `<think>\nUser requested a specific architecture: ${tmpl.title}. Using deterministic builder so the diagram is accurate and doesn't depend on LLM key availability.\n</think>\n\n` +
-            `## ${tmpl.title}\n\n` +
-            `\`\`\`arch\n${tmpl.dsl}\n\`\`\`\n\n` +
-            `### Notes\n\n${tmpl.notes}`
+            `<think>\nUser requested ${match.template.title}. Created Citra diagram (id=${diagramId ?? "transient"}) with ${validation.stats.nodes} nodes, ${validation.stats.subnodes} sub-nodes, ${validation.stats.edges} edges.\n</think>\n\n` +
+            `## ${match.template.title}\n\n` +
+            `${match.template.description}\n\n` +
+            `\`\`\`arch\n${dsl}\n\`\`\`\n\n` +
+            (diagramId ? `**Open in Citra Studio:** [/diagrams/${diagramId}](/diagrams/${diagramId})\n\n` : "") +
+            `**Stats:** ${validation.stats.nodes} nodes · ${validation.stats.subnodes} sub-components · ${validation.stats.edges} flows · ${validation.stats.groups} groups` +
+            (validation.warnings.length > 0 ? `\n\n_Warnings: ${validation.warnings.slice(0, 3).join("; ")}_` : "")
           );
           _finalizeSse([
+            "Open this diagram in Citra Studio",
+            "Generate a similar architecture with different parameters",
             "Show the LLD breakdown of each component",
-            "Show the deployment sequence",
-            "Show the network policy / firewall rules",
-            "Generate Helm chart skeleton",
+            "Browse the full Citra catalog",
           ]);
           return;
         }
-      } catch { /* archTemplates optional — fall through */ }
+      } catch { /* citra optional — fall through */ }
 
       // ── 0. ARCHITECTURE / HLD / LLD — Neural Engine canonical ONLY ──────────
       // Only fires when the user is explicitly asking about OUR product (Neural
