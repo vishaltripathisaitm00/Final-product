@@ -328,6 +328,35 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
             {create.isPending || update.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
             Save
           </button>
+          {/* Export dropdown */}
+          <div className="relative group">
+            <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-mono bg-muted/30 text-foreground/80 hover:bg-muted/50 transition-colors">
+              <Download className="size-3.5" /> Export
+            </button>
+            <div className="absolute right-0 top-full mt-1 w-40 rounded-md border border-border/40 shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-50" style={{ background: "#11151d" }}>
+              <button onClick={exportSvg} className="w-full text-left px-3 py-2 text-xs font-mono text-foreground/85 hover:bg-muted/30 flex items-center gap-2">
+                <FileCode className="size-3" /> SVG
+              </button>
+              <button onClick={exportPng} className="w-full text-left px-3 py-2 text-xs font-mono text-foreground/85 hover:bg-muted/30 flex items-center gap-2">
+                <ImageIcon className="size-3" /> PNG (2×)
+              </button>
+              <button onClick={exportJson} className="w-full text-left px-3 py-2 text-xs font-mono text-foreground/85 hover:bg-muted/30 flex items-center gap-2">
+                <FileText className="size-3" /> JSON
+              </button>
+            </div>
+          </div>
+          {/* Share */}
+          {selectedId && (
+            <button onClick={onShare}
+              title={draftStatus === "published" ? "Public — copy share URL" : "Publish & copy share URL"}
+              className={cn(
+                "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-mono transition-colors",
+                draftStatus === "published" ? "bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25" : "bg-muted/30 text-foreground/80 hover:bg-muted/50"
+              )}>
+              {draftStatus === "published" ? <Globe className="size-3.5" /> : <Share2 className="size-3.5" />}
+              {draftStatus === "published" ? "Public" : "Share"}
+            </button>
+          )}
           {selectedId && (
             <button onClick={onDelete}
               className="p-1.5 rounded-md text-rose-400/70 hover:text-rose-400 hover:bg-rose-500/10 transition-colors">
