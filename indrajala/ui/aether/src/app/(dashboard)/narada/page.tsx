@@ -96,6 +96,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { MarkdownRenderer } from "@/components/aether/markdown-renderer";
+import { DocumentUploadModal } from "@/components/aether/document-upload-modal";
 import { cn } from "@/lib/utils";
 import {
   useCards,
@@ -307,6 +308,9 @@ export default function NaradaPage() {
   // Artifacts side-over panel — captures every SVG / Mermaid / code block produced in chat
   const [artifactsOpen, setArtifactsOpen] = React.useState(false);
   const [focusedArtifactId, setFocusedArtifactId] = React.useState<string | null>(null);
+
+  // Knowledge base document upload modal (Open WebUI-class)
+  const [kbUploadOpen, setKbUploadOpen] = React.useState(false);
 
   // Badge data for quick-action icons
   const { data: cardsData } = useCards();
@@ -1176,6 +1180,13 @@ export default function NaradaPage() {
             )}
           </button>
 
+          {/* Knowledge upload (Open WebUI-class document ingest) */}
+          <button type="button" onClick={() => setKbUploadOpen(true)}
+            title="Upload documents to Knowledge Base"
+            className="p-1.5 rounded-md text-muted-foreground/50 hover:text-teal-400 hover:bg-teal-500/10 transition-all duration-150">
+            <Upload className="size-3.5" />
+          </button>
+
           {/* Artifacts */}
           <button type="button" onClick={() => setArtifactsOpen((v) => !v)}
             title={artifacts.length > 0 ? `Artifacts (${artifacts.length})` : "No artifacts yet"}
@@ -1678,6 +1689,15 @@ export default function NaradaPage() {
         </section>
 
       </div>
+
+      {/* Knowledge base document upload modal */}
+      <DocumentUploadModal
+        open={kbUploadOpen}
+        onClose={() => setKbUploadOpen(false)}
+        onUploaded={(n) => {
+          if (n > 0) toast.success(`${n} document${n === 1 ? "" : "s"} ingested into knowledge base`);
+        }}
+      />
 
       {/* Artifacts slide-over — captures every SVG / Mermaid / code block */}
       <AnimatePresence>
