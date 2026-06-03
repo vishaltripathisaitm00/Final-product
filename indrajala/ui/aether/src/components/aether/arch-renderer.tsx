@@ -716,13 +716,22 @@ function layoutAndRender(doc: ArchDoc): string {
     }
   });
 
-  // Group rectangles
-  const groupSvg = groupRects
-    .map(
-      (g) =>
-        `<rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="14" fill="none" stroke="${g.color}" stroke-width="1.5" stroke-dasharray="6,4" opacity="0.6"/><text x="${g.x + 16}" y="${g.y + 22}" fill="${g.color}" font-family="ui-monospace" font-size="11" font-weight="700" letter-spacing="2">${escapeXml(g.label.toUpperCase())}</text>`
-    )
-    .join("");
+  // Group rectangles — glassmorphic with top-left tag pill and corner accents
+  const groupSvg = groupRects.map((g) => {
+    const tagW = Math.min(220, g.label.length * 7 + 26);
+    return `
+      <rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="16" fill="url(#groupSheen)" stroke="${g.color}" stroke-width="1.4" stroke-dasharray="8,5" opacity="0.92"/>
+      <!-- Corner accents -->
+      <path d="M ${g.x + 4},${g.y + 18} L ${g.x + 4},${g.y + 4} L ${g.x + 18},${g.y + 4}" stroke="${g.color}" stroke-width="2" fill="none" opacity="0.7"/>
+      <path d="M ${g.x + g.w - 18},${g.y + 4} L ${g.x + g.w - 4},${g.y + 4} L ${g.x + g.w - 4},${g.y + 18}" stroke="${g.color}" stroke-width="2" fill="none" opacity="0.7"/>
+      <path d="M ${g.x + 4},${g.y + g.h - 18} L ${g.x + 4},${g.y + g.h - 4} L ${g.x + 18},${g.y + g.h - 4}" stroke="${g.color}" stroke-width="2" fill="none" opacity="0.7"/>
+      <path d="M ${g.x + g.w - 18},${g.y + g.h - 4} L ${g.x + g.w - 4},${g.y + g.h - 4} L ${g.x + g.w - 4},${g.y + g.h - 18}" stroke="${g.color}" stroke-width="2" fill="none" opacity="0.7"/>
+      <!-- Tag pill -->
+      <rect x="${g.x + 14}" y="${g.y - 11}" width="${tagW}" height="22" rx="11" fill="#0d1119" stroke="${g.color}" stroke-width="1.2"/>
+      <circle cx="${g.x + 24}" cy="${g.y}" r="3" fill="${g.color}"/>
+      <text x="${g.x + 33}" y="${g.y + 4}" fill="${g.color}" font-family="ui-monospace" font-size="10" font-weight="700" letter-spacing="2">${escapeXml(g.label.toUpperCase())}</text>
+    `;
+  }).join("");
 
   // Nodes — with optional subnodes rendered as chips inside
   let nodesSvg = "";
@@ -733,36 +742,65 @@ function layoutAndRender(doc: ArchDoc): string {
     const hasSubs = n.subnodes.length > 0;
 
     if (!hasSubs) {
-      // Standard leaf node: icon + centered label + optional port
+      // Standard leaf node — material card with top highlight + ambient glow + status dot
       const iconPaths = renderIcon(n.icon);
-      nodesSvg += `<g transform="translate(${p.x},${p.y})">
-        <rect width="${p.w}" height="${p.h}" rx="14" fill="url(#grad-${n.color})" filter="url(#shadow)" stroke="${palette.border}" stroke-width="1.2"/>
-        <g transform="translate(36, 34)">${iconPaths}</g>
-        <text x="${p.w / 2 + 12}" y="40" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="13" font-weight="700">${escapeXml(n.label)}</text>
-        ${n.port ? `<text x="${p.w / 2 + 12}" y="58" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="10" opacity="0.85">${escapeXml(n.port)}</text>` : ""}
+      nodesSvg += `<g transform="translate(${p.x},${p.y})" filter="url(#cardShadow)">
+        <!-- Ambient color glow under the card -->
+        <rect x="-2" y="-2" width="${p.w + 4}" height="${p.h + 4}" rx="16" fill="${palette.from}" opacity="0.18" filter="url(#softGlow)"/>
+        <!-- Main card body -->
+        <rect width="${p.w}" height="${p.h}" rx="14" fill="url(#grad-${n.color})" stroke="${palette.border}" stroke-width="1.3"/>
+        <!-- Top bevel highlight (material depth) -->
+        <rect width="${p.w}" height="${p.h}" rx="14" fill="url(#cardBevel)" pointer-events="none"/>
+        <!-- Status indicator (healthy = soft green pulse) -->
+        <circle cx="${p.w - 14}" cy="14" r="3.5" fill="#10b981" opacity="0.95"><animate attributeName="opacity" values="0.95;0.4;0.95" dur="2s" repeatCount="indefinite"/></circle>
+        <!-- Icon -->
+        <g transform="translate(36, 36)">${iconPaths}</g>
+        <!-- Label -->
+        <text x="${p.w / 2 + 12}" y="42" text-anchor="middle" fill="#fff" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13.5" font-weight="700" letter-spacing="0.3">${escapeXml(n.label)}</text>
+        ${n.port ? `<text x="${p.w / 2 + 12}" y="62" text-anchor="middle" fill="rgba(255,255,255,0.88)" font-family="ui-monospace" font-size="10" letter-spacing="0.5">${escapeXml(n.port)}</text>` : ""}
+        <!-- Bottom subtle border accent -->
+        <line x1="20" y1="${p.h - 6}" x2="${p.w - 20}" y2="${p.h - 6}" stroke="${palette.border}" stroke-width="1.2" opacity="0.5"/>
       </g>`;
     } else {
-      // Container node: header band with icon + label, divider, then subnode chips
+      // Container node — material card with frosted header band + chip subnodes + status dot
       const iconPaths = renderIcon(n.icon);
       let subsSvg = "";
       n.subnodes.forEach((s, si) => {
         const subPal = COLOR_PALETTE[s.color] || COLOR_PALETTE.blue!;
-        const subY = 56 + si * SUB_H + 4;
+        const subY = 60 + si * SUB_H + 4;
         const subIconPaths = renderIcon(s.icon);
         subsSvg += `<g transform="translate(0, ${subY})">
-          <rect x="10" y="0" width="${p.w - 20}" height="${SUB_H - 4}" rx="6" fill="rgba(15,23,42,0.55)" stroke="${subPal.from}" stroke-opacity="0.6" stroke-width="1"/>
-          <rect x="10" y="0" width="3" height="${SUB_H - 4}" rx="1.5" fill="${subPal.from}"/>
-          <g transform="translate(28, ${(SUB_H - 4) / 2}) scale(0.55)">${subIconPaths}</g>
-          <text x="46" y="${(SUB_H - 4) / 2 + 4}" fill="#e2e8f0" font-family="ui-monospace" font-size="11" font-weight="500">${escapeXml(s.label)}</text>
+          <!-- Chip surface -->
+          <rect x="12" y="0" width="${p.w - 24}" height="${SUB_H - 4}" rx="7" fill="rgba(15,23,42,0.62)" stroke="${subPal.from}" stroke-opacity="0.55" stroke-width="1"/>
+          <!-- Left accent bar -->
+          <rect x="12" y="0" width="3.5" height="${SUB_H - 4}" rx="1.75" fill="${subPal.from}"/>
+          <!-- Mini icon -->
+          <g transform="translate(32, ${(SUB_H - 4) / 2}) scale(0.6)">${subIconPaths}</g>
+          <!-- Label -->
+          <text x="52" y="${(SUB_H - 4) / 2 + 4}" fill="#e2e8f0" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="500" letter-spacing="0.2">${escapeXml(s.label)}</text>
+          <!-- Tiny status indicator on each subnode -->
+          <circle cx="${p.w - 28}" cy="${(SUB_H - 4) / 2}" r="2" fill="#10b981" opacity="0.7"/>
         </g>`;
       });
-      nodesSvg += `<g transform="translate(${p.x},${p.y})">
-        <rect width="${p.w}" height="${p.h}" rx="14" fill="url(#grad-${n.color})" filter="url(#shadow)" stroke="${palette.border}" stroke-width="1.4"/>
-        <rect x="0" y="0" width="${p.w}" height="48" rx="14" fill="rgba(0,0,0,0.18)"/>
-        <g transform="translate(28, 24)">${iconPaths}</g>
-        <text x="${(p.w + 32) / 2}" y="28" text-anchor="middle" fill="#fff" font-family="ui-monospace" font-size="13" font-weight="700">${escapeXml(n.label)}</text>
-        ${n.port ? `<text x="${p.w - 14}" y="28" text-anchor="end" fill="#fff" font-family="ui-monospace" font-size="9" opacity="0.85">${escapeXml(n.port)}</text>` : ""}
-        <line x1="10" y1="48" x2="${p.w - 10}" y2="48" stroke="rgba(255,255,255,0.25)" stroke-width="1"/>
+      nodesSvg += `<g transform="translate(${p.x},${p.y})" filter="url(#cardShadow)">
+        <!-- Ambient glow -->
+        <rect x="-2" y="-2" width="${p.w + 4}" height="${p.h + 4}" rx="16" fill="${palette.from}" opacity="0.18" filter="url(#softGlow)"/>
+        <!-- Card body -->
+        <rect width="${p.w}" height="${p.h}" rx="14" fill="url(#grad-${n.color})" stroke="${palette.border}" stroke-width="1.5"/>
+        <!-- Top bevel -->
+        <rect width="${p.w}" height="${p.h}" rx="14" fill="url(#cardBevel)" pointer-events="none"/>
+        <!-- Frosted header band -->
+        <rect x="0" y="0" width="${p.w}" height="52" rx="14" fill="rgba(0,0,0,0.28)"/>
+        <rect x="0" y="38" width="${p.w}" height="14" fill="rgba(0,0,0,0.28)"/>
+        <!-- Header icon -->
+        <g transform="translate(28, 26)">${iconPaths}</g>
+        <!-- Header label -->
+        <text x="${(p.w + 32) / 2}" y="30" text-anchor="middle" fill="#fff" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13.5" font-weight="700" letter-spacing="0.3">${escapeXml(n.label)}</text>
+        ${n.port ? `<text x="${p.w - 14}" y="30" text-anchor="end" fill="rgba(255,255,255,0.85)" font-family="ui-monospace" font-size="9" letter-spacing="0.5">${escapeXml(n.port)}</text>` : ""}
+        <!-- Status indicator -->
+        <circle cx="${p.w - 14}" cy="14" r="3.5" fill="#10b981" opacity="0.95"><animate attributeName="opacity" values="0.95;0.4;0.95" dur="2s" repeatCount="indefinite"/></circle>
+        <!-- Divider -->
+        <line x1="12" y1="52" x2="${p.w - 12}" y2="52" stroke="rgba(255,255,255,0.3)" stroke-width="1"/>
         ${subsSvg}
       </g>`;
     }
