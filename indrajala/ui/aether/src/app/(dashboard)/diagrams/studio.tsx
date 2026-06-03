@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { ArchDiagram } from "@/components/aether/arch-renderer";
+import { VoiceInputButton } from "@/components/aether/voice-input-button";
 import { cn } from "@/lib/utils";
 import {
   useDiagrams, useDiagram, useCatalog, useCreateDiagram, useUpdateDiagram,
@@ -713,13 +714,21 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
               </div>
               <SmartRoutingIndicator />
               <SmartRoutingIndicator.TaskHint promptText={aiPrompt} />
-              <textarea
-                value={aiPrompt}
-                onChange={(e) => setAiPrompt(e.target.value)}
-                placeholder="Describe what to draw — e.g. 'a 3-tier web app on AWS with WAF, ALB, ECS Fargate, RDS Multi-AZ, and CloudWatch alerts'"
-                rows={4}
-                className="w-full px-2 py-1.5 text-xs font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-violet-500/50 resize-none"
-              />
+              <div className="relative">
+                <textarea
+                  value={aiPrompt}
+                  onChange={(e) => setAiPrompt(e.target.value)}
+                  placeholder="Describe what to draw — e.g. 'a 3-tier web app on AWS with WAF, ALB, ECS Fargate, RDS Multi-AZ, and CloudWatch alerts'"
+                  rows={4}
+                  className="w-full px-2 py-1.5 pr-9 text-xs font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-violet-500/50 resize-none"
+                />
+                <div className="absolute right-1.5 bottom-1.5">
+                  <VoiceInputButton
+                    size={12}
+                    onTranscript={(t, isFinal) => { if (isFinal) setAiPrompt((p) => (p + " " + t).trim()); }}
+                  />
+                </div>
+              </div>
 
               {/* Attach docs to AI context */}
               <div className="flex items-center gap-1.5">

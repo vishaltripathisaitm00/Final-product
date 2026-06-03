@@ -281,8 +281,6 @@ export default function NaradaPage() {
   const [convos, setConvos] = React.useState<Conversation[]>([]);
   const [activeId, setActiveId] = React.useState<string | null>(null);
   const [input, setInput] = React.useState("");
-  // Voice dictation buffer — keeps interim transcript separate so we don't double-append
-  const voiceFinalRef = React.useRef("");
   // Read /narada?prompt=... so Prompts page can hand off a rendered prompt to the composer
   const sp = useSearchParams();
   React.useEffect(() => {
@@ -3003,6 +3001,7 @@ function Composer({
   const ref = React.useRef<HTMLTextAreaElement>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
   const teachRef = React.useRef<HTMLInputElement>(null);
+  const voiceFinalRef = React.useRef("");
   const [recording, setRecording] = React.useState(false);
 
   React.useEffect(() => {
@@ -3080,7 +3079,7 @@ function Composer({
         />
 
         {/* Bottom action rail */}
-        <div className="absolute left-2 right-2 bottom-1.5 flex items-center justify-between" data-voice-finalref={(() => { /* per-Composer voice buffer */ return null; })()}>
+        <div className="absolute left-2 right-2 bottom-1.5 flex items-center justify-between">
           <div className="flex items-center gap-0.5">
             <input ref={fileRef} type="file" multiple hidden onChange={(e) => { onFilesPicked(e.target.files); e.target.value = ""; }} />
             <input
