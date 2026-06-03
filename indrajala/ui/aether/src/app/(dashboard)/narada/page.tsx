@@ -99,6 +99,7 @@ import { MarkdownRenderer } from "@/components/aether/markdown-renderer";
 import { DocumentUploadModal } from "@/components/aether/document-upload-modal";
 import { VoiceInputButton } from "@/components/aether/voice-input-button";
 import { ToolTimeline } from "@/components/aether/tool-timeline";
+import { MentionAutocomplete, type MentionItem } from "@/components/aether/mention-autocomplete";
 import { useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
 import {
