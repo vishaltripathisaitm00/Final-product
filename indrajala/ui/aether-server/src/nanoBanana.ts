@@ -22,6 +22,7 @@ export interface NanoBananaInput {
   apiKey?: string;
   inputImages?: string[]; // base64 data URLs or raw base64
   timeoutMs?: number;
+  modelId?: string; // override the default model — populated from registry
 }
 
 export interface NanoBananaResult {
@@ -52,8 +53,19 @@ export async function generateNanoBanana(input: NanoBananaInput): Promise<NanoBa
     if (img) parts.push({ inlineData: dataUrlToInline(img) });
   }
 
+  // If no explicit model, try the registry to find the latest image-gen model
+  let model = input.modelId || NANO_BANANA_MODEL_DEFAULT;
+  if (!input.modelId) {
+    try {
+      const { fetchGeminiModels } = await import("./modelRegistry.js");
+      const models = await fetchGeminiModels(apiKey);
+      const imageModel = models.find((m) => m.capabilities.includes("image-gen"));
+      if (imageModel) model = imageModel.id;
+    } catch { /* fallback to default if registry fails */ }
+  }
+
   try {
-    const resp = await fetch(ENDPOINT(apiKey), {
+    const resp = await fetch(ENDPOINT(apiKey, model), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

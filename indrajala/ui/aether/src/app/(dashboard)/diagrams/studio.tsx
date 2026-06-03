@@ -14,6 +14,7 @@ import {
   useDiagrams, useDiagram, useCatalog, useCreateDiagram, useUpdateDiagram,
   useDeleteDiagram, useValidateDsl, useGenerateDiagram, useInstantiateTemplate,
   useDuplicateDiagram, useStylizeDiagram, useExportMermaid,
+  useAvailableModels,
   type Diagram, type DiagramCategory, type ValidationResult,
 } from "@/lib/api/diagrams";
 
@@ -710,23 +711,8 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
                 <span className="text-[10px] font-mono uppercase tracking-wider text-violet-400 font-semibold">AI Generation</span>
                 <button onClick={() => setShowAi(false)} className="text-muted-foreground/50 hover:text-foreground"><X className="size-3.5" /></button>
               </div>
-              {/* Provider auto-detection indicator */}
-              {(() => {
-                const { vaultKeys, vaultChain, vaultEnabled } = readVaultState();
-                const available = (vaultChain.length ? vaultChain : Object.keys(vaultKeys))
-                  .filter((p) => vaultKeys[p] && vaultEnabled[p] !== false);
-                return (
-                  <div className="flex items-center gap-1 text-[10px] font-mono">
-                    <span className="text-muted-foreground/60">Routing:</span>
-                    {available.length > 0 ? (
-                      <span className="text-emerald-400">→ {available[0]?.toUpperCase()}</span>
-                    ) : (
-                      <span className="text-amber-400">catalog only (no keys configured)</span>
-                    )}
-                    {available.length > 1 && <span className="text-muted-foreground/50">· fallback: {available.slice(1, 3).join(", ")}</span>}
-                  </div>
-                );
-              })()}
+              <SmartRoutingIndicator />
+              <SmartRoutingIndicator.TaskHint promptText={aiPrompt} />
               <textarea
                 value={aiPrompt}
                 onChange={(e) => setAiPrompt(e.target.value)}

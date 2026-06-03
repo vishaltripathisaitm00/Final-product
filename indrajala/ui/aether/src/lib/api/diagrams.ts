@@ -174,6 +174,33 @@ export function useExportMermaid() {
   });
 }
 
+/* ─── Model registry hooks ───────────────────────────────────────────────── */
+
+export interface ModelInfo {
+  provider: string;
+  id: string;
+  displayName?: string;
+  capabilities: string[];
+  contextWindow?: number;
+  score: number;
+}
+
+export function useAvailableModels(vaultKeys: Record<string, string>, vaultUrls: Record<string, string> = {}) {
+  return useQuery({
+    queryKey: ["models", "available", Object.keys(vaultKeys).sort().join(",")],
+    queryFn: () => jpost<{ registry: Record<string, ModelInfo[]>; providerCount: number; totalModels: number }>("/ai/models/available", { vaultKeys, vaultUrls }),
+    staleTime: 60 * 60 * 1000, // server caches 1h
+    enabled: Object.keys(vaultKeys).length > 0,
+  });
+}
+
+export function useSelectModelForTask() {
+  return useMutation({
+    mutationFn: (input: { task?: string; prompt?: string; vaultKeys?: Record<string, string>; vaultUrls?: Record<string, string> }) =>
+      jpost<{ task: string; choice: { provider: string; model: ModelInfo; reason: string } | null; available: Record<string, string[]> }>("/ai/models/select", input),
+  });
+}
+
 export function useInstantiateTemplate() {
   const qc = useQueryClient();
   return useMutation({
