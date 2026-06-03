@@ -3113,6 +3113,7 @@ function Composer({
   const teachRef = React.useRef<HTMLInputElement>(null);
   const voiceFinalRef = React.useRef("");
   const [recording, setRecording] = React.useState(false);
+  const [cursorPos, setCursorPos] = React.useState(0);
 
   React.useEffect(() => {
     if (!ref.current) return;
@@ -3175,17 +3176,37 @@ function Composer({
         <Textarea
           ref={ref}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => { onChange(e.target.value); setCursorPos(e.target.selectionStart ?? 0); }}
+          onSelect={(e) => setCursorPos((e.target as HTMLTextAreaElement).selectionStart ?? 0)}
+          onClick={(e) => setCursorPos((e.target as HTMLTextAreaElement).selectionStart ?? 0)}
           onKeyDown={(e) => {
+            // @-mention nav keys win when autocomplete is open
+            if (typeof window !== "undefined") {
+              const h = (window as unknown as { __mentionKeyHandler?: (e: React.KeyboardEvent) => boolean }).__mentionKeyHandler;
+              if (h && h(e)) return;
+            }
             onKeyDown?.(e);
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
               if (!streaming) onSend();
             }
           }}
-          placeholder={webSearch ? "Ask Nārada — web search on… or type / for commands" : "Message Nārada… or type / for slash commands"}
+          placeholder={webSearch ? "Ask Nārada — @-mention card/diagram/prompt · type / for commands" : "Message Nārada… @-mention or / for commands"}
           rows={1}
           className="border-0 resize-none min-h-[52px] py-3.5 px-4 pb-12 bg-transparent focus-visible:ring-0 focus-visible:ring-offset-0 shadow-none text-sm"
+        />
+        {/* @-mention autocomplete dropdown */}
+        <MentionAutocomplete
+          text={value}
+          cursorPos={cursorPos}
+          onSelect={(item, [start, end]) => {
+            const newText = value.slice(0, start) + item.reference + " " + value.slice(end);
+            onChange(newText);
+            // Move cursor to end of inserted reference
+            const newPos = start + item.reference.length + 1;
+            setCursorPos(newPos);
+            setTimeout(() => { ref.current?.setSelectionRange(newPos, newPos); ref.current?.focus(); }, 10);
+          }}
         />
 
         {/* Bottom action rail */}
