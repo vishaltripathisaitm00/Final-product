@@ -205,6 +205,7 @@ import {
 } from "../cyberDefense.js";
 import { getNeuralMemory } from "../neuralMemory.js";
 import { citra as citraRouter } from "./citra.js";
+import { aiFeatures as aiFeaturesRouter } from "./aiFeatures.js";
 
 /* ───────────────────────────────────────────────────────────────────────────
  * NEURAL ENGINE · ANIMATED HIGH-LEVEL ARCHITECTURE SVG
@@ -359,6 +360,8 @@ export const api = Router();
 
 // Citra Architecture Studio routes — /api/v1/diagrams/*
 api.use(citraRouter);
+// Refined AI feature routes — /api/v1/ai/prompts, /ai/compare, /ai/cost/*, /ai/classify
+api.use(aiFeaturesRouter);
 
 // Start self-healing monitor as soon as this module loads (non-blocking)
 startSelfHealingMonitor();
