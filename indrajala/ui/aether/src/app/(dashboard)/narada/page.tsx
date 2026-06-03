@@ -1542,6 +1542,7 @@ export default function NaradaPage() {
                         key={m.id}
                         message={m}
                         onRegenerate={isLastAssistant ? regenerateLast : undefined}
+                        onBranch={m.role === "assistant" ? () => branchFromMessage(m.id) : undefined}
                         onSuggestionClick={(s) => { abortRef.current.aborted = false; send(s); }}
                         showSuggestions={isLastAssistant}
                       />
@@ -2187,11 +2188,13 @@ function NeuralThinkingPanel({ steps, streaming }: { steps: NeuralStep[]; stream
 const Message = React.memo(function Message({
   message,
   onRegenerate,
+  onBranch,
   onSuggestionClick,
   showSuggestions,
 }: {
   message: ChatMessage;
   onRegenerate?: () => void;
+  onBranch?: () => void;
   onSuggestionClick?: (s: string) => void;
   showSuggestions?: boolean;
 }) {
@@ -2794,6 +2797,11 @@ const Message = React.memo(function Message({
                 </Button>
               )}
               <MessageRating messageId={message.id} content={message.content} />
+              {onBranch && (
+                <Button variant="ghost" size="icon" className="size-7" onClick={onBranch} title="Branch from this point (new conversation)">
+                  <GitBranch className="size-3" />
+                </Button>
+              )}
               <VoiceInputButton
                 onTranscript={(t, final) => { if (final) navigator.clipboard.writeText(t).then(() => toast.success("Dictated: copied")); }}
                 size={12}
