@@ -100,6 +100,7 @@ import { DocumentUploadModal } from "@/components/aether/document-upload-modal";
 import { VoiceInputButton } from "@/components/aether/voice-input-button";
 import { ToolTimeline } from "@/components/aether/tool-timeline";
 import { MentionAutocomplete, type MentionItem } from "@/components/aether/mention-autocomplete";
+import { VisionModal } from "@/components/aether/vision-modal";
 import { useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
 import {
@@ -331,6 +332,8 @@ export default function NaradaPage() {
 
   // Knowledge base document upload modal (Open WebUI-class)
   const [kbUploadOpen, setKbUploadOpen] = React.useState(false);
+  // Image vision analyzer modal
+  const [visionOpen, setVisionOpen] = React.useState(false);
 
   // Badge data for quick-action icons
   const { data: cardsData } = useCards();
@@ -1245,6 +1248,13 @@ export default function NaradaPage() {
             <Upload className="size-3.5" />
           </button>
 
+          {/* Image vision analyzer */}
+          <button type="button" onClick={() => setVisionOpen(true)}
+            title="Analyze image with vision-capable AI model"
+            className="p-1.5 rounded-md text-muted-foreground/50 hover:text-cyan-400 hover:bg-cyan-500/10 transition-all duration-150">
+            <Eye className="size-3.5" />
+          </button>
+
           {/* Per-conversation system prompt */}
           {active && (
             <button type="button" onClick={openSysPrompt}
@@ -1797,6 +1807,13 @@ export default function NaradaPage() {
           </div>
         </div>
       )}
+
+      {/* Image vision analyzer */}
+      <VisionModal
+        open={visionOpen}
+        onClose={() => setVisionOpen(false)}
+        onResult={(text) => { setInput((p) => (p ? p + "\n\n" : "") + `[Image analysis]\n${text}`); }}
+      />
 
       {/* Knowledge base document upload modal */}
       <DocumentUploadModal
