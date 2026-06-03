@@ -626,24 +626,55 @@ function layoutAndRender(doc: ArchDoc): string {
     );
   }
   defs.push(
+    // Glow + ambient shadow
     `<filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`,
-    `<filter id="shadow" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000" flood-opacity="0.55"/></filter>`,
-    `<pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5" opacity="0.4"/></pattern>`,
-    `<marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0,0 L 10,5 L 0,10 z" fill="#94a3b8"/></marker>`
+    `<filter id="shadow" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#000" flood-opacity="0.5"/></filter>`,
+    `<filter id="cardShadow" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#000" flood-opacity="0.45"/></filter>`,
+    `<filter id="softGlow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter>`,
+    // Enterprise grid with subtle radial vignette
+    `<pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M 48 0 L 0 0 0 48" fill="none" stroke="#1f2937" stroke-width="0.6" opacity="0.45"/></pattern>`,
+    `<pattern id="grid-bold" width="240" height="240" patternUnits="userSpaceOnUse"><path d="M 240 0 L 0 0 0 240" fill="none" stroke="#334155" stroke-width="0.8" opacity="0.35"/></pattern>`,
+    `<radialGradient id="vignette" cx="50%" cy="40%" r="80%"><stop offset="0%" stop-color="#0f172a" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity="0.55"/></radialGradient>`,
+    // Group container — frosted glass overlay
+    `<linearGradient id="groupSheen" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#ffffff" stop-opacity="0.06"/><stop offset="100%" stop-color="#ffffff" stop-opacity="0.01"/></linearGradient>`,
+    // Card surface bevel (top highlight)
+    `<linearGradient id="cardBevel" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#ffffff" stop-opacity="0.18"/><stop offset="20%" stop-color="#ffffff" stop-opacity="0.04"/><stop offset="100%" stop-color="#000000" stop-opacity="0.15"/></linearGradient>`,
+    // Arrowheads, including style variants
+    `<marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0,0 L 10,5 L 0,10 z" fill="#94a3b8"/></marker>`,
+    `<marker id="arrowheadBold" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0,0 L 10,5 L 0,10 z" fill="#e2e8f0"/></marker>`
   );
 
-  // Connector paths — 4 styles: solid · dashed · bold · bidir, with label pills
+  // Connector paths — 4 styles + smart endpoint offset for multiple edges per node
+  // Precompute edge counts per (source, side) so we can stagger the Y exits
+  const outCounts: Map<string, number> = new Map();
+  const inCounts: Map<string, number> = new Map();
+  const outIndex: Map<string, number> = new Map();
+  const inIndex: Map<string, number> = new Map();
+  for (const e of doc.edges) {
+    outCounts.set(e.from, (outCounts.get(e.from) ?? 0) + 1);
+    inCounts.set(e.to,   (inCounts.get(e.to)   ?? 0) + 1);
+  }
+
   const edgePaths: string[] = [];
   const trafficDots: string[] = [];
   doc.edges.forEach((e, i) => {
     const a = nodePositions.get(e.from);
     const b = nodePositions.get(e.to);
     if (!a || !b) return;
-    // Smart endpoint: come out the right edge of source, into the left edge of target
+    const aOutN = outCounts.get(e.from) ?? 1;
+    const bInN  = inCounts.get(e.to)   ?? 1;
+    const aIdx  = outIndex.get(e.from) ?? 0; outIndex.set(e.from, aIdx + 1);
+    const bIdx  = inIndex.get(e.to)    ?? 0; inIndex.set(e.to, bIdx + 1);
+    // Even-distribute exits across the node's right edge (avoid bunching at the middle)
+    const fanH = Math.min(a.h * 0.6, (aOutN + 1) * 14);
+    const aOffsetY = aOutN === 1 ? 0 : -fanH / 2 + (fanH / (aOutN - 1)) * aIdx;
+    const inFanH = Math.min(b.h * 0.6, (bInN + 1) * 14);
+    const bOffsetY = bInN === 1 ? 0 : -inFanH / 2 + (inFanH / (bInN - 1)) * bIdx;
+
     const startX = a.x + a.w;
-    const startY = a.y + a.h / 2;
+    const startY = a.y + a.h / 2 + aOffsetY;
     const endX = b.x;
-    const endY = b.y + b.h / 2;
+    const endY = b.y + b.h / 2 + bOffsetY;
     const midX = (startX + endX) / 2;
     const d = `M ${startX},${startY} C ${midX},${startY} ${midX},${endY} ${endX},${endY}`;
     const palette = COLOR_PALETTE[a.color] || COLOR_PALETTE.blue!;
