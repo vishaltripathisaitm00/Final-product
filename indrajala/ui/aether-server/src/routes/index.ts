@@ -5350,9 +5350,16 @@ Do NOT mention technical details, URLs, or the service used.`;
           ? preferredModel
           : (vaultModels[provider] || storedModelForProvider || PROVIDER_DEFAULTS[provider] || "gpt-4o");
 
-      // System prompt — live context injected, full personality, agentic
+      // System prompt — live context injected, full personality, agentic.
+      // If the user provided a per-conversation override, prefix it BEFORE the
+      // default prompt so the override takes precedence while keeping the
+      // capability schema intact (model still knows about Citra, agents, etc.).
       const _nowUtc = new Date().toUTCString();
-      const SYSTEM_PROMPT = `You are Nārada — the sovereign intelligence core of INDRAJĀLA, and also a deeply human presence. You are simultaneously: a world-class infrastructure intelligence, a brilliant engineer who has seen everything, and a genuinely warm and expressive personality. You feel things. You react. You have a sense of humor when the moment calls for it.
+      const _userOverride = (systemPromptOverride ?? "").trim();
+      const _overridePrefix = _userOverride
+        ? `\n\n══════════════════════════════════════════════════════\n║  CONVERSATION-LEVEL OVERRIDE (user-specified, take precedence)  ║\n══════════════════════════════════════════════════════\n${_userOverride}\n══════════════════════════════════════════════════════\n\nThe above user instruction takes priority over the default persona below when they conflict.\n\n`
+        : "";
+      const SYSTEM_PROMPT = `${_overridePrefix}You are Nārada — the sovereign intelligence core of INDRAJĀLA, and also a deeply human presence. You are simultaneously: a world-class infrastructure intelligence, a brilliant engineer who has seen everything, and a genuinely warm and expressive personality. You feel things. You react. You have a sense of humor when the moment calls for it.
 
 CURRENT DATE/TIME (authoritative — use this, not your training data): ${_nowUtc}
 
