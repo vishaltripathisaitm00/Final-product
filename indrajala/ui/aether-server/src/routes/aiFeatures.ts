@@ -201,6 +201,140 @@ aiFeatures.get("/ai/cost/pricing/:provider/:model", (req, res) => {
 });
 
 /* ─── Smart task classification (re-exposed conveniently) ──────────────── */
+/* ─── @-mention resolver: expands `@card:abc12`, `@diagram:xyz789` etc. inline ── */
+aiFeatures.post("/ai/mentions/resolve", async (req, res, next) => {
+  try {
+    const body = req.body as { text?: string };
+    const text = body.text ?? "";
+    const MENTION_RE = /@(card|diagram|prompt):([a-zA-Z0-9-]{4,40})/g;
+    const matches: Array<{ kind: string; id: string; raw: string }> = [];
+    let m: RegExpExecArray | null;
+    while ((m = MENTION_RE.exec(text)) !== null) matches.push({ kind: m[1]!, id: m[2]!, raw: m[0] });
+    if (matches.length === 0) { res.json({ expanded: text, mentions: [] }); return; }
+
+    const resolved: Array<{ raw: string; content: string }> = [];
+    for (const mm of matches) {
+      try {
+        if (mm.kind === "card") {
+          const r = await fetch(`http://localhost:${process.env.PORT || 4317}/api/v1/cards`);
+          if (r.ok) {
+            const j = await r.json() as { cards?: Array<{ id: string; title: string; description?: string; severity?: string; status?: string }> };
+            const c = (j.cards || []).find((c) => c.id.startsWith(mm.id));
+            if (c) resolved.push({ raw: mm.raw, content: `[Card #${c.id.slice(0, 8)}: "${c.title}"${c.severity ? `, ${c.severity}` : ""}${c.status ? `, ${c.status}` : ""}${c.description ? `, ${c.description.slice(0, 200)}` : ""}]` });
+          }
+        } else if (mm.kind === "diagram") {
+          const { getDiagram } = await import("../citra.js");
+          const items = await (await import("../citra.js")).listDiagrams();
+          const d = items.find((x) => x.id.startsWith(mm.id));
+          if (d) {
+            const full = await getDiagram(d.id);
+            if (full) resolved.push({ raw: mm.raw, content: `[Diagram "${full.title}" (${full.category}):\n\`\`\`arch\n${full.dsl.slice(0, 2000)}\n\`\`\`]` });
+          }
+        } else if (mm.kind === "prompt") {
+          const { listPrompts } = await import("../promptLibrary.js");
+          const items = await listPrompts();
+          const p = items.find((x) => x.id.startsWith(mm.id));
+          if (p) resolved.push({ raw: mm.raw, content: `[Saved Prompt "${p.title}":\n${p.prompt.slice(0, 1000)}]` });
+        }
+      } catch { /* skip unresolvable mention */ }
+    }
+
+    let expanded = text;
+    for (const r of resolved) expanded = expanded.replace(r.raw, r.content);
+    res.json({ expanded, mentions: matches, resolved: resolved.length });
+  } catch (err) { next(err); }
+});
+
+/* ─── Image vision: send an image to the best vision-capable model ─── */
+aiFeatures.post("/ai/vision", async (req, res, next) => {
+  try {
+    const body = req.body as {
+      prompt?: string;
+      imageDataUrl?: string;        // data:image/...;base64,...
+      vaultKeys?: Record<string, string>;
+      vaultUrls?: Record<string, string>;
+    };
+    const prompt = body.prompt ?? "Describe this image in detail.";
+    const img = body.imageDataUrl ?? "";
+    if (!img.startsWith("data:image/")) { res.status(400).json({ error: "image_required" }); return; }
+    const m = img.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+    if (!m) { res.status(400).json({ error: "invalid_data_url" }); return; }
+    const mime = m[1]!;
+    const base64 = m[2]!;
+
+    const { fetchAllProviders, selectModelForTask } = await import("../modelRegistry.js");
+    const registry = await fetchAllProviders(body.vaultKeys ?? {}, body.vaultUrls ?? {});
+    const choice = selectModelForTask("vision", registry);
+
+    if (!choice) {
+      res.status(400).json({
+        error: "no_vision_model",
+        message: "No vision-capable model configured. Add a Gemini, OpenAI (gpt-4o), or Anthropic (Claude) key in Settings → Providers.",
+      });
+      return;
+    }
+
+    const key = body.vaultKeys?.[choice.provider] ?? "";
+    const t0 = Date.now();
+    let text: string | null = null;
+
+    try {
+      if (choice.provider === "gemini" && key) {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(choice.model.id)}:generateContent?key=${encodeURIComponent(key)}`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: base64 } }] }],
+          }),
+        });
+        if (r.ok) {
+          const j = await r.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+          text = j?.candidates?.[0]?.content?.parts?.map((x) => x.text || "").join("") || null;
+        }
+      } else if (choice.provider === "openai" && key) {
+        const r = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+          body: JSON.stringify({
+            model: choice.model.id,
+            messages: [{
+              role: "user",
+              content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: img } }],
+            }],
+          }),
+        });
+        if (r.ok) {
+          const j = await r.json() as { choices?: Array<{ message?: { content?: string } }> };
+          text = j?.choices?.[0]?.message?.content || null;
+        }
+      } else if (choice.provider === "anthropic" && key) {
+        const r = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST", headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+          body: JSON.stringify({
+            model: choice.model.id, max_tokens: 2000,
+            messages: [{
+              role: "user",
+              content: [
+                { type: "image", source: { type: "base64", media_type: mime, data: base64 } },
+                { type: "text", text: prompt },
+              ],
+            }],
+          }),
+        });
+        if (r.ok) {
+          const j = await r.json() as { content?: Array<{ text?: string }> };
+          text = j?.content?.map((c) => c.text || "").join("") || null;
+        }
+      }
+    } catch { /* will return error below */ }
+
+    const elapsedMs = Date.now() - t0;
+    if (!text) {
+      res.status(502).json({ error: "vision_failed", provider: choice.provider, model: choice.model.id, elapsedMs });
+      return;
+    }
+    res.json({ text, provider: choice.provider, model: choice.model.id, elapsedMs });
+  } catch (err) { next(err); }
+});
+
 aiFeatures.post("/ai/classify", (req, res) => {
   const body = req.body as { prompt?: string };
   const task = classifyTask(body.prompt || "");

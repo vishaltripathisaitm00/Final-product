@@ -128,3 +128,19 @@ export function useEstimateCost() {
       jpost<CostBreakdown>("/ai/cost/estimate", input),
   });
 }
+
+/* ─── Image vision (uses best vision model from registry) ────────────── */
+export function useVisionAnalyze() {
+  return useMutation({
+    mutationFn: (input: { prompt: string; imageDataUrl: string; vaultKeys?: Record<string, string>; vaultUrls?: Record<string, string> }) =>
+      jpost<{ text: string; provider: string; model: string; elapsedMs: number }>("/ai/vision", input),
+  });
+}
+
+/* ─── @-mention resolver (server-side expansion of @card:abc, @diagram:xyz) ─ */
+export function useResolveMentions() {
+  return useMutation({
+    mutationFn: (text: string) =>
+      jpost<{ expanded: string; mentions: Array<{ kind: string; id: string; raw: string }>; resolved: number }>("/ai/mentions/resolve", { text }),
+  });
+}
