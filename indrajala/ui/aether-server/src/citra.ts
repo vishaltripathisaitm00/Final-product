@@ -213,6 +213,8 @@ export function parseDsl(dsl: string): ParsedDoc {
     let m: RegExpMatchArray | null;
     if ((m = line.match(/^title\s*:\s*(.+)$/i))) { doc.title = m[1]!.trim(); continue; }
     if ((m = line.match(/^direction\s*:\s*(LR|TD|TB)$/i))) { doc.direction = m[1]!.toUpperCase() === "LR" ? "LR" : "TD"; continue; }
+    if ((m = line.match(/^subtitle\s*:\s*(.+)$/i))) { /* server tolerates but doesn't track subtitle */ continue; }
+    if ((m = line.match(/^meta\s+([\w-]+)\s+"([^"]+)"\s*$/i))) { /* server tolerates meta lines */ continue; }
     if ((m = line.match(/^group\s+([\w-]+)\s+"([^"]+)"(?:\s+(\w+))?\s*\{?\s*$/i))) {
       const id = m[1]!, label = m[2]!, color = (m[3] || "indigo").toLowerCase();
       doc.groups.set(id, { id, label, color, nodeIds: [] });
@@ -399,7 +401,14 @@ const CATALOG: DiagramTemplate[] = [
       const routerConns = Array.from({ length: n }, (_, i) => `router -> node${i + 1} : :443 ingress`).join("\n");
       const promConns = Array.from({ length: n }, (_, i) => `prom -> node${i + 1} : scrape`).join("\n");
       return `title: OpenShift ${n}-Node Compact Cluster
+subtitle: Production · Self-Hosted · High Availability
 direction: LR
+meta env "Production"
+meta region "Multi-AZ"
+meta owner "Platform SRE"
+meta sla "99.95%"
+meta compliance "SOC2, ISO27001"
+meta version "OCP 4.x"
 
 group ext "External" slate {
   node users "Users / Clients" user
@@ -460,7 +469,14 @@ console -> node1 : :6443`;
       const apiToWorkers = Array.from({ length: w }, (_, i) => `m1 -> w${i + 1} : kubelet`).join("\n");
       const routerToWorkers = Array.from({ length: Math.min(w, 3) }, (_, i) => `router -> w${i + 1} : :443`).join("\n");
       return `title: OpenShift Standard Cluster · 3 masters + ${w} workers
+subtitle: Production · Dedicated Control Plane · HA Load Balancer
 direction: LR
+meta env "Production"
+meta region "Multi-AZ"
+meta owner "Platform SRE"
+meta sla "99.99%"
+meta compliance "SOC2, ISO27001, FedRAMP"
+meta version "OCP 4.x"
 
 group ext "External" slate {
   node users "Users" user

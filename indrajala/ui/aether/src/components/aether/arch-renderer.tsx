@@ -536,6 +536,12 @@ function renderIcon(icon: string): string {
 }
 
 function layoutAndRender(doc: ArchDoc): string {
+  // Auto-fill missing metadata so even sparse DSL gets an enterprise-grade header
+  if (!doc.meta.env)        doc.meta.env        = "Production";
+  if (!doc.meta.region && (doc.meta.env === "Production" || doc.meta.env === "production")) doc.meta.region = "Multi-AZ";
+  if (!doc.meta.version)    doc.meta.version    = "v1.0";
+  if (!doc.meta.generated)  doc.meta.generated  = new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC";
+
   // ── Layout: column per group (or per orphan node), nodes stacked within ──
   const groupOrder = Array.from(doc.groups.keys());
   const orphanNodes = Array.from(doc.nodes.values()).filter((n) => !n.groupId);
@@ -806,27 +812,122 @@ function layoutAndRender(doc: ArchDoc): string {
     }
   }
 
-  // Legend
-  let legendSvg = `<g transform="translate(60, ${totalHeight - 28})">`;
-  legendSvg += `<text x="0" y="0" fill="#94a3b8" font-family="ui-monospace" font-size="9" font-weight="700" letter-spacing="2">LEGEND</text>`;
-  let lx = 70;
-  for (const c of usedColors) {
-    const palette = COLOR_PALETTE[c] || COLOR_PALETTE.blue!;
-    legendSvg += `<circle cx="${lx}" cy="-3" r="3" fill="${palette.from}"/><text x="${lx + 8}" y="0" fill="#cbd5e1" font-family="ui-monospace" font-size="9">${c}</text>`;
-    lx += 70;
+  // ── Hero header ─────────────────────────────────────────────────────────
+  // Title + subtitle + metadata badges (env, region, owner, sla, compliance, version)
+  const subtitle = doc.subtitle || "ENTERPRISE ARCHITECTURE · LIVE TRAFFIC FLOW";
+  const metaBadges: Array<{ icon: string; key: string; value: string; color: string }> = [];
+  if (doc.meta.env)        metaBadges.push({ icon: "▣",  key: "ENV",        value: doc.meta.env,        color: "#22d3ee" });
+  if (doc.meta.region)     metaBadges.push({ icon: "◉",  key: "REGION",     value: doc.meta.region,     color: "#818cf8" });
+  if (doc.meta.owner)      metaBadges.push({ icon: "◢",  key: "OWNER",      value: doc.meta.owner,      color: "#a78bfa" });
+  if (doc.meta.sla)        metaBadges.push({ icon: "✓",  key: "SLA",        value: doc.meta.sla,        color: "#34d399" });
+  if (doc.meta.compliance) metaBadges.push({ icon: "❖",  key: "COMPLIANCE", value: doc.meta.compliance, color: "#fbbf24" });
+  if (doc.meta.version)    metaBadges.push({ icon: "▷",  key: "VERSION",    value: doc.meta.version,    color: "#94a3b8" });
+
+  let badgesSvg = "";
+  let bx = totalWidth - 40;
+  const badgeY = 84;
+  for (let i = metaBadges.length - 1; i >= 0; i--) {
+    const b = metaBadges[i]!;
+    const tw = (b.key.length + b.value.length) * 6.2 + 28;
+    bx -= tw + 8;
+    badgesSvg += `
+      <g transform="translate(${bx}, ${badgeY})">
+        <rect width="${tw}" height="22" rx="11" fill="rgba(15,23,42,0.78)" stroke="${b.color}" stroke-width="1" stroke-opacity="0.55"/>
+        <text x="10" y="14" fill="${b.color}" font-family="ui-monospace" font-size="10" font-weight="700">${b.icon}</text>
+        <text x="22" y="14" fill="${b.color}" opacity="0.7" font-family="ui-monospace" font-size="9" font-weight="700" letter-spacing="1.2">${escapeXml(b.key)}</text>
+        <text x="${22 + b.key.length * 6.4 + 6}" y="14" fill="#e2e8f0" font-family="ui-monospace" font-size="10" font-weight="600">${escapeXml(b.value)}</text>
+      </g>`;
   }
-  legendSvg += `</g>`;
+
+  // ── Footer ─────────────────────────────────────────────────────────────
+  // Connection legend + stats + brand
+  const footerY = totalHeight - LEGEND_AREA + 16;
+  const stat = `${doc.nodes.size} nodes · ${Array.from(doc.nodes.values()).reduce((a, n) => a + n.subnodes.length, 0)} sub-components · ${doc.edges.length} flows · ${doc.groups.size} groups`;
+  const generatedAt = doc.meta.generated || new Date().toISOString().slice(0, 16).replace("T", " ");
+
+  const connStyles = [
+    { icon: "──▶",  label: "Sync (HTTP/gRPC)",  color: "#64748b" },
+    { icon: "─ ─▶", label: "Async (event)",     color: "#94a3b8" },
+    { icon: "═══▶", label: "Critical / Bold",   color: "#818cf8" },
+    { icon: "◀──▶", label: "Bidirectional",     color: "#94a3b8" },
+  ];
+  let legendItemsSvg = "";
+  let lx = 32;
+  for (const c of connStyles) {
+    legendItemsSvg += `<text x="${lx}" y="0" fill="${c.color}" font-family="ui-monospace" font-size="11" font-weight="700">${c.icon}</text><text x="${lx + 36}" y="0" fill="#cbd5e1" font-family="ui-monospace" font-size="9.5">${c.label}</text>`;
+    lx += 150;
+  }
+
+  let colorSwatchSvg = "";
+  let sx = 32;
+  for (const c of Array.from(usedColors).slice(0, 8)) {
+    const palette = COLOR_PALETTE[c] || COLOR_PALETTE.blue!;
+    colorSwatchSvg += `<circle cx="${sx}" cy="0" r="4" fill="${palette.from}" stroke="${palette.border}" stroke-width="0.8"/><text x="${sx + 8}" y="3" fill="#cbd5e1" font-family="ui-monospace" font-size="9">${c}</text>`;
+    sx += 64;
+  }
 
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${totalWidth} ${totalHeight}" style="background:#0a0d14">
     <defs>${defs.join("")}</defs>
+
+    <!-- Background layers: dark fill, bold grid, fine grid, vignette -->
+    <rect width="${totalWidth}" height="${totalHeight}" fill="#0a0d14"/>
     <rect width="${totalWidth}" height="${totalHeight}" fill="url(#grid)"/>
-    <text x="${totalWidth / 2}" y="40" text-anchor="middle" fill="#e2e8f0" font-family="ui-monospace" font-size="22" font-weight="bold" letter-spacing="3">${escapeXml(doc.title.toUpperCase())}</text>
-    <text x="${totalWidth / 2}" y="62" text-anchor="middle" fill="#64748b" font-family="ui-monospace" font-size="11" letter-spacing="4">ARCHITECTURE · LIVE TRAFFIC FLOW</text>
+    <rect width="${totalWidth}" height="${totalHeight}" fill="url(#grid-bold)"/>
+    <rect width="${totalWidth}" height="${totalHeight}" fill="url(#vignette)"/>
+
+    <!-- ─── HERO HEADER ─────────────────────────────────────────────── -->
+    <g>
+      <!-- Top accent bar -->
+      <rect x="0" y="0" width="${totalWidth}" height="3" fill="url(#grad-${Array.from(usedColors)[0] ?? "indigo"})"/>
+      <!-- Brand block -->
+      <g transform="translate(40, 32)">
+        <!-- Indrajāla mark (mini lotus glyph) -->
+        <circle cx="0" cy="14" r="14" fill="rgba(99,102,241,0.18)" stroke="#818cf8" stroke-width="1.2"/>
+        <path d="M 0,4 C -7,8 -7,20 0,24 C 7,20 7,8 0,4 Z" fill="none" stroke="#a5b4fc" stroke-width="1.4"/>
+        <circle cx="0" cy="14" r="3" fill="#c7d2fe"/>
+        <!-- Brand text -->
+        <text x="24" y="11" fill="#94a3b8" font-family="ui-monospace" font-size="9" letter-spacing="2.5" font-weight="700">INDRAJĀLA · CITRA</text>
+        <text x="24" y="24" fill="#cbd5e1" font-family="ui-monospace" font-size="8.5" letter-spacing="1.5" opacity="0.65">ARCHITECTURE STUDIO</text>
+      </g>
+      <!-- Title (centered) -->
+      <text x="${totalWidth / 2}" y="56" text-anchor="middle" fill="#f1f5f9" font-family="ui-sans-serif, system-ui, sans-serif" font-size="26" font-weight="800" letter-spacing="2">${escapeXml(doc.title)}</text>
+      <text x="${totalWidth / 2}" y="78" text-anchor="middle" fill="#64748b" font-family="ui-monospace" font-size="10.5" letter-spacing="4" font-weight="600">${escapeXml(subtitle.toUpperCase())}</text>
+      <!-- Metadata badges row (env, region, sla, etc.) -->
+      ${badgesSvg}
+      <!-- Header bottom divider -->
+      <line x1="40" y1="${TITLE_AREA - 12}" x2="${totalWidth - 40}" y2="${TITLE_AREA - 12}" stroke="#1e293b" stroke-width="1" opacity="0.8"/>
+    </g>
+
+    <!-- ─── GROUPS · EDGES · NODES · TRAFFIC ────────────────────────── -->
     ${groupSvg}
     ${edgePaths.join("")}
     ${nodesSvg}
     ${trafficDots.join("")}
-    ${legendSvg}
+
+    <!-- ─── FOOTER ─────────────────────────────────────────────────── -->
+    <g>
+      <!-- Footer separator -->
+      <line x1="40" y1="${footerY - 4}" x2="${totalWidth - 40}" y2="${footerY - 4}" stroke="#1e293b" stroke-width="1" opacity="0.8"/>
+
+      <!-- Connection style legend -->
+      <g transform="translate(0, ${footerY + 16})">
+        <text x="32" y="-16" fill="#475569" font-family="ui-monospace" font-size="9" font-weight="700" letter-spacing="2">CONNECTION STYLES</text>
+        ${legendItemsSvg}
+      </g>
+
+      <!-- Layer color swatches -->
+      <g transform="translate(0, ${footerY + 52})">
+        <text x="32" y="-12" fill="#475569" font-family="ui-monospace" font-size="9" font-weight="700" letter-spacing="2">LAYERS</text>
+        ${colorSwatchSvg}
+      </g>
+
+      <!-- Stats + brand right side -->
+      <g transform="translate(${totalWidth - 40}, ${footerY + 16})" text-anchor="end">
+        <text x="0" y="0" fill="#94a3b8" font-family="ui-monospace" font-size="10" font-weight="600">${escapeXml(stat)}</text>
+        <text x="0" y="18" fill="#475569" font-family="ui-monospace" font-size="9" letter-spacing="1.5">Generated ${escapeXml(generatedAt)}</text>
+        <text x="0" y="40" fill="#64748b" font-family="ui-monospace" font-size="9" font-weight="700" letter-spacing="2.5">INDRAJĀLA CITRA · vishal tripathi</text>
+      </g>
+    </g>
   </svg>`;
 }
 
