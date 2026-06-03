@@ -101,6 +101,7 @@ import { VoiceInputButton } from "@/components/aether/voice-input-button";
 import { ToolTimeline } from "@/components/aether/tool-timeline";
 import { MentionAutocomplete, type MentionItem } from "@/components/aether/mention-autocomplete";
 import { VisionModal } from "@/components/aether/vision-modal";
+import { HallucinationCheck } from "@/components/aether/hallucination-check";
 import { useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
 import {
@@ -2914,6 +2915,7 @@ const Message = React.memo(function Message({
                 </Button>
               )}
               <MessageRating messageId={message.id} content={message.content} />
+              <HallucinationCheck content={message.content} />
               {onBranch && (
                 <Button variant="ghost" size="icon" className="size-7" onClick={onBranch} title="Branch from this point (new conversation)">
                   <GitBranch className="size-3" />
