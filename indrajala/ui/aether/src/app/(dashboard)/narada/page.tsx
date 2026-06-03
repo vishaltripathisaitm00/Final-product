@@ -97,6 +97,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { MarkdownRenderer } from "@/components/aether/markdown-renderer";
 import { DocumentUploadModal } from "@/components/aether/document-upload-modal";
+import { VoiceInputButton } from "@/components/aether/voice-input-button";
+import { useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
 import {
   useCards,
@@ -1834,6 +1836,52 @@ export default function NaradaPage() {
   );
 }
 
+/* Rating saved per-message to localStorage; opt-in feedback for future fine-tuning */
+function MessageRating({ messageId, content }: { messageId: string; content: string }) {
+  const KEY = "aether.message.ratings";
+  const [rating, setRating] = React.useState<"up" | "down" | null>(null);
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const map = JSON.parse(localStorage.getItem(KEY) || "{}") as Record<string, "up" | "down">;
+      setRating(map[messageId] ?? null);
+    } catch { /* ignore */ }
+  }, [messageId]);
+  const save = (next: "up" | "down" | null) => {
+    if (typeof window === "undefined") return;
+    try {
+      const map = JSON.parse(localStorage.getItem(KEY) || "{}") as Record<string, "up" | "down">;
+      if (next === null) delete map[messageId];
+      else map[messageId] = next;
+      localStorage.setItem(KEY, JSON.stringify(map));
+      setRating(next);
+      if (next === "up") toast.success("Marked as helpful");
+      else if (next === "down") {
+        toast.success("Feedback recorded");
+        // Optional: capture short reason
+        const reason = window.prompt("What was wrong? (optional, will help improve responses)") ?? "";
+        if (reason.trim()) {
+          const feedback = JSON.parse(localStorage.getItem("aether.message.feedback") || "[]") as Array<unknown>;
+          feedback.push({ messageId, content: content.slice(0, 500), reason, at: new Date().toISOString() });
+          localStorage.setItem("aether.message.feedback", JSON.stringify(feedback.slice(-200)));
+        }
+      }
+    } catch { /* ignore */ }
+  };
+  return (
+    <>
+      <Button variant="ghost" size="icon" className={cn("size-7", rating === "up" && "text-emerald-400")}
+        onClick={() => save(rating === "up" ? null : "up")} title="Good response">
+        <ThumbsUp className="size-3" />
+      </Button>
+      <Button variant="ghost" size="icon" className={cn("size-7", rating === "down" && "text-rose-400")}
+        onClick={() => save(rating === "down" ? null : "down")} title="Bad response">
+        <ThumbsDown className="size-3" />
+      </Button>
+    </>
+  );
+}
+
 function KbSidebarPanel({
   docs,
   uploading,
@@ -2728,12 +2776,11 @@ const Message = React.memo(function Message({
                   <RefreshCw className="size-3" />
                 </Button>
               )}
-              <Button variant="ghost" size="icon" className="size-7" title="Good response">
-                <ThumbsUp className="size-3" />
-              </Button>
-              <Button variant="ghost" size="icon" className="size-7" title="Bad response">
-                <ThumbsDown className="size-3" />
-              </Button>
+              <MessageRating messageId={message.id} content={message.content} />
+              <VoiceInputButton
+                onTranscript={(t, final) => { if (final) navigator.clipboard.writeText(t).then(() => toast.success("Dictated: copied")); }}
+                size={12}
+              />
             </div>
           </div>
         )}
