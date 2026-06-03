@@ -3671,17 +3671,23 @@ api.post("/ai/chat-stream", async (req, res, next) => {
     // ═════════════════════════════════════════════════════════════════════
     {
       const _IMG_WORDS = /\b(image|picture|photo|illustration|art(?:work)?|drawing|painting|sketch|3d|render|visual)\b/i;
-      const _ACTION_RE = /^(?:create|generate|make|draw|render|paint|design|produce|show\s+me|gimme|give\s+me)\s+(.+)/i;
+      // "draw" / "paint" / "sketch" are unambiguous — fire without needing image keyword
+      const _UNAMBIG_RE = /^(?:draw|paint|sketch|illustrate|render(?:\s+me)?)\s+(.+)/i;
+      // "create" / "make" / "generate" need an image keyword (so "create card" doesn't match)
+      const _GENERAL_RE = /^(?:create|generate|make|design|produce|show\s+me|gimme|give\s+me|do\s+(?:create|make|draw|paint))\s+(.+)/i;
       const _SLASH_DRAW = /^\/(?:draw|imagine|nano(?:[-_]banana)?|art|paint|sketch)\s+(.+)/i;
       const _slashMatch = rawPrompt.match(_SLASH_DRAW);
-      const _actionMatch = !_slashMatch ? rawPrompt.match(_ACTION_RE) : null;
+      const _unambig    = !_slashMatch ? rawPrompt.match(_UNAMBIG_RE) : null;
+      const _general    = !_slashMatch && !_unambig ? rawPrompt.match(_GENERAL_RE) : null;
       const _hasImgKeyword = _IMG_WORDS.test(rawPrompt);
       let _subject: string | undefined;
       if (_slashMatch) {
         _subject = _slashMatch[1]!.trim();
-      } else if (_actionMatch && _hasImgKeyword) {
+      } else if (_unambig) {
+        _subject = _unambig[1]!.trim();
+      } else if (_general && _hasImgKeyword) {
         // Extract subject by stripping common framing words
-        let raw = _actionMatch[1]!.trim();
+        let raw = _general[1]!.trim();
         raw = raw
           .replace(/^(?:a\s+|an\s+|the\s+|some\s+)/i, "")
           .replace(/^(?:image|picture|photo|illustration|art(?:work)?|drawing|painting|sketch|3d|render|visual)\s+(?:of\s+|showing\s+|depicting\s+|with\s+|featuring\s+)?/i, "")
