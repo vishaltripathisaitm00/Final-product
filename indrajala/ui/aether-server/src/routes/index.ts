@@ -3661,10 +3661,15 @@ api.post("/ai/chat-stream", async (req, res, next) => {
           const kind = mm[1]!;
           const idPrefix = mm[2]!;
           if (kind === "card") {
-            const { listCards } = await import("../cardStore.js").catch(() => ({ listCards: async () => [] as Array<{ id: string; title: string; description?: string; severity?: string; status?: string }> }));
-            const cards = await listCards();
-            const c = cards.find((c) => c.id.startsWith(idPrefix));
-            if (c) expanded = expanded.replace(key, `[Card #${c.id.slice(0, 8)} — "${c.title}"${c.severity ? `, severity ${c.severity}` : ""}${c.status ? `, status ${c.status}` : ""}${c.description ? `, description: ${c.description.slice(0, 300)}` : ""}]`);
+            // Cards are served from the cards endpoint — fetch via the local API
+            try {
+              const r = await fetch(`http://localhost:${process.env.PORT || 4317}/api/v1/cards`);
+              if (r.ok) {
+                const j = await r.json() as { cards?: Array<{ id: string; title: string; description?: string; severity?: string; status?: string }> };
+                const c = (j.cards || []).find((c: { id: string }) => c.id.startsWith(idPrefix));
+                if (c) expanded = expanded.replace(key, `[Card #${c.id.slice(0, 8)} — "${c.title}"${c.severity ? `, severity ${c.severity}` : ""}${c.status ? `, status ${c.status}` : ""}${c.description ? `, description: ${c.description.slice(0, 300)}` : ""}]`);
+              }
+            } catch { /* ignore unresolvable card */ }
           } else if (kind === "diagram") {
             const { listDiagrams, getDiagram } = await import("../citra.js");
             const items = await listDiagrams();
