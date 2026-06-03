@@ -22,8 +22,31 @@ import {
   type DiagramSource,
 } from "../citra.js";
 import { logger } from "../logger.js";
+import { fetchAllProviders, selectModelForTask, classifyTask, type ModelChoice, type ProviderRegistry, type TaskType } from "../modelRegistry.js";
 
 export const citra = Router();
+
+// ── Live model registry endpoint — fetches latest models from each provider ──
+// Cached 1h per (provider, key-prefix). Used by Settings → Providers UI and by
+// the task router internally.
+citra.post("/ai/models/available", async (req, res, next) => {
+  try {
+    const body = req.body as { vaultKeys?: Record<string, string>; vaultUrls?: Record<string, string> };
+    const registry = await fetchAllProviders(body.vaultKeys ?? {}, body.vaultUrls ?? {});
+    res.json({ registry, providerCount: Object.keys(registry).length, totalModels: Object.values(registry).reduce((acc, ms) => acc + ms.length, 0) });
+  } catch (err) { next(err); }
+});
+
+// ── Best-model-for-task selector — public endpoint ───────────────────────────
+citra.post("/ai/models/select", async (req, res, next) => {
+  try {
+    const body = req.body as { task?: TaskType; prompt?: string; vaultKeys?: Record<string, string>; vaultUrls?: Record<string, string> };
+    const task: TaskType = body.task || (body.prompt ? classifyTask(body.prompt) : "default");
+    const registry = await fetchAllProviders(body.vaultKeys ?? {}, body.vaultUrls ?? {});
+    const choice = selectModelForTask(task, registry);
+    res.json({ task, choice, available: Object.fromEntries(Object.entries(registry).map(([p, ms]) => [p, ms.slice(0, 6).map((m) => m.id)])) });
+  } catch (err) { next(err); }
+});
 
 const DiagramCategoryZ = z.enum([
   "kubernetes", "openshift", "aws", "gcp", "azure",
@@ -351,20 +374,34 @@ async function callLlmForDslSmart(
   vaultKeys: Record<string, string>,
   vaultUrls: Record<string, string>,
   preferredProvider?: string,
-  usable?: string[],
-): Promise<{ text: string | null; providerUsed?: string }> {
-  // Build try-order: explicit preference first, then any provider with a key, then ollama as fallback
-  const allKeyed = ["gemini", "openai", "anthropic"].filter((p) => vaultKeys[p]);
-  const candidates = preferredProvider
-    ? [preferredProvider, ...allKeyed.filter((p) => p !== preferredProvider), "ollama"]
-    : [...allKeyed, "ollama"];
-  const order = usable ? candidates.filter((p) => usable.includes(p)) : candidates;
-  for (const p of order) {
-    const k = vaultKeys[p];
-    if (!k && p !== "ollama") continue;
-    const text = await tryOneProvider(p, k || "", fullPrompt, vaultUrls);
-    if (text) return { text, providerUsed: p };
+  _usable?: string[],
+  taskHint: TaskType = "diagram",
+): Promise<{ text: string | null; providerUsed?: string; modelUsed?: string; routeReason?: string }> {
+  // Fetch live model registry + pick the best (provider, model) for this task
+  const registry = await fetchAllProviders(vaultKeys, vaultUrls);
+
+  // If user pinned a preferred provider AND it has models, use its top model
+  if (preferredProvider && registry[preferredProvider]?.length) {
+    const top = registry[preferredProvider]![0]!;
+    const text = await tryOneProvider(preferredProvider, vaultKeys[preferredProvider] || "", fullPrompt, vaultUrls, top.id);
+    if (text) return { text, providerUsed: preferredProvider, modelUsed: top.id, routeReason: "user preference" };
   }
+
+  // Otherwise, smart route by task → (provider, model)
+  const choice: ModelChoice | null = selectModelForTask(taskHint, registry);
+  if (choice) {
+    const text = await tryOneProvider(choice.provider, vaultKeys[choice.provider] || "", fullPrompt, vaultUrls, choice.model.id);
+    if (text) return { text, providerUsed: choice.provider, modelUsed: choice.model.id, routeReason: choice.reason };
+  }
+
+  // Final fallback — walk the registry by score
+  for (const p of Object.keys(registry)) {
+    const top = registry[p]?.[0];
+    if (!top) continue;
+    const text = await tryOneProvider(p, vaultKeys[p] || "", fullPrompt, vaultUrls, top.id);
+    if (text) return { text, providerUsed: p, modelUsed: top.id, routeReason: "fallback walk" };
+  }
+
   return { text: null };
 }
 
