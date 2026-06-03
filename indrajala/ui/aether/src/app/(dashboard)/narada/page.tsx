@@ -256,6 +256,7 @@ interface Conversation {
   updated: number;
   messages: ChatMessage[];
   systemPrompt?: string;  // optional per-conversation system prompt override
+  pinned?: boolean;       // user-pinned favorites float to top of sidebar
 }
 
 const SUGGESTIONS = [
@@ -358,6 +359,20 @@ export default function NaradaPage() {
     );
     persist(next);
     setTimeout(() => send(lastUser.content), 50);
+  };
+
+  // Edit a user message and resend: truncate history at this message, replace content, fire send
+  const editAndResend = (msgId: string, newText: string) => {
+    if (!active || streaming) return;
+    const idx = active.messages.findIndex((m) => m.id === msgId);
+    if (idx < 0) return;
+    // Keep messages before the edited one (exclude the edited one and all after)
+    const trimmed = active.messages.slice(0, idx);
+    const next = convos.map((c) =>
+      c.id === active.id ? { ...c, messages: trimmed } : c
+    );
+    persist(next);
+    setTimeout(() => send(newText), 50);
   };
 
   // Branch a new conversation from this message (copy history up to + including it)
@@ -1610,6 +1625,7 @@ export default function NaradaPage() {
                         message={m}
                         onRegenerate={isLastAssistant ? regenerateLast : undefined}
                         onBranch={m.role === "assistant" ? () => branchFromMessage(m.id) : undefined}
+                        onEdit={m.role === "user" ? (newText) => editAndResend(m.id, newText) : undefined}
                         onSuggestionClick={(s) => { abortRef.current.aborted = false; send(s); }}
                         showSuggestions={isLastAssistant}
                       />
@@ -2295,17 +2311,21 @@ const Message = React.memo(function Message({
   message,
   onRegenerate,
   onBranch,
+  onEdit,
   onSuggestionClick,
   showSuggestions,
 }: {
   message: ChatMessage;
   onRegenerate?: () => void;
   onBranch?: () => void;
+  onEdit?: (newText: string) => void;
   onSuggestionClick?: (s: string) => void;
   showSuggestions?: boolean;
 }) {
   const [reasoningOpen, setReasoningOpen] = React.useState(true);
   const [copied, setCopied] = React.useState(false);
+  const [editing, setEditing] = React.useState(false);
+  const [editDraft, setEditDraft] = React.useState("");
   const wasStreaming = React.useRef(message.streaming);
 
   React.useEffect(() => {
@@ -2335,14 +2355,37 @@ const Message = React.memo(function Message({
         className="flex justify-end group"
       >
         <div className="max-w-[80%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-primary text-primary-foreground shadow-sm relative group">
-          <p className="text-sm whitespace-pre-wrap leading-relaxed optical">{message.content}</p>
-          <button
-            type="button"
-            onClick={() => { navigator.clipboard.writeText(message.content); toast.success("Copied"); }}
-            className="absolute -bottom-5 right-0 opacity-0 group-hover:opacity-100 transition-opacity text-[10px] text-muted-foreground flex items-center gap-1 hover:text-foreground"
-          >
-            <Copy className="size-2.5" /> copy
-          </button>
+          {editing ? (
+            <div className="space-y-2">
+              <textarea
+                value={editDraft}
+                onChange={(e) => setEditDraft(e.target.value)}
+                rows={Math.max(2, Math.min(8, editDraft.split("\n").length))}
+                className="w-full bg-primary-foreground/10 text-primary-foreground border border-primary-foreground/20 rounded px-2 py-1 text-sm focus:outline-none focus:border-primary-foreground/40 resize-none"
+                autoFocus
+              />
+              <div className="flex items-center justify-end gap-1.5">
+                <button onClick={() => { setEditing(false); setEditDraft(message.content); }}
+                  className="px-2 py-0.5 rounded text-[10px] font-mono bg-primary-foreground/10 hover:bg-primary-foreground/20">Cancel</button>
+                <button onClick={() => { if (onEdit && editDraft.trim()) { onEdit(editDraft.trim()); setEditing(false); } }}
+                  className="px-2 py-0.5 rounded text-[10px] font-mono bg-primary-foreground/20 hover:bg-primary-foreground/30 font-semibold">Save & Resend</button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <p className="text-sm whitespace-pre-wrap leading-relaxed optical">{message.content}</p>
+              <div className="absolute -bottom-5 right-0 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-2 text-[10px] text-muted-foreground">
+                {onEdit && (
+                  <button type="button" onClick={() => { setEditDraft(message.content); setEditing(true); }} className="flex items-center gap-1 hover:text-foreground">
+                    <Edit2 className="size-2.5" /> edit & resend
+                  </button>
+                )}
+                <button type="button" onClick={() => { navigator.clipboard.writeText(message.content); toast.success("Copied"); }} className="flex items-center gap-1 hover:text-foreground">
+                  <Copy className="size-2.5" /> copy
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </motion.div>
     );
