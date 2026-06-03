@@ -281,6 +281,23 @@ export default function NaradaPage() {
   const [convos, setConvos] = React.useState<Conversation[]>([]);
   const [activeId, setActiveId] = React.useState<string | null>(null);
   const [input, setInput] = React.useState("");
+  // Voice dictation buffer — keeps interim transcript separate so we don't double-append
+  const voiceFinalRef = React.useRef("");
+  // Read /narada?prompt=... so Prompts page can hand off a rendered prompt to the composer
+  const sp = useSearchParams();
+  React.useEffect(() => {
+    const initial = sp?.get("prompt");
+    if (initial) {
+      setInput(initial);
+      // Strip the query param so reload doesn't re-fill
+      if (typeof window !== "undefined") {
+        const url = new URL(window.location.href);
+        url.searchParams.delete("prompt");
+        window.history.replaceState({}, "", url.toString());
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [streaming, setStreaming] = React.useState(false);
   const [selectedModel, setSelectedModel] = React.useState("auto");
   const [search, setSearch] = React.useState("");
@@ -3063,7 +3080,7 @@ function Composer({
         />
 
         {/* Bottom action rail */}
-        <div className="absolute left-2 right-2 bottom-1.5 flex items-center justify-between">
+        <div className="absolute left-2 right-2 bottom-1.5 flex items-center justify-between" data-voice-finalref={(() => { /* per-Composer voice buffer */ return null; })()}>
           <div className="flex items-center gap-0.5">
             <input ref={fileRef} type="file" multiple hidden onChange={(e) => { onFilesPicked(e.target.files); e.target.value = ""; }} />
             <input
@@ -3086,6 +3103,20 @@ function Composer({
             >
               <Paperclip className="size-3.5" />
             </Button>
+
+            {/* Voice dictation — appends speech to the composer input live */}
+            <VoiceInputButton
+              size={14}
+              onTranscript={(t, isFinal) => {
+                if (isFinal) {
+                  voiceFinalRef.current = (voiceFinalRef.current + " " + t).trim();
+                  onChange(voiceFinalRef.current);
+                } else {
+                  // Show interim transcript as a preview without committing
+                  onChange((voiceFinalRef.current + " " + t).trim());
+                }
+              }}
+            />
 
             <Button
               variant="ghost"
