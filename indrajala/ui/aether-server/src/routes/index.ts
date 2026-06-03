@@ -3673,6 +3673,7 @@ api.post("/ai/chat-stream", async (req, res, next) => {
     const SLASH_ANALYZE_RE = /^\/analyze\s+(.+)$/i;
     const SLASH_CODE_RE    = /^\/code\s+(.+)$/i;
     const SLASH_COMPARE_RE = /^\/compare\s+(.+)$/i;
+    const SLASH_MODELS_RE  = /^\/models?\s+(.+)$/i;  // /models <prompt> — run multi-model side-by-side
     const SLASH_IMAGINE_RE   = /^\/imagine\s+(.+)$/i;
     // Also detect natural-language image requests
     const IMAGE_NATURAL_RE   = /\b(generate|create|draw|make|show|render|paint|design|visualize)\b.{0,60}\b(image|picture|photo|illustration|art|3d|render|visual|drawing|painting)\b/i;
@@ -3768,6 +3769,94 @@ api.post("/ai/chat-stream", async (req, res, next) => {
     if (compareMatch && !isDeepResearch) {
       const compareItems = compareMatch[1]?.trim() ?? rawPrompt;
       prompt = `Compare: ${compareItems}\n\nFormat your response as:\n| Dimension | Option A | Option B |\n|---|---|---|\n\nThen provide:\n**Winner**: Which is better and why\n**When to use A**: specific scenarios\n**When to use B**: specific scenarios\n**Bottom line**: decisive one-sentence verdict`;
+    }
+
+    // ── /models <prompt> — multi-model side-by-side comparison ─────────────────
+    const modelsMatch = rawPrompt.trim().match(SLASH_MODELS_RE);
+    if (modelsMatch) {
+      const userQuery = modelsMatch[1]!.trim();
+      res.write(`data: ${JSON.stringify({ type: "reasoning", token: "Running prompt across all configured models in parallel…" })}\n\n`);
+      try {
+        const { fetchAllProviders } = await import("../modelRegistry.js");
+        const { computeCost } = await import("../pricing.js");
+        const registry = await fetchAllProviders(effectiveVaultKeys, vaultUrls);
+        const providers = Object.keys(registry).slice(0, 4);
+        if (providers.length === 0) {
+          res.write(`data: ${JSON.stringify({ type: "token", token: "⚠ No provider keys configured. Add a Gemini / OpenAI / Anthropic / Groq key in Settings → Providers to use multi-model comparison." })}\n\n`);
+        } else {
+          const results = await Promise.all(providers.map(async (p) => {
+            const top = registry[p]?.[0];
+            if (!top) return { provider: p, error: "no_model" };
+            const t0 = Date.now();
+            try {
+              const text = await (async () => {
+                const k = effectiveVaultKeys[p] || "";
+                if (p === "gemini" && k) {
+                  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(top.id)}:generateContent?key=${encodeURIComponent(k)}`, {
+                    method: "POST", headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ contents: [{ parts: [{ text: userQuery }] }] }),
+                  });
+                  if (!r.ok) return null;
+                  const j = await r.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+                  return j?.candidates?.[0]?.content?.parts?.map((x) => x.text || "").join("") || null;
+                }
+                if (p === "openai" && k) {
+                  const r = await fetch("https://api.openai.com/v1/chat/completions", {
+                    method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${k}` },
+                    body: JSON.stringify({ model: top.id, messages: [{ role: "user", content: userQuery }] }),
+                  });
+                  if (!r.ok) return null;
+                  const j = await r.json() as { choices?: Array<{ message?: { content?: string } }> };
+                  return j?.choices?.[0]?.message?.content || null;
+                }
+                if (p === "anthropic" && k) {
+                  const r = await fetch("https://api.anthropic.com/v1/messages", {
+                    method: "POST", headers: { "Content-Type": "application/json", "x-api-key": k, "anthropic-version": "2023-06-01" },
+                    body: JSON.stringify({ model: top.id, max_tokens: 2000, messages: [{ role: "user", content: userQuery }] }),
+                  });
+                  if (!r.ok) return null;
+                  const j = await r.json() as { content?: Array<{ text?: string }> };
+                  return j?.content?.map((c) => c.text || "").join("") || null;
+                }
+                if (p === "groq" && k) {
+                  const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+                    method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${k}` },
+                    body: JSON.stringify({ model: top.id, messages: [{ role: "user", content: userQuery }] }),
+                  });
+                  if (!r.ok) return null;
+                  const j = await r.json() as { choices?: Array<{ message?: { content?: string } }> };
+                  return j?.choices?.[0]?.message?.content || null;
+                }
+                return null;
+              })();
+              const elapsedMs = Date.now() - t0;
+              const cost = text ? computeCost(p, top.id, userQuery, text) : undefined;
+              return { provider: p, model: top.id, text: text || "(no response)", elapsedMs, cost };
+            } catch (err) {
+              return { provider: p, model: top.id, error: (err as Error).message, elapsedMs: Date.now() - t0 };
+            }
+          }));
+          // Format as markdown
+          let md = `## 🔀 Multi-Model Comparison\n\n**Prompt:** ${userQuery}\n\n`;
+          for (const r of results) {
+            md += `### ${r.provider.toUpperCase()} · \`${r.model ?? "n/a"}\`\n`;
+            md += `_⏱ ${r.elapsedMs ?? 0}ms_`;
+            if (r.cost) md += ` · _💰 $${r.cost.totalUsd.toFixed(5)} (in:${r.cost.inputTokens}, out:${r.cost.outputTokens})_`;
+            md += "\n\n";
+            md += r.error ? `⚠ Error: ${r.error}\n\n` : (r.text ?? "") + "\n\n";
+            md += "---\n\n";
+          }
+          const CHUNK = 60;
+          for (let i = 0; i < md.length; i += CHUNK) {
+            res.write(`data: ${JSON.stringify({ type: "token", token: md.slice(i, i + CHUNK) })}\n\n`);
+          }
+        }
+      } catch (err) {
+        res.write(`data: ${JSON.stringify({ type: "token", token: `Multi-model comparison error: ${(err as Error).message}` })}\n\n`);
+      }
+      res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
+      res.end();
+      return;
     }
 
     // ── /imagine — AI image generation via Pollinations (free, no key needed) ──
