@@ -3185,6 +3185,7 @@ const chatStreamBody = z.object({
     role: z.enum(["user", "assistant"]),
     content: z.string().max(8_000),
   })).max(20).optional(),
+  systemPromptOverride: z.string().max(8_000).optional(),
 });
 
 // Patterns that indicate a direct command the agentic engine should execute
@@ -3574,6 +3575,7 @@ api.post("/ai/chat-stream", async (req, res, next) => {
       vaultUrls = {},
       vaultChain = ["anthropic", "openai", "google", "cerebras", "groq", "sambanova", "ollama"],
       conversationHistory = [],
+      systemPromptOverride,
     } = chatStreamBody.parse(req.body);
 
     res.setHeader("Content-Type", "text/event-stream");
