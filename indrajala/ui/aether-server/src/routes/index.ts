@@ -3670,10 +3670,26 @@ api.post("/ai/chat-stream", async (req, res, next) => {
     // ║  Always succeeds. Zero internet dependency for the fallback.      ║
     // ═════════════════════════════════════════════════════════════════════
     {
-      const _ART_RE = /\b(?:create|generate|make|draw|render|paint|design|produce|show\s+me|gimme|give\s+me)\s+(?:a\s+|an\s+|the\s+|some\s+)?(?:image|picture|photo|illustration|art(?:work)?|drawing|painting|sketch|3d|render|visual)\s+(?:of\s+|showing\s+|depicting\s+|with\s+|featuring\s+)?(.+)/i;
+      const _IMG_WORDS = /\b(image|picture|photo|illustration|art(?:work)?|drawing|painting|sketch|3d|render|visual)\b/i;
+      const _ACTION_RE = /^(?:create|generate|make|draw|render|paint|design|produce|show\s+me|gimme|give\s+me)\s+(.+)/i;
       const _SLASH_DRAW = /^\/(?:draw|imagine|nano(?:[-_]banana)?|art|paint|sketch)\s+(.+)/i;
-      const _matchArt = rawPrompt.match(_SLASH_DRAW) || rawPrompt.match(_ART_RE);
-      const _subject = _matchArt?.[1]?.trim();
+      const _slashMatch = rawPrompt.match(_SLASH_DRAW);
+      const _actionMatch = !_slashMatch ? rawPrompt.match(_ACTION_RE) : null;
+      const _hasImgKeyword = _IMG_WORDS.test(rawPrompt);
+      let _subject: string | undefined;
+      if (_slashMatch) {
+        _subject = _slashMatch[1]!.trim();
+      } else if (_actionMatch && _hasImgKeyword) {
+        // Extract subject by stripping common framing words
+        let raw = _actionMatch[1]!.trim();
+        raw = raw
+          .replace(/^(?:a\s+|an\s+|the\s+|some\s+)/i, "")
+          .replace(/^(?:image|picture|photo|illustration|art(?:work)?|drawing|painting|sketch|3d|render|visual)\s+(?:of\s+|showing\s+|depicting\s+|with\s+|featuring\s+)?/i, "")
+          .replace(/\s+(?:image|picture|photo|illustration|art(?:work)?|drawing|painting|sketch|3d|render|visual)$/i, "")
+          .replace(/\s+(?:image|picture|photo|illustration|art(?:work)?|drawing|painting|sketch|3d|render|visual)\b/i, "")
+          .trim();
+        _subject = raw;
+      }
       const _isDiagram = /\b(hld|lld|architecture|architectural|network\s+flow|system\s+diagram|topology|sequence\s+diagram|class\s+diagram|er\s+diagram|deployment\s+diagram)\b/i.test(rawPrompt);
       if (_subject && _subject.length > 0 && !_isDiagram) {
         const _streamChunk = (text: string) => {
