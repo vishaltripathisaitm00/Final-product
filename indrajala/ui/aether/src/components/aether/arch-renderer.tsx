@@ -63,10 +63,12 @@ interface ArchEdge {
 
 interface ArchDoc {
   title: string;
+  subtitle?: string;
   direction: "LR" | "TD";
   nodes: Map<string, ArchNode>;
   groups: Map<string, ArchGroup>;
   edges: ArchEdge[];
+  meta: Record<string, string>;  // env, region, owner, sla, compliance, version, generated
 }
 
 const COLOR_PALETTE: Record<string, { from: string; to: string; border: string }> = {
@@ -172,6 +174,7 @@ function parseArch(dsl: string): ArchDoc {
     nodes: new Map(),
     groups: new Map(),
     edges: [],
+    meta: {},
   };
   let currentGroupId: string | undefined;
   let currentNodeId: string | undefined;
@@ -193,6 +196,17 @@ function parseArch(dsl: string): ArchDoc {
     const dirMatch = line.match(/^direction\s*:\s*(LR|TD|TB)$/i);
     if (dirMatch) {
       doc.direction = dirMatch[1]!.toUpperCase() === "LR" ? "LR" : "TD";
+      continue;
+    }
+    const subtitleMatch = line.match(/^subtitle\s*:\s*(.+)$/i);
+    if (subtitleMatch) {
+      doc.subtitle = subtitleMatch[1]!.trim();
+      continue;
+    }
+    // meta <key> "<value>"  — env, region, owner, sla, compliance, version
+    const metaMatch = line.match(/^meta\s+([\w-]+)\s+"([^"]+)"\s*$/i);
+    if (metaMatch) {
+      doc.meta[metaMatch[1]!.toLowerCase()] = metaMatch[2]!;
       continue;
     }
     // group <id> "<label>" [<color>] {
@@ -539,16 +553,16 @@ function layoutAndRender(doc: ArchDoc): string {
     }
   }
 
-  const NODE_W = 240;
-  const NODE_H_BASE = 90;
+  const NODE_W = 248;
+  const NODE_H_BASE = 96;
   const SUB_H = 30;
-  const SUB_PAD_TOP = 12;
-  const SUB_PAD_BOTTOM = 12;
-  const NODE_GAP_Y = 28;
-  const COL_GAP_X = 100;
-  const GROUP_PAD = 24;
-  const TITLE_AREA = 90;
-  const LEGEND_AREA = 60;
+  const SUB_PAD_TOP = 14;
+  const SUB_PAD_BOTTOM = 14;
+  const NODE_GAP_Y = 32;
+  const COL_GAP_X = 120;
+  const GROUP_PAD = 28;
+  const TITLE_AREA = 140;    // hero header band
+  const LEGEND_AREA = 110;   // footer + connection legend
 
   // Per-node height (dynamic with subnodes)
   const nodeHeight = (n: ArchNode): number =>
