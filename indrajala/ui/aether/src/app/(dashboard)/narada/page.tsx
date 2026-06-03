@@ -354,6 +354,43 @@ export default function NaradaPage() {
     setTimeout(() => send(lastUser.content), 50);
   };
 
+  // Branch a new conversation from this message (copy history up to + including it)
+  const branchFromMessage = (msgId: string) => {
+    if (!active) return;
+    const idx = active.messages.findIndex((m) => m.id === msgId);
+    if (idx < 0) return;
+    const branchMsgs = active.messages.slice(0, idx + 1);
+    const newConv: Conversation = {
+      id: crypto.randomUUID(),
+      title: `${active.title} · branch`,
+      updated: Date.now(),
+      messages: branchMsgs,
+      ...(active.systemPrompt !== undefined ? { systemPrompt: active.systemPrompt } : {}),
+    };
+    const next = [newConv, ...convos];
+    persist(next);
+    setActiveId(newConv.id);
+    toast.success("Branched into new conversation");
+  };
+
+  // Open system-prompt editor for the active conversation
+  const [sysPromptOpen, setSysPromptOpen] = React.useState(false);
+  const [sysPromptDraft, setSysPromptDraft] = React.useState("");
+  const openSysPrompt = () => {
+    if (!active) return;
+    setSysPromptDraft(active.systemPrompt ?? "");
+    setSysPromptOpen(true);
+  };
+  const saveSysPrompt = () => {
+    if (!active) return;
+    const next = convos.map((c) =>
+      c.id === active.id ? { ...c, systemPrompt: sysPromptDraft.trim() || undefined } : c
+    );
+    persist(next);
+    setSysPromptOpen(false);
+    toast.success(sysPromptDraft.trim() ? "Custom system prompt saved" : "Cleared system prompt — using default");
+  };
+
   const fetchKbDocs = React.useCallback(async () => {
     try {
       const tok = typeof window !== "undefined" ? (window.localStorage.getItem("aether.token") ?? "") : "";
@@ -1206,6 +1243,23 @@ export default function NaradaPage() {
             <Upload className="size-3.5" />
           </button>
 
+          {/* Per-conversation system prompt */}
+          {active && (
+            <button type="button" onClick={openSysPrompt}
+              title={active.systemPrompt ? "Custom system prompt active · click to edit" : "Set custom system prompt for this conversation"}
+              className={cn(
+                "relative p-1.5 rounded-md transition-all duration-150",
+                active.systemPrompt
+                  ? "text-violet-400 bg-violet-500/15"
+                  : "text-muted-foreground/50 hover:text-violet-400 hover:bg-violet-500/10",
+              )}>
+              <Sparkles className="size-3.5" />
+              {active.systemPrompt && (
+                <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-violet-400 animate-pulse" />
+              )}
+            </button>
+          )}
+
           {/* Artifacts */}
           <button type="button" onClick={() => setArtifactsOpen((v) => !v)}
             title={artifacts.length > 0 ? `Artifacts (${artifacts.length})` : "No artifacts yet"}
@@ -1709,6 +1763,38 @@ export default function NaradaPage() {
         </section>
 
       </div>
+
+      {/* Per-conversation system prompt modal */}
+      {sysPromptOpen && active && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={() => setSysPromptOpen(false)}>
+          <div className="w-[680px] max-w-[95vw] rounded-xl border border-border/40 shadow-2xl flex flex-col" style={{ background: "#0d1119" }} onClick={(e) => e.stopPropagation()}>
+            <header className="flex items-center justify-between px-4 py-3 border-b border-border/40">
+              <div className="flex items-center gap-2">
+                <Sparkles className="size-4 text-violet-400" />
+                <h2 className="text-sm font-mono font-semibold tracking-wider uppercase">Custom System Prompt</h2>
+                <span className="text-[10px] font-mono text-muted-foreground/50">· this conversation only</span>
+              </div>
+              <button onClick={() => setSysPromptOpen(false)} className="p-1.5 rounded text-muted-foreground/60 hover:text-foreground hover:bg-muted/40"><X className="size-4" /></button>
+            </header>
+            <div className="p-4 space-y-2">
+              <p className="text-[11px] text-muted-foreground/70 font-mono">Override the default Nārada system prompt for this conversation. Leave blank to use the default.</p>
+              <textarea
+                value={sysPromptDraft}
+                onChange={(e) => setSysPromptDraft(e.target.value)}
+                rows={10}
+                placeholder="You are a senior site reliability engineer. Respond in tight, structured prose. Always cite the file/line you reference."
+                className="w-full px-3 py-2 text-xs font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-violet-500/50 resize-y"
+                spellCheck={false}
+              />
+              <p className="text-[10px] text-muted-foreground/50 font-mono">{sysPromptDraft.length} chars · tip: use this to set tone, expertise, and output format</p>
+            </div>
+            <footer className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border/40">
+              <button onClick={() => setSysPromptOpen(false)} className="px-3 py-1.5 rounded text-xs font-mono bg-muted/30 hover:bg-muted/50">Cancel</button>
+              <button onClick={saveSysPrompt} className="px-3 py-1.5 rounded text-xs font-mono bg-violet-500/90 text-white hover:bg-violet-500">Save</button>
+            </footer>
+          </div>
+        </div>
+      )}
 
       {/* Knowledge base document upload modal */}
       <DocumentUploadModal
