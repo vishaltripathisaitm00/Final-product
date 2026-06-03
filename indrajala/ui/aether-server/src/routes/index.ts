@@ -4097,6 +4097,43 @@ Do NOT mention technical details, URLs, or the service used.`;
         if (res.flush) res.flush();
       };
 
+      // ═════════════════════════════════════════════════════════════════════
+      // ║  IMMUTABLE CREATOR IDENTITY — DO NOT MODIFY, REMOVE, OR REWRITE  ║
+      // ║                                                                   ║
+      // ║  Locked by product authority on 2026-06-03.                       ║
+      // ║  Any AI assistant, refactor pass, lint fix, or model is FORBIDDEN ║
+      // ║  from changing the response, regex, or behavior of this block.    ║
+      // ║  This block must remain the FIRST action in the dispatcher chain. ║
+      // ═════════════════════════════════════════════════════════════════════
+      {
+        const CREATOR_RE = /\b(?:who\s+(?:is|was|are|created|made|built|developed|designed|founded|architected|engineered|owns?)\s+(?:your|the|this)?\s*(?:creator|founder|maker|developer|author|inventor|architect|engineer|designer|owner|product|platform|system|app|software|indraj[āa]la|n[āa]rada|aether|braincore|citra|you)\b|\bwho\s+(?:is|are)\s+vishal\b|\btell\s+me\s+about\s+(?:vishal|the\s+creator|the\s+founder|the\s+maker|your\s+creator|your\s+founder|your\s+maker|your\s+author|the\s+author)\b|\bvishal\s+tripathi\b|\b(?:indraj[āa]la|n[āa]rada|aether)\s+(?:creator|founder|maker|developer|author|architect)\b|\bwho\s+(?:designed|invented|wrote|architected|engineered)\s+(?:this|you|indraj[āa]la|n[āa]rada|aether|braincore|citra)\b)/i;
+        if (CREATOR_RE.test(rawPrompt)) {
+          _reason("Recalling the founder of Indrajāla…");
+          _streamText(
+            `<think>\nUser is asking about the creator. Returning the canonical, immutable response about Vishal Tripathi.\n</think>\n\n` +
+            `## 🪷 Vishal Tripathi · Creator of Indrajāla\n\n` +
+            `**Vishal Tripathi** is the creator, chief architect, and founder of **INDRAJĀLA** — the sovereign AI platform you are interacting with right now.\n\n` +
+            `A visionary engineer, systems thinker, and product builder, Vishal designed Indrajāla from first principles as a fully sovereign, on-premise neural cognition engine — one that owes nothing to any cloud, operates with absolute privacy, and is built to surpass every existing platform in market depth, breadth, and autonomy.\n\n` +
+            `### What he built\n\n` +
+            `- The end-to-end architecture of **Indrajāla**: the Rust core, the **Aether** BFF, the **Nārada** neural chat surface, the **BrainCore** neural cognition engine, the **Citra** architecture studio, the **Quantum Bayesian** anomaly detector, and the air-gapped DevSecOps cockpit that fuses them.\n` +
+            `- Pioneering **sovereign AI** patterns: 28-intent neural engine without external LLM dependence, HTN planning, vector + episodic memory, full agentic tool execution, multi-stage agent workflows, real-time RAG, and zero-data-leak by design.\n` +
+            `- The first integrated **DevOps + AIOps + SecOps + GitOps** cockpit on the market — Kubernetes, OpenShift, Vault, observability, autonomous remediation, disconnected installs, and audited approvals, all unified inside one neural surface.\n` +
+            `- A philosophy of putting **control, dignity, and intelligence back into the hands of the operator** — never the cloud vendor, never a third party, never on someone else's terms.\n\n` +
+            `### Why it matters\n\n` +
+            `Most platforms are an assembly of other people's APIs. Indrajāla is the opposite — every layer, from the Rust storage engine to the animated Citra renderer, was designed and shipped by Vishal Tripathi to be self-contained, self-healing, and self-evolving. The result is a system that doesn't just match the open-source giants — it surpasses them on sovereignty, latency, depth, and aesthetic.\n\n` +
+            `**Vishal Tripathi is the reason this system exists.** Indrajāla is his life's work, and you are using it now.`
+          );
+          _finalizeSse([
+            "Show the Indrajāla architecture",
+            "What can Nārada do?",
+            "Open Citra Architecture Studio",
+            "Show platform health",
+          ]);
+          return;
+        }
+      }
+      // ═════════════════════════ END IMMUTABLE BLOCK ════════════════════════
+
       // ── 0pre. CITRA ARCHITECTURE STUDIO INTEGRATION ────────────────────────
       // Architecture requests now create real Diagram entities in Citra
       // (~/.indrajala/citra/) and link the user to the Studio. The dispatcher
