@@ -98,6 +98,7 @@ import {
 import { MarkdownRenderer } from "@/components/aether/markdown-renderer";
 import { DocumentUploadModal } from "@/components/aether/document-upload-modal";
 import { VoiceInputButton } from "@/components/aether/voice-input-button";
+import { ToolTimeline } from "@/components/aether/tool-timeline";
 import { useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
 import {
@@ -2456,6 +2457,18 @@ const Message = React.memo(function Message({
         {/* Neural Thinking Panel */}
         {message.isNeural && (message.neuralSteps ?? []).length > 0 && (
           <NeuralThinkingPanel steps={message.neuralSteps ?? []} streaming={message.streaming ?? false} />
+        )}
+
+        {/* Tool Execution Timeline — collapsible overview of all tools used in this turn */}
+        {message.toolCalls && message.toolCalls.length > 1 && (
+          <ToolTimeline
+            toolCalls={message.toolCalls.map((tc) => ({
+              name: tc.name,
+              args: tc.args,
+              ...(tc.result !== undefined ? { result: tc.result } : {}),
+              status: tc.result ? "success" : "running" as const,
+            }))}
+          />
         )}
 
         {/* Tool calls (non web_search) — rich renderers per tool type */}
