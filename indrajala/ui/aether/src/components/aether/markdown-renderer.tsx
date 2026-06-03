@@ -3,9 +3,12 @@
 import * as React from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
 import rehypeHighlight from "rehype-highlight";
+import rehypeKatex from "rehype-katex";
 import { Check, Copy, Download, Maximize2, X } from "lucide-react";
 import "highlight.js/styles/github-dark.css";
+import "katex/dist/katex.min.css";
 import { cn } from "@/lib/utils";
 import { ArchDiagram } from "./arch-renderer";
 
@@ -18,8 +21,11 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
   return (
     <div className={cn("narada-prose", className)}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        rehypePlugins={[[rehypeHighlight, { detect: true, ignoreMissing: true }]]}
+        remarkPlugins={[remarkGfm, remarkMath]}
+        rehypePlugins={[
+          rehypeKatex,
+          [rehypeHighlight, { detect: true, ignoreMissing: true }],
+        ]}
         components={{
           h1: ({ children }) => (
             <h1 className="text-xl font-semibold tracking-tight text-foreground mt-6 mb-3 pb-2 border-b border-border/50 first:mt-0">
