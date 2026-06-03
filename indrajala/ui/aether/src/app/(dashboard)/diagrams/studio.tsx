@@ -958,6 +958,91 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
   );
 }
 
+/* ─── Smart routing indicator — shows live fetched model + task classification ─── */
+const TASK_HINTS: Record<string, string> = {
+  "image-gen": "🎨 Image generation → Nano Banana",
+  "diagram":   "📐 Architecture diagram",
+  "reasoning": "🧠 Deep reasoning",
+  "fast-chat": "⚡ Fast chat",
+  "code":      "💻 Code task",
+  "long-doc":  "📄 Long document",
+  "vision":    "👁  Vision",
+  "default":   "💬 General",
+};
+
+function SmartRoutingIndicator() {
+  const vault = React.useMemo(() => {
+    if (typeof window === "undefined") return { vaultKeys: {} as Record<string, string>, vaultUrls: {} as Record<string, string> };
+    return {
+      vaultKeys: JSON.parse(localStorage.getItem("aether.providers.keys") || "{}") as Record<string, string>,
+      vaultUrls: JSON.parse(localStorage.getItem("aether.providers.urls") || "{}") as Record<string, string>,
+    };
+  }, []);
+  const models = useAvailableModels(vault.vaultKeys, vault.vaultUrls);
+  const total = models.data?.totalModels ?? 0;
+  const providers = Object.keys(models.data?.registry ?? {});
+
+  if (models.isLoading) {
+    return (
+      <div className="flex items-center gap-1.5 text-[10px] font-mono text-muted-foreground/60">
+        <Loader2 className="size-3 animate-spin" /> Fetching latest models from providers…
+      </div>
+    );
+  }
+  if (providers.length === 0) {
+    return (
+      <div className="text-[10px] font-mono text-amber-400">
+        No provider keys configured — using catalog templates only. Add a Gemini / OpenAI / Anthropic / Groq key in Settings → Providers.
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center gap-1.5 flex-wrap text-[10px] font-mono">
+        <span className="text-emerald-400 font-semibold">{total} models live</span>
+        <span className="text-muted-foreground/40">·</span>
+        {providers.map((p) => (
+          <span key={p} className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300">
+            {p.toUpperCase()} <span className="text-emerald-400/60">({models.data?.registry[p]?.length})</span>
+          </span>
+        ))}
+      </div>
+      <div className="text-[10px] font-mono text-muted-foreground/60">
+        Latest per provider:
+      </div>
+      <div className="flex flex-wrap gap-1">
+        {providers.map((p) => {
+          const top = models.data?.registry[p]?.[0];
+          if (!top) return null;
+          return (
+            <span key={p} className="px-1.5 py-0.5 rounded bg-muted/20 text-[9px] font-mono text-foreground/70" title={top.capabilities.join(" · ")}>
+              {p}: <span className="text-sky-300">{top.id}</span>
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+SmartRoutingIndicator.TaskHint = function TaskHint({ promptText }: { promptText: string }) {
+  if (!promptText.trim()) return null;
+  // Inline task classifier — must mirror server's `classifyTask`
+  const p = promptText.toLowerCase();
+  let task = "default";
+  if (/\b(create|generate|make|draw|render|paint|design|illustrate|produce)\b.{0,40}\b(image|picture|photo|illustration|render|art|drawing|painting|3d)\b/.test(p)) task = "image-gen";
+  else if (/\b(architecture|hld|lld|diagram|topology|flow\s*chart|sequence\s*diagram|deployment\s*diagram|microservices|class\s*diagram)\b/.test(p)) task = "diagram";
+  else if (/\b(reason|analyze|prove|derive|step.by.step|chain.of.thought|deeply|carefully|thoroughly)\b/.test(p)) task = "reasoning";
+  else if (/\b(write|generate|fix|debug|refactor|implement|code|function|class|method|script|program)\b/.test(p)) task = "code";
+  else if (/\b(quick|fast|short|summari[sz]e|tldr|one-liner)\b/.test(p)) task = "fast-chat";
+  else if (/\b(extract|summari[sz]e|read|process)\b.{0,40}\b(pdf|document|paper|spec|rfc|contract|long)\b/.test(p)) task = "long-doc";
+  return (
+    <div className="text-[10px] font-mono text-violet-300/80">
+      {TASK_HINTS[task] ?? TASK_HINTS.default} → auto-route to best model
+    </div>
+  );
+};
+
 /* Memoized canvas so editor keystrokes don't thrash the heavy re-parse */
 const DiagramCanvas = React.memo(function DiagramCanvas({ dsl }: { dsl: string }) {
   return <ArchDiagram dsl={dsl} />;
