@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { VoiceInputButton } from "@/components/aether/voice-input-button";
 import { usePrompts, useCreatePrompt, useUpdatePrompt, useDeletePrompt, useBumpPromptUsage, type SavedPrompt, type PromptCategory } from "@/lib/api/aiFeatures";
 
 const CATEGORY_LABELS: Record<PromptCategory, string> = {
@@ -258,13 +259,21 @@ export default function PromptsPage() {
               )}
 
               <div>
-                <label className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground/60">Prompt Template</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground/60">Prompt Template</label>
+                  {editing && (
+                    <VoiceInputButton
+                      size={12}
+                      onTranscript={(t, isFinal) => { if (isFinal) setDraft((d) => ({ ...d, prompt: (d.prompt + " " + t).trim() })); }}
+                    />
+                  )}
+                </div>
                 <textarea
                   value={draft.prompt}
                   onChange={(e) => setDraft((d) => ({ ...d, prompt: e.target.value }))}
                   disabled={!editing}
                   rows={10}
-                  className="w-full mt-1 px-3 py-2 text-xs font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-violet-500/50 resize-y disabled:opacity-95"
+                  className="w-full px-3 py-2 text-xs font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-violet-500/50 resize-y disabled:opacity-95"
                   style={{ tabSize: 2 }}
                 />
               </div>
