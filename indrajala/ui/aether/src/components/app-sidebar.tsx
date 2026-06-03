@@ -29,6 +29,7 @@ import {
   ShieldAlert,
   Rocket,
   Boxes,
+  Library,
 } from "lucide-react";
 
 import { Logo } from "@/components/logo";
@@ -83,6 +84,7 @@ const navData = {
         { title: "Cards", url: "/cards", icon: Layers },
         { title: "Kanban", url: "/kanban", icon: KanbanSquare },
         { title: "Diagrams", url: "/diagrams", icon: Boxes },
+        { title: "Prompts", url: "/prompts", icon: Library },
         { title: "Approvals", url: "/approvals", icon: ShieldCheck },
         { title: "Sandbox", url: "/sandbox", icon: Beaker },
         { title: "Terminal", url: "/terminal", icon: TerminalIcon },
