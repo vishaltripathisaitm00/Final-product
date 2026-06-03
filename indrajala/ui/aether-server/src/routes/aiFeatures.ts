@@ -206,3 +206,150 @@ aiFeatures.post("/ai/classify", (req, res) => {
   const task = classifyTask(body.prompt || "");
   res.json({ task });
 });
+
+/* ─── Conversation auto-summarization (LLM-based, smart-routed) ─────────── */
+aiFeatures.post("/ai/conversations/summarize", async (req, res, next) => {
+  try {
+    const body = req.body as {
+      messages?: Array<{ role: string; content: string }>;
+      vaultKeys?: Record<string, string>;
+      vaultUrls?: Record<string, string>;
+      keepLastN?: number;
+    };
+    const messages = body.messages ?? [];
+    const keepN = Math.max(2, body.keepLastN ?? 6);
+    if (messages.length <= keepN + 2) {
+      res.json({ summary: null, kept: messages, dropped: 0, reason: "conversation too short" });
+      return;
+    }
+    const toSummarize = messages.slice(0, -keepN);
+    const kept = messages.slice(-keepN);
+
+    const conv = toSummarize.map((m) => `${m.role.toUpperCase()}: ${m.content.slice(0, 800)}`).join("\n\n");
+    const summaryPrompt = `Summarize the following earlier conversation in concise bullet points, preserving: user goals, decisions made, technical facts established, and outstanding questions. Keep it under 250 words.\n\n${conv}\n\nSummary:`;
+
+    const { fetchAllProviders, selectModelForTask } = await import("../modelRegistry.js");
+    const registry = await fetchAllProviders(body.vaultKeys ?? {}, body.vaultUrls ?? {});
+    const choice = selectModelForTask("fast-chat", registry);
+
+    let summary = "(Auto-summary unavailable — configure an LLM provider key.)";
+    if (choice) {
+      const k = body.vaultKeys?.[choice.provider] ?? "";
+      const text = await tryOneSummary(choice.provider, k, choice.model.id, summaryPrompt, body.vaultUrls ?? {});
+      if (text) summary = text;
+    }
+    res.json({ summary, kept, dropped: toSummarize.length, provider: choice?.provider, model: choice?.model.id });
+  } catch (err) { next(err); }
+});
+
+async function tryOneSummary(p: string, k: string, modelId: string, prompt: string, vaultUrls: Record<string, string>): Promise<string | null> {
+  try {
+    if (p === "gemini" && k) {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(k)}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+      });
+      if (!r.ok) return null;
+      const j = await r.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+      return j?.candidates?.[0]?.content?.parts?.map((x) => x.text || "").join("") || null;
+    }
+    if ((p === "openai" || p === "groq" || p === "mistral") && k) {
+      const base = p === "openai" ? "https://api.openai.com/v1" : p === "groq" ? "https://api.groq.com/openai/v1" : "https://api.mistral.ai/v1";
+      const r = await fetch(`${base}/chat/completions`, {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${k}` },
+        body: JSON.stringify({ model: modelId, messages: [{ role: "user", content: prompt }] }),
+      });
+      if (!r.ok) return null;
+      const j = await r.json() as { choices?: Array<{ message?: { content?: string } }> };
+      return j?.choices?.[0]?.message?.content || null;
+    }
+    if (p === "anthropic" && k) {
+      const r = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST", headers: { "Content-Type": "application/json", "x-api-key": k, "anthropic-version": "2023-06-01" },
+        body: JSON.stringify({ model: modelId, max_tokens: 1500, messages: [{ role: "user", content: prompt }] }),
+      });
+      if (!r.ok) return null;
+      const j = await r.json() as { content?: Array<{ text?: string }> };
+      return j?.content?.map((c) => c.text || "").join("") || null;
+    }
+    if (p === "ollama") {
+      const base = vaultUrls.ollama || "http://localhost:11434";
+      const r = await fetch(`${base}/api/generate`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model: modelId, prompt, stream: false }),
+      });
+      if (!r.ok) return null;
+      const j = await r.json() as { response?: string };
+      return j?.response || null;
+    }
+    return null;
+  } catch { return null; }
+}
+
+/* ─── Hallucination heuristics ──────────────────────────────────────────── */
+// Catches common signals that an AI may have fabricated something. Not
+// authoritative — just useful flags for the user to scrutinize a response.
+aiFeatures.post("/ai/hallucination-check", (req, res) => {
+  const body = req.body as { text?: string };
+  const text = body.text || "";
+  const flags: Array<{ kind: string; evidence: string; severity: "info" | "warn" | "high" }> = [];
+
+  // Fabricated URLs (very long random-looking paths)
+  const urlRe = /\bhttps?:\/\/[^\s)]+/g;
+  let m: RegExpExecArray | null;
+  while ((m = urlRe.exec(text)) !== null) {
+    const url = m[0];
+    if (/example\.com|placeholder|TODO|TBD/.test(url)) flags.push({ kind: "placeholder_url", evidence: url, severity: "high" });
+    if (url.length > 200) flags.push({ kind: "suspicious_url", evidence: url.slice(0, 80) + "...", severity: "warn" });
+  }
+  // Hedging language often correlates with low confidence
+  const hedges = ["I think", "I believe", "probably", "might be", "I'm not sure", "could be", "if I recall", "as far as I know", "to my knowledge"];
+  for (const h of hedges) {
+    if (text.toLowerCase().includes(h.toLowerCase())) flags.push({ kind: "hedging_language", evidence: h, severity: "info" });
+  }
+  // Made-up version numbers (very high or zero versions)
+  const versionRe = /\bv?(\d{1,4})\.(\d{1,4})(?:\.(\d{1,4}))?\b/g;
+  while ((m = versionRe.exec(text)) !== null) {
+    const major = parseInt(m[1]!, 10);
+    if (major > 50) flags.push({ kind: "suspicious_version", evidence: m[0], severity: "warn" });
+  }
+  // Future dates (years that haven't happened yet — possible fabrication if claimed historic)
+  const currentYear = new Date().getFullYear();
+  const yearRe = /\b(20\d{2})\b/g;
+  while ((m = yearRe.exec(text)) !== null) {
+    const year = parseInt(m[1]!, 10);
+    if (year > currentYear + 1) flags.push({ kind: "future_year", evidence: m[0], severity: "info" });
+  }
+  // Suspicious citations (e.g. "according to a 2024 study" without source)
+  const fakeStudyRe = /\baccording\s+to\s+(?:a\s+)?(?:recent\s+)?(?:study|paper|article|report)/gi;
+  while ((m = fakeStudyRe.exec(text)) !== null) {
+    flags.push({ kind: "unsourced_citation", evidence: m[0], severity: "warn" });
+  }
+
+  const score = flags.reduce((acc, f) => acc + (f.severity === "high" ? 3 : f.severity === "warn" ? 2 : 1), 0);
+  const confidence = Math.max(0, 100 - score * 6);
+  res.json({ flags, score, confidence });
+});
+
+/* ─── Cost-aware routing recommendation ────────────────────────────────── */
+// Given a budget per request, pick the cheapest model that meets task needs.
+aiFeatures.post("/ai/cost-aware-route", async (req, res, next) => {
+  try {
+    const body = req.body as { task?: string; maxCostPerCallUsd?: number; vaultKeys?: Record<string, string>; vaultUrls?: Record<string, string> };
+    const max = body.maxCostPerCallUsd ?? 0.01;
+    const { fetchAllProviders } = await import("../modelRegistry.js");
+    const { getPrice } = await import("../pricing.js");
+    const registry = await fetchAllProviders(body.vaultKeys ?? {}, body.vaultUrls ?? {});
+    const candidates: Array<{ provider: string; model: string; estimatedCostPerCall: number }> = [];
+    for (const p of Object.keys(registry)) {
+      for (const m of registry[p] ?? []) {
+        const price = getPrice(p, m.id);
+        // Estimate: 1000 input + 500 output tokens
+        const estCost = (1000 / 1_000_000) * price.input + (500 / 1_000_000) * price.output;
+        if (estCost <= max) candidates.push({ provider: p, model: m.id, estimatedCostPerCall: estCost });
+      }
+    }
+    candidates.sort((a, b) => a.estimatedCostPerCall - b.estimatedCostPerCall);
+    res.json({ budget: max, candidates: candidates.slice(0, 10), cheapest: candidates[0] || null });
+  } catch (err) { next(err); }
+});

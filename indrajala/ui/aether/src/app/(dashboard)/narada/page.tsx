@@ -251,6 +251,7 @@ interface Conversation {
   title: string;
   updated: number;
   messages: ChatMessage[];
+  systemPrompt?: string;  // optional per-conversation system prompt override
 }
 
 const SUGGESTIONS = [
@@ -723,6 +724,7 @@ export default function NaradaPage() {
           vaultUrls,
           vaultChain,
           conversationHistory: historyMessages,
+          systemPromptOverride: active?.systemPrompt, // per-conversation override (optional)
         }),
       });
 
