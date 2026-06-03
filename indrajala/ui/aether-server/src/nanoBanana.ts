@@ -13,9 +13,9 @@
 
 import { logger } from "./logger.js";
 
-const NANO_BANANA_MODEL = "gemini-2.5-flash-image-preview";
-const ENDPOINT = (key: string) =>
-  `https://generativelanguage.googleapis.com/v1beta/models/${NANO_BANANA_MODEL}:generateContent?key=${encodeURIComponent(key)}`;
+const NANO_BANANA_MODEL_DEFAULT = "gemini-2.5-flash-image-preview";
+const ENDPOINT = (key: string, modelId: string) =>
+  `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(key)}`;
 
 export interface NanoBananaInput {
   prompt: string;

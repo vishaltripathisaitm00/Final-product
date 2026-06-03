@@ -162,7 +162,9 @@ citra.post("/diagrams/generate", async (req, res, next) => {
       ? `${buildGeneratorPrompt(prompt)}\n\n=== ATTACHED REFERENCE DOCUMENT (read carefully, use as primary source) ===\n\n${attachedText.slice(0, 100_000)}\n\n=== END DOCUMENT ===\n\nUse the attached document as the authoritative source for system components, names, ports, and flows. Produce the DSL grounded in this document.`
       : buildGeneratorPrompt(prompt);
 
-    const { text: reply, providerUsed } = await callLlmForDslSmart(fullPrompt, vaultKeys, vaultUrls, preferredProvider, usableProviders);
+    // Classify task → smart-route to best (provider, model) automatically
+    const taskHint = classifyTask(prompt);
+    const { text: reply, providerUsed, modelUsed, routeReason } = await callLlmForDslSmart(fullPrompt, vaultKeys, vaultUrls, preferredProvider, usableProviders, taskHint);
     const extracted = reply ? extractDslFromText(reply) : null;
     if (!extracted) {
       res.status(502).json({
@@ -187,7 +189,7 @@ citra.post("/diagrams/generate", async (req, res, next) => {
       }
     }
 
-    res.json({ source: "ai", dsl: extracted, validation, title, providerUsed, ...(lldDsl ? { lldDsl } : {}) });
+    res.json({ source: "ai", dsl: extracted, validation, title, providerUsed, modelUsed, routeReason, taskHint, ...(lldDsl ? { lldDsl } : {}) });
   } catch (err) { next(err); }
 });
 
@@ -405,10 +407,17 @@ async function callLlmForDslSmart(
   return { text: null };
 }
 
-async function tryOneProvider(p: string, k: string, fullPrompt: string, vaultUrls: Record<string, string>): Promise<string | null> {
+async function tryOneProvider(
+  p: string,
+  k: string,
+  fullPrompt: string,
+  vaultUrls: Record<string, string>,
+  modelId?: string,
+): Promise<string | null> {
   try {
     if (p === "gemini" && k) {
-      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(k)}`, {
+      const model = modelId || "gemini-2.5-flash";
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(k)}`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ contents: [{ parts: [{ text: fullPrompt }] }] }),
       });
@@ -417,28 +426,51 @@ async function tryOneProvider(p: string, k: string, fullPrompt: string, vaultUrl
       return json?.candidates?.[0]?.content?.parts?.map((x) => x.text || "").join("") || null;
     }
     if (p === "openai" && k) {
+      const model = modelId || "gpt-4o-mini";
       const resp = await fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${k}` },
-        body: JSON.stringify({ model: "gpt-4o-mini", messages: [{ role: "user", content: fullPrompt }] }),
+        body: JSON.stringify({ model, messages: [{ role: "user", content: fullPrompt }] }),
       });
       if (!resp.ok) return null;
       const json = await resp.json() as { choices?: Array<{ message?: { content?: string } }> };
       return json?.choices?.[0]?.message?.content || null;
     }
     if (p === "anthropic" && k) {
+      const model = modelId || "claude-3-5-sonnet-latest";
       const resp = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST", headers: { "Content-Type": "application/json", "x-api-key": k, "anthropic-version": "2023-06-01" },
-        body: JSON.stringify({ model: "claude-3-5-sonnet-latest", max_tokens: 4000, messages: [{ role: "user", content: fullPrompt }] }),
+        body: JSON.stringify({ model, max_tokens: 4000, messages: [{ role: "user", content: fullPrompt }] }),
       });
       if (!resp.ok) return null;
       const json = await resp.json() as { content?: Array<{ text?: string }> };
       return json?.content?.map((c) => c.text || "").join("") || null;
     }
+    if (p === "groq" && k) {
+      const model = modelId || "llama-3.3-70b-versatile";
+      const resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${k}` },
+        body: JSON.stringify({ model, messages: [{ role: "user", content: fullPrompt }] }),
+      });
+      if (!resp.ok) return null;
+      const json = await resp.json() as { choices?: Array<{ message?: { content?: string } }> };
+      return json?.choices?.[0]?.message?.content || null;
+    }
+    if (p === "mistral" && k) {
+      const model = modelId || "mistral-large-latest";
+      const resp = await fetch("https://api.mistral.ai/v1/chat/completions", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${k}` },
+        body: JSON.stringify({ model, messages: [{ role: "user", content: fullPrompt }] }),
+      });
+      if (!resp.ok) return null;
+      const json = await resp.json() as { choices?: Array<{ message?: { content?: string } }> };
+      return json?.choices?.[0]?.message?.content || null;
+    }
     if (p === "ollama") {
       const base = vaultUrls.ollama || "http://localhost:11434";
+      const model = modelId || "gemma2:2b";
       const resp = await fetch(`${base}/api/generate`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model: "gemma2:2b", prompt: fullPrompt, stream: false }),
+        body: JSON.stringify({ model, prompt: fullPrompt, stream: false }),
       });
       if (!resp.ok) return null;
       const json = await resp.json() as { response?: string };
@@ -446,7 +478,7 @@ async function tryOneProvider(p: string, k: string, fullPrompt: string, vaultUrl
     }
     return null;
   } catch (err) {
-    logger.warn(`Citra LLM ${p} error: ${(err as Error).message}`);
+    logger.warn(`Citra LLM ${p}/${modelId || "default"} error: ${(err as Error).message}`);
     return null;
   }
 }
