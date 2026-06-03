@@ -78,6 +78,8 @@ import {
   Clock,
   Boxes,
   Download,
+  Pin,
+  Edit2,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -1134,9 +1136,14 @@ export default function NaradaPage() {
     setStreaming(false);
   };
 
-  const filtered = convos.filter((c) =>
-    search ? c.title.toLowerCase().includes(search.toLowerCase()) : true
-  );
+  const filtered = convos
+    .filter((c) => search ? c.title.toLowerCase().includes(search.toLowerCase()) : true)
+    .sort((a, b) => (Number(b.pinned ?? false) - Number(a.pinned ?? false)) || (b.updated - a.updated));
+
+  const togglePin = (id: string) => {
+    const next = convos.map((c) => c.id === id ? { ...c, pinned: !c.pinned } : c);
+    persist(next);
+  };
 
   // Slash command popup logic
   const handleInputChange = (val: string) => {
@@ -1357,8 +1364,19 @@ export default function NaradaPage() {
                           onClick={() => setActiveId(c.id)}
                           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setActiveId(c.id); } }}
                         >
-                          <MessageSquare className="size-3 text-muted-foreground shrink-0" />
+                          {c.pinned ? <Pin className="size-3 text-amber-400 shrink-0 fill-amber-400" /> : <MessageSquare className="size-3 text-muted-foreground shrink-0" />}
                           <span className="text-xs truncate flex-1 leading-tight">{c.title}</span>
+                          <button
+                            type="button"
+                            aria-label={c.pinned ? "Unpin" : "Pin"}
+                            onClick={(e) => { e.stopPropagation(); togglePin(c.id); }}
+                            className={cn(
+                              "transition-opacity shrink-0",
+                              c.pinned ? "text-amber-400" : "opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-amber-400",
+                            )}
+                          >
+                            <Pin className={cn("size-3", c.pinned && "fill-amber-400")} />
+                          </button>
                           <button
                             type="button"
                             aria-label="Delete"
