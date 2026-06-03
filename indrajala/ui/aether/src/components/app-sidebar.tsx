@@ -85,6 +85,7 @@ const navData = {
         { title: "Kanban", url: "/kanban", icon: KanbanSquare },
         { title: "Diagrams", url: "/diagrams", icon: Boxes },
         { title: "Prompts", url: "/prompts", icon: Library },
+        { title: "AI Analytics", url: "/ai-analytics", icon: TrendingUp },
         { title: "Approvals", url: "/approvals", icon: ShieldCheck },
         { title: "Sandbox", url: "/sandbox", icon: Beaker },
         { title: "Terminal", url: "/terminal", icon: TerminalIcon },
