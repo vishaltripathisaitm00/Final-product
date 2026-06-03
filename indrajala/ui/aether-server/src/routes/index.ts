@@ -3563,8 +3563,9 @@ const CONVERSATIONAL_RE = /^(hi+|hey+|hello|howdy|good\b|ok|okay|thanks|thank(?:
 
 api.post("/ai/chat-stream", async (req, res, next) => {
   try {
+    const _parsed = chatStreamBody.parse(req.body);
+    let rawPrompt = _parsed.prompt;
     const {
-      prompt: rawPrompt,
       selectedModel,
       webSearch = false,
       toolUse = false,
@@ -3576,7 +3577,7 @@ api.post("/ai/chat-stream", async (req, res, next) => {
       vaultChain = ["anthropic", "openai", "google", "cerebras", "groq", "sambanova", "ollama"],
       conversationHistory = [],
       systemPromptOverride,
-    } = chatStreamBody.parse(req.body);
+    } = _parsed;
 
     res.setHeader("Content-Type", "text/event-stream");
     res.setHeader("Cache-Control", "no-cache");
@@ -3641,6 +3642,50 @@ api.post("/ai/chat-stream", async (req, res, next) => {
       }
     }
     // ═════════════════════════ END IMMUTABLE BLOCK ════════════════════════
+
+    // ═════════════════════════════════════════════════════════════════════
+    // ║  @-MENTION EXPANSION — resolve @card:abc / @diagram:xyz / @prompt  ║
+    // ║  Inline-replaces references with the actual content so the LLM    ║
+    // ║  sees full context for the cards, diagrams, prompts the user @-ed.║
+    // ═════════════════════════════════════════════════════════════════════
+    if (/@(card|diagram|prompt):[a-zA-Z0-9-]{4,40}/.test(rawPrompt)) {
+      try {
+        const MENTION_RE = /@(card|diagram|prompt):([a-zA-Z0-9-]{4,40})/g;
+        let expanded = rawPrompt;
+        let mm: RegExpExecArray | null;
+        const seen = new Set<string>();
+        while ((mm = MENTION_RE.exec(rawPrompt)) !== null) {
+          const key = mm[0]!;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const kind = mm[1]!;
+          const idPrefix = mm[2]!;
+          if (kind === "card") {
+            const { listCards } = await import("../cardStore.js").catch(() => ({ listCards: async () => [] as Array<{ id: string; title: string; description?: string; severity?: string; status?: string }> }));
+            const cards = await listCards();
+            const c = cards.find((c) => c.id.startsWith(idPrefix));
+            if (c) expanded = expanded.replace(key, `[Card #${c.id.slice(0, 8)} — "${c.title}"${c.severity ? `, severity ${c.severity}` : ""}${c.status ? `, status ${c.status}` : ""}${c.description ? `, description: ${c.description.slice(0, 300)}` : ""}]`);
+          } else if (kind === "diagram") {
+            const { listDiagrams, getDiagram } = await import("../citra.js");
+            const items = await listDiagrams();
+            const d = items.find((x) => x.id.startsWith(idPrefix));
+            if (d) {
+              const full = await getDiagram(d.id);
+              if (full) expanded = expanded.replace(key, `[Diagram "${full.title}" (${full.category}):\n\`\`\`arch\n${full.dsl.slice(0, 2500)}\n\`\`\`]`);
+            }
+          } else if (kind === "prompt") {
+            const { listPrompts } = await import("../promptLibrary.js");
+            const items = await listPrompts();
+            const p = items.find((x) => x.id.startsWith(idPrefix));
+            if (p) expanded = expanded.replace(key, `[Saved Prompt "${p.title}":\n${p.prompt.slice(0, 1500)}]`);
+          }
+        }
+        if (expanded !== rawPrompt) {
+          res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Expanded ${seen.size} @-mention${seen.size === 1 ? "" : "s"} inline` })}\n\n`);
+          rawPrompt = expanded;
+        }
+      } catch { /* mention expansion is best-effort */ }
+    }
 
     // ═════════════════════════════════════════════════════════════════════
     // ║  OFFLINE FIRST ENGINE — works without internet / any provider key  ║
