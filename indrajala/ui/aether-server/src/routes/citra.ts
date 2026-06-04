@@ -7,6 +7,7 @@ import { z } from "zod";
 import {
   buildFromCatalog,
   buildGeneratorPrompt,
+  buildHeuristicDsl,
   createDiagram,
   deleteDiagram,
   detectCatalogFromPrompt,

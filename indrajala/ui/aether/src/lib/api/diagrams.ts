@@ -142,13 +142,14 @@ export function useGenerateDiagram() {
       generateLld?: boolean;
     }) =>
       jpost<{
-        source: "ai" | "catalog";
+        source: "ai" | "catalog" | "heuristic";
         dsl: string;
         title: string;
         validation: ValidationResult;
         templateId?: string;
         lldDsl?: string;
         providerUsed?: string;
+        note?: string;
       }>("/diagrams/generate", input),
   });
 }

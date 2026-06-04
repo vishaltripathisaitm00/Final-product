@@ -437,8 +437,16 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
           setDraftTitle(r.title);
           setDirty(true);
           setShowAi(false);
-          if (preferredProvider) toast.success(`Generated via ${preferredProvider.toUpperCase()}`);
-          else toast.success(`Generated from ${r.source}`);
+          if (r.source === "heuristic") {
+            toast.success("Generated locally — refine in the editor", { duration: 4000 });
+            if (r.note) toast.message(r.note, { duration: 6000 });
+          } else if (r.source === "catalog") {
+            toast.success("Loaded from catalog template");
+          } else if (preferredProvider) {
+            toast.success(`Generated via ${preferredProvider.toUpperCase()}`);
+          } else {
+            toast.success(`Generated from ${r.source}`);
+          }
           if (r.lldDsl) {
             // Save the LLD as a sibling diagram if returned
             create.mutate(
