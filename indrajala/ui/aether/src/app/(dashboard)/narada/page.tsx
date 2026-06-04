@@ -1843,7 +1843,7 @@ export default function NaradaPage() {
       {/* Per-conversation system prompt modal */}
       {sysPromptOpen && active && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={() => setSysPromptOpen(false)}>
-          <div className="w-[680px] max-w-[95vw] rounded-xl border border-border/40 shadow-2xl flex flex-col" style={{ background: "#0d1119" }} onClick={(e) => e.stopPropagation()}>
+          <div className="w-[680px] max-w-[95vw] rounded-xl border border-border/40 shadow-2xl flex flex-col bg-popover text-popover-foreground" onClick={(e) => e.stopPropagation()}>
             <header className="flex items-center justify-between px-4 py-3 border-b border-border/40">
               <div className="flex items-center gap-2">
                 <Sparkles className="size-4 text-violet-400" />
@@ -1905,8 +1905,7 @@ export default function NaradaPage() {
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
               transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              className="w-full max-w-[640px] h-full flex flex-col border-l border-border/40"
-              style={{ background: "#0a0d14" }}
+              className="w-full max-w-[640px] h-full flex flex-col border-l border-border/40 bg-background text-foreground"
               onClick={(e) => e.stopPropagation()}
             >
               <header className="flex items-center justify-between px-4 py-3 border-b border-border/40">
