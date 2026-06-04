@@ -24,8 +24,6 @@ import {
   RefreshCw,
   ThumbsUp,
   ThumbsDown,
-  Mic,
-  StopCircle,
   ChevronDown,
   MessageSquare,
   Trash2,
@@ -3220,7 +3218,6 @@ function Composer({
   const fileRef = React.useRef<HTMLInputElement>(null);
   const teachRef = React.useRef<HTMLInputElement>(null);
   const voiceFinalRef = React.useRef("");
-  const [recording, setRecording] = React.useState(false);
   const [cursorPos, setCursorPos] = React.useState(0);
 
   React.useEffect(() => {
