@@ -153,7 +153,17 @@ citra.post("/diagrams/generate", async (req, res, next) => {
     // Smart provider selection: any provider with a key + enabled, preferred first
     const usableProviders = ["gemini", "openai", "anthropic", "ollama"].filter((p) => vaultKeys[p] || p === "ollama");
     if (usableProviders.length === 0) {
-      res.status(400).json({ error: "no_provider", message: "No LLM provider key configured. Add a Gemini, OpenAI, or Anthropic key in Settings → Providers, or use a catalog match.", availableTemplates: listCatalogTemplates().map((t) => t.templateId) });
+      // No provider keys — generate locally with the heuristic builder so
+      // generation NEVER hard-fails. User can refine in the editor.
+      const heur = buildHeuristicDsl(prompt);
+      const validation = validateDsl(heur.dsl);
+      res.json({
+        source: "heuristic",
+        dsl: heur.dsl,
+        title: heur.title,
+        validation,
+        note: "Generated locally (no LLM key configured). Add a Gemini/OpenAI/Anthropic key in Settings → Providers for richer AI generation, or refine this draft in the editor.",
+      });
       return;
     }
 
@@ -167,11 +177,16 @@ citra.post("/diagrams/generate", async (req, res, next) => {
     const { text: reply, providerUsed, modelUsed, routeReason } = await callLlmForDslSmart(fullPrompt, vaultKeys, vaultUrls, preferredProvider, usableProviders, taskHint);
     const extracted = reply ? extractDslFromText(reply) : null;
     if (!extracted) {
-      res.status(502).json({
-        error: "no_dsl_from_llm",
-        message: `Reached ${providerUsed || "no provider"} but no valid DSL was produced. Either try a more specific prompt, attach a reference document, or pick from the catalog.`,
-        providerUsed,
-        raw: reply?.slice(0, 800),
+      // LLM reached but produced no valid DSL — fall back to heuristic local
+      // generation rather than hard-failing with a 502.
+      const heur = buildHeuristicDsl(prompt);
+      const validation = validateDsl(heur.dsl);
+      res.json({
+        source: "heuristic",
+        dsl: heur.dsl,
+        title: heur.title,
+        validation,
+        note: `The ${providerUsed || "model"} response didn't contain valid DSL, so a local draft was generated. Refine it in the editor or try a more specific prompt.`,
       });
       return;
     }

@@ -327,6 +327,95 @@ export function validateDsl(dsl: string): ValidationResult {
   };
 }
 
+/* ─── Heuristic local DSL generator (offline fallback, no LLM required) ──────
+ * Scans the prompt for known technologies + structural words and assembles a
+ * reasonable starter diagram. Always produces valid DSL so generation never
+ * hard-fails, even with zero provider keys / no internet. */
+export function buildHeuristicDsl(prompt: string): { dsl: string; title: string } {
+  const p = prompt.toLowerCase();
+  const title = prompt.trim().slice(0, 60).replace(/^(create|generate|make|draw|design|build|produce)\s+(an?\s+|the\s+)?/i, "").replace(/\b(architecture|diagram|design)\b.*$/i, "").trim() || "Architecture";
+
+  // Detect technologies mentioned → map to (group, node label, icon)
+  type Hit = { group: string; groupColor: string; label: string; icon: string };
+  const detected: Hit[] = [];
+  const techMap: Array<{ re: RegExp; group: string; groupColor: string; label: string; icon: string }> = [
+    { re: /\b(react|next\.?js|vue|angular|frontend|web\s*app|ui|spa)\b/, group: "Frontend", groupColor: "cyan", label: "Web Frontend", icon: "browser" },
+    { re: /\b(mobile|ios|android|flutter|react\s*native)\b/, group: "Frontend", groupColor: "cyan", label: "Mobile App", icon: "phone" },
+    { re: /\b(api\s*gateway|gateway|kong|apigee|nginx\s*ingress)\b/, group: "Edge", groupColor: "indigo", label: "API Gateway", icon: "gateway" },
+    { re: /\b(load\s*balancer|haproxy|alb|nlb|elb)\b/, group: "Edge", groupColor: "indigo", label: "Load Balancer", icon: "loadbalancer" },
+    { re: /\b(cdn|cloudfront|cloudflare|fastly)\b/, group: "Edge", groupColor: "cyan", label: "CDN", icon: "cdn" },
+    { re: /\b(auth|oauth|keycloak|okta|auth0|cognito|identity)\b/, group: "Security", groupColor: "rose", label: "Auth Service", icon: "lock" },
+    { re: /\b(microservice|service\s*mesh|backend\s*service|rest\s*api|grpc)\b/, group: "Services", groupColor: "blue", label: "API Service", icon: "service" },
+    { re: /\b(node\.?js|express|fastify)\b/, group: "Services", groupColor: "blue", label: "Node.js Service", icon: "nodejs" },
+    { re: /\b(python|django|flask|fastapi)\b/, group: "Services", groupColor: "blue", label: "Python Service", icon: "python" },
+    { re: /\b(java|spring|quarkus)\b/, group: "Services", groupColor: "blue", label: "Java Service", icon: "java" },
+    { re: /\b(go|golang)\b/, group: "Services", groupColor: "blue", label: "Go Service", icon: "golang" },
+    { re: /\b(postgres|postgresql|pg)\b/, group: "Data", groupColor: "emerald", label: "PostgreSQL", icon: "postgres" },
+    { re: /\b(mysql|mariadb)\b/, group: "Data", groupColor: "emerald", label: "MySQL", icon: "mysql" },
+    { re: /\b(mongo|mongodb|documentdb)\b/, group: "Data", groupColor: "emerald", label: "MongoDB", icon: "mongodb" },
+    { re: /\b(redis|memcache|elasticache|cache)\b/, group: "Data", groupColor: "amber", label: "Redis Cache", icon: "redis" },
+    { re: /\b(elasticsearch|opensearch|search)\b/, group: "Data", groupColor: "amber", label: "Elasticsearch", icon: "elasticsearch" },
+    { re: /\b(kafka|event\s*stream|event\s*bus)\b/, group: "Messaging", groupColor: "violet", label: "Kafka", icon: "kafka" },
+    { re: /\b(rabbitmq|amqp)\b/, group: "Messaging", groupColor: "violet", label: "RabbitMQ", icon: "rabbitmq" },
+    { re: /\b(sqs|queue|message\s*queue)\b/, group: "Messaging", groupColor: "violet", label: "Message Queue", icon: "queue" },
+    { re: /\b(s3|blob|object\s*storage|minio|gcs)\b/, group: "Data", groupColor: "emerald", label: "Object Storage", icon: "aws-s3" },
+    { re: /\b(lambda|serverless|function|faas)\b/, group: "Compute", groupColor: "rose", label: "Serverless Fn", icon: "aws-lambda" },
+    { re: /\b(kubernetes|k8s|eks|gke|aks)\b/, group: "Platform", groupColor: "blue", label: "Kubernetes", icon: "k8s-wheel" },
+    { re: /\b(docker|container)\b/, group: "Platform", groupColor: "cyan", label: "Containers", icon: "docker-whale" },
+    { re: /\b(prometheus|grafana|monitoring|observability|metrics)\b/, group: "Observability", groupColor: "amber", label: "Monitoring", icon: "prometheus" },
+    { re: /\b(vault|secrets?\s*manager)\b/, group: "Security", groupColor: "zinc", label: "Vault", icon: "vault" },
+    { re: /\b(llm|ai\s*model|gpt|openai|gemini|claude|inference)\b/, group: "AI", groupColor: "violet", label: "LLM Service", icon: "llm" },
+    { re: /\b(vector\s*db|pinecone|chroma|weaviate|qdrant|embeddings?)\b/, group: "AI", groupColor: "teal", label: "Vector DB", icon: "vector" },
+  ];
+  const seen = new Set<string>();
+  for (const t of techMap) {
+    if (t.re.test(p) && !seen.has(t.label)) { detected.push(t); seen.add(t.label); }
+  }
+
+  // If nothing matched, build a sensible generic 3-tier
+  if (detected.length === 0) {
+    detected.push(
+      { group: "Frontend", groupColor: "cyan", label: "Web Frontend", icon: "browser" },
+      { group: "Edge", groupColor: "indigo", label: "API Gateway", icon: "gateway" },
+      { group: "Services", groupColor: "blue", label: "Application", icon: "service" },
+      { group: "Data", groupColor: "emerald", label: "Database", icon: "database" },
+    );
+  }
+
+  // Build groups in a sensible layer order
+  const layerOrder = ["Frontend", "Edge", "Security", "Platform", "Compute", "Services", "AI", "Messaging", "Data", "Observability"];
+  const byGroup = new Map<string, { color: string; nodes: Array<{ id: string; label: string; icon: string }> }>();
+  let nodeIdx = 0;
+  const idMap = new Map<string, string>();
+  for (const d of detected) {
+    if (!byGroup.has(d.group)) byGroup.set(d.group, { color: d.groupColor, nodes: [] });
+    const id = `n${nodeIdx++}`;
+    idMap.set(d.label, id);
+    byGroup.get(d.group)!.nodes.push({ id, label: d.label, icon: d.icon });
+  }
+
+  const sortedGroups = layerOrder.filter((g) => byGroup.has(g));
+  const lines: string[] = [`title: ${title}`, `subtitle: Generated locally · refine in the editor`, `direction: LR`, `meta env "Design"`, ""];
+  let gi = 0;
+  for (const g of sortedGroups) {
+    const grp = byGroup.get(g)!;
+    lines.push(`group g${gi++} "${g}" ${grp.color} {`);
+    for (const n of grp.nodes) lines.push(`  node ${n.id} "${n.label}" ${n.icon}`);
+    lines.push(`}`, "");
+  }
+
+  // Connect adjacent layers: each node in layer i → first node in layer i+1
+  for (let i = 0; i < sortedGroups.length - 1; i++) {
+    const cur = byGroup.get(sortedGroups[i]!)!;
+    const nxt = byGroup.get(sortedGroups[i + 1]!)!;
+    const target = nxt.nodes[0];
+    if (!target) continue;
+    for (const src of cur.nodes) lines.push(`${src.id} -> ${target.id}`);
+  }
+
+  return { dsl: lines.join("\n").trim(), title };
+}
+
 /* ─── AI Generation prompt ──────────────────────────────────────────────── */
 export function buildGeneratorPrompt(userRequest: string): string {
   return `You are Citra, the Indrajāla Architecture Studio compiler. Produce a complete, valid DSL block for the user's architecture request.
