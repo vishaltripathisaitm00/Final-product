@@ -12,7 +12,8 @@ interface Props {
   onResult?: (text: string) => void;
 }
 
-const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_BYTES = 30 * 1024 * 1024; // 30 MB (vision models cap input image size)
+const MAX_BYTES_LABEL = "30 MB";
 
 export function VisionModal({ open, onClose, onResult }: Props) {
   const [imgDataUrl, setImgDataUrl] = React.useState<string | null>(null);
@@ -33,7 +34,7 @@ export function VisionModal({ open, onClose, onResult }: Props) {
   }, [open]);
 
   const readFile = (f: File) => {
-    if (f.size > MAX_BYTES) { toast.error(`${f.name} exceeds 10 MB`); return; }
+    if (f.size > MAX_BYTES) { toast.error(`${f.name} exceeds ${MAX_BYTES_LABEL}`); return; }
     if (!f.type.startsWith("image/")) { toast.error("File must be an image"); return; }
     const reader = new FileReader();
     reader.onload = () => {
@@ -60,7 +61,7 @@ export function VisionModal({ open, onClose, onResult }: Props) {
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={onClose}>
-      <div className="w-[820px] max-w-[95vw] max-h-[90vh] rounded-xl border border-border/40 shadow-2xl flex flex-col overflow-hidden" style={{ background: "#0d1119" }} onClick={(e) => e.stopPropagation()}>
+      <div className="w-[820px] max-w-[95vw] max-h-[90vh] rounded-xl border border-border/40 shadow-2xl flex flex-col overflow-hidden bg-popover text-popover-foreground" onClick={(e) => e.stopPropagation()}>
         <header className="flex items-center justify-between px-4 py-3 border-b border-border/40">
           <div className="flex items-center gap-2">
             <Eye className="size-4 text-cyan-400" />
@@ -98,7 +99,7 @@ export function VisionModal({ open, onClose, onResult }: Props) {
                 <div className="space-y-2">
                   <ImageIcon className="size-10 mx-auto text-muted-foreground/60" />
                   <p className="text-sm text-foreground/80 font-medium">Drop an image or click to browse</p>
-                  <p className="text-[11px] text-muted-foreground/60 font-mono">PNG · JPG · WEBP · GIF · max 10 MB</p>
+                  <p className="text-[11px] text-muted-foreground/60 font-mono">PNG · JPG · WEBP · GIF · max {MAX_BYTES_LABEL}</p>
                 </div>
               )}
               <input ref={inputRef} type="file" accept="image/*" className="hidden"

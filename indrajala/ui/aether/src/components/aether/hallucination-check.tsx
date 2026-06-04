@@ -70,7 +70,7 @@ export function HallucinationCheck({ content }: Props) {
 
       {open && data && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={() => setOpen(false)}>
-          <div className="w-[640px] max-w-[95vw] max-h-[85vh] rounded-xl border border-border/40 shadow-2xl flex flex-col overflow-hidden" style={{ background: "#0d1119" }} onClick={(e) => e.stopPropagation()}>
+          <div className="w-[640px] max-w-[95vw] max-h-[85vh] rounded-xl border border-border/40 shadow-2xl flex flex-col overflow-hidden bg-popover text-popover-foreground" onClick={(e) => e.stopPropagation()}>
             <header className="flex items-center justify-between px-4 py-3 border-b border-border/40">
               <div className="flex items-center gap-2">
                 <ShieldAlert className="size-4 text-amber-400" />
