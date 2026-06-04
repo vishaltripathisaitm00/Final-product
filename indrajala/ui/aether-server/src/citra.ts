@@ -333,7 +333,16 @@ export function validateDsl(dsl: string): ValidationResult {
  * hard-fails, even with zero provider keys / no internet. */
 export function buildHeuristicDsl(prompt: string): { dsl: string; title: string } {
   const p = prompt.toLowerCase();
-  const title = prompt.trim().slice(0, 60).replace(/^(create|generate|make|draw|design|build|produce)\s+(an?\s+|the\s+)?/i, "").replace(/\b(architecture|diagram|design)\b.*$/i, "").trim() || "Architecture";
+  // Clean title: strip leading verbs, cut at "architecture/diagram", clamp on a
+  // word boundary so we never truncate mid-word.
+  let rawTitle = prompt.trim()
+    .replace(/^(create|generate|make|draw|design|build|produce)\s+(an?\s+|the\s+)?/i, "")
+    .replace(/\s+(architecture|diagram|design|topology)\b.*$/i, "")
+    .trim();
+  if (rawTitle.length > 56) {
+    rawTitle = rawTitle.slice(0, 56).replace(/[\s,]+\S*$/, "");
+  }
+  const title = (rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1)) || "Architecture";
 
   // Detect technologies mentioned → map to (group, node label, icon)
   type Hit = { group: string; groupColor: string; label: string; icon: string };
