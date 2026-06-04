@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { BarChart3, TrendingUp, DollarSign, Zap, Clock, Star, Library, Trash2, Download } from "lucide-react";
+import { BarChart3, TrendingUp, Zap, Clock, Star, Library, Trash2, Download } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { usePrompts } from "@/lib/api/aiFeatures";
@@ -189,7 +189,7 @@ export default function AiAnalyticsPage() {
             ) : (
               <div className="space-y-1.5 max-h-[320px] overflow-y-auto">
                 {feedback.slice(-30).reverse().map((f, i) => (
-                  <div key={i} className="rounded-md border border-border/30 p-2.5" style={{ background: "rgba(15,23,42,0.4)" }}>
+                  <div key={i} className="rounded-md border border-border/30 p-2.5 bg-muted/40">
                     <div className="flex items-center gap-2 text-[10px] font-mono text-muted-foreground/60 mb-1">
                       <span>{new Date(f.at).toLocaleString()}</span>
                       <span className="text-rose-400">👎</span>

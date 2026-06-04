@@ -4,7 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
   Library, Plus, Search, Pin, PinOff, Trash2, Edit2, Copy, Send,
-  Tag, Save, X, Loader2,
+  Save, X, Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";

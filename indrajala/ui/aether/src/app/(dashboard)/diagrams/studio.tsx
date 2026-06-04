@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   Boxes, Plus, Save, Trash2, Wand2, Search, AlertCircle, CheckCircle2,
   Library, Sparkles, FileText, Download, X, Loader2, Share2, Globe, Image as ImageIcon, FileCode,
-  Copy, ZoomIn, ZoomOut, Maximize2, Minimize2, RotateCcw, Banana, ArrowUpDown, Code2,
+  Copy, ZoomIn, ZoomOut, Maximize2, Minimize2, RotateCcw, Banana, Code2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { ArchDiagram } from "@/components/aether/arch-renderer";
@@ -660,7 +660,7 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
         {/* Center: live render */}
         <div className={cn("flex-1 overflow-auto p-4 min-w-0 relative", fullscreen && "fixed inset-0 z-[80] p-8")} style={fullscreen ? { background: "var(--background)" } : {}} ref={canvasRef}>
           {/* Zoom + fullscreen overlay */}
-          <div className="absolute top-3 right-3 z-10 flex items-center gap-0.5 rounded-md border border-border/40 px-1 py-0.5" style={{ background: "rgba(15,23,42,0.85)", backdropFilter: "blur(8px)" }}>
+          <div className="absolute top-3 right-3 z-10 flex items-center gap-0.5 rounded-md border border-border/40 px-1 py-0.5 bg-popover/90 backdrop-blur-md">
             <button onClick={() => setZoom((z) => Math.max(z - 0.1, 0.3))} title="Zoom out (Cmd -)" className="p-1 rounded text-muted-foreground/70 hover:text-foreground hover:bg-muted/40"><ZoomOut className="size-3.5" /></button>
             <button onClick={() => setZoom(1)} title="Reset zoom (Cmd 0)" className="px-1.5 text-[10px] font-mono text-muted-foreground/70 hover:text-foreground min-w-[40px]">{Math.round(zoom * 100)}%</button>
             <button onClick={() => setZoom((z) => Math.min(z + 0.1, 3))} title="Zoom in (Cmd +)" className="p-1 rounded text-muted-foreground/70 hover:text-foreground hover:bg-muted/40"><ZoomIn className="size-3.5" /></button>
