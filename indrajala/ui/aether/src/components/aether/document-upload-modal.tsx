@@ -21,7 +21,20 @@ interface Props {
 
 const ACCEPTED_MIME =
   ".pdf,.md,.markdown,.txt,.docx,.html,.htm,.rst,.csv,.json,.yaml,.yml,.log";
-const MAX_BYTES = 10 * 1024 * 1024;
+const MAX_BYTES = 200 * 1024 * 1024; // 200 MB
+const MAX_BYTES_LABEL = "200 MB";
+
+// Chunked base64 — avoids "Maximum call stack size exceeded" that String.fromCharCode(...spread)
+// throws on large files. Processes the byte array in 32 KB windows.
+function bytesToBase64(bytes: Uint8Array): string {
+  const CHUNK = 0x8000; // 32 KB
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    const slice = bytes.subarray(i, i + CHUNK);
+    binary += String.fromCharCode.apply(null, slice as unknown as number[]);
+  }
+  return btoa(binary);
+}
 
 export function DocumentUploadModal({ open, onClose, onUploaded }: Props) {
   const [items, setItems] = React.useState<UploadItem[]>([]);
@@ -33,7 +46,7 @@ export function DocumentUploadModal({ open, onClose, onUploaded }: Props) {
   const addFiles = (files: FileList | File[]) => {
     const next: UploadItem[] = [];
     for (const f of Array.from(files)) {
-      if (f.size > MAX_BYTES) { toast.error(`${f.name} exceeds 10 MB limit`); continue; }
+      if (f.size > MAX_BYTES) { toast.error(`${f.name} exceeds ${MAX_BYTES_LABEL} limit`); continue; }
       next.push({ file: f, status: "pending", progress: 0 });
     }
     setItems((prev) => [...prev, ...next]);

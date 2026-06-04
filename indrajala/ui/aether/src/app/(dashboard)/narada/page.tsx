@@ -486,23 +486,52 @@ export default function NaradaPage() {
 
 
   const lastMsgContent = active?.messages[active.messages.length - 1]?.content ?? "";
+  const msgCount = active?.messages.length ?? 0;
+  const rafRef = React.useRef<number | null>(null);
+  // Track whether the user is actively scrolling up so we never yank them down
+  const userScrollingRef = React.useRef(false);
+
+  const scrollToBottom = React.useCallback((smooth = false) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(() => {
+      el.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+    });
+  }, []);
+
+  // Stick to bottom while streaming / new content arrives — but only if the
+  // user hasn't scrolled away. Uses rAF so it stays smooth during token bursts.
   React.useEffect(() => {
-    if (!atBottom || !scrollRef.current) return;
-    scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-  }, [lastMsgContent, atBottom]);
+    if (!atBottom || userScrollingRef.current) return;
+    scrollToBottom(false);
+  }, [lastMsgContent, msgCount, atBottom, scrollToBottom]);
+
+  // Smooth-scroll to the bottom whenever a brand-new message is added (count up)
+  const prevCountRef = React.useRef(msgCount);
+  React.useEffect(() => {
+    if (msgCount > prevCountRef.current && atBottom) {
+      scrollToBottom(true);
+    }
+    prevCountRef.current = msgCount;
+  }, [msgCount, atBottom, scrollToBottom]);
 
   const onScroll = React.useCallback((e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-    setAtBottom(distance < 80);
+    const nowAtBottom = distance < 120;
+    setAtBottom(nowAtBottom);
+    // Mark active user-scroll for a short window so streaming doesn't fight them
+    userScrollingRef.current = !nowAtBottom;
   }, []);
 
   const jumpToBottom = () => {
-    const el = scrollRef.current;
-    if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    userScrollingRef.current = false;
     setAtBottom(true);
+    scrollToBottom(true);
   };
+
+  React.useEffect(() => () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); }, []);
 
   const newConvo = (initial?: string) => {
     const id = crypto.randomUUID();
