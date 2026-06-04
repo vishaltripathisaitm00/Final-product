@@ -223,8 +223,8 @@ aiFeatures.post("/ai/mentions/resolve", async (req, res, next) => {
             if (c) resolved.push({ raw: mm.raw, content: `[Card #${c.id.slice(0, 8)}: "${c.title}"${c.severity ? `, ${c.severity}` : ""}${c.status ? `, ${c.status}` : ""}${c.description ? `, ${c.description.slice(0, 200)}` : ""}]` });
           }
         } else if (mm.kind === "diagram") {
-          const { getDiagram } = await import("../citra.js");
-          const items = await (await import("../citra.js")).listDiagrams();
+          const { getDiagram, listDiagrams } = await import("../citra.js");
+          const items = await listDiagrams();
           const d = items.find((x) => x.id.startsWith(mm.id));
           if (d) {
             const full = await getDiagram(d.id);

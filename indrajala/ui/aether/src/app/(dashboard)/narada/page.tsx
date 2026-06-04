@@ -3380,16 +3380,6 @@ function Composer({
               <Globe className="size-3.5" />
               <span className="text-xs font-medium">Web search</span>
             </Button>
-
-            <Button
-              variant="ghost"
-              size="icon"
-              className={cn("size-8", recording ? "text-destructive" : "text-muted-foreground hover:text-foreground")}
-              onClick={() => { setRecording(!recording); toast.message(recording ? "Recording stopped" : "Listening…"); }}
-              title="Voice input"
-            >
-              <Mic className="size-3.5" />
-            </Button>
           </div>
 
           {streaming ? (
