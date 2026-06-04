@@ -47,7 +47,9 @@ export function createAetherApp() {
   app.set("trust proxy", 1);
   app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
   app.use(compression());
-  app.use(express.json({ limit: "2mb" }));
+  // 96 MB accommodates large base64 document/image ingest payloads (the client
+  // slices oversized files, so this is an upper bound, not the typical request).
+  app.use(express.json({ limit: "96mb" }));
   app.use(httpLogger);
 
   // Prototype pollution shield — must run after body parsing
