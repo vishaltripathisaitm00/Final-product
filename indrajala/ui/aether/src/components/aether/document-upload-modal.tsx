@@ -57,15 +57,17 @@ export function DocumentUploadModal({ open, onClose, onUploaded }: Props) {
     if (!it) return;
     setItems((prev) => prev.map((p, i) => i === idx ? { ...p, status: "uploading", progress: 10 } : p));
     try {
-      const content = it.file.type.startsWith("text/") || /\.(md|markdown|txt|rst|csv|json|yaml|yml|log)$/i.test(it.file.name)
+      const isText = it.file.type.startsWith("text/") || /\.(md|markdown|txt|rst|csv|json|yaml|yml|log)$/i.test(it.file.name);
+      const content = isText
         ? await it.file.text()
-        : btoa(String.fromCharCode(...new Uint8Array(await it.file.arrayBuffer())));
+        : bytesToBase64(new Uint8Array(await it.file.arrayBuffer()));
       const mime = it.file.type || guessMime(it.file.name);
       setItems((prev) => prev.map((p, i) => i === idx ? { ...p, progress: 60 } : p));
       const resp = await fetch("/api/v1/braincore/ingest/document", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ source_id: it.file.name, title: it.file.name, content: content.slice(0, 1_000_000), mime }),
+        // Text docs: cap at 2M chars. Binary (base64): cap at ~50M chars (~37MB raw).
+        body: JSON.stringify({ source_id: it.file.name, title: it.file.name, content: content.slice(0, isText ? 2_000_000 : 50_000_000), mime, encoding: isText ? "utf-8" : "base64" }),
       });
       if (!resp.ok) {
         const text = await resp.text().catch(() => "");
@@ -94,7 +96,7 @@ export function DocumentUploadModal({ open, onClose, onUploaded }: Props) {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={onClose}>
-      <div className="w-[640px] max-w-[95vw] max-h-[85vh] rounded-xl border border-border/40 shadow-2xl flex flex-col" style={{ background: "#0d1119" }} onClick={(e) => e.stopPropagation()}>
+      <div className="w-[640px] max-w-[95vw] max-h-[85vh] rounded-xl border border-border/40 shadow-2xl flex flex-col bg-popover text-popover-foreground" onClick={(e) => e.stopPropagation()}>
         <header className="flex items-center justify-between px-4 py-3 border-b border-border/40">
           <div className="flex items-center gap-2">
             <Upload className="size-4 text-sky-400" />
@@ -123,7 +125,7 @@ export function DocumentUploadModal({ open, onClose, onUploaded }: Props) {
             <Upload className="size-8 mx-auto text-muted-foreground/60 mb-2" />
             <p className="text-sm text-foreground/80 font-medium">Drag files here or click to browse</p>
             <p className="text-[11px] text-muted-foreground/60 mt-1 font-mono">
-              PDF · Markdown · TXT · DOCX · HTML · CSV · JSON · YAML · max 10 MB each
+              PDF · Markdown · TXT · DOCX · HTML · CSV · JSON · YAML · max {MAX_BYTES_LABEL} each
             </p>
             <input
               ref={inputRef}
@@ -138,7 +140,7 @@ export function DocumentUploadModal({ open, onClose, onUploaded }: Props) {
           {items.length > 0 && (
             <div className="mt-4 space-y-1.5">
               {items.map((it, i) => (
-                <div key={i} className="flex items-center gap-2.5 px-3 py-2 rounded border border-border/30" style={{ background: "rgba(15,23,42,0.4)" }}>
+                <div key={i} className="flex items-center gap-2.5 px-3 py-2 rounded border border-border/30 bg-muted/40">
                   <FileText className="size-3.5 text-muted-foreground/60 shrink-0" />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">
