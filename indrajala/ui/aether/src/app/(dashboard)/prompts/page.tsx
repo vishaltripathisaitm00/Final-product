@@ -126,7 +126,7 @@ export default function PromptsPage() {
   };
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden" style={{ background: "#0a0d14" }}>
+    <div className="flex flex-col h-screen overflow-hidden" style={{ background: "var(--background)" }}>
       <header className="flex items-center justify-between px-4 py-2.5 border-b border-border/40 shrink-0">
         <div className="flex items-center gap-2">
           <Library className="size-4 text-violet-400" />

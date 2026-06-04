@@ -166,7 +166,7 @@ export function MentionAutocomplete({ text, cursorPos, onSelect, className }: Pr
   if (!open || !active || items.length === 0) return null;
 
   return (
-    <div className={cn("absolute z-50 bottom-full left-2 mb-1 w-[420px] max-w-[90vw] rounded-lg border border-border/40 shadow-2xl overflow-hidden", className)} style={{ background: "#0d1119" }}>
+    <div className={cn("absolute z-50 bottom-full left-2 mb-1 w-[420px] max-w-[90vw] rounded-lg border border-border/40 shadow-2xl overflow-hidden bg-popover text-popover-foreground", className)}>
       <div className="flex items-center gap-2 px-3 py-1.5 border-b border-border/40">
         <Search className="size-3 text-muted-foreground/60" />
         <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground/60">@-mention · {items.length} match{items.length !== 1 ? "es" : ""}</span>

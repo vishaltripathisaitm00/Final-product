@@ -86,7 +86,7 @@ export default function AiAnalyticsPage() {
   };
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden" style={{ background: "#0a0d14" }}>
+    <div className="flex flex-col h-screen overflow-hidden" style={{ background: "var(--background)" }}>
       <header className="flex items-center justify-between px-4 py-2.5 border-b border-border/40 shrink-0">
         <div className="flex items-center gap-2">
           <BarChart3 className="size-4 text-emerald-400" />
@@ -116,7 +116,7 @@ export default function AiAnalyticsPage() {
           </div>
 
           {/* Daily feedback bar chart */}
-          <section className="rounded-xl border border-border/40 p-4" style={{ background: "#0f1622" }}>
+          <section className="rounded-xl border border-border/40 p-4" style={{ background: "var(--card)" }}>
             <header className="flex items-center justify-between mb-3">
               <h2 className="text-xs font-mono font-semibold uppercase tracking-wider text-foreground/80">Feedback · Last 14 Days</h2>
               <span className="text-[10px] font-mono text-muted-foreground/60">{feedback.length} entries</span>
@@ -137,7 +137,7 @@ export default function AiAnalyticsPage() {
 
           {/* Two-column grid: top prompts + category mix */}
           <div className="grid grid-cols-2 gap-3">
-            <section className="rounded-xl border border-border/40 p-4" style={{ background: "#0f1622" }}>
+            <section className="rounded-xl border border-border/40 p-4" style={{ background: "var(--card)" }}>
               <h2 className="text-xs font-mono font-semibold uppercase tracking-wider text-foreground/80 mb-3">Most-Used Prompts</h2>
               {promptStats.top.length === 0 ? (
                 <p className="text-[11px] font-mono text-muted-foreground/50 text-center py-6">No prompts used yet</p>
@@ -156,7 +156,7 @@ export default function AiAnalyticsPage() {
               )}
             </section>
 
-            <section className="rounded-xl border border-border/40 p-4" style={{ background: "#0f1622" }}>
+            <section className="rounded-xl border border-border/40 p-4" style={{ background: "var(--card)" }}>
               <h2 className="text-xs font-mono font-semibold uppercase tracking-wider text-foreground/80 mb-3">By Category</h2>
               {Object.keys(promptStats.byCategory).length === 0 ? (
                 <p className="text-[11px] font-mono text-muted-foreground/50 text-center py-6">No prompts yet</p>
@@ -180,7 +180,7 @@ export default function AiAnalyticsPage() {
           </div>
 
           {/* Recent feedback */}
-          <section className="rounded-xl border border-border/40 p-4" style={{ background: "#0f1622" }}>
+          <section className="rounded-xl border border-border/40 p-4" style={{ background: "var(--card)" }}>
             <h2 className="text-xs font-mono font-semibold uppercase tracking-wider text-foreground/80 mb-3 flex items-center gap-1.5">
               <Clock className="size-3.5" /> Recent Feedback ({feedback.length})
             </h2>
@@ -219,7 +219,7 @@ function KpiCard({ icon, label, value, sub, accent }: { icon: React.ReactNode; l
     cyan:    "text-cyan-400    border-cyan-500/30",
   };
   return (
-    <div className={cn("rounded-xl border p-3", colors[accent])} style={{ background: "#0f1622" }}>
+    <div className={cn("rounded-xl border p-3", colors[accent])} style={{ background: "var(--card)" }}>
       <div className="flex items-center justify-between mb-2">
         <span className="text-[10px] font-mono uppercase tracking-wider opacity-70">{label}</span>
         <div className="opacity-60">{icon}</div>

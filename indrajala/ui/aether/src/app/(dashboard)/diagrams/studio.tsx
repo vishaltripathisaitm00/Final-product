@@ -474,7 +474,7 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
   };
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden" style={{ background: "#0a0d14" }}>
+    <div className="flex flex-col h-screen overflow-hidden" style={{ background: "var(--background)" }}>
       {/* Top bar */}
       <header className="flex items-center justify-between px-4 py-2.5 border-b border-border/40 shrink-0">
         <div className="flex items-center gap-3">
@@ -533,7 +533,7 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
             <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-mono bg-muted/30 text-foreground/80 hover:bg-muted/50 transition-colors">
               <Download className="size-3.5" /> Export
             </button>
-            <div className="absolute right-0 top-full mt-1 w-44 rounded-md border border-border/40 shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-50" style={{ background: "#11151d" }}>
+            <div className="absolute right-0 top-full mt-1 w-44 rounded-md border border-border/40 shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-50" style={{ background: "var(--muted)" }}>
               <button onClick={exportSvg} className="w-full text-left px-3 py-2 text-xs font-mono text-foreground/85 hover:bg-muted/30 flex items-center gap-2">
                 <FileCode className="size-3" /> SVG
               </button>
@@ -650,7 +650,7 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
         </aside>
 
         {/* Center: live render */}
-        <div className={cn("flex-1 overflow-auto p-4 min-w-0 relative", fullscreen && "fixed inset-0 z-[80] p-8")} style={fullscreen ? { background: "#0a0d14" } : {}} ref={canvasRef}>
+        <div className={cn("flex-1 overflow-auto p-4 min-w-0 relative", fullscreen && "fixed inset-0 z-[80] p-8")} style={fullscreen ? { background: "var(--background)" } : {}} ref={canvasRef}>
           {/* Zoom + fullscreen overlay */}
           <div className="absolute top-3 right-3 z-10 flex items-center gap-0.5 rounded-md border border-border/40 px-1 py-0.5" style={{ background: "rgba(15,23,42,0.85)", backdropFilter: "blur(8px)" }}>
             <button onClick={() => setZoom((z) => Math.max(z - 0.1, 0.3))} title="Zoom out (Cmd -)" className="p-1 rounded text-muted-foreground/70 hover:text-foreground hover:bg-muted/40"><ZoomOut className="size-3.5" /></button>
@@ -668,7 +668,7 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
 
           {/* Validation summary */}
           {validation && (
-            <div className="mt-4 rounded-lg border border-border/40 p-3" style={{ background: "#11151d" }}>
+            <div className="mt-4 rounded-lg border border-border/40 p-3" style={{ background: "var(--muted)" }}>
               <div className="flex items-center gap-3 text-xs font-mono">
                 {validation.ok ? (
                   <span className="flex items-center gap-1.5 text-emerald-400"><CheckCircle2 className="size-3.5" /> Valid</span>
@@ -856,7 +856,7 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
       {/* Stylize / Nano Banana modal */}
       {stylizeOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={() => setStylizeOpen(false)}>
-          <div className="w-[820px] max-w-[95vw] max-h-[90vh] rounded-xl border border-border/40 shadow-2xl flex flex-col overflow-hidden" style={{ background: "#0d1119" }} onClick={(e) => e.stopPropagation()}>
+          <div className="w-[820px] max-w-[95vw] max-h-[90vh] rounded-xl border border-border/40 shadow-2xl flex flex-col overflow-hidden" style={{ background: "var(--popover)" }} onClick={(e) => e.stopPropagation()}>
             <header className="flex items-center justify-between px-4 py-3 border-b border-border/40">
               <div className="flex items-center gap-2">
                 <Banana className="size-4 text-yellow-400" />
@@ -901,7 +901,7 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
       {/* Embed / share URL modal */}
       {embedOpen && selectedId && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={() => setEmbedOpen(false)}>
-          <div className="w-[640px] max-w-[95vw] rounded-xl border border-border/40 shadow-2xl flex flex-col" style={{ background: "#0d1119" }} onClick={(e) => e.stopPropagation()}>
+          <div className="w-[640px] max-w-[95vw] rounded-xl border border-border/40 shadow-2xl flex flex-col" style={{ background: "var(--popover)" }} onClick={(e) => e.stopPropagation()}>
             <header className="flex items-center justify-between px-4 py-3 border-b border-border/40">
               <div className="flex items-center gap-2">
                 <Share2 className="size-4 text-emerald-400" />
@@ -940,7 +940,7 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
       {/* Mermaid export modal */}
       {mermaidOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={() => setMermaidOpen(false)}>
-          <div className="w-[720px] max-w-[95vw] max-h-[85vh] rounded-xl border border-border/40 shadow-2xl flex flex-col" style={{ background: "#0d1119" }} onClick={(e) => e.stopPropagation()}>
+          <div className="w-[720px] max-w-[95vw] max-h-[85vh] rounded-xl border border-border/40 shadow-2xl flex flex-col" style={{ background: "var(--popover)" }} onClick={(e) => e.stopPropagation()}>
             <header className="flex items-center justify-between px-4 py-3 border-b border-border/40">
               <div className="flex items-center gap-2">
                 <Code2 className="size-4 text-violet-400" />
@@ -949,7 +949,7 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
               <button onClick={() => setMermaidOpen(false)} className="p-1.5 rounded text-muted-foreground/60 hover:text-foreground"><X className="size-4" /></button>
             </header>
             <div className="p-4 flex-1 overflow-auto">
-              <pre className="text-[11px] font-mono p-3 rounded border border-border/30 overflow-auto" style={{ background: "#0a0d14" }}>{mermaidText}</pre>
+              <pre className="text-[11px] font-mono p-3 rounded border border-border/30 overflow-auto" style={{ background: "var(--background)" }}>{mermaidText}</pre>
             </div>
             <footer className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border/40">
               <button onClick={() => { navigator.clipboard.writeText(mermaidText); toast.success("Copied"); }} className="px-3 py-1.5 rounded text-xs font-mono bg-sky-500/90 text-white hover:bg-sky-500">Copy</button>
