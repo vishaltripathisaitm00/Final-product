@@ -3796,7 +3796,7 @@ api.post("/ai/chat-stream", async (req, res, next) => {
           const _dataUrl = svgToDataUrl(_result.svg);
           const _note = _isScenic
             ? "Rendered locally — polished generative scene."
-            : "Live image services are rate-limited right now, so here's locally-generated art. Try regenerating in a moment, or set a Gemini API key with image quota for photorealistic results.";
+            : "No image provider is available right now (Gemini image quota may be exhausted; free Flux is paywalled), so here's locally-generated art. For photorealistic images, add an **OpenAI**, **Stability**, or fresh **Gemini** image key in Settings → Providers, then regenerate.";
           _streamChunk(
             `<think>\nLocal generative art for "${_subject}".\n</think>\n\n` +
             `🎨 **Generative Art** · *${_subject}*\n\n![${_subject}](${_dataUrl})\n\n` +
