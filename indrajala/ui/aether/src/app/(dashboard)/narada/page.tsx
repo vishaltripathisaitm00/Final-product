@@ -278,9 +278,60 @@ function loadConvos(): Conversation[] {
   }
 }
 
+// Replace giant inline base64 data URLs (generated images/SVG art) with a tiny
+// placeholder before persisting — they can be MBs each and blow the ~5MB
+// localStorage quota, which would silently kill ALL conversation persistence.
+function stripHeavyDataUrls(text: string): string {
+  if (!text || text.length < 4000) return text;
+  // ![alt](data:...;base64,XXXX)  →  ![alt](#generated-image)
+  return text.replace(
+    /(!\[[^\]]*\]\()data:[^)]{2000,}(\))/g,
+    "$1#generated-image — regenerate to view$2",
+  );
+}
+
+function trimForStorage(list: Conversation[]): Conversation[] {
+  return list.map((c) => ({
+    ...c,
+    messages: c.messages.map((m) => ({
+      ...m,
+      content: stripHeavyDataUrls(m.content),
+      // Drop transient/heavy fields that needn't persist
+      ...(m.imageUrls && m.imageUrls.some((u) => u.length > 2000)
+        ? { imageUrls: m.imageUrls.filter((u) => u.length <= 2000) }
+        : {}),
+    })),
+  }));
+}
+
 function saveConvos(list: Conversation[]) {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+  const safe = trimForStorage(list);
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(safe));
+  } catch {
+    // Quota exceeded — progressively drop oldest conversations until it fits.
+    try {
+      let trimmed = safe.slice(0, Math.max(1, Math.ceil(safe.length / 2)));
+      for (let attempt = 0; attempt < 6; attempt++) {
+        try {
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(trimmed));
+          return;
+        } catch {
+          if (trimmed.length <= 1) {
+            // Last resort: keep only the most recent conversation, last 20 msgs
+            const newest = trimmed[0];
+            if (newest) {
+              const minimal = [{ ...newest, messages: newest.messages.slice(-20) }];
+              try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(minimal)); } catch { /* give up */ }
+            }
+            return;
+          }
+          trimmed = trimmed.slice(0, Math.ceil(trimmed.length / 2));
+        }
+      }
+    } catch { /* give up silently — never crash the chat */ }
+  }
 }
 
 export default function NaradaPage() {
@@ -822,7 +873,7 @@ export default function NaradaPage() {
       const historyMessages = (active?.messages ?? [])
         .filter((m) => !m.streaming && m.content.trim())
         .slice(-12)
-        .map((m) => ({ role: m.role as "user" | "assistant", content: m.content.slice(0, 4000) }));
+        .map((m) => ({ role: m.role as "user" | "assistant", content: stripHeavyDataUrls(m.content).slice(0, 4000) }));
 
       const response = await fetch(`/api/v1/ai/chat-stream`, {
         method: "POST",
