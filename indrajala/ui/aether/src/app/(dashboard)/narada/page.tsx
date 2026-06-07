@@ -612,6 +612,24 @@ export default function NaradaPage() {
 
   React.useEffect(() => () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); }, []);
 
+  // Async content (images, diagrams, KaTeX) grows the scroll height AFTER the
+  // token stream ends — no content-change event fires, so the view can get
+  // stranded above the image. A ResizeObserver re-pins to bottom on any height
+  // change while sticking. Also catch late <img> loads directly.
+  React.useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => { if (stickRef.current) scrollToBottom(false); });
+    // Observe the inner content wrapper (first child) so we see height growth
+    const target = el.firstElementChild ?? el;
+    ro.observe(target);
+    const onImgLoad = (e: Event) => {
+      if ((e.target as HTMLElement)?.tagName === "IMG" && stickRef.current) scrollToBottom(false);
+    };
+    el.addEventListener("load", onImgLoad, true); // capture: img load doesn't bubble
+    return () => { ro.disconnect(); el.removeEventListener("load", onImgLoad, true); };
+  }, [scrollToBottom]);
+
   const newConvo = (initial?: string) => {
     const id = crypto.randomUUID();
     const conv: Conversation = {
