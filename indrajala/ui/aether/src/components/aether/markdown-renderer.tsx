@@ -115,6 +115,58 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
   );
 }
 
+/* ── Safe image renderer ──
+ * The default ReactMarkdown <img> has no error handling, so a broken URL,
+ * a rate-limited provider (Pollinations 429), or an oversized data-URL can
+ * crash the render tree. This renders defensively: lazy-loads, constrains
+ * size, shows a graceful fallback on error, and opens full-size on click. */
+function SafeImage(props: React.ImgHTMLAttributes<HTMLImageElement>) {
+  const [errored, setErrored] = React.useState(false);
+  const [fullscreen, setFullscreen] = React.useState(false);
+  const src = typeof props.src === "string" ? props.src : "";
+  const alt = typeof props.alt === "string" ? props.alt : "image";
+
+  if (!src) {
+    return <span className="text-[11px] font-mono text-muted-foreground/50">[image: no source]</span>;
+  }
+
+  if (errored) {
+    return (
+      <span className="inline-flex items-center gap-1.5 my-2 px-3 py-2 rounded-lg border border-border/40 bg-muted/20 text-[11px] font-mono text-muted-foreground/70">
+        🖼️ Couldn&apos;t load image{alt && alt !== "image" ? ` · ${alt}` : ""}
+        {src.startsWith("http") && (
+          <a href={src} target="_blank" rel="noreferrer noopener" className="text-primary underline underline-offset-2">open source</a>
+        )}
+      </span>
+    );
+  }
+
+  return (
+    <>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt={alt}
+        loading="lazy"
+        decoding="async"
+        onError={() => setErrored(true)}
+        onClick={() => setFullscreen(true)}
+        className="my-3 rounded-xl border border-border/40 shadow-lg max-w-full h-auto cursor-zoom-in"
+        style={{ maxHeight: 520, objectFit: "contain" }}
+      />
+      {fullscreen && (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/92 backdrop-blur-sm cursor-zoom-out p-4"
+          onClick={() => setFullscreen(false)}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={src} alt={alt} className="max-w-[95vw] max-h-[95vh] rounded-xl shadow-2xl" onError={() => setErrored(true)} />
+        </div>
+      )}
+    </>
+  );
+}
+
 /* ── XSS-safe SVG sanitizer ── */
 function sanitizeSvg(raw: string): string {
   return raw
