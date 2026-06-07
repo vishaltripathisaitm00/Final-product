@@ -658,7 +658,7 @@ export default function NaradaPage() {
         const historyMessages = (active?.messages ?? [])
           .filter((m) => !m.streaming && m.content.trim())
           .slice(-6)
-          .map((m) => ({ role: m.role as "user" | "assistant", content: m.content.slice(0, 2000) }));
+          .map((m) => ({ role: m.role as "user" | "assistant", content: stripHeavyDataUrls(m.content).slice(0, 2000) }));
 
         const response = await fetch("/api/v1/ai/neural-stream", {
           method: "POST",
