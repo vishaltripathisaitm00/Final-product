@@ -486,8 +486,9 @@ export default function NaradaPage() {
   const lastMsgContent = active?.messages[active.messages.length - 1]?.content ?? "";
   const msgCount = active?.messages.length ?? 0;
   const rafRef = React.useRef<number | null>(null);
-  // Track whether the user is actively scrolling up so we never yank them down
-  const userScrollingRef = React.useRef(false);
+  // "Stick to bottom" is driven by genuine user intent (wheel/touch/keys),
+  // NOT by scroll events — so our own programmatic scrolls never disable it.
+  const stickRef = React.useRef(true);
 
   const scrollToBottom = React.useCallback((smooth = false) => {
     const el = scrollRef.current;
@@ -498,33 +499,60 @@ export default function NaradaPage() {
     });
   }, []);
 
-  // Stick to bottom while streaming / new content arrives — but only if the
-  // user hasn't scrolled away. Uses rAF so it stays smooth during token bursts.
+  // While streaming / content grows, keep pinned to the bottom if sticking.
   React.useEffect(() => {
-    if (!atBottom || userScrollingRef.current) return;
-    scrollToBottom(false);
-  }, [lastMsgContent, msgCount, atBottom, scrollToBottom]);
+    if (stickRef.current) scrollToBottom(false);
+  }, [lastMsgContent, msgCount, scrollToBottom]);
 
-  // Smooth-scroll to the bottom whenever a brand-new message is added (count up)
+  // Smooth-scroll on a brand-new message if we're sticking.
   const prevCountRef = React.useRef(msgCount);
   React.useEffect(() => {
-    if (msgCount > prevCountRef.current && atBottom) {
-      scrollToBottom(true);
-    }
+    if (msgCount > prevCountRef.current && stickRef.current) scrollToBottom(true);
     prevCountRef.current = msgCount;
-  }, [msgCount, atBottom, scrollToBottom]);
+  }, [msgCount, scrollToBottom]);
 
+  // Re-pin to the bottom whenever the active conversation changes (open/switch).
+  React.useEffect(() => {
+    stickRef.current = true;
+    setAtBottom(true);
+    // double rAF so layout settles before we measure scrollHeight
+    requestAnimationFrame(() => requestAnimationFrame(() => scrollToBottom(false)));
+  }, [activeId, scrollToBottom]);
+
+  // onScroll only updates the "show jump button" UI flag — it does NOT control
+  // sticking (that's wheel/touch driven), so programmatic scrolls are safe.
   const onScroll = React.useCallback((e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-    const nowAtBottom = distance < 120;
-    setAtBottom(nowAtBottom);
-    // Mark active user-scroll for a short window so streaming doesn't fight them
-    userScrollingRef.current = !nowAtBottom;
+    const nearBottom = distance < 120;
+    setAtBottom(nearBottom);
+    if (nearBottom) stickRef.current = true; // scrolled back to bottom → resume sticking
+  }, []);
+
+  // Genuine upward user scroll (wheel up / touch drag down) detaches sticking.
+  React.useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => { if (e.deltaY < 0) stickRef.current = false; };
+    let touchY = 0;
+    const onTouchStart = (e: TouchEvent) => { touchY = e.touches[0]?.clientY ?? 0; };
+    const onTouchMove = (e: TouchEvent) => {
+      const y = e.touches[0]?.clientY ?? 0;
+      if (y > touchY + 4) stickRef.current = false; // dragging down = scrolling up
+      touchY = y;
+    };
+    el.addEventListener("wheel", onWheel, { passive: true });
+    el.addEventListener("touchstart", onTouchStart, { passive: true });
+    el.addEventListener("touchmove", onTouchMove, { passive: true });
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchmove", onTouchMove);
+    };
   }, []);
 
   const jumpToBottom = () => {
-    userScrollingRef.current = false;
+    stickRef.current = true;
     setAtBottom(true);
     scrollToBottom(true);
   };
