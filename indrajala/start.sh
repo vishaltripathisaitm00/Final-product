@@ -1178,6 +1178,11 @@ run_zap_baseline() {
 
   local _out_dir; _out_dir="$(dirname "$DAST_RESULTS")"
   mkdir -p "$_out_dir"
+  # ZAP runs as the in-container 'zap' user (uid 1000) and writes the report to
+  # the mounted /zap/wrk volume. Make the host dir world-writable so that write
+  # succeeds regardless of host uid — otherwise the report job hits
+  # AccessDeniedException and the scan results are lost.
+  chmod 0777 "$_out_dir" 2>/dev/null || true
   # ZAP writes to /zap/wrk/dast-results.json inside the container.
   local _out_file; _out_file="$(basename "$DAST_RESULTS")"
 
