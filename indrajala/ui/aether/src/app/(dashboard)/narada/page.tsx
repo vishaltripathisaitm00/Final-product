@@ -282,10 +282,12 @@ function loadConvos(): Conversation[] {
 // placeholder before persisting — they can be MBs each and blow the ~5MB
 // localStorage quota, which would silently kill ALL conversation persistence.
 function stripHeavyDataUrls(text: string): string {
-  if (!text || text.length < 4000) return text;
-  // ![alt](data:...;base64,XXXX)  →  ![alt](#generated-image)
+  if (!text || text.length < 60_000) return text;
+  // Only strip truly huge inline images (≥50KB base64 — e.g. Nano Banana photos)
+  // so SVG art (~8KB), concept cards (~3KB), and Pollinations URLs all persist
+  // and keep rendering after reload. ![alt](data:...50KB+...) → placeholder.
   return text.replace(
-    /(!\[[^\]]*\]\()data:[^)]{2000,}(\))/g,
+    /(!\[[^\]]*\]\()data:[^)]{50000,}(\))/g,
     "$1#generated-image — regenerate to view$2",
   );
 }

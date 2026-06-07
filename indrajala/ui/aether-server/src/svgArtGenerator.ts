@@ -550,14 +550,21 @@ function genericConceptCard(prompt: string): string {
 
 /** Generate an SVG image for the given prompt. Tries specific templates first,
  *  falls back to the generic concept card. Always succeeds. */
+// Only these scenic templates render as genuinely polished art. Everything
+// figurative (animals, people, objects) goes to the elegant concept card —
+// literal hand-coded SVG of a cat/lion looks amateur and broken.
+const SCENIC_KEYS = /\b(sun(set|rise)?|dawn|dusk|horizon|mountain|peak|himalaya|alps|summit|alpine|galaxy|space|cosmos|universe|nebula|cosmic|interstellar|aurora|abstract|wave|gradient|geometric|pattern|fractal)\b/i;
+
 export function generateLocalSvg(prompt: string): SvgArtResult {
-  for (const s of SUBJECTS) {
-    if (s.keys.test(prompt)) {
-      // Extract the most relevant subject word for the subject label
-      const m = prompt.match(s.keys);
-      return { svg: s.build(prompt), subject: m?.[0] ?? "subject", matched: true };
+  if (SCENIC_KEYS.test(prompt)) {
+    for (const s of SUBJECTS) {
+      if (s.keys.test(prompt)) {
+        const m = prompt.match(s.keys);
+        return { svg: s.build(prompt), subject: m?.[0] ?? "scene", matched: true };
+      }
     }
   }
+  // Figurative / everything else → polished abstract concept card.
   return { svg: genericConceptCard(prompt), subject: "concept", matched: false };
 }
 
