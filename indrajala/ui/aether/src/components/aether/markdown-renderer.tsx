@@ -26,6 +26,14 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
           rehypeKatex,
           [rehypeHighlight, { detect: true, ignoreMissing: true }],
         ]}
+        // Default urlTransform strips data: URLs — which neuters our generated
+        // images (data:image/svg+xml, data:image/png). Allow safe data:image
+        // URLs and the normal web protocols; still block javascript: etc.
+        urlTransform={(url) => {
+          if (/^data:image\//i.test(url)) return url;
+          if (/^(https?:|mailto:|tel:|\/|#|\.)/i.test(url)) return url;
+          return "";
+        }}
         components={{
           h1: ({ children }) => (
             <h1 className="text-xl font-semibold tracking-tight text-foreground mt-6 mb-3 pb-2 border-b border-border/50 first:mt-0">
