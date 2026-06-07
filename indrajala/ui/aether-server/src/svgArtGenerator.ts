@@ -20,7 +20,13 @@ export interface SvgArtResult {
   matched: boolean; // true if we have a hand-crafted template, false for the generic concept card
 }
 
-interface SubjectMatch { keys: RegExp; build: (prompt: string) => string }
+// `scenic: true` marks templates that render as genuinely polished abstract/
+// landscape art (sunset, mountain, galaxy, gradient). Figurative templates
+// (animals, robots) are kept for reference but NOT used directly — literal
+// hand-coded SVG of a cat/owl looks amateur, so those route to the elegant
+// concept card instead. Real figurative images require an image model
+// (Nano Banana / Gemini) which the dispatcher tries first.
+interface SubjectMatch { keys: RegExp; build: (prompt: string) => string; scenic?: boolean }
 
 const BG_GRADIENT = `<linearGradient id="bg" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#0f172a"/><stop offset="60%" stop-color="#1e1b4b"/><stop offset="100%" stop-color="#0a0d14"/></linearGradient>`;
 
