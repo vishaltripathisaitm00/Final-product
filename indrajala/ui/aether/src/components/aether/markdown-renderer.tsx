@@ -106,6 +106,7 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
           ),
           code: CodeBlock,
           pre: ({ children }) => <>{children}</>,
+          img: SafeImage,
         }}
       >
         {content}
