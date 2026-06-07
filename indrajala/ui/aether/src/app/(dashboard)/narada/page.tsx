@@ -922,8 +922,19 @@ export default function NaradaPage() {
       return true;
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
-      toast.error(`AI Proxy Pipeline Error: ${errMsg}`);
-      onReasoning(`AI Pipeline Error: ${errMsg}`);
+      // Distinguish a dead/unreachable backend from an actual API problem so we
+      // never wrongly tell the user to "check your keys" when the BFF is down.
+      const isNetworkDown =
+        err instanceof TypeError ||                       // fetch network failure
+        /failed to fetch|networkerror|load failed|connection refused|err_connection/i.test(errMsg);
+      (err as { _kind?: string })._kind = isNetworkDown ? "backend_down" : "api_error";
+      if (isNetworkDown) {
+        toast.error("Cannot reach the Nārada backend (port 4317). Is the server running? Try restarting start.sh.");
+        onReasoning("Backend unreachable — the Aether BFF on :4317 is not responding. Restart the platform (start.sh) to bring it back.");
+      } else {
+        toast.error(`AI pipeline error: ${errMsg}`);
+        onReasoning(`AI pipeline error: ${errMsg}`);
+      }
       return false;
     }
   };
@@ -1148,13 +1159,24 @@ export default function NaradaPage() {
       return;
     }
 
-    appendReasoning("AI pipeline failed. Please verify your keys under Settings → Providers.");
+    // Probe the backend to decide which message to show — distinguishes a dead
+    // server (start the platform) from a real provider/key issue.
+    let backendReachable = false;
+    try {
+      const ping = await fetch("/api/v1/health", { method: "GET", cache: "no-store" });
+      backendReachable = ping.ok;
+    } catch { backendReachable = false; }
+
+    const failMsg = backendReachable
+      ? "⚠️ The AI providers didn't respond. Add or verify a key under **Settings → Providers** — or just chat normally; greetings, images, diagrams and platform actions work fully offline with no key required."
+      : "🔌 **Backend unreachable.** The Nārada server (port 4317) isn't responding. Restart the platform with `./start.sh` and try again.";
+    appendReasoning(backendReachable ? "Providers unavailable — offline features still work." : "Backend down — restart start.sh.");
     updated = updated.map((c) =>
       c.id !== conv!.id ? c : {
         ...c,
         messages: c.messages.map((m) =>
           m.id === aiMsg.id
-            ? { ...m, streaming: false, content: m.content || "Error: Failed to connect to AI pipeline. Please verify your keys under Settings." }
+            ? { ...m, streaming: false, content: m.content || failMsg }
             : m
         ),
       }
