@@ -282,14 +282,22 @@ function loadConvos(): Conversation[] {
 // placeholder before persisting — they can be MBs each and blow the ~5MB
 // localStorage quota, which would silently kill ALL conversation persistence.
 function stripHeavyDataUrls(text: string): string {
-  if (!text || text.length < 60_000) return text;
-  // Only strip truly huge inline images (≥50KB base64 — e.g. Nano Banana photos)
-  // so SVG art (~8KB), concept cards (~3KB), and Pollinations URLs all persist
-  // and keep rendering after reload. ![alt](data:...50KB+...) → placeholder.
+  // For STORAGE: keep AI photos (base64 ~200-400KB) so they survive reload;
+  // saveConvos() handles localStorage quota by dropping oldest conversations.
+  // Only strip absurdly large images (>800KB) that would single-handedly blow
+  // the quota. SVG art / concept cards / normal photos all persist & re-render.
+  if (!text || text.length < 820_000) return text;
   return text.replace(
-    /(!\[[^\]]*\]\()data:[^)]{50000,}(\))/g,
+    /(!\[[^\]]*\]\()data:[^)]{800000,}(\))/g,
     "$1#generated-image — regenerate to view$2",
   );
+}
+
+// For LLM CONTEXT: strip ALL inline base64 images to a tiny token so the model's
+// context window isn't wasted on (truncated, useless) base64 blobs.
+function stripImagesForLLM(text: string): string {
+  if (!text) return text;
+  return text.replace(/(!\[[^\]]*\]\()(data:[^)]+)(\))/g, "$1[generated image]$3");
 }
 
 function trimForStorage(list: Conversation[]): Conversation[] {
