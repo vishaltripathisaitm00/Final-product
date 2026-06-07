@@ -45,46 +45,96 @@ async function fetchAsDataUrl(url: string, timeoutMs = 45_000): Promise<string |
   }
 }
 
-/** Try Pollinations / Flux across hosts with retries + backoff (server-side). */
-async function tryPollinations(prompt: string): Promise<string | null> {
-  const enhanced = `${prompt}, highly detailed, professional, cinematic lighting, 8k, masterpiece`;
-  const q = encodeURIComponent(enhanced);
-  // Multiple hosts/params — the queue limit is per-IP+concurrency, so serial
-  // retries with backoff usually succeed within a few seconds.
-  const hosts = [
-    "https://image.pollinations.ai/prompt",
-    "https://image.pollinations.ai/prompt", // retry same host
-  ];
-  for (let attempt = 0; attempt < hosts.length; attempt++) {
-    const seed = Math.floor(Math.random() * 1_000_000);
-    const url = `${hosts[attempt]}/${q}?width=1024&height=1024&model=flux&nologo=true&enhance=true&seed=${seed}`;
-    const dataUrl = await fetchAsDataUrl(url);
-    if (dataUrl) return dataUrl;
-    if (attempt < hosts.length - 1) await sleep(2500); // let the per-IP queue drain
-  }
-  return null;
+const ENHANCE = (p: string) => `${p}, highly detailed, professional, cinematic lighting, 8k, masterpiece`;
+
+/** OpenAI DALL-E / gpt-image — returns base64 data URL or null. */
+async function tryOpenAI(prompt: string, key: string): Promise<string | null> {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 75_000);
+  try {
+    // Try the newest model first, fall back to dall-e-3.
+    for (const model of ["gpt-image-1", "dall-e-3"]) {
+      try {
+        const resp = await fetch("https://api.openai.com/v1/images/generations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+          body: JSON.stringify({ model, prompt: ENHANCE(prompt), n: 1, size: "1024x1024", response_format: "b64_json" }),
+          signal: ac.signal,
+        });
+        if (!resp.ok) continue;
+        const json = await resp.json() as { data?: Array<{ b64_json?: string; url?: string }> };
+        const b64 = json?.data?.[0]?.b64_json;
+        if (b64) return `data:image/png;base64,${b64}`;
+        const url = json?.data?.[0]?.url;
+        if (url) { const d = await fetchAsDataUrl(url); if (d) return d; }
+      } catch { /* try next model */ }
+    }
+    return null;
+  } finally { clearTimeout(timer); }
 }
 
+/** Stability AI (SDXL / SD3) — returns base64 data URL or null. */
+async function tryStability(prompt: string, key: string): Promise<string | null> {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 75_000);
+  try {
+    const form = new FormData();
+    form.append("prompt", ENHANCE(prompt));
+    form.append("output_format", "png");
+    const resp = await fetch("https://api.stability.ai/v2beta/stable-image/generate/core", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, Accept: "image/*" },
+      body: form,
+      signal: ac.signal,
+    });
+    if (!resp.ok) return null;
+    const ct = resp.headers.get("content-type") || "image/png";
+    if (!ct.startsWith("image/")) return null;
+    const buf = Buffer.from(await resp.arrayBuffer());
+    if (buf.length < 512) return null;
+    return `data:${ct};base64,${buf.toString("base64")}`;
+  } catch { return null; }
+  finally { clearTimeout(timer); }
+}
+
+/** Pollinations / Flux — free, no key. Often paywalled (402) now, so one quick try. */
+async function tryPollinations(prompt: string): Promise<string | null> {
+  const seed = Math.floor(Math.random() * 1_000_000);
+  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(ENHANCE(prompt))}?width=1024&height=1024&model=flux&nologo=true&enhance=true&seed=${seed}`;
+  return fetchAsDataUrl(url, 30_000);
+}
+
+export interface ImageProviderKeys { gemini?: string; google?: string; openai?: string; stability?: string }
+
 /**
- * Generate an image server-side. Order:
- *   1. Gemini Nano Banana (if key + quota)
- *   2. Pollinations / Flux (free, server-fetched with retry)
- * Returns null if all fail → caller uses local generative art.
+ * Generate an image server-side across every configured provider. Order:
+ *   1. Gemini Nano Banana (gemini/google key)
+ *   2. OpenAI DALL-E / gpt-image (openai key)
+ *   3. Stability SDXL (stability key)
+ *   4. Pollinations / Flux (free, single attempt)
+ * Returns null if all fail → caller uses local generative art (zero broken images).
  */
-export async function generateImageServerSide(prompt: string, geminiKey?: string): Promise<ImageGenResult> {
-  // 1. Nano Banana
+export async function generateImageServerSide(prompt: string, keys: ImageProviderKeys = {}): Promise<ImageGenResult> {
+  const geminiKey = keys.gemini || keys.google || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+  const openaiKey = keys.openai || process.env.OPENAI_API_KEY;
+  const stabilityKey = keys.stability || process.env.STABILITY_API_KEY;
+
   if (geminiKey) {
     try {
       const { generateNanoBanana } = await import("./nanoBanana.js");
       const r = await generateNanoBanana({ prompt, apiKey: geminiKey, timeoutMs: 75_000 });
       if (r.ok && r.dataUrl) return { ok: true, dataUrl: r.dataUrl, provider: "nano-banana" };
-      logger.info?.(`Nano Banana unavailable (${r.error ?? "?"}) — trying Flux`);
-    } catch (e) {
-      logger.warn(`Nano Banana error: ${(e as Error).message}`);
-    }
+      logger.info?.(`Nano Banana unavailable (${r.error ?? "?"})`);
+    } catch (e) { logger.warn(`Nano Banana error: ${(e as Error).message}`); }
   }
-
-  // 2. Pollinations / Flux (server-fetched → base64, never exposes a 429 URL)
+  if (openaiKey) {
+    const d = await tryOpenAI(prompt, openaiKey);
+    if (d) return { ok: true, dataUrl: d, provider: "dall-e" };
+  }
+  if (stabilityKey) {
+    const d = await tryStability(prompt, stabilityKey);
+    if (d) return { ok: true, dataUrl: d, provider: "stability" };
+  }
   const flux = await tryPollinations(prompt);
   if (flux) return { ok: true, dataUrl: flux, provider: "flux" };
 

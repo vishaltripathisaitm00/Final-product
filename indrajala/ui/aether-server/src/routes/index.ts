@@ -3754,7 +3754,7 @@ api.post("/ai/chat-stream", async (req, res, next) => {
             res.write(`data: ${JSON.stringify({ type: "token", token: text.slice(i, i + CHUNK) })}\n\n`);
           }
         };
-        const _geminiKey = (vaultKeys as Record<string, string>)?.gemini || (vaultKeys as Record<string, string>)?.google || process.env.GEMINI_API_KEY || "";
+        const _vk = vaultKeys as Record<string, string>;
         const _isScenic = /\b(sun(set|rise)?|dawn|dusk|horizon|mountain|peak|galaxy|space|cosmos|nebula|aurora|abstract|gradient|geometric|pattern|fractal)\b/i.test(_subject);
 
         // ── Real image, server-side (browser never sees a flaky URL) ──
@@ -3762,16 +3762,27 @@ api.post("/ai/chat-stream", async (req, res, next) => {
         let _imgDataUrl: string | null = null;
         let _imgProvider = "";
         if (!_isScenic) {
-          res.write(`data: ${JSON.stringify({ type: "reasoning", token: "Generating a real image…" })}\n\n`);
+          res.write(`data: ${JSON.stringify({ type: "reasoning", token: "Generating a real image (trying configured providers)…" })}\n\n`);
           try {
             const { generateImageServerSide } = await import("../imageGen.js");
-            const _r = await generateImageServerSide(_subject, _geminiKey || undefined);
+            const _r = await generateImageServerSide(_subject, {
+              ...(_vk.gemini ? { gemini: _vk.gemini } : {}),
+              ...(_vk.google ? { google: _vk.google } : {}),
+              ...(_vk.openai ? { openai: _vk.openai } : {}),
+              ...(_vk.stability ? { stability: _vk.stability } : {}),
+            });
             if (_r.ok && _r.dataUrl) { _imgDataUrl = _r.dataUrl; _imgProvider = _r.provider || "ai"; }
           } catch { /* fall through to local art */ }
         }
 
         if (_imgDataUrl) {
-          const _label = _imgProvider === "nano-banana" ? "Nano Banana · Gemini 2.5 Flash Image" : "Flux · AI image";
+          const _labels: Record<string, string> = {
+            "nano-banana": "Nano Banana · Gemini 2.5 Flash Image",
+            "dall-e": "DALL·E · OpenAI",
+            "stability": "Stable Diffusion · Stability AI",
+            "flux": "Flux",
+          };
+          const _label = _labels[_imgProvider] || "AI image";
           _streamChunk(
             `<think>\nGenerated a real image of "${_subject}" via ${_imgProvider}.\n</think>\n\n` +
             `🎨 **AI Image** · *${_subject}*\n\n![${_subject}](${_imgDataUrl})\n\n` +
