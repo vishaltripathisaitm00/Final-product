@@ -686,7 +686,7 @@ export default function NaradaPage() {
         const historyMessages = (active?.messages ?? [])
           .filter((m) => !m.streaming && m.content.trim())
           .slice(-6)
-          .map((m) => ({ role: m.role as "user" | "assistant", content: stripHeavyDataUrls(m.content).slice(0, 2000) }));
+          .map((m) => ({ role: m.role as "user" | "assistant", content: stripImagesForLLM(m.content).slice(0, 2000) }));
 
         const response = await fetch("/api/v1/ai/neural-stream", {
           method: "POST",
@@ -901,7 +901,7 @@ export default function NaradaPage() {
       const historyMessages = (active?.messages ?? [])
         .filter((m) => !m.streaming && m.content.trim())
         .slice(-12)
-        .map((m) => ({ role: m.role as "user" | "assistant", content: stripHeavyDataUrls(m.content).slice(0, 4000) }));
+        .map((m) => ({ role: m.role as "user" | "assistant", content: stripImagesForLLM(m.content).slice(0, 4000) }));
 
       const response = await fetch(`/api/v1/ai/chat-stream`, {
         method: "POST",
