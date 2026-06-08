@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -159,17 +160,20 @@ function SafeImage(props: React.ImgHTMLAttributes<HTMLImageElement>) {
         decoding="async"
         onError={() => setErrored(true)}
         onClick={() => setFullscreen(true)}
-        className="my-3 rounded-xl border border-border/40 shadow-lg max-w-full h-auto cursor-zoom-in"
+        className="my-3 rounded-xl border border-border/40 shadow-lg max-w-full h-auto cursor-zoom-in inline-block"
         style={{ maxHeight: 520, objectFit: "contain" }}
       />
-      {fullscreen && (
+      {/* Fullscreen overlay is portaled to <body> — markdown wraps images in a
+          <p>, and a block <div> inside <p> is invalid HTML (hydration error). */}
+      {fullscreen && typeof document !== "undefined" && createPortal(
         <div
           className="fixed inset-0 z-[120] flex items-center justify-center bg-black/92 backdrop-blur-sm cursor-zoom-out p-4"
           onClick={() => setFullscreen(false)}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={src} alt={alt} className="max-w-[95vw] max-h-[95vh] rounded-xl shadow-2xl" onError={() => setErrored(true)} />
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );
