@@ -30,7 +30,7 @@ impl AccuracyTracker {
     pub fn get_accuracy(&self) -> f64 {
         let total = self.total_diagnoses.load(Ordering::Relaxed);
         if total == 0 {
-            1.0
+            0.0
         } else {
             self.correct_diagnoses.load(Ordering::Relaxed) as f64 / total as f64
         }
