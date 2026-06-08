@@ -15,7 +15,7 @@
     "seed": "tsx src/seed.ts",
     "lint": "tsc --noEmit -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "NODE_PATH=/tmp/bff-complete/node_modules node --import /tmp/bff-complete/node_modules/tsx/dist/esm/index.cjs --test --test-force-exit src/**/*.test.ts"
+    "test": "node --import tsx --test --test-force-exit src/**/*.test.ts"
   },
   "dependencies": {
     "compression": "^1.7.4",
