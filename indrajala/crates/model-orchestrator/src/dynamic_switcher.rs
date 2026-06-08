@@ -459,7 +459,8 @@ mod tests {
 
     #[test]
     fn test_user_preferences_acceptance() {
-        let prefs = UserPreferences::default();
+        let mut prefs = UserPreferences::default();
+        prefs.require_knowledge_recent_days = 180;
         let model = sample_model("gpt-4", "2026-05-01", false);
         
         assert!(prefs.is_acceptable(&model));
@@ -489,7 +490,7 @@ mod tests {
         switcher.register_model(sample_model("old", "2020-01-01", false)).unwrap();
         switcher.register_model(sample_model("new", "2026-05-01", false)).unwrap();
         
-        let selected = switcher.select_model_for_current_knowledge("reasoning", 30, false)
+        let selected = switcher.select_model_for_current_knowledge("reasoning", 180, false)
             .unwrap()
             .unwrap();
         assert_eq!(selected.id, "new");
