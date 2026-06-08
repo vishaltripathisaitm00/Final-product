@@ -370,20 +370,25 @@ mod tests {
     }
 
     #[test]
-    fn ipmi_zeroizer_from_env_none_when_missing() {
-        // IPMI_HOST is not set in the test environment
+    fn ipmi_zeroizer_from_env_test() {
+        // Since std::env is process-global and tests run in parallel, 
+        // we test both cases in a single test to avoid race conditions.
+        
+        // Case 1: missing vars
         std::env::remove_var("IPMI_HOST");
+        std::env::remove_var("IPMI_USER");
+        std::env::remove_var("IPMI_PASSWORD");
         assert!(IpmiZeroizer::from_env().is_none());
-    }
-
-    #[test]
-    fn ipmi_zeroizer_from_env_parses_vars() {
+        
+        // Case 2: parsing vars
         std::env::set_var("IPMI_HOST", "bmc.rack1.internal");
         std::env::set_var("IPMI_USER", "root");
         std::env::set_var("IPMI_PASSWORD", "changeme");
-        let z = IpmiZeroizer::from_env().unwrap();
-        assert_eq!(z.bmc_host, "bmc.rack1.internal");
-        assert_eq!(z.username, "root");
+        {
+            let z = IpmiZeroizer::from_env().unwrap();
+            assert_eq!(z.bmc_host, "bmc.rack1.internal");
+            assert_eq!(z.username, "root");
+        }
         // Clean up
         std::env::remove_var("IPMI_HOST");
         std::env::remove_var("IPMI_USER");
