@@ -15,6 +15,7 @@ export interface ImageGenResult {
   dataUrl?: string;
   provider?: string;
   error?: string;
+  attempts?: Array<{ provider: string; outcome: string }>; // diagnostics
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -178,53 +179,52 @@ async function tryPollinations(prompt: string): Promise<string | null> {
   return fetchAsDataUrl(url, 30_000);
 }
 
-export interface ImageProviderKeys {
-  gemini?: string; google?: string; openai?: string; stability?: string;
-  together?: string; replicate?: string; openrouter?: string;
-}
-
 /**
  * Generate an image server-side across EVERY configured provider, auto-falling
- * back on each failure. Order favors free/reliable then paid:
- *   1. Gemini Nano Banana   (gemini/google key)
- *   2. Together FLUX.1-schnell-Free  (together key — FREE real images)
- *   3. OpenAI DALL·E / gpt-image     (openai key)
- *   4. Replicate Flux-schnell        (replicate key)
- *   5. OpenRouter image model        (openrouter key)
- *   6. Stability SDXL                (stability key)
- *   7. Pollinations / Flux           (free, single attempt)
- * Returns null if all fail → caller uses local generative art (zero broken images).
+ * back on each failure. Accepts the raw vault keys record (any provider names).
+ * Order favors free/reliable then paid:
+ *   Gemini Nano Banana → Together FLUX-free → OpenAI DALL·E → Replicate →
+ *   OpenRouter → Stability → Pollinations. Returns diagnostics for every attempt.
  */
-export async function generateImageServerSide(prompt: string, keys: ImageProviderKeys = {}): Promise<ImageGenResult> {
-  const geminiKey = keys.gemini || keys.google || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-  const togetherKey = keys.together || process.env.TOGETHER_API_KEY;
-  const openaiKey = keys.openai || process.env.OPENAI_API_KEY;
-  const replicateKey = keys.replicate || process.env.REPLICATE_API_TOKEN;
-  const openrouterKey = keys.openrouter || process.env.OPENROUTER_API_KEY;
-  const stabilityKey = keys.stability || process.env.STABILITY_API_KEY;
+export async function generateImageServerSide(prompt: string, keys: Record<string, string> = {}): Promise<ImageGenResult> {
+  // Map common provider aliases → the key we need. The settings UI stores Gemini
+  // under "google"; accept both. env vars are a fallback for headless setups.
+  const k = (...names: string[]): string | undefined => {
+    for (const n of names) if (keys[n]) return keys[n];
+    return undefined;
+  };
+  const geminiKey = k("gemini", "google", "googleai", "google-ai") || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+  const togetherKey = k("together", "togetherai", "together-ai") || process.env.TOGETHER_API_KEY;
+  const openaiKey = k("openai") || process.env.OPENAI_API_KEY;
+  const replicateKey = k("replicate") || process.env.REPLICATE_API_TOKEN;
+  const openrouterKey = k("openrouter") || process.env.OPENROUTER_API_KEY;
+  const stabilityKey = k("stability", "stabilityai", "stability-ai") || process.env.STABILITY_API_KEY;
 
-  // Each provider is tried in turn; any error/empty → fall through to the next.
   const attempts: Array<[string, () => Promise<string | null>]> = [];
   if (geminiKey)     attempts.push(["nano-banana", async () => {
     const { generateNanoBanana } = await import("./nanoBanana.js");
     const r = await generateNanoBanana({ prompt, apiKey: geminiKey, timeoutMs: 75_000 });
-    return r.ok && r.dataUrl ? r.dataUrl : null;
+    if (r.ok && r.dataUrl) return r.dataUrl;
+    throw new Error(r.error || "no image");
   }]);
   if (togetherKey)   attempts.push(["together-flux", () => tryTogether(prompt, togetherKey)]);
   if (openaiKey)     attempts.push(["dall-e", () => tryOpenAI(prompt, openaiKey)]);
   if (replicateKey)  attempts.push(["replicate-flux", () => tryReplicate(prompt, replicateKey)]);
   if (openrouterKey) attempts.push(["openrouter", () => tryOpenRouter(prompt, openrouterKey)]);
   if (stabilityKey)  attempts.push(["stability", () => tryStability(prompt, stabilityKey)]);
-  attempts.push(["flux", () => tryPollinations(prompt)]);
+  attempts.push(["pollinations", () => tryPollinations(prompt)]);
 
+  const diag: Array<{ provider: string; outcome: string }> = [];
   for (const [provider, fn] of attempts) {
     try {
       const dataUrl = await fn();
-      if (dataUrl) return { ok: true, dataUrl, provider };
-      logger.info?.(`image provider ${provider} unavailable — trying next`);
+      if (dataUrl) { diag.push({ provider, outcome: "ok" }); return { ok: true, dataUrl, provider, attempts: diag }; }
+      diag.push({ provider, outcome: "no image returned" });
     } catch (e) {
-      logger.warn(`image provider ${provider} error: ${(e as Error).message}`);
+      const msg = (e as Error).message || "error";
+      diag.push({ provider, outcome: msg.slice(0, 80) });
+      logger.warn(`image provider ${provider}: ${msg.slice(0, 120)}`);
     }
   }
-  return { ok: false, error: "all_providers_unavailable" };
+  return { ok: false, error: "all_providers_unavailable", attempts: diag };
 }
