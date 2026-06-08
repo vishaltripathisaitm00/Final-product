@@ -3769,6 +3769,9 @@ api.post("/ai/chat-stream", async (req, res, next) => {
               ...(_vk.gemini ? { gemini: _vk.gemini } : {}),
               ...(_vk.google ? { google: _vk.google } : {}),
               ...(_vk.openai ? { openai: _vk.openai } : {}),
+              ...(_vk.together ? { together: _vk.together } : {}),
+              ...(_vk.replicate ? { replicate: _vk.replicate } : {}),
+              ...(_vk.openrouter ? { openrouter: _vk.openrouter } : {}),
               ...(_vk.stability ? { stability: _vk.stability } : {}),
             });
             if (_r.ok && _r.dataUrl) { _imgDataUrl = _r.dataUrl; _imgProvider = _r.provider || "ai"; }
@@ -3778,9 +3781,12 @@ api.post("/ai/chat-stream", async (req, res, next) => {
         if (_imgDataUrl) {
           const _labels: Record<string, string> = {
             "nano-banana": "Nano Banana · Gemini 2.5 Flash Image",
+            "together-flux": "Flux · Together AI",
             "dall-e": "DALL·E · OpenAI",
+            "replicate-flux": "Flux · Replicate",
+            "openrouter": "OpenRouter",
             "stability": "Stable Diffusion · Stability AI",
-            "flux": "Flux",
+            "flux": "Flux · Pollinations",
           };
           const _label = _labels[_imgProvider] || "AI image";
           _streamChunk(

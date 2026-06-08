@@ -97,6 +97,80 @@ async function tryStability(prompt: string, key: string): Promise<string | null>
   finally { clearTimeout(timer); }
 }
 
+/** Together AI — has a FREE Flux model (FLUX.1-schnell-Free). Real images, no cost. */
+async function tryTogether(prompt: string, key: string): Promise<string | null> {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 60_000);
+  try {
+    for (const model of ["black-forest-labs/FLUX.1-schnell-Free", "black-forest-labs/FLUX.1-schnell"]) {
+      try {
+        const resp = await fetch("https://api.together.xyz/v1/images/generations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+          body: JSON.stringify({ model, prompt: ENHANCE(prompt), width: 1024, height: 1024, n: 1, response_format: "b64_json" }),
+          signal: ac.signal,
+        });
+        if (!resp.ok) continue;
+        const json = await resp.json() as { data?: Array<{ b64_json?: string; url?: string }> };
+        const b64 = json?.data?.[0]?.b64_json;
+        if (b64) return `data:image/png;base64,${b64}`;
+        const url = json?.data?.[0]?.url;
+        if (url) { const d = await fetchAsDataUrl(url); if (d) return d; }
+      } catch { /* next model */ }
+    }
+    return null;
+  } finally { clearTimeout(timer); }
+}
+
+/** Replicate — Flux/SDXL. Async prediction API: create → poll until done. */
+async function tryReplicate(prompt: string, key: string): Promise<string | null> {
+  try {
+    const create = await fetch("https://api.replicate.com/v1/models/black-forest-labs/flux-schnell/predictions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, Prefer: "wait" },
+      body: JSON.stringify({ input: { prompt: ENHANCE(prompt), aspect_ratio: "1:1", output_format: "png" } }),
+    });
+    if (!create.ok) return null;
+    let pred = await create.json() as { status?: string; output?: string | string[]; urls?: { get?: string } };
+    // With Prefer: wait it's usually done; otherwise poll up to ~50s.
+    for (let i = 0; i < 25 && pred.status && !["succeeded", "failed", "canceled"].includes(pred.status); i++) {
+      await sleep(2000);
+      if (!pred.urls?.get) break;
+      const poll = await fetch(pred.urls.get, { headers: { Authorization: `Bearer ${key}` } });
+      if (!poll.ok) break;
+      pred = await poll.json();
+    }
+    if (pred.status !== "succeeded") return null;
+    const out = Array.isArray(pred.output) ? pred.output[0] : pred.output;
+    if (out) return fetchAsDataUrl(out);
+    return null;
+  } catch { return null; }
+}
+
+/** OpenRouter — routes to image-capable models (e.g. Gemini image, others). */
+async function tryOpenRouter(prompt: string, key: string): Promise<string | null> {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 60_000);
+  try {
+    const resp = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        model: "google/gemini-2.5-flash-image-preview",
+        messages: [{ role: "user", content: ENHANCE(prompt) }],
+        modalities: ["image", "text"],
+      }),
+      signal: ac.signal,
+    });
+    if (!resp.ok) return null;
+    const json = await resp.json() as { choices?: Array<{ message?: { images?: Array<{ image_url?: { url?: string } }> } }> };
+    const url = json?.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+    if (url) return url.startsWith("data:") ? url : await fetchAsDataUrl(url);
+    return null;
+  } catch { return null; }
+  finally { clearTimeout(timer); }
+}
+
 /** Pollinations / Flux — free, no key. Often paywalled (402) now, so one quick try. */
 async function tryPollinations(prompt: string): Promise<string | null> {
   const seed = Math.floor(Math.random() * 1_000_000);
@@ -104,39 +178,53 @@ async function tryPollinations(prompt: string): Promise<string | null> {
   return fetchAsDataUrl(url, 30_000);
 }
 
-export interface ImageProviderKeys { gemini?: string; google?: string; openai?: string; stability?: string }
+export interface ImageProviderKeys {
+  gemini?: string; google?: string; openai?: string; stability?: string;
+  together?: string; replicate?: string; openrouter?: string;
+}
 
 /**
- * Generate an image server-side across every configured provider. Order:
- *   1. Gemini Nano Banana (gemini/google key)
- *   2. OpenAI DALL-E / gpt-image (openai key)
- *   3. Stability SDXL (stability key)
- *   4. Pollinations / Flux (free, single attempt)
+ * Generate an image server-side across EVERY configured provider, auto-falling
+ * back on each failure. Order favors free/reliable then paid:
+ *   1. Gemini Nano Banana   (gemini/google key)
+ *   2. Together FLUX.1-schnell-Free  (together key — FREE real images)
+ *   3. OpenAI DALL·E / gpt-image     (openai key)
+ *   4. Replicate Flux-schnell        (replicate key)
+ *   5. OpenRouter image model        (openrouter key)
+ *   6. Stability SDXL                (stability key)
+ *   7. Pollinations / Flux           (free, single attempt)
  * Returns null if all fail → caller uses local generative art (zero broken images).
  */
 export async function generateImageServerSide(prompt: string, keys: ImageProviderKeys = {}): Promise<ImageGenResult> {
   const geminiKey = keys.gemini || keys.google || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+  const togetherKey = keys.together || process.env.TOGETHER_API_KEY;
   const openaiKey = keys.openai || process.env.OPENAI_API_KEY;
+  const replicateKey = keys.replicate || process.env.REPLICATE_API_TOKEN;
+  const openrouterKey = keys.openrouter || process.env.OPENROUTER_API_KEY;
   const stabilityKey = keys.stability || process.env.STABILITY_API_KEY;
 
-  if (geminiKey) {
-    try {
-      const { generateNanoBanana } = await import("./nanoBanana.js");
-      const r = await generateNanoBanana({ prompt, apiKey: geminiKey, timeoutMs: 75_000 });
-      if (r.ok && r.dataUrl) return { ok: true, dataUrl: r.dataUrl, provider: "nano-banana" };
-      logger.info?.(`Nano Banana unavailable (${r.error ?? "?"})`);
-    } catch (e) { logger.warn(`Nano Banana error: ${(e as Error).message}`); }
-  }
-  if (openaiKey) {
-    const d = await tryOpenAI(prompt, openaiKey);
-    if (d) return { ok: true, dataUrl: d, provider: "dall-e" };
-  }
-  if (stabilityKey) {
-    const d = await tryStability(prompt, stabilityKey);
-    if (d) return { ok: true, dataUrl: d, provider: "stability" };
-  }
-  const flux = await tryPollinations(prompt);
-  if (flux) return { ok: true, dataUrl: flux, provider: "flux" };
+  // Each provider is tried in turn; any error/empty → fall through to the next.
+  const attempts: Array<[string, () => Promise<string | null>]> = [];
+  if (geminiKey)     attempts.push(["nano-banana", async () => {
+    const { generateNanoBanana } = await import("./nanoBanana.js");
+    const r = await generateNanoBanana({ prompt, apiKey: geminiKey, timeoutMs: 75_000 });
+    return r.ok && r.dataUrl ? r.dataUrl : null;
+  }]);
+  if (togetherKey)   attempts.push(["together-flux", () => tryTogether(prompt, togetherKey)]);
+  if (openaiKey)     attempts.push(["dall-e", () => tryOpenAI(prompt, openaiKey)]);
+  if (replicateKey)  attempts.push(["replicate-flux", () => tryReplicate(prompt, replicateKey)]);
+  if (openrouterKey) attempts.push(["openrouter", () => tryOpenRouter(prompt, openrouterKey)]);
+  if (stabilityKey)  attempts.push(["stability", () => tryStability(prompt, stabilityKey)]);
+  attempts.push(["flux", () => tryPollinations(prompt)]);
 
+  for (const [provider, fn] of attempts) {
+    try {
+      const dataUrl = await fn();
+      if (dataUrl) return { ok: true, dataUrl, provider };
+      logger.info?.(`image provider ${provider} unavailable — trying next`);
+    } catch (e) {
+      logger.warn(`image provider ${provider} error: ${(e as Error).message}`);
+    }
+  }
   return { ok: false, error: "all_providers_unavailable" };
 }
