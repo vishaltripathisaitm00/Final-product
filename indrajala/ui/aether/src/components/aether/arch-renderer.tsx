@@ -688,7 +688,7 @@ function layoutAndRender(doc: ArchDoc): string {
     let strokeWidth = 1.5;
     let strokeDash = "";
     let markerStart = "";
-    let markerEnd = "marker-end=\"url(#arrowhead)\"";
+    const markerEnd = "marker-end=\"url(#arrowhead)\"";
     let strokeColor = "#64748b";
     let opacity = "0.85";
     let labelPrefix = "";
