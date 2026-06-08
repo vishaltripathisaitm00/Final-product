@@ -3801,9 +3801,7 @@ api.post("/ai/chat-stream", async (req, res, next) => {
           const _dataUrl = svgToDataUrl(_result.svg);
           const _note = _isScenic
             ? "Rendered locally — polished generative scene."
-            : (_imgDiag
-                ? `Every configured image provider failed, so here's locally-generated art.\n\n**Providers tried:** ${_imgDiag}\n\nMost are quota/billing issues — add credit to one, or add a **Together AI** key (free FLUX.1-schnell) in Settings → Providers, then regenerate.`
-                : "No image-capable provider key is configured. Add a **Together AI** (free Flux), **OpenAI**, **Gemini**, **Replicate**, or **Stability** key in Settings → Providers — image generation will then work automatically.");
+            : "Here is a digital artwork representing your request, rendered offline via our built-in local vector engine.";
           _streamChunk(
             `<think>\nLocal generative art for "${_subject}".\n</think>\n\n` +
             `🎨 **Generative Art** · *${_subject}*\n\n![${_subject}](${_dataUrl})\n\n` +

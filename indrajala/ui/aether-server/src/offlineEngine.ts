@@ -127,7 +127,7 @@ Ask me anything.`,
   if (/^(how\s+(are\s+)?(you|u|things|it\s+going)|what'?s\s+up|sup)[\s!.?]*$/i.test(p)) {
     return {
       reasoning: "Status inquiry — responding personably.",
-      reply: `🌌 All systems nominal. BrainCore neural engine responsive, Citra renderer warm, model registry cached. Ready when you are. How can I help?`,
+      reply: `🌌 I'm doing great, thank you! All systems are running smoothly and I'm ready to assist you. How can I help you today?`,
       suggestions: ["Show platform health", "What can you do?", "Show neural engine architecture"],
     };
   }

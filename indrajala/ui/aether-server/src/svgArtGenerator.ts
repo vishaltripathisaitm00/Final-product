@@ -465,6 +465,81 @@ const SUBJECTS: SubjectMatch[] = [
 </svg>`,
   },
 
+  /* ─── LION / LIO ──────────────────────────────────────────────────── */
+  {
+    keys: /\b(lio|lion)s?\b/i,
+    build: (prompt) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800">
+  <defs>
+    ${DEFS_COMMON}
+    <linearGradient id="gold1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="50%" stop-color="#eab308"/>
+      <stop offset="100%" stop-color="#854d0e"/>
+    </linearGradient>
+    <linearGradient id="gold2" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fef9c3"/>
+      <stop offset="50%" stop-color="#ca8a04"/>
+      <stop offset="100%" stop-color="#713f12"/>
+    </linearGradient>
+    <linearGradient id="maneGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ca8a04"/>
+      <stop offset="50%" stop-color="#854d0e"/>
+      <stop offset="100%" stop-color="#451a03"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="800" fill="url(#bg)"/>
+  <rect width="800" height="800" fill="url(#stars)" opacity="0.4"/>
+  <!-- Majestic Geometric Lion Face -->
+  <g transform="translate(400, 380)" filter="url(#glow)">
+    <!-- Mane Triangles (Left Side) -->
+    <polygon points="-80,-220 -220,-160 -120,-100" fill="url(#maneGrad)"/>
+    <polygon points="-120,-100 -260,-60 -140,0" fill="url(#maneGrad)"/>
+    <polygon points="-140,0 -240,80 -100,100" fill="url(#maneGrad)"/>
+    <polygon points="-100,100 -180,200 0,160" fill="url(#maneGrad)"/>
+    
+    <!-- Mane Triangles (Right Side) -->
+    <polygon points="80,-220 220,-160 120,-100" fill="url(#maneGrad)"/>
+    <polygon points="120,-100 260,-60 140,0" fill="url(#maneGrad)"/>
+    <polygon points="140,0 240,80 100,100" fill="url(#maneGrad)"/>
+    <polygon points="100,100 180,200 0,160" fill="url(#maneGrad)"/>
+
+    <!-- Ears -->
+    <polygon points="-80,-220 -140,-260 -50,-180" fill="#713f12"/>
+    <polygon points="80,-220 140,-260 50,-180" fill="#713f12"/>
+    <polygon points="-70,-210 -110,-235 -50,-180" fill="url(#gold1)"/>
+    <polygon points="70,-210 110,-235 50,-180" fill="url(#gold1)"/>
+
+    <!-- Head Outline / Forehead -->
+    <polygon points="0,-180 -80,-100 80,-100" fill="url(#gold2)"/>
+    <polygon points="-80,-100 -120,-20 0,20" fill="url(#gold1)"/>
+    <polygon points="80,-100 120,-20 0,20" fill="url(#gold2)"/>
+
+    <!-- Eyes (Glowy Gold/Cyan) -->
+    <polygon points="-60,-60 -30,-50 -55,-40" fill="#fff" filter="url(#glow)"/>
+    <polygon points="60,-60 30,-50 55,-40" fill="#fff" filter="url(#glow)"/>
+    <polygon points="-55,-55 -35,-48 -50,-43" fill="#06b6d4"/>
+    <polygon points="55,-55 35,-48 50,-43" fill="#06b6d4"/>
+
+    <!-- Nose / Bridge -->
+    <polygon points="0,-100 -30,-50 30,-50" fill="#854d0e"/>
+    <polygon points="-30,-50 30,-50 0,60" fill="url(#gold1)"/>
+    
+    <!-- Muzzle / Cheeks -->
+    <polygon points="-120,-20 -60,60 0,20" fill="url(#gold2)"/>
+    <polygon points="120,-20 60,60 0,20" fill="url(#gold1)"/>
+    <polygon points="-60,60 0,120 0,20" fill="#713f12"/>
+    <polygon points="60,60 0,120 0,20" fill="#451a03"/>
+    
+    <!-- Nose Tip -->
+    <polygon points="-15,40 15,40 0,60" fill="#0a0d14"/>
+
+    <!-- Chin -->
+    <polygon points="-40,110 40,110 0,150" fill="#fef9c3"/>
+  </g>
+  <rect width="800" height="800" fill="url(#vignette)"/>
+  <text x="400" y="780" text-anchor="middle" fill="#fef08a" font-family="ui-monospace" font-size="11" letter-spacing="3" font-weight="700">${escapeXml(prompt.slice(0, 60).toUpperCase())}</text>
+</svg>`
+  },
   /* ─── ABSTRACT / WAVE / GRADIENT ──────────────────────────────────── */
   {
     keys: /\b(abstract|wave|gradient|aurora|geometric|pattern|fractal)\b/i,
@@ -550,18 +625,11 @@ function genericConceptCard(prompt: string): string {
 
 /** Generate an SVG image for the given prompt. Tries specific templates first,
  *  falls back to the generic concept card. Always succeeds. */
-// Only these scenic templates render as genuinely polished art. Everything
-// figurative (animals, people, objects) goes to the elegant concept card —
-// literal hand-coded SVG of a cat/lion looks amateur and broken.
-const SCENIC_KEYS = /\b(sun(set|rise)?|dawn|dusk|horizon|mountain|peak|himalaya|alps|summit|alpine|galaxy|space|cosmos|universe|nebula|cosmic|interstellar|aurora|abstract|wave|gradient|geometric|pattern|fractal)\b/i;
-
 export function generateLocalSvg(prompt: string): SvgArtResult {
-  if (SCENIC_KEYS.test(prompt)) {
-    for (const s of SUBJECTS) {
-      if (s.keys.test(prompt)) {
-        const m = prompt.match(s.keys);
-        return { svg: s.build(prompt), subject: m?.[0] ?? "scene", matched: true };
-      }
+  for (const s of SUBJECTS) {
+    if (s.keys.test(prompt)) {
+      const m = prompt.match(s.keys);
+      return { svg: s.build(prompt), subject: m?.[0] ?? "art", matched: true };
     }
   }
   // Figurative / everything else → polished abstract concept card.
