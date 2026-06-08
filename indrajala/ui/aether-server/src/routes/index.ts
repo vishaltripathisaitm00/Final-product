@@ -1300,6 +1300,11 @@ api.get("/braincore/prompt/current", async (_req, res) => {
 // Chat sidecar (non-streaming local inference)
 api.post("/braincore/chat", async (req, res) => {
   const body = (req.body ?? {}) as Record<string, unknown>;
+  const msg = typeof body.message === "string" ? body.message.trim() : "";
+  if (!msg) {
+    res.status(400).json({ error: "message field is required and cannot be empty" });
+    return;
+  }
   const r = await bcChat(body as Parameters<typeof bcChat>[0]);
   if (!r) { res.status(503).json({ error: "BrainCore chat unavailable" }); return; }
   res.json(r);
