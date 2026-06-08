@@ -11,11 +11,11 @@
 //! 3. Track which bundle revisions have been applied (idempotent).
 
 use crate::federated::{ClientUpdate, FederatedLearning, GlobalModel};
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::SystemTime;
 use tracing::{info, warn};
 use uuid::Uuid;
@@ -69,7 +69,7 @@ fn compute_hash(id: &str, cluster: &str, update: &ClientUpdate) -> Result<String
     hasher.update(id.as_bytes());
     hasher.update(cluster.as_bytes());
     hasher.update(&payload);
-    Ok(format!("{:x}", hasher.finalize()))
+    Ok(hex::encode(hasher.finalize()))
 }
 
 // ── Air-gap sync manager ──────────────────────────────────────────────────────

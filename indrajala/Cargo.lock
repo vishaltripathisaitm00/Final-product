@@ -5704,6 +5704,7 @@ dependencies = [
  "blake3",
  "criterion",
  "ed25519-dalek",
+ "hex",
  "indrajala-core",
  "indrajala-gpu",
  "js-sys",
