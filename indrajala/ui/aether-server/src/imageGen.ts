@@ -138,7 +138,7 @@ async function tryReplicate(prompt: string, key: string): Promise<string | null>
       if (!pred.urls?.get) break;
       const poll = await fetch(pred.urls.get, { headers: { Authorization: `Bearer ${key}` } });
       if (!poll.ok) break;
-      pred = await poll.json();
+      pred = await poll.json() as typeof pred;
     }
     if (pred.status !== "succeeded") return null;
     const out = Array.isArray(pred.output) ? pred.output[0] : pred.output;
