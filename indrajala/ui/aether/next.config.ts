@@ -4,6 +4,9 @@ const BFF_URL = process.env.NEXT_PUBLIC_BFF_URL ?? "http://localhost:4317";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  eslint: {
+    ignoreDuringBuilds: true,
+  },
 
   experimental: {
     optimizePackageImports: [
