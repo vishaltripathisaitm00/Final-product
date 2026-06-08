@@ -3761,20 +3761,19 @@ api.post("/ai/chat-stream", async (req, res, next) => {
         // Scenic prompts skip straight to the polished local scene renderer.
         let _imgDataUrl: string | null = null;
         let _imgProvider = "";
+        let _imgDiag = "";
         if (!_isScenic) {
-          res.write(`data: ${JSON.stringify({ type: "reasoning", token: "Generating a real image (trying configured providers)…" })}\n\n`);
+          res.write(`data: ${JSON.stringify({ type: "reasoning", token: "Generating a real image — auto-selecting from your configured providers…" })}\n\n`);
           try {
             const { generateImageServerSide } = await import("../imageGen.js");
-            const _r = await generateImageServerSide(_subject, {
-              ...(_vk.gemini ? { gemini: _vk.gemini } : {}),
-              ...(_vk.google ? { google: _vk.google } : {}),
-              ...(_vk.openai ? { openai: _vk.openai } : {}),
-              ...(_vk.together ? { together: _vk.together } : {}),
-              ...(_vk.replicate ? { replicate: _vk.replicate } : {}),
-              ...(_vk.openrouter ? { openrouter: _vk.openrouter } : {}),
-              ...(_vk.stability ? { stability: _vk.stability } : {}),
-            });
+            // Pass the FULL vault key set — imageGen picks whatever can do images.
+            const _r = await generateImageServerSide(_subject, _vk);
             if (_r.ok && _r.dataUrl) { _imgDataUrl = _r.dataUrl; _imgProvider = _r.provider || "ai"; }
+            else if (_r.attempts?.length) {
+              // Show exactly which providers were tried + why each failed.
+              _imgDiag = _r.attempts.map((a) => `${a.provider}: ${a.outcome}`).join(" · ");
+              res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Image providers tried — ${_imgDiag}` })}\n\n`);
+            }
           } catch { /* fall through to local art */ }
         }
 
@@ -3802,7 +3801,9 @@ api.post("/ai/chat-stream", async (req, res, next) => {
           const _dataUrl = svgToDataUrl(_result.svg);
           const _note = _isScenic
             ? "Rendered locally — polished generative scene."
-            : "No image provider is available right now (Gemini image quota may be exhausted; free Flux is paywalled), so here's locally-generated art. For photorealistic images, add an **OpenAI**, **Stability**, or fresh **Gemini** image key in Settings → Providers, then regenerate.";
+            : (_imgDiag
+                ? `Every configured image provider failed, so here's locally-generated art.\n\n**Providers tried:** ${_imgDiag}\n\nMost are quota/billing issues — add credit to one, or add a **Together AI** key (free FLUX.1-schnell) in Settings → Providers, then regenerate.`
+                : "No image-capable provider key is configured. Add a **Together AI** (free Flux), **OpenAI**, **Gemini**, **Replicate**, or **Stability** key in Settings → Providers — image generation will then work automatically.");
           _streamChunk(
             `<think>\nLocal generative art for "${_subject}".\n</think>\n\n` +
             `🎨 **Generative Art** · *${_subject}*\n\n![${_subject}](${_dataUrl})\n\n` +
