@@ -152,11 +152,12 @@ async function tryReplicate(prompt: string, key: string): Promise<string | null>
  * the user's Gemini quota), so it works even when direct Gemini is 429'd.
  * Throws with the API detail on failure so the caller can show a real reason. */
 async function tryOpenRouter(prompt: string, key: string): Promise<string | null> {
-  // Image-output models on OpenRouter, newest first.
+  // Image-output models on OpenRouter — FREE model first (no credit needed),
+  // then the higher-quality paid previews.
   const models = [
+    "google/gemini-2.0-flash-exp:free",
     "google/gemini-2.5-flash-image-preview",
     "google/gemini-2.5-flash-image",
-    "google/gemini-2.0-flash-exp:free",
   ];
   let lastDetail = "";
   for (const model of models) {
