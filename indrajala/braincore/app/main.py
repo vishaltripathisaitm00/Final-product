@@ -2385,6 +2385,7 @@ from app.routers import (
     agentic as agentic_router,
     analyze as analyze_router,
     chat as chat_router,
+    image as image_router,
     knowledge as knowledge_router,
     memory as memory_router,
     model as model_router,
@@ -2403,6 +2404,7 @@ app.include_router(training_router.router)
 app.include_router(analyze_router.router)
 app.include_router(agentic_router.router)
 app.include_router(neural_v2_router.router)
+app.include_router(image_router.router)
 
 def chat_provider_candidates(requested: str) -> List[str]:
     provider = (requested or DEFAULT_CHAT_PROVIDER or "auto").strip().lower()

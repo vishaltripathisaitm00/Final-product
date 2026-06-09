@@ -3787,7 +3787,10 @@ api.post("/ai/chat-stream", async (req, res, next) => {
 
         if (_imgDataUrl) {
           const _labels: Record<string, string> = {
-            "nano-banana": "Nano Banana · Gemini 2.5 Flash Image",
+            "local-flux": "FLUX · Local Sovereign Model",
+            "hugging-face": "FLUX · Hugging Face",
+            "imagen": "Imagen · Google",
+            "nano-banana": "Nano Banana · Gemini Image",
             "together-flux": "Flux · Together AI",
             "dall-e": "DALL·E · OpenAI",
             "replicate-flux": "Flux · Replicate",
