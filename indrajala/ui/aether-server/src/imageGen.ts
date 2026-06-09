@@ -256,6 +256,68 @@ async function tryOpenRouter(prompt: string, key: string): Promise<string | null
   throw new Error(lastDetail || "openrouter: no image-capable model available");
 }
 
+/** Local sovereign image model via the BrainCore Python service (FLUX/SDXL-Turbo).
+ * No key, no internet, no per-image cost — the true sovereign path. Returns a
+ * base64 data URL or throws with a setup hint if the model isn't installed. */
+async function tryLocalImage(prompt: string): Promise<string | null> {
+  const base = process.env.BRAINCORE_URL || "http://127.0.0.1:8000";
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 240_000); // local diffusion can be slow on CPU
+  try {
+    const resp = await fetch(`${base}/image/generate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: ENHANCE(prompt), steps: 4, width: 1024, height: 1024 }),
+      signal: ac.signal,
+    });
+    if (!resp.ok) {
+      const body = (await resp.text().catch(() => "")).slice(0, 160);
+      if (resp.status === 404) throw new Error("local model endpoint not found (update BrainCore)");
+      if (resp.status === 503) throw new Error("local model not installed — run the one-time setup");
+      throw new Error(`local HTTP ${resp.status}: ${body}`);
+    }
+    const json = await resp.json() as { ok?: boolean; dataUrl?: string; error?: string };
+    if (json?.ok && json.dataUrl) return json.dataUrl;
+    throw new Error(json?.error || "local model returned no image");
+  } finally { clearTimeout(timer); }
+}
+
+/** Hugging Face Inference — free FLUX with a free token (no billing/card).
+ * Best free path to real premium photos. Returns base64 data URL or throws. */
+async function tryHuggingFace(prompt: string, key: string): Promise<string | null> {
+  // FLUX.1-schnell is fast + free; SDXL is the fallback if FLUX is busy.
+  const models = ["black-forest-labs/FLUX.1-schnell", "stabilityai/stable-diffusion-xl-base-1.0"];
+  let lastDetail = "";
+  for (const model of models) {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 90_000);
+    try {
+      const resp = await fetch(`https://api-inference.huggingface.co/models/${model}`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", Accept: "image/png" },
+        body: JSON.stringify({ inputs: ENHANCE(prompt), parameters: { num_inference_steps: model.includes("schnell") ? 4 : 25 } }),
+        signal: ac.signal,
+      });
+      const ct = resp.headers.get("content-type") || "";
+      if (resp.ok && ct.startsWith("image/")) {
+        const buf = Buffer.from(await resp.arrayBuffer());
+        if (buf.length > 512) return `data:${ct};base64,${buf.toString("base64")}`;
+        lastDetail = `${model}: empty image`;
+        continue;
+      }
+      // Non-image → JSON error (model loading / rate limit / invalid token)
+      const body = (await resp.text().catch(() => "")).slice(0, 160);
+      lastDetail = resp.status === 401 ? "invalid Hugging Face token"
+        : resp.status === 503 ? `${model} loading — retry in ~20s`
+        : resp.status === 429 ? "HF rate-limited (free tier)"
+        : `${model}: HTTP ${resp.status} ${body}`;
+    } catch (e) {
+      lastDetail = `${model} → ${(e as Error).message}`;
+    } finally { clearTimeout(timer); }
+  }
+  throw new Error(lastDetail || "Hugging Face: no image");
+}
+
 /** Pollinations / Flux — free, no key. Often paywalled (402) now, so one quick try. */
 async function tryPollinations(prompt: string): Promise<string | null> {
   const seed = Math.floor(Math.random() * 1_000_000);
@@ -287,8 +349,15 @@ export async function generateImageServerSide(prompt: string, keys: Record<strin
   const replicateKey = k("replicate") || process.env.REPLICATE_API_TOKEN;
   const openrouterKey = k("openrouter") || process.env.OPENROUTER_API_KEY;
   const stabilityKey = k("stability", "stabilityai", "stability-ai") || process.env.STABILITY_API_KEY;
+  const hfKey = k("huggingface", "hf", "huggingface-hub", "huggingfacehub") || process.env.HF_TOKEN || process.env.HUGGINGFACE_API_KEY;
+  // Local sovereign model is opt-in via env (enabled once the model is installed).
+  const localEnabled = process.env.LOCAL_IMAGE_ENABLED === "1" || process.env.LOCAL_IMAGE_ENABLED === "true";
 
   const attempts: Array<[string, () => Promise<string | null>]> = [];
+  // 1) Local sovereign model first — free, offline, no per-image cost.
+  if (localEnabled) attempts.push(["local-flux", () => tryLocalImage(prompt)]);
+  // 2) Free Hugging Face FLUX (free token).
+  if (hfKey) attempts.push(["hugging-face", () => tryHuggingFace(prompt, hfKey)]);
   if (geminiKey) {
     // Imagen first (paid quota, no preview-model 429), then Nano Banana preview.
     attempts.push(["imagen", () => tryGeminiImagen(prompt, geminiKey)]);
