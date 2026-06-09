@@ -48,6 +48,50 @@ async function fetchAsDataUrl(url: string, timeoutMs = 45_000): Promise<string |
 
 const ENHANCE = (p: string) => `${p}, highly detailed, professional, cinematic lighting, 8k, masterpiece`;
 
+/** Google Imagen — the production image model for PAID Gemini keys. Uses the
+ * :predict endpoint (different from Nano Banana's :generateContent). Has real
+ * paid quota, unlike the preview image model which 429s even on billed keys.
+ * Tries Imagen 4 → 3, returns base64 data URL or throws with the real reason. */
+async function tryGeminiImagen(prompt: string, key: string): Promise<string | null> {
+  const models = ["imagen-4.0-generate-001", "imagen-3.0-generate-002", "imagen-3.0-generate-001"];
+  let lastDetail = "";
+  for (const model of models) {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 75_000);
+    try {
+      const resp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:predict?key=${encodeURIComponent(key)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            instances: [{ prompt: ENHANCE(prompt) }],
+            parameters: { sampleCount: 1, aspectRatio: "1:1" },
+          }),
+          signal: ac.signal,
+        },
+      );
+      if (!resp.ok) {
+        const body = (await resp.text().catch(() => "")).slice(0, 140);
+        lastDetail = resp.status === 404 ? `${model} not on this key`
+          : resp.status === 429 ? `Imagen rate-limited`
+          : `Imagen HTTP ${resp.status}: ${body}`;
+        continue;
+      }
+      const json = await resp.json() as { predictions?: Array<{ bytesBase64Encoded?: string; mimeType?: string }> };
+      const pred = json?.predictions?.[0];
+      if (pred?.bytesBase64Encoded) {
+        return `data:${pred.mimeType || "image/png"};base64,${pred.bytesBase64Encoded}`;
+      }
+      lastDetail = `${model} returned no image`;
+    } catch (e) {
+      lastDetail = `${model} → ${(e as Error).message}`;
+    } finally { clearTimeout(timer); }
+  }
+  if (lastDetail) throw new Error(lastDetail);
+  return null;
+}
+
 /** OpenAI DALL-E / gpt-image — returns base64 data URL or null. */
 async function tryOpenAI(prompt: string, key: string): Promise<string | null> {
   const ac = new AbortController();
@@ -245,12 +289,16 @@ export async function generateImageServerSide(prompt: string, keys: Record<strin
   const stabilityKey = k("stability", "stabilityai", "stability-ai") || process.env.STABILITY_API_KEY;
 
   const attempts: Array<[string, () => Promise<string | null>]> = [];
-  if (geminiKey)     attempts.push(["nano-banana", async () => {
-    const { generateNanoBanana } = await import("./nanoBanana.js");
-    const r = await generateNanoBanana({ prompt, apiKey: geminiKey, timeoutMs: 75_000 });
-    if (r.ok && r.dataUrl) return r.dataUrl;
-    throw new Error(r.error || "no image");
-  }]);
+  if (geminiKey) {
+    // Imagen first (paid quota, no preview-model 429), then Nano Banana preview.
+    attempts.push(["imagen", () => tryGeminiImagen(prompt, geminiKey)]);
+    attempts.push(["nano-banana", async () => {
+      const { generateNanoBanana } = await import("./nanoBanana.js");
+      const r = await generateNanoBanana({ prompt, apiKey: geminiKey, timeoutMs: 75_000 });
+      if (r.ok && r.dataUrl) return r.dataUrl;
+      throw new Error(r.error || "no image");
+    }]);
+  }
   if (togetherKey)   attempts.push(["together-flux", () => tryTogether(prompt, togetherKey)]);
   if (openaiKey)     attempts.push(["dall-e", () => tryOpenAI(prompt, openaiKey)]);
   if (replicateKey)  attempts.push(["replicate-flux", () => tryReplicate(prompt, replicateKey)]);
