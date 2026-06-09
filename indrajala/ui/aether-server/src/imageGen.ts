@@ -286,13 +286,14 @@ async function tryLocalImage(prompt: string): Promise<string | null> {
  * Best free path to real premium photos. Returns base64 data URL or throws. */
 async function tryHuggingFace(prompt: string, key: string): Promise<string | null> {
   // FLUX.1-schnell is fast + free; SDXL is the fallback if FLUX is busy.
+  // HF migrated off api-inference.huggingface.co → router.huggingface.co.
   const models = ["black-forest-labs/FLUX.1-schnell", "stabilityai/stable-diffusion-xl-base-1.0"];
   let lastDetail = "";
   for (const model of models) {
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), 90_000);
     try {
-      const resp = await fetch(`https://api-inference.huggingface.co/models/${model}`, {
+      const resp = await fetch(`https://router.huggingface.co/hf-inference/models/${model}`, {
         method: "POST",
         headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", Accept: "image/png" },
         body: JSON.stringify({ inputs: ENHANCE(prompt), parameters: { num_inference_steps: model.includes("schnell") ? 4 : 25 } }),
