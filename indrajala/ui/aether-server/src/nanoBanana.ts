@@ -53,58 +53,70 @@ export async function generateNanoBanana(input: NanoBananaInput): Promise<NanoBa
     if (img) parts.push({ inlineData: dataUrlToInline(img) });
   }
 
-  // If no explicit model, try the registry to find the latest image-gen model
-  let model = input.modelId || NANO_BANANA_MODEL_DEFAULT;
-  if (!input.modelId) {
+  // Build the list of Gemini image models to try (latest/most-capable first).
+  // A single explicit model overrides; otherwise we probe several so a premium
+  // key lands on whichever image model it has access to.
+  let models: string[];
+  if (input.modelId) {
+    models = [input.modelId];
+  } else {
+    const discovered: string[] = [];
     try {
       const { fetchGeminiModels } = await import("./modelRegistry.js");
-      const models = await fetchGeminiModels(apiKey);
-      const imageModel = models.find((m) => m.capabilities.includes("image-gen"));
-      if (imageModel) model = imageModel.id;
-    } catch { /* fallback to default if registry fails */ }
+      const reg = await fetchGeminiModels(apiKey);
+      for (const m of reg) if (m.capabilities.includes("image-gen")) discovered.push(m.id);
+    } catch { /* ignore — use the static list below */ }
+    // Static fallbacks cover newer image models that may not be in the registry yet.
+    const statics = [
+      "gemini-3-pro-image-preview",
+      "gemini-2.5-flash-image",
+      "gemini-2.5-flash-image-preview",
+      "gemini-2.0-flash-preview-image-generation",
+      "gemini-2.0-flash-exp",
+    ];
+    models = Array.from(new Set([...discovered, ...statics]));
   }
 
+  let lastErr = "";
   try {
-    const resp = await fetch(ENDPOINT(apiKey, model), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts }],
-        generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
-      }),
-      signal: ac.signal,
-    });
-    if (!resp.ok) {
-      const text = await resp.text().catch(() => "");
-      logger.warn(`NanoBanana ${resp.status}: ${text.slice(0, 300)}`);
-      return { ok: false, error: `gemini_${resp.status}: ${text.slice(0, 200)}` };
+    for (const model of models) {
+      try {
+        const resp = await fetch(ENDPOINT(apiKey, model), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts }],
+            generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
+          }),
+          signal: ac.signal,
+        });
+        if (!resp.ok) {
+          const text = await resp.text().catch(() => "");
+          lastErr = `${model}: HTTP ${resp.status} ${text.slice(0, 120)}`;
+          // 404 = model not on this key → try the next; 429/quota → also try next model.
+          continue;
+        }
+        const data = (await resp.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string; inlineData?: { mimeType?: string; data?: string } }> } }>;
+        };
+        const candidateParts = data?.candidates?.[0]?.content?.parts ?? [];
+        let imagePart: { mimeType?: string; data?: string } | undefined;
+        let textPart = "";
+        for (const p of candidateParts) {
+          if (p.inlineData?.data) imagePart = p.inlineData;
+          if (p.text) textPart += p.text;
+        }
+        if (imagePart?.data) {
+          const mime = imagePart.mimeType || "image/png";
+          return { ok: true, dataUrl: `data:${mime};base64,${imagePart.data}`, mime, textResponse: textPart || undefined };
+        }
+        lastErr = `${model}: responded without an image (text-only)`;
+      } catch (e) {
+        lastErr = `${model}: ${(e as Error).message}`;
+      }
     }
-    const data = (await resp.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string; inlineData?: { mimeType?: string; data?: string } }> };
-      }>;
-    };
-    const candidateParts = data?.candidates?.[0]?.content?.parts ?? [];
-    let imagePart: { mimeType?: string; data?: string } | undefined;
-    let textPart = "";
-    for (const p of candidateParts) {
-      if (p.inlineData?.data) imagePart = p.inlineData;
-      if (p.text) textPart += p.text;
-    }
-    if (!imagePart?.data) {
-      return { ok: false, error: "no_image_in_response", textResponse: textPart };
-    }
-    const mime = imagePart.mimeType || "image/png";
-    return {
-      ok: true,
-      dataUrl: `data:${mime};base64,${imagePart.data}`,
-      mime,
-      textResponse: textPart || undefined,
-    };
-  } catch (err) {
-    const msg = (err as Error).message || String(err);
-    logger.warn(`NanoBanana error: ${msg}`);
-    return { ok: false, error: msg };
+    logger.warn(`NanoBanana: all models failed — ${lastErr}`);
+    return { ok: false, error: lastErr || "no image model produced output" };
   } finally {
     clearTimeout(timer);
   }
