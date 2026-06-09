@@ -180,7 +180,12 @@ async function tryOpenRouter(prompt: string, key: string): Promise<string | null
         signal: ac.signal,
       });
       if (!resp.ok) {
-        lastDetail = `${model} → HTTP ${resp.status}: ${(await resp.text().catch(() => "")).slice(0, 120)}`;
+        const human = resp.status === 402 ? "needs OpenRouter credits (add a few $ at openrouter.ai/credits)"
+          : resp.status === 401 ? "invalid OpenRouter key"
+          : resp.status === 429 ? "rate-limited"
+          : resp.status === 404 ? "model not available on your account"
+          : `HTTP ${resp.status}`;
+        lastDetail = `OpenRouter ${human}`;
         continue;
       }
       const json = await resp.json() as {
