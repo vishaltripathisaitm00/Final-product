@@ -1329,6 +1329,8 @@ fi
   BFF_SELF_URL="http://host.docker.internal:${BFF_PORT}" \
   CORS_ORIGIN="http://localhost:$UI_PORT,http://127.0.0.1:$UI_PORT,http://localhost:3000,http://127.0.0.1:3000" \
   INDRAJALA_ENCRYPTION_KEY="$_BFF_ENC_KEY" \
+  BRAINCORE_URL="http://127.0.0.1:$BRAINCORE_PORT" \
+  LOCAL_IMAGE_ENABLED="${LOCAL_IMAGE_ENABLED:-$_LOCAL_IMG}" \
   node dist/index.js
 ) > "$BFF_LOG" 2>&1 &
 BFF_PID=$!
