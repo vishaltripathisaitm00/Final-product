@@ -3759,7 +3759,10 @@ api.post("/ai/chat-stream", async (req, res, next) => {
             res.write(`data: ${JSON.stringify({ type: "token", token: text.slice(i, i + CHUNK) })}\n\n`);
           }
         };
-        const _vk = vaultKeys as Record<string, string>;
+        // Use effectiveVaultKeys (server-side stored keys merged in, sentinel
+        // "••••••••" placeholders filtered out) — NOT the raw frontend vaultKeys,
+        // which may only carry masked sentinels for keys saved on the BFF.
+        const _vk = effectiveVaultKeys as Record<string, string>;
         const _isScenic = /\b(sun(set|rise)?|dawn|dusk|horizon|mountain|peak|galaxy|space|cosmos|nebula|aurora|abstract|gradient|geometric|pattern|fractal)\b/i.test(_subject);
 
         // ── Real image, server-side (browser never sees a flaky URL) ──

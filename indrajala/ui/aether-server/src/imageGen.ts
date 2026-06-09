@@ -224,8 +224,12 @@ async function tryPollinations(prompt: string): Promise<string | null> {
 export async function generateImageServerSide(prompt: string, keys: Record<string, string> = {}): Promise<ImageGenResult> {
   // Map common provider aliases → the key we need. The settings UI stores Gemini
   // under "google"; accept both. env vars are a fallback for headless setups.
+  // Ignore masked sentinels ("••••••••") and implausibly short values so a
+  // placeholder never gets sent to a provider (which would 401).
+  const isReal = (v?: string): v is string =>
+    !!v && v.length >= 8 && !/^[•*]+$/.test(v) && v !== "••••••••";
   const k = (...names: string[]): string | undefined => {
-    for (const n of names) if (keys[n]) return keys[n];
+    for (const n of names) if (isReal(keys[n])) return keys[n];
     return undefined;
   };
   const geminiKey = k("gemini", "google", "googleai", "google-ai") || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
