@@ -63,12 +63,16 @@ function inferCapabilities(id: string, providerDefault: Capability[] = ["text"])
 function scoreModel(id: string, caps: Capability[]): number {
   let s = 0;
   const l = id.toLowerCase();
-  // Recency hints
-  if (/4\.|opus-4|sonnet-4|haiku-4/.test(l)) s += 40;
-  if (/3\./.test(l) && !/3\.5/.test(l)) s += 25;
-  if (/3\.5/.test(l)) s += 30;
+  // Recency hints — higher version always wins decisively.
+  if (/\b(gemini-3|gpt-5|claude-4|llama-4)/.test(l)) s += 55;
+  if (/4\.|opus-4|sonnet-4|haiku-4/.test(l)) s += 45;
+  if (/3\.5/.test(l)) s += 35;
+  if (/3\./.test(l) && !/3\.5/.test(l)) s += 28;
   if (/2\.5/.test(l)) s += 15;
-  if (/preview|exp|next|latest/.test(l)) s += 5;
+  if (/2\.0/.test(l)) s += 8;
+  if (/1\.5/.test(l)) s += 4;
+  if (/\blatest\b/.test(l)) s += 8;
+  if (/preview|exp|next/.test(l)) s += 3;
   // Capabilities bonus
   if (caps.includes("reasoning")) s += 20;
   if (caps.includes("vision")) s += 8;
