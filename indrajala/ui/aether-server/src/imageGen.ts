@@ -148,28 +148,62 @@ async function tryReplicate(prompt: string, key: string): Promise<string | null>
   } catch { return null; }
 }
 
-/** OpenRouter — routes to image-capable models (e.g. Gemini image, others). */
+/** OpenRouter — routes to image-capable models. Bills OpenRouter credits (NOT
+ * the user's Gemini quota), so it works even when direct Gemini is 429'd.
+ * Throws with the API detail on failure so the caller can show a real reason. */
 async function tryOpenRouter(prompt: string, key: string): Promise<string | null> {
-  const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), 60_000);
-  try {
-    const resp = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash-image-preview",
-        messages: [{ role: "user", content: ENHANCE(prompt) }],
-        modalities: ["image", "text"],
-      }),
-      signal: ac.signal,
-    });
-    if (!resp.ok) return null;
-    const json = await resp.json() as { choices?: Array<{ message?: { images?: Array<{ image_url?: { url?: string } }> } }> };
-    const url = json?.choices?.[0]?.message?.images?.[0]?.image_url?.url;
-    if (url) return url.startsWith("data:") ? url : await fetchAsDataUrl(url);
-    return null;
-  } catch { return null; }
-  finally { clearTimeout(timer); }
+  // Image-output models on OpenRouter, newest first.
+  const models = [
+    "google/gemini-2.5-flash-image-preview",
+    "google/gemini-2.5-flash-image",
+    "google/gemini-2.0-flash-exp:free",
+  ];
+  let lastDetail = "";
+  for (const model of models) {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 60_000);
+    try {
+      const resp = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${key}`,
+          "HTTP-Referer": "https://indrajala.local",
+          "X-Title": "Indrajala",
+        },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: "user", content: `Generate an image: ${ENHANCE(prompt)}` }],
+          modalities: ["image", "text"],
+        }),
+        signal: ac.signal,
+      });
+      if (!resp.ok) {
+        lastDetail = `${model} → HTTP ${resp.status}: ${(await resp.text().catch(() => "")).slice(0, 120)}`;
+        continue;
+      }
+      const json = await resp.json() as {
+        choices?: Array<{ message?: {
+          images?: Array<{ image_url?: { url?: string }; url?: string; type?: string }>;
+          content?: unknown;
+        } }>;
+      };
+      const msg = json?.choices?.[0]?.message;
+      // Image can appear in several shapes across OpenRouter model adapters.
+      const fromImages = msg?.images?.[0]?.image_url?.url || msg?.images?.[0]?.url;
+      if (fromImages) return fromImages.startsWith("data:") ? fromImages : await fetchAsDataUrl(fromImages);
+      // Some adapters embed a data URL or markdown image in the text content.
+      const content = typeof msg?.content === "string" ? msg.content
+        : Array.isArray(msg?.content) ? (msg.content as Array<{ image_url?: { url?: string }; text?: string }>).map((c) => c.image_url?.url || c.text || "").join(" ")
+        : "";
+      const m = content.match(/(data:image\/[a-z+]+;base64,[A-Za-z0-9+/=]+)|(https?:\/\/\S+\.(?:png|jpe?g|webp))/i);
+      if (m) { const u = m[0]; return u.startsWith("data:") ? u : await fetchAsDataUrl(u); }
+      lastDetail = `${model} → responded but no image (model may be text-only on this account)`;
+    } catch (e) {
+      lastDetail = `${model} → ${(e as Error).message}`;
+    } finally { clearTimeout(timer); }
+  }
+  throw new Error(lastDetail || "openrouter: no image-capable model available");
 }
 
 /** Pollinations / Flux — free, no key. Often paywalled (402) now, so one quick try. */
