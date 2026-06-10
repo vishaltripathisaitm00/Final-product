@@ -5546,14 +5546,19 @@ Do NOT mention technical details, URLs, or the service used.`;
 
     // 2. Build provider chain — use frontend order if provided, else auto-detect
     // from stored credentials, then fall back to the full default ordering.
-    const DEFAULT_PROVIDER_CHAIN = ["groq", "cerebras", "openrouter", "sambanova", "anthropic", "openai", "google", "ollama"];
+    // "ollama" + "local" are SOVEREIGN reasoning fallbacks (on-device LLM via
+    // Ollama / a local OpenAI-compatible endpoint / BrainCore) — always tried
+    // last so Nārada has real reasoning even with ZERO cloud keys.
+    const DEFAULT_PROVIDER_CHAIN = ["groq", "cerebras", "openrouter", "sambanova", "anthropic", "openai", "google", "ollama", "local"];
     let baseChain: string[];
     if (vaultChain.length > 0) {
       baseChain = vaultChain;
+      // Guarantee the sovereign fallbacks are present at the tail.
+      for (const sov of ["ollama", "local"]) if (!baseChain.includes(sov)) baseChain.push(sov);
     } else {
       // Auto-build from stored keys so Narada works without any localStorage setup
       const storedProviders = DEFAULT_PROVIDER_CHAIN.filter(
-        (p) => effectiveVaultKeys[p] || p === "ollama"
+        (p) => effectiveVaultKeys[p] || p === "ollama" || p === "local"
       );
       baseChain = storedProviders.length > 0 ? storedProviders : DEFAULT_PROVIDER_CHAIN;
     }
