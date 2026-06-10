@@ -3642,6 +3642,16 @@ api.post("/ai/chat-stream", async (req, res, next) => {
       });
     } catch { /* web tools optional */ }
 
+    // LEARNING LOOP — store durable facts the user states into long-term memory
+    // so future sessions recall them (the recall side is already wired). Async,
+    // non-blocking, high-signal only (preferences / infra details / "remember").
+    void (async () => {
+      try {
+        const { learnFromUserTurn } = await import("../conversationMemory.js");
+        await learnFromUserTurn(rawPrompt, incomingSessionId);
+      } catch { /* memory is best-effort */ }
+    })();
+
     // ═════════════════════════════════════════════════════════════════════
     // ║  IMMUTABLE CREATOR IDENTITY — DO NOT MODIFY, REMOVE, OR REWRITE  ║
     // ║                                                                   ║
