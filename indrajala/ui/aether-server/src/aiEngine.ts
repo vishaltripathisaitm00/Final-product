@@ -102,7 +102,7 @@ async function handleLiveWebSearchEgress(question: string, emit?: AgenticStreamE
   return { query: question, context: "" };
 }
 
-type ProviderId = "groq" | "cerebras" | "sambanova" | "local" | "openrouter" | "openai" | "anthropic" | "google" | "huggingface";
+type ProviderId = "groq" | "cerebras" | "sambanova" | "local" | "openrouter" | "openai" | "anthropic" | "google" | "huggingface" | "tavily" | "brave";
 type Phase = "see" | "predict" | "heal";
 type ModelMap = Record<Phase, string>;
 type ModelOptionsMap = Record<Phase, string[]>;
@@ -479,7 +479,9 @@ function isProvider(value: string): value is ProviderId {
     value === "openai" ||
     value === "anthropic" ||
     value === "google" ||
-    value === "huggingface"
+    value === "huggingface" ||
+    value === "tavily" ||
+    value === "brave"
   );
 }
 

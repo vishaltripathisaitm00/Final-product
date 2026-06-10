@@ -19,6 +19,17 @@
 
 import { safeFetch, clampToolOutput, htmlToText, auditTool, redactSecrets } from "./securityPolicy.js";
 
+// ─── Search provider keys (set from stored settings, fall back to env) ──────
+// The chat-stream calls setSearchKeys() with the operator's saved Tavily/Brave
+// keys so web search works without env vars — paste once in Settings.
+let _searchKeys: { tavily?: string; brave?: string } = {};
+export function setSearchKeys(keys: { tavily?: string; brave?: string }): void {
+  if (keys.tavily) _searchKeys.tavily = keys.tavily;
+  if (keys.brave) _searchKeys.brave = keys.brave;
+}
+const tavilyKey = () => _searchKeys.tavily || process.env.TAVILY_API_KEY;
+const braveKey = () => _searchKeys.brave || process.env.BRAVE_SEARCH_API_KEY;
+
 // ─── web_search ──────────────────────────────────────────────────────
 
 export interface SearchResult {
@@ -179,9 +190,9 @@ export async function webSearchTool(args: { query: string; limit?: number }): Pr
 
   // Retrieve raw search results using preferred backend (fetch extra to re-rank).
   let res: SearchOk | SearchErr;
-  if (process.env.TAVILY_API_KEY) {
+  if (tavilyKey()) {
     res = await searchViaTavily(searchQuery, limit * 3);
-  } else if (process.env.BRAVE_SEARCH_API_KEY) {
+  } else if (braveKey()) {
     res = await searchViaBrave(searchQuery, limit * 3);
   } else {
     const yahooRes = await searchViaYahoo(searchQuery, limit * 3);
@@ -203,7 +214,7 @@ export async function webSearchTool(args: { query: string; limit?: number }): Pr
 
 async function searchViaTavily(query: string, limit: number): Promise<SearchOk | SearchErr> {
   const body = JSON.stringify({
-    api_key:        process.env.TAVILY_API_KEY,
+    api_key:        tavilyKey(),
     query,
     max_results:    limit,
     include_answer: false,
@@ -241,7 +252,7 @@ async function searchViaBrave(query: string, limit: number): Promise<SearchOk | 
   const resp = await safeFetch(url, {
     headers: {
       accept: "application/json",
-      "x-subscription-token": process.env.BRAVE_SEARCH_API_KEY ?? "",
+      "x-subscription-token": braveKey() ?? "",
     },
     timeoutMs: 10_000,
   });
