@@ -1344,8 +1344,9 @@ export default function NaradaPage() {
 
   return (
     <div className="flex flex-col h-[calc(100dvh-64px)] relative isolate overflow-hidden">
-      {/* Sovereign Aurora — living ambient backdrop behind the whole panel */}
-      <div className="aurora-field opacity-[0.22] dark:opacity-30" aria-hidden />
+      {/* Sovereign Aurora — living ambient backdrop behind the whole panel.
+          Kept subtle so chat text stays high-contrast and readable. */}
+      <div className="aurora-field opacity-[0.12] dark:opacity-[0.20]" aria-hidden />
       {/* Top bar — all-icon, zero text */}
       <div className="relative z-10 flex items-center px-2 py-1.5 border-b border-border/40 bg-background/80 backdrop-blur-md shrink-0 h-10 gap-0.5">
 
@@ -1587,7 +1588,7 @@ export default function NaradaPage() {
         </AnimatePresence>
 
         {/* Thread + composer */}
-        <section className="flex flex-col flex-1 min-w-0 overflow-hidden relative bg-background/40">
+        <section className="flex flex-col flex-1 min-w-0 overflow-hidden relative bg-background/70">
 
           {/* Model Selector — kept for internal wiring, visually hidden in header strip */}
           <div className="hidden">
