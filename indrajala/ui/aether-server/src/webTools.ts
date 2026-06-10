@@ -234,6 +234,69 @@ export async function webSearchTool(args: { query: string; limit?: number }): Pr
   return res;
 }
 
+/**
+ * Gemini Google Search grounding — the FREE, best-quality web search using the
+ * operator's existing Gemini key. Gemini runs a real Google search, grounds its
+ * answer, and returns citation chunks (title + uri). We surface both the grounded
+ * summary AND the source list. No paid search service required.
+ * Docs: generativelanguage.googleapis.com …:generateContent with the
+ * `google_search` tool (Gemini 2.0+) — falls back to `google_search_retrieval`.
+ */
+async function searchViaGeminiGoogle(query: string, key: string, limit: number): Promise<SearchOk | SearchErr> {
+  // Models that support Search grounding, newest first.
+  const models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-pro"];
+  const toolVariants = [{ google_search: {} }, { google_search_retrieval: {} }];
+  let lastErr = "";
+
+  for (const model of models) {
+    for (const tool of toolVariants) {
+      try {
+        const resp = await safeFetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: query }] }],
+              tools: [tool],
+            }),
+            timeoutMs: 20_000,
+          },
+        );
+        if (!resp.ok) { lastErr = `HTTP ${resp.status}`; continue; }
+        const j = JSON.parse(resp.body) as {
+          candidates?: Array<{
+            content?: { parts?: Array<{ text?: string }> };
+            groundingMetadata?: {
+              groundingChunks?: Array<{ web?: { uri?: string; title?: string } }>;
+              webSearchQueries?: string[];
+            };
+          }>;
+        };
+        const cand = j.candidates?.[0];
+        if (!cand) { lastErr = "no candidate"; continue; }
+        const answer = (cand.content?.parts ?? []).map((p) => p.text ?? "").join("").trim();
+        const chunks = cand.groundingMetadata?.groundingChunks ?? [];
+        const results: SearchResult[] = chunks
+          .map((c) => ({ title: c.web?.title ?? "", url: c.web?.uri ?? "", snippet: "" }))
+          .filter((r) => r.url)
+          .slice(0, limit);
+
+        // Success if we got either grounded sources OR a grounded answer.
+        if (results.length > 0 || answer) {
+          auditTool({ actor: "agent", tool: "web_search", outcome: "ok", url: "gemini-google" });
+          return { ok: true, provider: "gemini-google", query, count: results.length, results, answer: answer || undefined };
+        }
+        lastErr = "no grounding returned";
+      } catch (e) {
+        lastErr = (e as Error).message;
+      }
+    }
+  }
+  auditTool({ actor: "agent", tool: "web_search", outcome: "error", url: "gemini-google", reason: lastErr });
+  return { ok: false, error: "gemini_search_failed", detail: lastErr };
+}
+
 async function searchViaTavily(query: string, limit: number): Promise<SearchOk | SearchErr> {
   const body = JSON.stringify({
     api_key:        tavilyKey(),

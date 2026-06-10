@@ -3617,7 +3617,13 @@ api.post("/ai/chat-stream", async (req, res, next) => {
     try {
       const { setSearchKeys } = await import("../webTools.js");
       const _real = (v?: string) => (v && v !== "••••••••" && v.length >= 8 ? v : undefined);
-      setSearchKeys({ tavily: _real(effectiveVaultKeys["tavily"]), brave: _real(effectiveVaultKeys["brave"]) });
+      // Gemini Google Search grounding is the preferred FREE backend — uses the
+      // operator's existing Gemini key (under "gemini" or "google").
+      setSearchKeys({
+        tavily: _real(effectiveVaultKeys["tavily"]),
+        brave: _real(effectiveVaultKeys["brave"]),
+        gemini: _real(effectiveVaultKeys["gemini"]) || _real(effectiveVaultKeys["google"]),
+      });
     } catch { /* web tools optional */ }
 
     // ═════════════════════════════════════════════════════════════════════
