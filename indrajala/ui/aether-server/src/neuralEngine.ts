@@ -966,6 +966,18 @@ How can I help you?`;
     return `Image generated and displayed above.\n\nPrompt used: *"${query.replace(/^\/imagine\s+/i, "")}"*`;
   }
 
+  // ── Infra diagnostics (PRIORITY) — lead with the differential ───────────────
+  // When the query carries an infra/security symptom AND symbolic reasoning
+  // fired, answer from the knowledge graph first. This beats leading with
+  // irrelevant web results (e.g. a crashloop query must not surface "PODS the
+  // moving company"). Integration tool data still takes precedence over this.
+  {
+    const symptomConcepts = SYMPTOM_KEYWORDS.filter((s) => s.re.test(query)).map((s) => s.concept);
+    if (symptomConcepts.length > 0 && reasoning.length > 0 && integrationResults.length === 0) {
+      return buildFallbackResponse({ ...intent, name: "diagnose" } as IntentDef, query, entities, reasoning);
+    }
+  }
+
   // ── Integration results ────────────────────────────────────────────────────
   if (integrationResults.length > 0) {
     for (const { tool, data } of integrationResults) {
