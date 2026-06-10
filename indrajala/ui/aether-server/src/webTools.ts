@@ -22,13 +22,15 @@ import { safeFetch, clampToolOutput, htmlToText, auditTool, redactSecrets } from
 // ─── Search provider keys (set from stored settings, fall back to env) ──────
 // The chat-stream calls setSearchKeys() with the operator's saved Tavily/Brave
 // keys so web search works without env vars — paste once in Settings.
-let _searchKeys: { tavily?: string; brave?: string } = {};
-export function setSearchKeys(keys: { tavily?: string; brave?: string }): void {
+let _searchKeys: { tavily?: string; brave?: string; gemini?: string } = {};
+export function setSearchKeys(keys: { tavily?: string; brave?: string; gemini?: string }): void {
   if (keys.tavily) _searchKeys.tavily = keys.tavily;
   if (keys.brave) _searchKeys.brave = keys.brave;
+  if (keys.gemini) _searchKeys.gemini = keys.gemini;
 }
 const tavilyKey = () => _searchKeys.tavily || process.env.TAVILY_API_KEY;
 const braveKey = () => _searchKeys.brave || process.env.BRAVE_SEARCH_API_KEY;
+const geminiSearchKey = () => _searchKeys.gemini || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
 
 // ─── web_search ──────────────────────────────────────────────────────
 
@@ -40,10 +42,12 @@ export interface SearchResult {
 
 interface SearchOk {
   ok: true;
-  provider: "tavily" | "brave" | "duckduckgo" | "yahoo";
+  provider: "gemini-google" | "tavily" | "brave" | "duckduckgo" | "yahoo";
   query: string;
   count: number;
   results: SearchResult[];
+  /** Grounded summary answer (Gemini Google Search provides this directly). */
+  answer?: string;
 }
 
 interface SearchErr {
@@ -189,8 +193,20 @@ export async function webSearchTool(args: { query: string; limit?: number }): Pr
   const searchQuery = refined || query;
 
   // Retrieve raw search results using preferred backend (fetch extra to re-rank).
+  // PRIORITY: Gemini Google Search grounding — FREE with the user's existing
+  // Gemini key, real Google results + a grounded summary + citations. No paid
+  // service. Falls back to Tavily/Brave (if configured) then HTML scrapers.
   let res: SearchOk | SearchErr;
-  if (tavilyKey()) {
+  if (geminiSearchKey()) {
+    res = await searchViaGeminiGoogle(query, geminiSearchKey()!, limit);
+    if (!res.ok) {
+      // Gemini unavailable → fall through to the next backend.
+      res = tavilyKey() ? await searchViaTavily(searchQuery, limit * 3)
+          : braveKey() ? await searchViaBrave(searchQuery, limit * 3)
+          : await searchViaYahoo(searchQuery, limit * 3);
+      if (!res.ok) res = await searchViaDuckDuckGo(searchQuery, limit * 3);
+    }
+  } else if (tavilyKey()) {
     res = await searchViaTavily(searchQuery, limit * 3);
   } else if (braveKey()) {
     res = await searchViaBrave(searchQuery, limit * 3);
@@ -201,6 +217,12 @@ export async function webSearchTool(args: { query: string; limit?: number }): Pr
     } else {
       res = await searchViaDuckDuckGo(searchQuery, limit * 3);
     }
+  }
+
+  // Gemini already returns Google-ranked, relevant results — skip re-ranking it.
+  if (res.ok && res.provider === "gemini-google") {
+    res.query = query;
+    return res;
   }
 
   if (res.ok) {
