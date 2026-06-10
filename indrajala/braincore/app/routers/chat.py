@@ -165,6 +165,39 @@ async def generate(req: GenerateRequest) -> GenerateResponse:
     )
 
 
+@router.post("/v1/chat/completions")
+async def openai_chat_completions(req: Dict[str, Any]):
+    """OpenAI-compatible shim over the local Gemma so the BFF's "local" provider
+    (INDRAJALA_LOCAL_LLM_URL) gets REAL sovereign reasoning with zero cloud keys."""
+    import app.main as main
+    if main.llm is None:
+        raise HTTPException(503, "Local model not loaded — see /api/v1/model/status")
+    messages = req.get("messages") or []
+    if not messages:
+        raise HTTPException(400, "messages[] required")
+    resp = main.llm.create_chat_completion(
+        messages=messages,
+        temperature=float(req.get("temperature", 0.7)),
+        top_p=float(req.get("top_p", 0.9)),
+        max_tokens=int(req.get("max_tokens", 1024)),
+        stop=["<end_of_turn>", "<eos>"],
+    )
+    content = resp["choices"][0]["message"]["content"].strip()  # type: ignore[index,union-attr]
+    usage = resp.get("usage", {}) if isinstance(resp, dict) else {}
+    return {
+        "id": f"bc-{int(time.time()*1000)}",
+        "object": "chat.completion",
+        "created": int(time.time()),
+        "model": "indrajala-local",
+        "choices": [{"index": 0, "message": {"role": "assistant", "content": content}, "finish_reason": "stop"}],
+        "usage": {
+            "prompt_tokens": usage.get("prompt_tokens", 0),
+            "completion_tokens": usage.get("completion_tokens", 0),
+            "total_tokens": usage.get("total_tokens", 0),
+        },
+    }
+
+
 @router.post("/api/v1/embed")
 async def embed(req: EmbedRequest) -> EmbedResponse:
     import app.main as main
