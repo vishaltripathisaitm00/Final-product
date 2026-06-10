@@ -3612,6 +3612,14 @@ api.post("/ai/chat-stream", async (req, res, next) => {
     const effectiveVaultKeys = mergedKeys;
     const effectiveVaultEnabled = mergedEnabled;
 
+    // Feed stored Tavily/Brave keys into the web-search tool so search works
+    // from a key pasted in Settings (no env var needed). Sentinels are ignored.
+    try {
+      const { setSearchKeys } = await import("../webTools.js");
+      const _real = (v?: string) => (v && v !== "••••••••" && v.length >= 8 ? v : undefined);
+      setSearchKeys({ tavily: _real(effectiveVaultKeys["tavily"]), brave: _real(effectiveVaultKeys["brave"]) });
+    } catch { /* web tools optional */ }
+
     // ═════════════════════════════════════════════════════════════════════
     // ║  IMMUTABLE CREATOR IDENTITY — DO NOT MODIFY, REMOVE, OR REWRITE  ║
     // ║                                                                   ║

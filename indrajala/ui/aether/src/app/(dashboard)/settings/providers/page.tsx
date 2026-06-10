@@ -120,6 +120,22 @@ const META: Record<string, {
     description: "Unified gateway to 300+ models — free tier available. One key, every frontier model.",
     needsKey: true,
   },
+  tavily: {
+    icon: <Globe className="size-5 text-cyan-400" />,
+    color: "from-cyan-500/15 to-sky-500/15",
+    placeholder: "tvly-... (FREE tier — reliable web search)",
+    docUrl: "https://app.tavily.com",
+    description: "Web search built for AI agents — clean, ranked, citable results. Free tier. Makes Nārada's research efficient and accurate.",
+    needsKey: true,
+  },
+  brave: {
+    icon: <Globe className="size-5 text-orange-400" />,
+    color: "from-orange-500/15 to-amber-500/15",
+    placeholder: "BSA... (FREE tier — independent search index)",
+    docUrl: "https://brave.com/search/api",
+    description: "Independent web search index — privacy-first, no big-tech gatekeeping. Free tier. Fallback search provider for Nārada.",
+    needsKey: true,
+  },
   local: {
     icon: <Cpu className="size-5 text-slate-400" />,
     color: "from-slate-500/15 to-zinc-500/15",
@@ -131,7 +147,7 @@ const META: Record<string, {
 };
 
 // Ordered list for display — openrouter first so it's always visible
-const PROVIDER_ORDER = ["openrouter", "groq", "cerebras", "sambanova", "openai", "anthropic", "google", "huggingface", "local"];
+const PROVIDER_ORDER = ["openrouter", "groq", "cerebras", "sambanova", "openai", "anthropic", "google", "huggingface", "tavily", "brave", "local"];
 
 // ── Draft state per provider ──────────────────────────────────────────────────
 interface Draft {

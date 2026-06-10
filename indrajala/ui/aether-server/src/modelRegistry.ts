@@ -60,28 +60,47 @@ function inferCapabilities(id: string, providerDefault: Capability[] = ["text"])
 }
 
 /* ─── Score a model so the latest / most capable wins ───────────────────────── */
-function scoreModel(id: string, caps: Capability[]): number {
+// `created` (unix seconds, when the provider API supplies it) is the most
+// reliable recency signal and is future-proof — a brand-new 2027 model wins
+// without any code change. We combine it with generic version parsing so the
+// system auto-prefers whatever is newest, including model families that don't
+// exist yet (gpt-6, gemini-4, claude-5, …).
+function scoreModel(id: string, caps: Capability[], created?: number): number {
   let s = 0;
   const l = id.toLowerCase();
-  // Recency hints — higher version always wins decisively.
-  if (/\b(gemini-3|gpt-5|claude-4|llama-4)/.test(l)) s += 55;
-  if (/4\.|opus-4|sonnet-4|haiku-4/.test(l)) s += 45;
-  if (/3\.5/.test(l)) s += 35;
-  if (/3\./.test(l) && !/3\.5/.test(l)) s += 28;
-  if (/2\.5/.test(l)) s += 15;
-  if (/2\.0/.test(l)) s += 8;
-  if (/1\.5/.test(l)) s += 4;
-  if (/\blatest\b/.test(l)) s += 8;
+
+  // 1) Generic VERSION extraction — the largest version number in the id wins,
+  //    so higher major/minor always beats lower regardless of family name.
+  //    e.g. "gpt-6" (6.0) > "gpt-5" (5.0); "claude-5" > "claude-4.5".
+  const versions = [...l.matchAll(/(?:^|[^0-9])(\d{1,2})(?:\.(\d))?/g)]
+    .map((m) => parseFloat(`${m[1]}.${m[2] ?? 0}`))
+    .filter((v) => v >= 1 && v <= 99);
+  const maxVer = versions.length ? Math.max(...versions) : 0;
+  s += Math.min(maxVer * 12, 90); // strong, monotonic in version number
+
+  // 2) Explicit calendar-year token (2025/2026/2027…) — newer year wins.
+  const yearMatch = l.match(/\b(20\d{2})\b/);
+  if (yearMatch) s += (parseInt(yearMatch[1]!, 10) - 2023) * 6;
+
+  // 3) Created timestamp (OpenAI etc.) — newest absolute recency. Scaled so a
+  //    model created this year out-ranks an older one of the same version.
+  if (created && created > 1_600_000_000) {
+    const ageDays = (Date.now() / 1000 - created) / 86_400;
+    s += Math.max(0, 40 - ageDays / 30); // ~40 for brand-new, decaying ~1/mo
+  }
+
+  if (/\blatest\b/.test(l)) s += 10;
   if (/preview|exp|next/.test(l)) s += 3;
+
   // Capabilities bonus
   if (caps.includes("reasoning")) s += 20;
   if (caps.includes("vision")) s += 8;
   if (caps.includes("image-gen")) s += 15;
   if (caps.includes("long-context")) s += 10;
   if (caps.includes("fast")) s += 5;
-  // Family weight
-  if (/(opus|gpt-4|o1|o3|gemini.*pro|gemini-3|llama-3\.[3-9]|mixtral)/.test(l)) s += 12;
-  if (/(deprecated|legacy|old|0301|0613)/.test(l)) s -= 30;
+
+  // Penalize clearly retired snapshots.
+  if (/(deprecated|legacy|old|0301|0613|0314|vision-preview)/.test(l)) s -= 40;
   return s;
 }
 
