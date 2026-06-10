@@ -95,7 +95,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import dynamic from "next/dynamic";
+import nextDynamic from "next/dynamic";
 import { MarkdownRenderer } from "@/components/aether/markdown-renderer";
 import { VoiceInputButton } from "@/components/aether/voice-input-button";
 import { ToolTimeline } from "@/components/aether/tool-timeline";
@@ -104,11 +104,11 @@ import { HallucinationCheck } from "@/components/aether/hallucination-check";
 
 // Heavy, on-demand panels — code-split so they never weigh down first paint.
 // The chunk downloads only when the user actually opens them.
-const DocumentUploadModal = dynamic(
+const DocumentUploadModal = nextDynamic(
   () => import("@/components/aether/document-upload-modal").then((m) => m.DocumentUploadModal),
   { ssr: false },
 );
-const VisionModal = dynamic(
+const VisionModal = nextDynamic(
   () => import("@/components/aether/vision-modal").then((m) => m.VisionModal),
   { ssr: false },
 );
