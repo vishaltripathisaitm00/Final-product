@@ -102,7 +102,7 @@ async function handleLiveWebSearchEgress(question: string, emit?: AgenticStreamE
   return { query: question, context: "" };
 }
 
-type ProviderId = "groq" | "cerebras" | "sambanova" | "local" | "openrouter" | "openai" | "anthropic" | "google";
+type ProviderId = "groq" | "cerebras" | "sambanova" | "local" | "openrouter" | "openai" | "anthropic" | "google" | "huggingface";
 type Phase = "see" | "predict" | "heal";
 type ModelMap = Record<Phase, string>;
 type ModelOptionsMap = Record<Phase, string[]>;
@@ -324,6 +324,23 @@ const PROVIDERS: Record<ProviderId, ProviderDefinition> = {
       heal: ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.0-flash"],
     },
   },
+  huggingface: {
+    label: "Hugging Face (Images)",
+    endpoint: "https://router.huggingface.co/hf-inference",
+    envKey: "HF_TOKEN",
+    // Image generation models — used by imageGen (no chat phases needed, but
+    // the schema requires all three; the same FLUX model is fine across them).
+    defaults: {
+      see: "black-forest-labs/FLUX.1-schnell",
+      predict: "black-forest-labs/FLUX.1-schnell",
+      heal: "black-forest-labs/FLUX.1-schnell",
+    },
+    modelOptions: {
+      see: ["black-forest-labs/FLUX.1-schnell", "stabilityai/stable-diffusion-xl-base-1.0"],
+      predict: ["black-forest-labs/FLUX.1-schnell", "stabilityai/stable-diffusion-xl-base-1.0"],
+      heal: ["black-forest-labs/FLUX.1-schnell", "stabilityai/stable-diffusion-xl-base-1.0"],
+    },
+  },
 };
 
 // ─── Public provider catalog (for settings UI auto-fill) ─────────────────────
@@ -395,7 +412,7 @@ export const PROVIDER_CATALOG: CatalogEntry[] = [
 
 // Provider order: fastest-first. Groq + Cerebras sub-second; OpenAI/Anthropic/Google
 // premium-quality; OpenRouter/local are last-resort fallbacks.
-const ORDER: ProviderId[] = ["groq", "cerebras", "sambanova", "openai", "anthropic", "google", "openrouter", "local"];
+const ORDER: ProviderId[] = ["groq", "cerebras", "sambanova", "openai", "anthropic", "google", "openrouter", "huggingface", "local"];
 const QUICK_ORDER: ProviderId[] = ["groq", "cerebras", "sambanova", "openai", "google", "anthropic", "openrouter", "local"];
 const REASONING_ORDER: ProviderId[] = ["anthropic", "cerebras", "openai", "groq", "sambanova", "google", "openrouter", "local"];
 const HEAL_ORDER: ProviderId[] = ["anthropic", "cerebras", "openai", "groq", "sambanova", "google", "openrouter", "local"];
@@ -461,7 +478,8 @@ function isProvider(value: string): value is ProviderId {
     value === "openrouter" ||
     value === "openai" ||
     value === "anthropic" ||
-    value === "google"
+    value === "google" ||
+    value === "huggingface"
   );
 }
 
