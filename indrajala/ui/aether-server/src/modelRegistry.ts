@@ -69,18 +69,21 @@ function scoreModel(id: string, caps: Capability[], created?: number): number {
   let s = 0;
   const l = id.toLowerCase();
 
-  // 1) Generic VERSION extraction — the largest version number in the id wins,
-  //    so higher major/minor always beats lower regardless of family name.
-  //    e.g. "gpt-6" (6.0) > "gpt-5" (5.0); "claude-5" > "claude-4.5".
-  const versions = [...l.matchAll(/(?:^|[^0-9])(\d{1,2})(?:\.(\d))?/g)]
-    .map((m) => parseFloat(`${m[1]}.${m[2] ?? 0}`))
-    .filter((v) => v >= 1 && v <= 99);
-  const maxVer = versions.length ? Math.max(...versions) : 0;
-  s += Math.min(maxVer * 12, 90); // strong, monotonic in version number
-
   // 2) Explicit calendar-year token (2025/2026/2027…) — newer year wins.
+  //    Done first so the year digits are removed before version parsing.
   const yearMatch = l.match(/\b(20\d{2})\b/);
   if (yearMatch) s += (parseInt(yearMatch[1]!, 10) - 2023) * 6;
+
+  // 1) Generic VERSION extraction — the largest family version wins, so higher
+  //    major/minor always beats lower regardless of family name. Treat a number
+  //    right after a family token as major, an immediately following .N or -N as
+  //    minor (so "claude-sonnet-4-6" = 4.6, not 6). 4-digit years are excluded.
+  const idNoYear = l.replace(/\b20\d{2}\b/g, " ");
+  const versions = [...idNoYear.matchAll(/(?:^|[a-z\-])(\d{1,2})(?:[.\-](\d{1,2}))?(?!\d)/g)]
+    .map((m) => parseFloat(`${m[1]}.${(m[2] ?? "0").slice(0, 1)}`))
+    .filter((v) => v >= 1 && v <= 20); // model versions live in 1..~20
+  const maxVer = versions.length ? Math.max(...versions) : 0;
+  s += Math.min(maxVer * 12, 90); // strong, monotonic in version number
 
   // 3) Created timestamp (OpenAI etc.) — newest absolute recency. Scaled so a
   //    model created this year out-ranks an older one of the same version.
