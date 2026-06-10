@@ -59,43 +59,44 @@
   /* ── gui-design Premium · Apple-Inspired Light Mode ─────────────────────── */
   --radius: 1.25rem;
 
-  --background:             #f9f9f9;
-  --foreground:             #1a1a1a;
-  --card:                   rgba(255, 255, 255, 0.72);
-  --card-foreground:        #1a1a1a;
-  --popover:                rgba(255, 255, 255, 0.95);
-  --popover-foreground:     #1a1a1a;
-  --primary:                #0071E3;
+  /* SOVEREIGN AURORA · light — violet/cyan/magenta identity, readable on white */
+  --background:             #F6F5FD;
+  --foreground:             #16151F;
+  --card:                   rgba(255, 255, 255, 0.78);
+  --card-foreground:        #16151F;
+  --popover:                rgba(255, 255, 255, 0.96);
+  --popover-foreground:     #16151F;
+  --primary:                #6D4AFF;
   --primary-foreground:     #ffffff;
-  --secondary:              #A2845D;
-  --secondary-foreground:   #ffffff;
-  --muted:                  #f2f2f7;
-  --muted-foreground:       #666666;
-  --accent:                 #FF9500;
+  --secondary:              #0FB5CE;
+  --secondary-foreground:   #07232a;
+  --muted:                  #EEECF9;
+  --muted-foreground:       #615C7E;
+  --accent:                 #E0388F;
   --accent-foreground:      #ffffff;
-  --destructive:            #FF3B30;
+  --destructive:            #E5384D;
   --destructive-foreground: #ffffff;
-  --success:                #34C759;
-  --warning:                #FF9500;
-  --info:                   #0071E3;
-  --border:                 rgba(0, 0, 0, 0.06);
-  --input:                  rgba(0, 0, 0, 0.03);
-  --ring:                   #0071E3;
+  --success:                #12B886;
+  --warning:                #E8920C;
+  --info:                   #6D4AFF;
+  --border:                 rgba(109, 74, 255, 0.12);
+  --input:                  rgba(109, 74, 255, 0.07);
+  --ring:                   #6D4AFF;
 
-  --chart-1: #0071E3;
-  --chart-2: #A2845D;
-  --chart-3: #FF9500;
-  --chart-4: #34C759;
-  --chart-5: #FF3B30;
+  --chart-1: #6D4AFF;
+  --chart-2: #0FB5CE;
+  --chart-3: #E0388F;
+  --chart-4: #12B886;
+  --chart-5: #E8920C;
 
-  --sidebar:                    rgba(255, 255, 255, 0.60);
-  --sidebar-foreground:         #1a1a1a;
-  --sidebar-primary:            #0071E3;
+  --sidebar:                    rgba(255, 255, 255, 0.66);
+  --sidebar-foreground:         #16151F;
+  --sidebar-primary:            #6D4AFF;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent:             rgba(0, 0, 0, 0.04);
-  --sidebar-accent-foreground:  #1a1a1a;
-  --sidebar-border:             rgba(0, 0, 0, 0.05);
-  --sidebar-ring:               #0071E3;
+  --sidebar-accent:             rgba(109, 74, 255, 0.07);
+  --sidebar-accent-foreground:  #16151F;
+  --sidebar-border:             rgba(109, 74, 255, 0.10);
+  --sidebar-ring:               #6D4AFF;
 
   /* Sigil palette — solid tones for light mode (Logo SVG uses these directly) */
   --sigil-sky:    #0071E3;
