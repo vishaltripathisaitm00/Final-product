@@ -7,9 +7,12 @@ function Card({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card"
       className={cn(
-        "bg-card text-card-foreground flex flex-col gap-6 rounded-xl border py-6 shadow-sm",
-        // Aurora hover glow — border/shadow only (cheap, GPU-light, no blur).
-        "transition-[border-color,box-shadow] duration-300 hover:border-primary/30 hover:shadow-[0_4px_30px_-12px_color-mix(in_srgb,var(--primary)_50%,transparent)]",
+        // Sovereign Aurora panel — applied globally so EVERY card transforms:
+        // soft dimensional surface (clay-grade, GPU-cheap box-shadow, no blur),
+        // aurora top-edge highlight, and a primary glow on hover.
+        "bg-card text-card-foreground flex flex-col gap-6 rounded-2xl border border-border/60 py-6 relative",
+        "shadow-[0_1px_0_color-mix(in_srgb,#fff_18%,transparent)_inset,0_10px_30px_-16px_color-mix(in_srgb,#000_55%,transparent)]",
+        "transition-[border-color,box-shadow,transform] duration-300 hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-[0_1px_0_color-mix(in_srgb,#fff_22%,transparent)_inset,0_14px_40px_-14px_color-mix(in_srgb,var(--primary)_45%,transparent)]",
         className
       )}
       {...props}
