@@ -992,7 +992,7 @@ export default function PlatformsPage() {
                       <Icon className="size-4" />
                     </div>
                     <div
-                      className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider font-mono"
+                      className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider font-mono"
                       style={{ color: statusColor }}
                     >
                       {c.status === "down" ? (
