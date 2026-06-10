@@ -3762,6 +3762,31 @@ api.post("/ai/chat-stream", async (req, res, next) => {
     } catch { /* offline engine optional */ }
 
     // ═════════════════════════════════════════════════════════════════════
+    // ║  COUNTERFACTUAL / CAUSAL-INTERVENTION ENGINE                       ║
+    // ║  "What happens if I drain node X / delete the namespace / scale 0" ║
+    // ║  Forward causal forecast no frontier LLM can do reliably for YOUR  ║
+    // ║  cluster — deterministic, flags IRREVERSIBLE actions, safe order.  ║
+    // ═════════════════════════════════════════════════════════════════════
+    try {
+      const { isCounterfactualQuery, forecastIntervention, renderForecast } = await import("../counterfactual.js");
+      if (isCounterfactualQuery(rawPrompt)) {
+        const f = forecastIntervention(rawPrompt);
+        const answer = renderForecast(rawPrompt, f);
+        if (answer) {
+          res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Counterfactual reasoning — forecasting the cascade of "${f.action}" over the causal graph.` })}\n\n`);
+          const CH = 44;
+          for (let i = 0; i < answer.length; i += CH) {
+            res.write(`data: ${JSON.stringify({ type: "token", token: answer.slice(i, i + CH) })}\n\n`);
+          }
+          res.write(`data: ${JSON.stringify({ type: "suggestions", items: ["Show the safe rollback plan", "What's the blast radius if it fails?", "Run the read-only pre-checks now"] })}\n\n`);
+          res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
+          res.end();
+          return;
+        }
+      }
+    } catch (e) { console.warn(`[counterfactual] skipped: ${(e as Error).message}`); }
+
+    // ═════════════════════════════════════════════════════════════════════
     // ║  GROUNDING GATE — 100% accurate, no-assumption infra answers       ║
     // ║                                                                     ║
     // ║  Natural-language questions about LIVE cluster state ("how many    ║
