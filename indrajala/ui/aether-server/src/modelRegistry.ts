@@ -149,13 +149,14 @@ export async function fetchOpenAIModels(apiKey: string): Promise<ModelInfo[]> {
   try {
     const resp = await fetch("https://api.openai.com/v1/models", { headers: { Authorization: `Bearer ${apiKey}` } });
     if (!resp.ok) { recordError("openai", apiKey, `HTTP ${resp.status}`); return []; }
-    const json = (await resp.json()) as { data?: Array<{ id?: string; owned_by?: string }> };
+    const json = (await resp.json()) as { data?: Array<{ id?: string; owned_by?: string; created?: number }> };
     const items = (json.data || [])
       .filter((m) => m.id && !/whisper|tts|embedding/.test(m.id))
       .map<ModelInfo>((m) => {
         const id = m.id || "";
         const caps = inferCapabilities(id, ["text"]);
-        return { provider: "openai", id, capabilities: Array.from(new Set(caps)), score: scoreModel(id, caps) };
+        // OpenAI supplies `created` (unix seconds) — the strongest recency signal.
+        return { provider: "openai", id, capabilities: Array.from(new Set(caps)), score: scoreModel(id, caps, m.created) };
       });
     const sorted = sortLatestFirst(items);
     store("openai", apiKey, sorted);
