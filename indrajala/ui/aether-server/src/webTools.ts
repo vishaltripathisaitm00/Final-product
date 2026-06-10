@@ -148,17 +148,20 @@ function rankSearchResultsInner(results: SearchResult[], limit: number, qTerms: 
 
     // Relevance: reward query-term overlap heavily, penalize off-topic results.
     const rel = relevanceScore(qTerms, r);
+    const authoritative = score >= 50; // tech/vendor/docs domain bonus already applied
     score += rel * 120;            // strong pull toward on-topic results
-    if (qTerms.length >= 2 && rel === 0) score -= 80; // clearly off-topic ("moving company")
+    if (qTerms.length >= 2 && rel === 0) score -= 120; // clearly off-topic
 
-    return { result: r, score, rel };
+    return { result: r, score, rel, authoritative };
   });
 
   scored.sort((a, b) => b.score - a.score);
-  // Drop results with zero query-term overlap when we have a meaningful query
-  // AND at least some relevant results survive — never return an empty set.
-  const relevant = scored.filter((s) => qTerms.length < 2 || s.rel > 0);
-  const pool = relevant.length > 0 ? relevant : scored;
+  // Relevance threshold: with a multi-term query, a result must either cover a
+  // meaningful share of the query terms OR come from an authoritative domain.
+  // A single ambiguous-term match ("PODS the moving company") is dropped.
+  const minRel = qTerms.length >= 3 ? 0.5 : qTerms.length === 2 ? 0.5 : 0;
+  const relevant = scored.filter((s) => s.rel >= minRel || (s.authoritative && s.rel > 0));
+  const pool = relevant.length > 0 ? relevant : scored; // never return empty
   return pool.map(s => s.result).slice(0, limit);
 }
 
