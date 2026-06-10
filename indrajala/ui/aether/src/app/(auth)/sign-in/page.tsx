@@ -109,10 +109,10 @@ export default function SignInPage() {
   };
 
   const orbs = [
-    { x: 8,  y: 15, size: 320, color: "radial-gradient(circle, color-mix(in oklch, var(--apple-blue) 55%, transparent), transparent 70%)",   delay: 0 },
-    { x: 75, y: 65, size: 280, color: "radial-gradient(circle, color-mix(in oklch, var(--apple-purple) 50%, transparent), transparent 70%)", delay: 2 },
-    { x: 60, y: 5,  size: 240, color: "radial-gradient(circle, color-mix(in oklch, var(--apple-indigo) 45%, transparent), transparent 70%)", delay: 5 },
-    { x: 20, y: 75, size: 200, color: "radial-gradient(circle, color-mix(in oklch, var(--apple-blue) 40%, transparent), transparent 70%)",   delay: 8 },
+    { x: 8,  y: 15, size: 320, color: "radial-gradient(circle, color-mix(in oklch, var(--primary) 55%, transparent), transparent 70%)",   delay: 0 },
+    { x: 75, y: 65, size: 280, color: "radial-gradient(circle, color-mix(in oklch, var(--secondary) 50%, transparent), transparent 70%)", delay: 2 },
+    { x: 60, y: 5,  size: 240, color: "radial-gradient(circle, color-mix(in oklch, var(--accent) 45%, transparent), transparent 70%)", delay: 5 },
+    { x: 20, y: 75, size: 200, color: "radial-gradient(circle, color-mix(in oklch, var(--primary) 40%, transparent), transparent 70%)",   delay: 8 },
   ];
 
   return (
@@ -122,7 +122,7 @@ export default function SignInPage() {
         aria-hidden
         className="absolute inset-0"
         style={{
-          background: "linear-gradient(145deg, color-mix(in oklch, var(--apple-indigo) 12%, var(--background)) 0%, var(--background) 45%, color-mix(in oklch, var(--apple-blue) 8%, var(--background)) 100%)",
+          background: "linear-gradient(145deg, color-mix(in oklch, var(--accent) 12%, var(--background)) 0%, var(--background) 45%, color-mix(in oklch, var(--primary) 8%, var(--background)) 100%)",
         }}
       />
 
@@ -131,7 +131,7 @@ export default function SignInPage() {
         aria-hidden
         className="absolute inset-[-30%] opacity-20"
         style={{
-          background: "conic-gradient(from 0deg at 50% 50%, color-mix(in oklch, var(--apple-blue) 30%, transparent), color-mix(in oklch, var(--apple-purple) 25%, transparent), color-mix(in oklch, var(--apple-indigo) 20%, transparent), color-mix(in oklch, var(--apple-blue) 30%, transparent))",
+          background: "conic-gradient(from 0deg at 50% 50%, color-mix(in oklch, var(--primary) 30%, transparent), color-mix(in oklch, var(--secondary) 25%, transparent), color-mix(in oklch, var(--accent) 20%, transparent), color-mix(in oklch, var(--primary) 30%, transparent))",
           filter: "blur(80px)",
         }}
         animate={{ rotate: 360 }}
@@ -167,13 +167,14 @@ export default function SignInPage() {
               aria-hidden
               className="absolute inset-[-24px] rounded-full pointer-events-none"
               style={{
-                background: "radial-gradient(circle, color-mix(in oklch, var(--apple-blue) 40%, transparent), transparent 65%)",
+                background: "radial-gradient(circle, color-mix(in oklch, var(--primary) 40%, transparent), transparent 65%)",
                 filter: "blur(24px)",
               }}
               animate={{ scale: [1, 1.25, 1], opacity: [0.4, 0.8, 0.4] }}
               transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }}
             />
             <motion.div
+              className="aurora-halo rounded-full"
               animate={{ scale: [1, 1.04, 1] }}
               transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
             >
@@ -188,10 +189,7 @@ export default function SignInPage() {
             transition={{ ...springs.smooth, delay: 0.2 }}
             className="flex flex-col items-center gap-1"
           >
-            <h1
-              className="text-xl font-semibold tracking-[0.22em] optical"
-              style={{ color: "var(--label)" }}
-            >
+            <h1 className="aurora-text text-3xl font-bold tracking-[0.22em] optical">
               INDRAJ<span className="font-normal">Ā</span>LA
             </h1>
             <p
@@ -217,14 +215,14 @@ export default function SignInPage() {
               backdropFilter: "blur(28px) saturate(160%)",
               WebkitBackdropFilter: "blur(28px) saturate(160%)",
               border: "1px solid color-mix(in oklch, var(--foreground) 12%, transparent)",
-              boxShadow: "0 32px 80px -12px color-mix(in oklch, var(--apple-blue) 20%, transparent), 0 0 0 0.5px color-mix(in oklch, var(--foreground) 8%, transparent)",
+              boxShadow: "0 32px 80px -12px color-mix(in oklch, var(--primary) 20%, transparent), 0 0 0 0.5px color-mix(in oklch, var(--foreground) 8%, transparent)",
             }}
           >
             {/* Top gradient accent line */}
             <div
               aria-hidden
               className="absolute top-0 inset-x-0 h-px"
-              style={{ background: "linear-gradient(90deg, transparent, color-mix(in oklch, var(--apple-blue) 60%, transparent), color-mix(in oklch, var(--apple-purple) 50%, transparent), transparent)" }}
+              style={{ background: "linear-gradient(90deg, transparent, color-mix(in oklch, var(--primary) 60%, transparent), color-mix(in oklch, var(--secondary) 50%, transparent), transparent)" }}
             />
 
             <form onSubmit={onSubmit} className="p-7 space-y-5">
@@ -266,7 +264,7 @@ export default function SignInPage() {
                     border: "1px solid color-mix(in oklch, var(--foreground) 14%, transparent)",
                     color: "var(--label)",
                   }}
-                  onFocus={(e) => { e.currentTarget.style.border = "1px solid color-mix(in oklch, var(--apple-blue) 50%, transparent)"; e.currentTarget.style.boxShadow = "0 0 0 3px color-mix(in oklch, var(--apple-blue) 12%, transparent)"; }}
+                  onFocus={(e) => { e.currentTarget.style.border = "1px solid color-mix(in oklch, var(--primary) 50%, transparent)"; e.currentTarget.style.boxShadow = "0 0 0 3px color-mix(in oklch, var(--primary) 12%, transparent)"; }}
                   onBlur={(e) => { e.currentTarget.style.border = "1px solid color-mix(in oklch, var(--foreground) 14%, transparent)"; e.currentTarget.style.boxShadow = "none"; }}
                 />
               </div>
@@ -285,7 +283,7 @@ export default function SignInPage() {
                     href="/forgot-password"
                     className="text-[10px] font-mono transition-colors"
                     style={{ color: "var(--tertiary-label)" }}
-                    onMouseEnter={(e) => { e.currentTarget.style.color = "var(--apple-blue)"; }}
+                    onMouseEnter={(e) => { e.currentTarget.style.color = "var(--primary)"; }}
                     onMouseLeave={(e) => { e.currentTarget.style.color = "var(--tertiary-label)"; }}
                   >
                     Forgot?
@@ -305,7 +303,7 @@ export default function SignInPage() {
                       border: "1px solid color-mix(in oklch, var(--foreground) 14%, transparent)",
                       color: "var(--label)",
                     }}
-                    onFocus={(e) => { e.currentTarget.style.border = "1px solid color-mix(in oklch, var(--apple-blue) 50%, transparent)"; e.currentTarget.style.boxShadow = "0 0 0 3px color-mix(in oklch, var(--apple-blue) 12%, transparent)"; }}
+                    onFocus={(e) => { e.currentTarget.style.border = "1px solid color-mix(in oklch, var(--primary) 50%, transparent)"; e.currentTarget.style.boxShadow = "0 0 0 3px color-mix(in oklch, var(--primary) 12%, transparent)"; }}
                     onBlur={(e) => { e.currentTarget.style.border = "1px solid color-mix(in oklch, var(--foreground) 14%, transparent)"; e.currentTarget.style.boxShadow = "none"; }}
                   />
                   <button
@@ -327,10 +325,10 @@ export default function SignInPage() {
                 className="w-full rounded-xl py-2.5 text-sm font-semibold flex items-center justify-center gap-2 transition-all disabled:opacity-70"
                 style={{
                   background: pending
-                    ? "color-mix(in oklch, var(--apple-blue) 60%, transparent)"
-                    : "linear-gradient(135deg, var(--apple-blue) 0%, var(--apple-indigo) 100%)",
+                    ? "color-mix(in oklch, var(--primary) 60%, transparent)"
+                    : "linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%)",
                   color: "#fff",
-                  boxShadow: "0 4px 20px -4px color-mix(in oklch, var(--apple-blue) 50%, transparent)",
+                  boxShadow: "0 4px 20px -4px color-mix(in oklch, var(--primary) 50%, transparent)",
                 }}
                 whileTap={{ scale: 0.98 }}
               >
