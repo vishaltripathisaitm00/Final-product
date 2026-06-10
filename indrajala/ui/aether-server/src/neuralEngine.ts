@@ -436,30 +436,156 @@ interface ConceptNode { id: string; label: string; domain: string; properties: R
 interface ConceptEdge { from: string; rel: string; to: string; confidence: number }
 
 const CONCEPTS: ConceptNode[] = [
+  // ── Kubernetes / workloads ────────────────────────────────────────────────
   { id: "pod", label: "Kubernetes Pod", domain: "devops", properties: { definition: "smallest deployable unit in Kubernetes", lifecycle: "Pending→Running→Succeeded|Failed|Unknown" } },
-  { id: "crash_loop", label: "CrashLoopBackOff", domain: "devops", properties: { cause: "container exits repeatedly", remedy: "check logs, resources, probes" } },
-  { id: "oom_killed", label: "OOMKilled", domain: "devops", properties: { cause: "memory limit exceeded", remedy: "increase memory limits or fix memory leak" } },
-  { id: "linear_issue", label: "Linear Issue", domain: "project_mgmt", properties: { states: "backlog,started,completed,cancelled", priority_levels: "0=none,1=urgent,2=high,3=medium,4=low" } },
-  { id: "jira_issue", label: "Jira Issue", domain: "project_mgmt", properties: { types: "Bug,Story,Task,Epic", statuses: "To Do,In Progress,Done" } },
-  { id: "github_issue", label: "GitHub Issue", domain: "dev", properties: { states: "open,closed", fields: "title,body,labels,assignees" } },
+  { id: "crash_loop", label: "CrashLoopBackOff", domain: "devops", properties: { cause: "container exits repeatedly", remedy: "check logs (--previous), resources, probes, config", signals: "RESTARTS climbing, Back-off restarting failed container" } },
+  { id: "oom_killed", label: "OOMKilled", domain: "devops", properties: { cause: "container exceeded memory limit", remedy: "raise limits or fix leak", signals: "exit code 137, reason OOMKilled" } },
+  { id: "image_pull_backoff", label: "ImagePullBackOff", domain: "devops", properties: { cause: "registry auth, wrong image/tag, egress blocked", remedy: "verify imagePullSecrets, image name, network" } },
+  { id: "pending_pod", label: "Pending Pod", domain: "devops", properties: { cause: "scheduler can't place pod", remedy: "check node capacity, taints, nodeSelector, PVC binding" } },
+  { id: "node_not_ready", label: "NodeNotReady", domain: "devops", properties: { cause: "kubelet/network/disk issue", remedy: "inspect kubelet logs, conditions, system load" } },
+  { id: "probe_failure", label: "Probe Failure", domain: "devops", properties: { cause: "liveness/readiness endpoint failing", remedy: "fix endpoint, initialDelaySeconds, timeoutSeconds" } },
+  { id: "pod_eviction", label: "Pod Eviction", domain: "devops", properties: { cause: "node resource pressure", remedy: "add capacity, set requests, PriorityClass" } },
+  { id: "disk_pressure", label: "DiskPressure", domain: "devops", properties: { cause: "node disk filling", remedy: "prune images/logs, expand disk" } },
+  { id: "pvc_pending", label: "PVC Pending", domain: "devops", properties: { cause: "no matching StorageClass/PV", remedy: "check StorageClass, provisioner, capacity" } },
+  { id: "hpa", label: "HorizontalPodAutoscaler", domain: "devops", properties: { needs: "metrics-server", fix: "verify resource requests + metrics pipeline" } },
+  { id: "taint_toleration", label: "Taint/Toleration", domain: "devops", properties: { effect: "NoSchedule|NoExecute|PreferNoSchedule" } },
+  { id: "ingress", label: "Ingress", domain: "devops", properties: { needs: "ingress controller", common: "503=no endpoints, 404=path/host mismatch" } },
+  { id: "service", label: "Service", domain: "devops", properties: { types: "ClusterIP,NodePort,LoadBalancer", issue: "selector must match pod labels" } },
+  { id: "configmap", label: "ConfigMap/Secret", domain: "devops", properties: { issue: "missing key/mount → CreateContainerConfigError" } },
+  { id: "rbac", label: "RBAC", domain: "security", properties: { issue: "Forbidden=missing Role/Binding", fix: "least-privilege Role + RoleBinding" } },
+  { id: "network_policy", label: "NetworkPolicy", domain: "devops", properties: { effect: "default-deny once applied; allow needed ingress/egress" } },
+  { id: "dns_failure", label: "Cluster DNS Failure", domain: "devops", properties: { cause: "CoreDNS down / NetworkPolicy", remedy: "check CoreDNS pods, kube-dns service, resolv.conf" } },
+  { id: "etcd", label: "etcd", domain: "devops", properties: { role: "cluster state store", issue: "slow disk → apiserver latency, leader elections" } },
+  { id: "certificate", label: "TLS Certificate", domain: "security", properties: { issue: "expired/chain/SNI", remedy: "renew, verify chain + SAN" } },
+  { id: "namespace", label: "Namespace", domain: "devops", properties: { use: "logical isolation, quotas, RBAC scope" } },
+  { id: "deployment", label: "Deployment", domain: "devops", properties: { manages: "ReplicaSet→Pods", issue: "rollout stuck on unavailable pods" } },
+  // ── Performance / database ────────────────────────────────────────────────
+  { id: "api_latency", label: "API Latency", domain: "performance", properties: { p50: "typical", p99: "tail", causes: "db query, network, compute, locks, GC" } },
+  { id: "n_plus_one", label: "N+1 Query Problem", domain: "database", properties: { cause: "ORM lazy loading in loop", fix: "eager loading, JOIN, batch" } },
+  { id: "missing_cache", label: "Missing Cache", domain: "performance", properties: { fix: "Redis/Memcached for hot reads" } },
+  { id: "connection_pool", label: "Connection Pool Exhaustion", domain: "database", properties: { fix: "raise pool size, add wait timeout, close leaks" } },
+  { id: "slow_query", label: "Slow Query", domain: "database", properties: { fix: "index filter/sort cols, EXPLAIN plan" } },
+  { id: "gc_pressure", label: "GC Pressure", domain: "performance", properties: { fix: "sync.Pool, reduce allocs, tune GOGC/heap" } },
+  { id: "tail_latency", label: "Tail Latency (p99)", domain: "performance", properties: { cause: "lock contention, GC pauses, slow deps" } },
+  // ── Engineering / code ────────────────────────────────────────────────────
+  { id: "memory_leak", label: "Memory Leak", domain: "engineering", properties: { symptoms: "growing RSS, OOMKilled", detection: "heap profiler, pprof" } },
+  { id: "race_condition", label: "Race Condition", domain: "engineering", properties: { cause: "shared state without sync", detection: "race detector, load test" } },
+  { id: "deadlock", label: "Deadlock", domain: "engineering", properties: { fix: "consistent lock ordering, timeouts" } },
+  { id: "goroutine_leak", label: "Goroutine/Thread/FD Leak", domain: "engineering", properties: { fix: "defer close, bound lifecycle" } },
+  { id: "null_reference", label: "Null Reference", domain: "engineering", properties: { fix: "defensive null checks, optional types" } },
+  // ── Security ──────────────────────────────────────────────────────────────
+  { id: "cve", label: "CVE / Vulnerability", domain: "security", properties: { action: "patch immediately, dependency scan" } },
+  { id: "privilege_escalation", label: "Privilege Escalation", domain: "security", properties: { fix: "least-privilege RBAC, drop hostPath, no privileged" } },
+  { id: "sql_injection", label: "SQL Injection", domain: "security", properties: { fix: "parameterize queries, WAF" } },
+  { id: "xss", label: "Cross-Site Scripting", domain: "security", properties: { fix: "CSP headers, output encoding" } },
+  { id: "ddos", label: "DDoS", domain: "security", properties: { fix: "rate limiting, CUSUM detection, IP banning" } },
+  { id: "brute_force", label: "Brute Force / Credential Stuffing", domain: "security", properties: { fix: "block IP, MFA, CAPTCHA" } },
+  { id: "ssrf", label: "SSRF", domain: "security", properties: { fix: "block internal IPs, egress allowlist" } },
+  { id: "rce", label: "Remote Code Execution", domain: "security", properties: { action: "isolate immediately, patch, audit logs" } },
+  { id: "secret_leak", label: "Secret/Credential Exposure", domain: "security", properties: { action: "rotate all secrets, audit access history" } },
+  // ── Platform / infra / self-heal ──────────────────────────────────────────
+  { id: "self_heal", label: "Self-Healing Monitor", domain: "platform", properties: { cycle: "detect→classify→plan→execute→verify" } },
+  { id: "port_conflict", label: "Port Conflict", domain: "platform", properties: { fix: "find listener, reassign port" } },
+  { id: "config_error", label: "Config/YAML Error", domain: "platform", properties: { fix: "schema validate, check required fields" } },
+  { id: "dependency_missing", label: "Missing Dependency", domain: "platform", properties: { fix: "install, check lockfile" } },
+  { id: "node_down", label: "Node/Host Down", domain: "infra", properties: { fix: "failover, check hw/network/hypervisor" } },
+  { id: "network_partition", label: "Network Partition / Split-Brain", domain: "infra", properties: { fix: "restore quorum before writes" } },
+  { id: "backup_failure", label: "Backup/Restore Failure", domain: "infra", properties: { fix: "verify job logs, test restore, check quota" } },
+  { id: "storage_full", label: "Storage Full", domain: "infra", properties: { fix: "expand PVC, archive, rotate logs" } },
+  { id: "rate_limit", label: "API Rate Limit (429)", domain: "platform", properties: { fix: "exponential backoff + jitter, cache" } },
+  { id: "model_drift", label: "Model Drift", domain: "ai", properties: { fix: "collect fresh labels, retrain, eval held-out" } },
+  { id: "hallucination", label: "Hallucination Risk", domain: "ai", properties: { fix: "enforce RAG retrieval, reject unsourced answers" } },
+  // ── Integrations (kept) ───────────────────────────────────────────────────
+  { id: "linear_issue", label: "Linear Issue", domain: "project_mgmt", properties: { states: "backlog,started,completed,cancelled" } },
+  { id: "jira_issue", label: "Jira Issue", domain: "project_mgmt", properties: { types: "Bug,Story,Task,Epic" } },
+  { id: "github_issue", label: "GitHub Issue", domain: "dev", properties: { states: "open,closed" } },
   { id: "notion_page", label: "Notion Page", domain: "productivity", properties: { parent_types: "database,page,workspace" } },
-  { id: "slack_channel", label: "Slack Channel", domain: "communication", properties: { types: "public_channel,private_channel,dm,mpim" } },
+  { id: "slack_channel", label: "Slack Channel", domain: "communication", properties: { types: "public,private,dm,mpim" } },
   { id: "airtable_base", label: "Airtable Base", domain: "data", properties: { structure: "Base→Tables→Records→Fields" } },
   { id: "figma_file", label: "Figma File", domain: "design", properties: { node_types: "FRAME,COMPONENT,TEXT,VECTOR,GROUP" } },
-  { id: "api_latency", label: "API Latency", domain: "performance", properties: { p50: "typical response", p99: "tail latency", causes: "db query, network, compute" } },
-  { id: "memory_leak", label: "Memory Leak", domain: "engineering", properties: { symptoms: "growing RSS, OOMKilled", detection: "heap profiler, pprof" } },
-  { id: "race_condition", label: "Race Condition", domain: "engineering", properties: { cause: "shared state without synchronization", detection: "race detector, load test" } },
-  { id: "n_plus_one", label: "N+1 Query Problem", domain: "database", properties: { cause: "ORM lazy loading in loop", fix: "eager loading, JOIN" } },
   { id: "neural_engine", label: "Neural Cognition Engine", domain: "ai", properties: { approach: "symbolic+probabilistic+quantum", advantage: "no hallucination, transparent reasoning" } },
 ];
 
+// Causal graph — `from` is a symptom, `to` is a candidate underlying cause.
+// Used for DIFFERENTIAL DIAGNOSIS: given a symptom, surface ranked alternates.
 const EDGES: ConceptEdge[] = [
-  { from: "crash_loop", rel: "caused_by", to: "oom_killed", confidence: 0.70 },
-  { from: "crash_loop", rel: "caused_by", to: "missing_config", confidence: 0.60 },
-  { from: "oom_killed", rel: "caused_by", to: "memory_leak", confidence: 0.65 },
-  { from: "api_latency", rel: "caused_by", to: "n_plus_one", confidence: 0.55 },
-  { from: "api_latency", rel: "caused_by", to: "missing_cache", confidence: 0.50 },
+  // crash loop differential
+  { from: "crash_loop", rel: "caused_by", to: "oom_killed", confidence: 0.72 },
+  { from: "crash_loop", rel: "caused_by", to: "config_error", confidence: 0.66 },
+  { from: "crash_loop", rel: "caused_by", to: "probe_failure", confidence: 0.60 },
+  { from: "crash_loop", rel: "caused_by", to: "image_pull_backoff", confidence: 0.45 },
+  { from: "crash_loop", rel: "caused_by", to: "dependency_missing", confidence: 0.55 },
+  // oom differential
+  { from: "oom_killed", rel: "caused_by", to: "memory_leak", confidence: 0.70 },
+  { from: "oom_killed", rel: "caused_by", to: "gc_pressure", confidence: 0.52 },
+  // pending pod differential
+  { from: "pending_pod", rel: "caused_by", to: "pvc_pending", confidence: 0.60 },
+  { from: "pending_pod", rel: "caused_by", to: "taint_toleration", confidence: 0.58 },
+  { from: "pending_pod", rel: "caused_by", to: "disk_pressure", confidence: 0.50 },
+  // latency differential
+  { from: "api_latency", rel: "caused_by", to: "n_plus_one", confidence: 0.58 },
+  { from: "api_latency", rel: "caused_by", to: "slow_query", confidence: 0.55 },
+  { from: "api_latency", rel: "caused_by", to: "missing_cache", confidence: 0.52 },
+  { from: "api_latency", rel: "caused_by", to: "connection_pool", confidence: 0.50 },
+  { from: "api_latency", rel: "caused_by", to: "tail_latency", confidence: 0.48 },
+  { from: "api_latency", rel: "caused_by", to: "gc_pressure", confidence: 0.45 },
+  // node / dns / ingress
+  { from: "node_not_ready", rel: "caused_by", to: "disk_pressure", confidence: 0.55 },
+  { from: "node_not_ready", rel: "caused_by", to: "node_down", confidence: 0.50 },
+  { from: "dns_failure", rel: "caused_by", to: "network_policy", confidence: 0.55 },
+  { from: "ingress", rel: "caused_by", to: "service", confidence: 0.55 },
+  { from: "service", rel: "caused_by", to: "probe_failure", confidence: 0.50 },
+  // memory leak → oom (reverse for chains)
+  { from: "memory_leak", rel: "leads_to", to: "oom_killed", confidence: 0.68 },
+  { from: "pvc_pending", rel: "caused_by", to: "storage_full", confidence: 0.45 },
 ];
+
+// Symptom→concept seeding so the graph activates directly from query keywords.
+const SYMPTOM_KEYWORDS: Array<{ re: RegExp; concept: string }> = [
+  { re: /crash.?loop|backoff.*restart|restarting.*failed/i, concept: "crash_loop" },
+  { re: /oom|out.?of.?memory|exit.*137|memory.*limit/i, concept: "oom_killed" },
+  { re: /image.?pull|errimagepull|pull.*backoff/i, concept: "image_pull_backoff" },
+  { re: /pending.*pod|pod.*pending|unschedulable/i, concept: "pending_pod" },
+  { re: /node.*not.?ready|notready|kubelet/i, concept: "node_not_ready" },
+  { re: /probe|liveness|readiness/i, concept: "probe_failure" },
+  { re: /evict/i, concept: "pod_eviction" },
+  { re: /disk.?pressure|no space left/i, concept: "disk_pressure" },
+  { re: /pvc|persistentvolume|volume.*pending|storageclass/i, concept: "pvc_pending" },
+  { re: /hpa|autoscal/i, concept: "hpa" },
+  { re: /ingress|503|ingress.*controller/i, concept: "ingress" },
+  { re: /\bdns\b|coredns|resolve|name resolution/i, concept: "dns_failure" },
+  { re: /forbidden|rbac|cannot.*access|permission denied/i, concept: "rbac" },
+  { re: /latency|slow|p99|p95|response.*time/i, concept: "api_latency" },
+  { re: /n\+1|lazy.?load/i, concept: "n_plus_one" },
+  { re: /memory.?leak|growing.*heap|rss.*grow/i, concept: "memory_leak" },
+  { re: /race.?condition|data.?race/i, concept: "race_condition" },
+  { re: /deadlock/i, concept: "deadlock" },
+  { re: /sql.?inject|sqli/i, concept: "sql_injection" },
+  { re: /\bxss\b|cross.?site/i, concept: "xss" },
+  { re: /ddos|flood|traffic.*spike/i, concept: "ddos" },
+  { re: /\bssrf\b/i, concept: "ssrf" },
+  { re: /\brce\b|remote.*code.*exec/i, concept: "rce" },
+  { re: /secret.*leak|credential.*expos|api.*key.*expos/i, concept: "secret_leak" },
+  { re: /certificate|tls|ssl|cert.*expir/i, concept: "certificate" },
+  { re: /storage.*full|pvc.*full|volume.*full/i, concept: "storage_full" },
+  { re: /rate.?limit|429|quota.*exceed/i, concept: "rate_limit" },
+  { re: /hallucinat|fabricat/i, concept: "hallucination" },
+];
+
+/** Differential diagnosis: given activated symptom concepts, walk the causal
+ *  graph to surface candidate underlying causes, ranked by edge confidence. */
+function differentialCauses(symptomConcepts: string[]): Array<{ cause: ConceptNode; confidence: number; from: string }> {
+  const out: Array<{ cause: ConceptNode; confidence: number; from: string }> = [];
+  const seen = new Set<string>();
+  for (const s of symptomConcepts) {
+    for (const e of EDGES.filter((e) => e.from === s && e.rel === "caused_by")) {
+      if (seen.has(e.to)) continue;
+      const node = CONCEPTS.find((c) => c.id === e.to);
+      if (node) { out.push({ cause: node, confidence: e.confidence, from: s }); seen.add(e.to); }
+    }
+  }
+  return out.sort((a, b) => b.confidence - a.confidence);
+}
 
 function traverseGraph(startConcepts: string[], depth = 2): ConceptNode[] {
   const visited = new Set<string>();
@@ -1004,15 +1130,28 @@ function buildFallbackResponse(
   const techTerms = entities.filter((e) => e.type === "tech").map((e) => e.text).join(", ");
 
   if (intent.name === "code_debug" || intent.name === "diagnose" || intent.name === "troubleshoot") {
-    // Never render an empty "causes" list. When forward-chaining produced
-    // concrete inferences, lead with them; otherwise give an honest, generic
-    // triage path rather than a blank section.
+    // DIFFERENTIAL DIAGNOSIS — walk the causal graph from the query's symptoms
+    // to surface alternative underlying causes, ranked by confidence. This is
+    // the "aggressive" core: a crashloop yields OOM/config/probe/image as a
+    // differential, not just one regex hit.
+    const symptomConcepts = SYMPTOM_KEYWORDS.filter((s) => s.re.test(query)).map((s) => s.concept);
+    const diff = differentialCauses(symptomConcepts);
+
     if (reasoning.length > 0) {
       const causes = reasoning.slice(0, 5).map((r, i) => `${i + 1}. ${r.inference} _(confidence ${Math.round(r.confidence * 100)}%)_`).join("\n");
       const top = reasoning[0]!;
-      return `## Root Cause Analysis\n\nFrom symbolic reasoning over your symptoms, the most likely causes (ranked by confidence):\n\n${causes}\n\n## Recommended Action\n\n**Primary:** ${top.inference}\n\nStart with the highest-confidence cause above, verify with logs/metrics, then work down the list. Each step is reversible and read-only first.`;
+      let out = `## Root Cause Analysis\n\nFrom symbolic reasoning over your symptoms, the most likely causes (ranked by confidence):\n\n${causes}`;
+      if (diff.length > 0) {
+        const alt = diff.slice(0, 5).map((d) => {
+          const remedy = d.cause.properties.remedy || d.cause.properties.fix || d.cause.properties.action || "investigate";
+          return `- **${d.cause.label}** — ${remedy} _(${Math.round(d.confidence * 100)}% causal link)_`;
+        }).join("\n");
+        out += `\n\n## Differential — other causes to rule out\n${alt}`;
+      }
+      out += `\n\n## Recommended Action\n\n**Primary:** ${top.inference}\n\nStart with the highest-confidence cause, verify with logs/metrics (read-only first), then work down the differential. Each step is reversible.`;
+      return out;
     }
-    return `## Triage\n\nI couldn't match your symptoms to a known failure signature, so I won't guess at a root cause. Next concrete steps:\n\n1. Capture the exact error: \`kubectl describe <resource>\` and \`kubectl logs <pod> --previous\`\n2. Check recent changes (deploys, config, image tags)\n3. Re-ask with the specific error string — I have 55+ failure-signature rules and will pinpoint it.${techTerms ? `\n\n_Detected: ${techTerms}_` : ""}`;
+    return `## Triage\n\nI couldn't match your symptoms to a known failure signature, so I won't guess at a root cause. Next concrete steps:\n\n1. Capture the exact error: \`kubectl describe <resource>\` and \`kubectl logs <pod> --previous\`\n2. Check recent changes (deploys, config, image tags)\n3. Re-ask with the specific error string — I have 55+ failure-signature rules and a causal knowledge graph, and will pinpoint it.${techTerms ? `\n\n_Detected: ${techTerms}_` : ""}`;
   }
   if (intent.name === "make_plan") {
     return `## Action Plan: ${query.replace(/^\/plan\s+/i, "")}\n\n**Phase 1 — Preparation**\n- [ ] Define success criteria\n- [ ] Identify stakeholders\n- [ ] Gather requirements\n\n**Phase 2 — Execution**\n- [ ] Break into smallest testable units\n- [ ] Build, test, iterate\n\n**Phase 3 — Verification**\n- [ ] Validate against success criteria\n- [ ] Document outcomes\n\n${reasoning.length > 0 ? `**Neural insight:** ${reasoning[0]!.inference}` : ""}`;
@@ -1387,7 +1526,15 @@ async function* _process(input: CognitionInput): AsyncGenerator<NeuralEvent> {
   yield { type: "reasoning", token: `Perception complete — intent: ${intent.name}, ${entities.length} entities\n` };
 
   // ── PHASE 2: Memory Activation ────────────────────────────────────────────
-  const semanticConcepts = traverseGraph(entities.map((e) => e.text.toLowerCase()), 2);
+  // Seed concepts directly from query symptom keywords (so the causal graph
+  // activates even when entity extraction misses the symptom word), then
+  // traverse from both entity terms AND seeded symptoms.
+  const seededSymptoms = SYMPTOM_KEYWORDS.filter((s) => s.re.test(query)).map((s) => s.concept);
+  for (const sc of seededSymptoms) {
+    const node = CONCEPTS.find((c) => c.id === sc);
+    if (node) wm.add(node.id, 0.85, "semantic", node.properties);
+  }
+  const semanticConcepts = traverseGraph([...entities.map((e) => e.text.toLowerCase()), ...seededSymptoms], 2);
   for (const c of semanticConcepts) wm.add(c.id, 0.7, "semantic", c.properties);
 
   let kbContext = "";
