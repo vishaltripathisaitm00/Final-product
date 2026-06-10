@@ -25,20 +25,9 @@ export function tryOfflineEngine(rawPrompt: string): OfflineMatch | null {
     return {
       reasoning: "Greeting detected — responding warmly offline.",
       reply:
-`🌌 ${tod.charAt(0).toUpperCase() + tod.slice(1)} — I'm **Nārada**, the sovereign intelligence core of Indrajāla.
+`${tod.charAt(0).toUpperCase() + tod.slice(1)} — I'm **Nārada**, Indrajāla's sovereign intelligence core. How can I help?
 
-I work fully on-premise, no cloud dependency required. Here is what I can do for you right now:
-
-- **Architecture & diagrams** — open Citra Studio or just say *"draw an OCP cluster"* / *"network flow for a microservices app"*
-- **Image generation** — *"create a picture of a cat"*, *"draw a sunset"* — works offline using local SVG art
-- **Incidents & cards** — *"list all cards"*, *"summarize today's incidents"*, *"raise an incident about X"*
-- **Knowledge** — upload docs, ask questions, *"ingest report.pdf"*
-- **Code** — *"show me file.ts"*, *"edit X to do Y"*, *"git status / diff / log"*
-- **Multi-model A/B** — *"/models <your question>"* runs all configured providers in parallel
-- **Agentic workflows** — *"run an agent to deploy X"*, *"plan an upgrade of Y"*
-- **Shell & ops** — *"kubectl get pods"*, *"helm list"*, *"docker ps"*
-
-How may I help you?`,
+A few things I'm good at: diagnosing your cluster, generating architecture diagrams & images, running ops commands, and researching the live web — all on-premise.`,
       suggestions: [
         "Show platform health",
         "Open Citra Architecture Studio",
