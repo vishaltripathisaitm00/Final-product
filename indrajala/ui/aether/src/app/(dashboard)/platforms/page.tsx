@@ -944,7 +944,7 @@ export default function PlatformsPage() {
         }
       />
 
-      <div className="px-4 lg:px-6 space-y-5">
+      <div className="px-4 lg:px-6 space-y-9">
         {/* Connected platforms strip */}
         <div className="section-header">
           <span className="eyebrow">Connected</span>
