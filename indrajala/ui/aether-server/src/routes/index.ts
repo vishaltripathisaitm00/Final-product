@@ -3787,6 +3787,36 @@ api.post("/ai/chat-stream", async (req, res, next) => {
     } catch (e) { console.warn(`[counterfactual] skipped: ${(e as Error).message}`); }
 
     // ═════════════════════════════════════════════════════════════════════
+    // ║  TEMPORAL REASONING — trend / anomaly / forecast over REAL history ║
+    // ║  "are incidents trending up?", "forecast alerts", "is it getting   ║
+    // ║  worse?" — deterministic OLS + z-score over the incident timeline. ║
+    // ═════════════════════════════════════════════════════════════════════
+    try {
+      const { isTemporalQuery, bucketByDay, analyzeSeries, renderTemporal } = await import("../temporalReasoning.js");
+      const _isIncidentSubject = /\b(incident|incidents|card|cards|alert|alerts|issue|issues|problem|problems|failure|failures)\b/i.test(rawPrompt);
+      if (isTemporalQuery(rawPrompt) && _isIncidentSubject) {
+        const cards = await orchGetCards().catch(() => Array.from(_localCards.values()));
+        const stamps = (cards as Array<Record<string, unknown>>)
+          .map((c) => String(c.created_at ?? c.createdAt ?? ""))
+          .filter(Boolean);
+        if (stamps.length >= 3) {
+          res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Temporal reasoning — OLS trend + z-score anomaly over ${stamps.length} incidents.` })}\n\n`);
+          const { labels, counts } = bucketByDay(stamps, 14);
+          const analysis = analyzeSeries(counts);
+          const answer = renderTemporal("Incidents", labels, counts, analysis);
+          const CH = 44;
+          for (let i = 0; i < answer.length; i += CH) {
+            res.write(`data: ${JSON.stringify({ type: "token", token: answer.slice(i, i + CH) })}\n\n`);
+          }
+          res.write(`data: ${JSON.stringify({ type: "suggestions", items: ["Break it down by severity", "What's driving the trend?", "Forecast the next 7 days"] })}\n\n`);
+          res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
+          res.end();
+          return;
+        }
+      }
+    } catch (e) { console.warn(`[temporal] skipped: ${(e as Error).message}`); }
+
+    // ═════════════════════════════════════════════════════════════════════
     // ║  GROUNDING GATE — 100% accurate, no-assumption infra answers       ║
     // ║                                                                     ║
     // ║  Natural-language questions about LIVE cluster state ("how many    ║
