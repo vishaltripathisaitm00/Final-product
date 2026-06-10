@@ -2413,3 +2413,10 @@ header.material-chrome {
 @media (prefers-reduced-motion: reduce) {
   .liquid-glass::before { animation: none; }
 }
+
+/* Content-visibility windowing — browser skips layout/paint for off-screen list
+ * rows (virtualization-grade perf, zero JS, AnimatePresence-safe). Apply to rows
+ * in long lists (events, cards, kanban). The intrinsic-size hint preserves the
+ * scrollbar so jumping/scrolling stays accurate. */
+.cv-row   { content-visibility: auto; contain-intrinsic-size: auto 72px; }
+.cv-tile  { content-visibility: auto; contain-intrinsic-size: auto 140px; }

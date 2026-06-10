@@ -100,7 +100,7 @@ function EventRow({ event, isNew }: { event: OrchestratorEvent; isNew: boolean }
       initial={isNew ? { opacity: 0, x: -12, backgroundColor: "color-mix(in srgb, var(--primary) 8%, transparent)" } : false}
       animate={{ opacity: 1, x: 0, backgroundColor: "transparent" }}
       transition={{ duration: 0.3 }}
-      className={`flex items-start gap-3 px-4 py-2.5 hover:bg-muted/20 transition-colors group border-b border-border/30 last:border-0 ${isHeartbeat ? "opacity-50" : ""}`}
+      className={`cv-row flex items-start gap-3 px-4 py-2.5 hover:bg-muted/20 transition-colors group border-b border-border/30 last:border-0 ${isHeartbeat ? "opacity-50" : ""}`}
     >
       {/* type icon */}
       <div className="size-6 rounded-md flex items-center justify-center shrink-0 mt-0.5"

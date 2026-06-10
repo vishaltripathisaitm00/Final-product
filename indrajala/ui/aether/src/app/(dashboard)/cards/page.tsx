@@ -208,10 +208,11 @@ function CardTile({ card, index }: { card: CardT; index: number }) {
   return (
     <motion.div
       layout
+      className="cv-tile"
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
-      transition={{ duration: 0.35, delay: index * 0.03, ease: [0.16, 1, 0.3, 1] }}
+      transition={{ duration: 0.35, delay: Math.min(index, 12) * 0.03, ease: [0.16, 1, 0.3, 1] }}
     >
       <Link
         href={`/cards/${card.id}`}
