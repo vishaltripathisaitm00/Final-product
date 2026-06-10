@@ -3774,6 +3774,11 @@ api.post("/ai/chat-stream", async (req, res, next) => {
           timeoutMs: 60_000,
           onLog: (line) => { res.write(`data: ${JSON.stringify({ type: "reasoning", token: line })}\n\n`); if (res.flush) res.flush(); },
         });
+        // Record this grounded read into the agent-trust ledger (real outcome).
+        try {
+          const { recordAgentAction } = await import("../agentTrust.js");
+          void recordAgentAction({ agentId: "grounding", label: "Grounding Engine", specialization: "Diagnostics", ok: _exec.exit_code === 0, detail: _exec.exit_code !== 0 ? (_exec.stderr || "").slice(0, 100) : undefined });
+        } catch { /* best-effort */ }
         res.write(`data: ${JSON.stringify({ type: "tool_call", name: "execute_command", args: _g.command, status: _exec.exit_code === 0 ? "success" : "error", result: { stdout: _exec.stdout.slice(0, 4000), stderr: _exec.stderr.slice(0, 800), exit_code: _exec.exit_code, healed: _exec.healed } })}\n\n`);
         if (_exec.healed) res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Self-healed: ${_exec.healed}` })}\n\n`);
         const _answer = _g.intent.format(_exec, _g.matchArray);
