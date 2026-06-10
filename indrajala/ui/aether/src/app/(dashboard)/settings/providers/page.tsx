@@ -565,6 +565,14 @@ export default function ProvidersPage() {
           </div>
           <span className="text-xs text-emerald-400 font-medium shrink-0">Configure →</span>
         </a>
+        <a href="/settings/billing" className="flex items-center gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 hover:bg-amber-500/10 transition-colors">
+          <Server className="size-4 text-amber-400 shrink-0" />
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-medium text-foreground">Cloud Billing</p>
+            <p className="text-xs text-muted-foreground">Connect AWS / GCP / Azure billing so Nārada layers real $/month cost intelligence + budget alerts.</p>
+          </div>
+          <span className="text-xs text-amber-400 font-medium shrink-0">Configure →</span>
+        </a>
       </div>
 
       <div className="px-4 lg:px-6 space-y-6">
