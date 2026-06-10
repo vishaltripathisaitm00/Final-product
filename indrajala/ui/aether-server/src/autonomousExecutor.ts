@@ -75,7 +75,8 @@ export async function ensureClusterContext(force = false): Promise<{ env: Record
   if (crc.exit_code === 0 && /KUBECONFIG|PATH=/.test(crc.stdout)) {
     const env: Record<string, string> = {};
     for (const m of crc.stdout.matchAll(/export\s+([A-Z_]+)=["']?([^"'\n]+)["']?/g)) {
-      env[m[1]] = m[2];
+      const key = m[1]; const val = m[2];
+      if (key && val) env[key] = val;
     }
     if (Object.keys(env).length) {
       _crcEnv = env; _contextHealed = true;
