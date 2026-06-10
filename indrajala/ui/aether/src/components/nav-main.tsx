@@ -86,7 +86,7 @@ export function NavMain({
                   </CollapsibleContent>
                 </>
               ) : (
-                <SidebarMenuButton asChild tooltip={item.title} className="cursor-pointer press" isActive={pathname === item.url}>
+                <SidebarMenuButton asChild tooltip={item.title} className={cn("cursor-pointer press transition-all", pathname === item.url && "nav-glow")} isActive={pathname === item.url}>
                   <Link href={item.url} prefetch={true}>
                     {item.icon && <item.icon />}
                     <span>{item.title}</span>

@@ -2161,3 +2161,67 @@ header.material-chrome {
   .aurora-field, .aurora-halo::before, .aurora-text, .aurora-glow { animation: none !important; }
   .aurora-sheen:hover::after { animation: none !important; opacity: 0 !important; }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════
+ * FUTURISTIC LAYER — iconic command-plane finish (2026-06-10)
+ * Holographic grid, animated gradient borders, glowing active nav, scanline.
+ * Token-driven, GPU-friendly, reduced-motion safe.
+ * ═══════════════════════════════════════════════════════════════════════ */
+
+/* Holographic grid backdrop — drop <div class="holo-grid"/> behind a surface. */
+@keyframes holo-grid-drift { to { background-position: 0 -48px, -48px 0; } }
+.holo-grid {
+  position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--primary) 9%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--primary) 9%, transparent) 1px, transparent 1px);
+  background-size: 48px 48px, 48px 48px;
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 30%, transparent 75%);
+  animation: holo-grid-drift 18s linear infinite;
+  opacity: 0.5;
+}
+
+/* Animated gradient border — wrap with .holo-border (uses a pseudo-element). */
+@keyframes holo-border-spin { to { --holo-angle: 360deg; } }
+@property --holo-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.holo-border {
+  position: relative; border-radius: var(--radius, 14px);
+  background: var(--card);
+}
+.holo-border::before {
+  content: ""; position: absolute; inset: 0; padding: 1px; border-radius: inherit; z-index: 0;
+  background: conic-gradient(from var(--holo-angle), transparent 0deg, color-mix(in srgb, var(--primary) 70%, transparent) 60deg, color-mix(in srgb, var(--accent) 70%, transparent) 140deg, transparent 200deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  animation: holo-border-spin 6s linear infinite; opacity: 0.8;
+}
+
+/* Glowing active nav pill — apply .nav-glow to the active sidebar item. */
+.nav-glow {
+  position: relative;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--primary) 18%, transparent), color-mix(in srgb, var(--secondary) 10%, transparent)) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 30%, transparent),
+              0 0 18px -6px color-mix(in srgb, var(--primary) 60%, transparent);
+}
+.nav-glow::before {
+  content: ""; position: absolute; left: 0; top: 18%; bottom: 18%; width: 2px; border-radius: 2px;
+  background: linear-gradient(var(--primary), var(--accent));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--primary) 80%, transparent);
+}
+
+/* Holographic scanline sweep — overlay .holo-scan on a panel for a live feel. */
+@keyframes holo-scan { 0% { transform: translateY(-100%); opacity: 0; } 10%,90% { opacity: 0.5; } 100% { transform: translateY(2000%); opacity: 0; } }
+.holo-scan { position: relative; overflow: hidden; }
+.holo-scan::after {
+  content: ""; position: absolute; left: 0; right: 0; height: 2px; top: 0; pointer-events: none;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--primary) 55%, transparent), transparent);
+  animation: holo-scan 7s ease-in-out infinite;
+}
+
+/* Status dot with live pulse — .live-dot. */
+@keyframes live-ping { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 60%, transparent); } 70%,100% { box-shadow: 0 0 0 6px transparent; } }
+.live-dot { animation: live-ping 2s ease-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .holo-grid, .holo-border::before, .holo-scan::after, .live-dot { animation: none !important; }
+}
