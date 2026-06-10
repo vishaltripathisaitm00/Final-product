@@ -113,6 +113,13 @@ export function GovernanceDashboard({
             Policy Event Log
           </h3>
           <ScrollArea className="h-[380px] rounded-xl border bg-card p-3">
+            {events.length === 0 && (
+              <div className="flex h-full flex-col items-center justify-center gap-2 text-center py-12">
+                <Activity className="size-7 text-muted-foreground/30" aria-hidden />
+                <p className="text-xs text-muted-foreground/60">No policy events recorded yet.</p>
+                <p className="text-[10px] text-muted-foreground/40 max-w-[200px]">Promotions, violations, and approvals will appear here as agents act.</p>
+              </div>
+            )}
             <ol className="space-y-2" aria-label="Policy events timeline">
               {events.map((ev) => {
                 const Icon = EVT_ICON[ev.type];
