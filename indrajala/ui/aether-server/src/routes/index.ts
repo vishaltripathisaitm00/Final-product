@@ -3719,6 +3719,36 @@ api.post("/ai/chat-stream", async (req, res, next) => {
     } catch { /* offline engine optional */ }
 
     // ═════════════════════════════════════════════════════════════════════
+    // ║  GROUNDING GATE — 100% accurate, no-assumption infra answers       ║
+    // ║                                                                     ║
+    // ║  Natural-language questions about LIVE cluster state ("how many    ║
+    // ║  namespaces?", "list nodes", "any failing pods?") must NEVER be    ║
+    // ║  answered from the model's guess. We run the REAL read-only        ║
+    // ║  command and compose the answer from ACTUAL output (counts done    ║
+    // ║  in code). If the fetch fails we say so — we never fabricate.      ║
+    // ═════════════════════════════════════════════════════════════════════
+    try {
+      const { detectGrounding } = await import("../grounding.js");
+      const _g = detectGrounding(rawPrompt);
+      if (_g) {
+        res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Grounding — fetching real cluster data via \`${_g.command}\` (no assumptions).` })}\n\n`);
+        res.write(`data: ${JSON.stringify({ type: "tool_call", name: "execute_command", args: _g.command, status: "running" })}\n\n`);
+        if (res.flush) res.flush();
+        const _exec = await executeSandboxCommand(_g.command, incomingSessionId);
+        res.write(`data: ${JSON.stringify({ type: "tool_call", name: "execute_command", args: _g.command, status: _exec.exit_code === 0 ? "success" : "error", result: { stdout: _exec.stdout.slice(0, 4000), stderr: _exec.stderr.slice(0, 800), exit_code: _exec.exit_code } })}\n\n`);
+        const _answer = _g.intent.format(_exec, _g.matchArray);
+        const CHUNK = 40;
+        for (let i = 0; i < _answer.length; i += CHUNK) {
+          res.write(`data: ${JSON.stringify({ type: "token", token: _answer.slice(i, i + CHUNK) })}\n\n`);
+        }
+        res.write(`data: ${JSON.stringify({ type: "suggestions", items: ["Show me the full details", "Check pod health across the cluster", "List nodes and their status"] })}\n\n`);
+        res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
+        res.end();
+        return;
+      }
+    } catch (e) { logger.warn(`grounding gate skipped: ${(e as Error).message}`); }
+
+    // ═════════════════════════════════════════════════════════════════════
     // ║  LOCAL SVG ART — offline image generation                          ║
     // ║  When user says "create/draw/paint X" — tries Nano Banana if a    ║
     // ║  Gemini key is configured, else generates a beautiful local SVG.  ║
