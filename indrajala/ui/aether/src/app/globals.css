@@ -2172,7 +2172,7 @@ header.material-chrome {
 /* Holographic grid backdrop — drop <div class="holo-grid"/> behind a surface. */
 @keyframes holo-grid-drift { to { background-position: 0 -48px, -48px 0; } }
 .holo-grid {
-  position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  position: absolute; inset: 0; pointer-events: none; z-index: -1;
   background-image:
     linear-gradient(color-mix(in srgb, var(--primary) 9%, transparent) 1px, transparent 1px),
     linear-gradient(90deg, color-mix(in srgb, var(--primary) 9%, transparent) 1px, transparent 1px);

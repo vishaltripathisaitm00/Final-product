@@ -50,10 +50,8 @@ export default function DashboardLayout({
       <SidebarInset className="relative isolate overflow-hidden">
         {/* Sovereign Aurora — holographic grid backdrop across the whole shell */}
         <div className="holo-grid" aria-hidden />
-        <div className="relative z-10 contents">
-          <SiteHeader />
-        </div>
-        <div className="relative z-10 flex flex-1 flex-col">
+        <SiteHeader />
+        <div className="flex flex-1 flex-col">
           <div className="@container/main flex flex-1 flex-col gap-2">
             {/* Extra bottom padding on mobile so content clears the BottomTabBar */}
             <div className="flex flex-col gap-4 py-4 pb-20 md:gap-6 md:py-6 md:pb-6">
