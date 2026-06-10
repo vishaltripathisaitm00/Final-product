@@ -572,19 +572,41 @@ const SYMPTOM_KEYWORDS: Array<{ re: RegExp; concept: string }> = [
   { re: /hallucinat|fabricat/i, concept: "hallucination" },
 ];
 
-/** Differential diagnosis: given activated symptom concepts, walk the causal
- *  graph to surface candidate underlying causes, ranked by edge confidence. */
-function differentialCauses(symptomConcepts: string[]): Array<{ cause: ConceptNode; confidence: number; from: string }> {
-  const out: Array<{ cause: ConceptNode; confidence: number; from: string }> = [];
-  const seen = new Set<string>();
-  for (const s of symptomConcepts) {
-    for (const e of EDGES.filter((e) => e.from === s && e.rel === "caused_by")) {
-      if (seen.has(e.to)) continue;
+/** Differential diagnosis with MULTI-HOP causal chaining. Given activated
+ *  symptom concepts, walk the causal graph up to `maxHops` deep so root causes
+ *  behind causes surface too (e.g. crash_loop → oom_killed → memory_leak).
+ *  Confidence decays multiplicatively along the chain; the `path` records the
+ *  reasoning trace for transparency. */
+function differentialCauses(
+  symptomConcepts: string[],
+  maxHops = 2,
+): Array<{ cause: ConceptNode; confidence: number; from: string; path: string[]; hops: number }> {
+  const out: Array<{ cause: ConceptNode; confidence: number; from: string; path: string[]; hops: number }> = [];
+  const best = new Map<string, number>(); // concept id → best confidence seen
+  // BFS over causal edges, decaying confidence per hop.
+  const queue: Array<{ id: string; conf: number; path: string[]; hops: number; from: string }> =
+    symptomConcepts.map((s) => ({ id: s, conf: 1, path: [s], hops: 0, from: s }));
+  while (queue.length) {
+    const cur = queue.shift()!;
+    if (cur.hops >= maxHops) continue;
+    for (const e of EDGES.filter((e) => e.from === cur.id && (e.rel === "caused_by" || e.rel === "leads_to"))) {
+      const conf = cur.conf * e.confidence;
+      if ((best.get(e.to) ?? 0) >= conf) continue;
+      best.set(e.to, conf);
       const node = CONCEPTS.find((c) => c.id === e.to);
-      if (node) { out.push({ cause: node, confidence: e.confidence, from: s }); seen.add(e.to); }
+      if (!node) continue;
+      const path = [...cur.path, e.to];
+      out.push({ cause: node, confidence: conf, from: cur.from, path, hops: cur.hops + 1 });
+      queue.push({ id: e.to, conf, path, hops: cur.hops + 1, from: cur.from });
     }
   }
-  return out.sort((a, b) => b.confidence - a.confidence);
+  // Keep the best entry per cause, ranked by confidence.
+  const dedup = new Map<string, typeof out[number]>();
+  for (const o of out) {
+    const prev = dedup.get(o.cause.id);
+    if (!prev || o.confidence > prev.confidence) dedup.set(o.cause.id, o);
+  }
+  return [...dedup.values()].sort((a, b) => b.confidence - a.confidence);
 }
 
 function traverseGraph(startConcepts: string[], depth = 2): ConceptNode[] {
@@ -1154,9 +1176,12 @@ function buildFallbackResponse(
       const top = reasoning[0]!;
       let out = `## Root Cause Analysis\n\nFrom symbolic reasoning over your symptoms, the most likely causes (ranked by confidence):\n\n${causes}`;
       if (diff.length > 0) {
-        const alt = diff.slice(0, 5).map((d) => {
+        const labelOf = (id: string) => CONCEPTS.find((c) => c.id === id)?.label || id;
+        const alt = diff.slice(0, 6).map((d) => {
           const remedy = d.cause.properties.remedy || d.cause.properties.fix || d.cause.properties.action || "investigate";
-          return `- **${d.cause.label}** — ${remedy} _(${Math.round(d.confidence * 100)}% causal link)_`;
+          // Show the causal chain for multi-hop (root-behind-cause) findings.
+          const chain = d.hops > 1 ? `  \n   ↳ chain: ${d.path.map(labelOf).join(" → ")}` : "";
+          return `- **${d.cause.label}** — ${remedy} _(${Math.round(d.confidence * 100)}% causal link${d.hops > 1 ? `, ${d.hops}-hop` : ""})_${chain}`;
         }).join("\n");
         out += `\n\n## Differential — other causes to rule out\n${alt}`;
       }
