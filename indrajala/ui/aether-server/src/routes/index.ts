@@ -3746,7 +3746,7 @@ api.post("/ai/chat-stream", async (req, res, next) => {
         res.end();
         return;
       }
-    } catch (e) { logger.warn(`grounding gate skipped: ${(e as Error).message}`); }
+    } catch (e) { console.warn(`[grounding] gate skipped: ${(e as Error).message}`); }
 
     // ═════════════════════════════════════════════════════════════════════
     // ║  LOCAL SVG ART — offline image generation                          ║
