@@ -104,6 +104,14 @@ const META: Record<string, {
     description: "Gemini family — 2M context window, multi-modal intelligence, and Google ecosystem integration.",
     needsKey: true,
   },
+  huggingface: {
+    icon: <Sparkles className="size-5 text-amber-400" />,
+    color: "from-amber-500/15 to-yellow-500/15",
+    placeholder: "hf_... (FREE token — real FLUX images)",
+    docUrl: "https://huggingface.co/settings/tokens",
+    description: "Image generation — FLUX.1 & SDXL via a FREE Hugging Face token (no billing). Powers Nārada's photorealistic image creation.",
+    needsKey: true,
+  },
   openrouter: {
     icon: <Server className="size-5 text-teal-400" />,
     color: "from-teal-500/15 to-cyan-500/15",
@@ -123,7 +131,7 @@ const META: Record<string, {
 };
 
 // Ordered list for display — openrouter first so it's always visible
-const PROVIDER_ORDER = ["openrouter", "groq", "cerebras", "sambanova", "openai", "anthropic", "google", "local"];
+const PROVIDER_ORDER = ["openrouter", "groq", "cerebras", "sambanova", "openai", "anthropic", "google", "huggingface", "local"];
 
 // ── Draft state per provider ──────────────────────────────────────────────────
 interface Draft {
