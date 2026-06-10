@@ -341,6 +341,20 @@ const PROVIDERS: Record<ProviderId, ProviderDefinition> = {
       heal: ["black-forest-labs/FLUX.1-schnell", "stabilityai/stable-diffusion-xl-base-1.0"],
     },
   },
+  tavily: {
+    label: "Tavily (Web Search)",
+    endpoint: "https://api.tavily.com/search",
+    envKey: "TAVILY_API_KEY",
+    defaults: { see: "search", predict: "search", heal: "search" },
+    modelOptions: { see: ["search"], predict: ["search"], heal: ["search"] },
+  },
+  brave: {
+    label: "Brave (Web Search)",
+    endpoint: "https://api.search.brave.com/res/v1/web/search",
+    envKey: "BRAVE_SEARCH_API_KEY",
+    defaults: { see: "search", predict: "search", heal: "search" },
+    modelOptions: { see: ["search"], predict: ["search"], heal: ["search"] },
+  },
 };
 
 // ─── Public provider catalog (for settings UI auto-fill) ─────────────────────
@@ -412,7 +426,7 @@ export const PROVIDER_CATALOG: CatalogEntry[] = [
 
 // Provider order: fastest-first. Groq + Cerebras sub-second; OpenAI/Anthropic/Google
 // premium-quality; OpenRouter/local are last-resort fallbacks.
-const ORDER: ProviderId[] = ["groq", "cerebras", "sambanova", "openai", "anthropic", "google", "openrouter", "huggingface", "local"];
+const ORDER: ProviderId[] = ["groq", "cerebras", "sambanova", "openai", "anthropic", "google", "openrouter", "huggingface", "tavily", "brave", "local"];
 const QUICK_ORDER: ProviderId[] = ["groq", "cerebras", "sambanova", "openai", "google", "anthropic", "openrouter", "local"];
 const REASONING_ORDER: ProviderId[] = ["anthropic", "cerebras", "openai", "groq", "sambanova", "google", "openrouter", "local"];
 const HEAL_ORDER: ProviderId[] = ["anthropic", "cerebras", "openai", "groq", "sambanova", "google", "openrouter", "local"];
@@ -607,6 +621,8 @@ const REASONING_MODEL: Record<ProviderId, string> = {
   anthropic: "claude-sonnet-4-6",
   google: "gemini-2.5-pro",
   huggingface: "black-forest-labs/FLUX.1-schnell", // image-only; not used for chat reasoning
+  tavily: "search", // search-only
+  brave: "search",  // search-only
 };
 // Per-provider fast model for trivial single-call lookups.
 const FAST_MODEL: Record<ProviderId, string> = {
@@ -619,6 +635,8 @@ const FAST_MODEL: Record<ProviderId, string> = {
   anthropic: "claude-haiku-4-5-20251001",
   google: "gemini-2.0-flash",
   huggingface: "black-forest-labs/FLUX.1-schnell", // image-only; not used for chat reasoning
+  tavily: "search", // search-only
+  brave: "search",  // search-only
 };
 
 export type TaskClass = "lookup" | "diagnosis" | "mutation" | "generation" | "multi_step";
