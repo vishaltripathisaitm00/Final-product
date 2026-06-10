@@ -1600,6 +1600,18 @@ export function buildFromCatalog(id: string, params: Record<string, unknown> = {
 export function detectCatalogFromPrompt(prompt: string): { template: DiagramTemplate; params: Record<string, unknown> } | null {
   const p = prompt.toLowerCase();
 
+  // ── INTENT GUARD ──────────────────────────────────────────────────────────
+  // Only build a diagram when the user actually ASKS for one. A bare mention of
+  // "openshift"/"aws"/"k8s" inside a QUESTION (e.g. "what is an OpenShift compact
+  // cluster?", "openshift cluster requirements") must NOT trigger generation —
+  // it should be answered, not drawn. Require an explicit diagram/visual cue,
+  // and bail on conceptual questions that lack a creation verb.
+  const hasDiagramCue = /\b(diagram|architecture|draw|sketch|render|visuali[sz]e|blueprint|topology|hld|lld|wireframe|schematic)\b/i.test(prompt);
+  const hasCreateVerb = /\b(create|build|generate|make|draw|design|render|produce|sketch|visuali[sz]e|show\s+me|give\s+me|map\s+out)\b/i.test(prompt);
+  const isConceptualQuestion = /^\s*(what|why|how|when|which|who|is|are|does|do|can|should|could|would|explain|tell\s+me|describe|list|name|compare|difference)\b/i.test(prompt.trim());
+  if (!hasDiagramCue) return null;                         // no visual intent at all
+  if (isConceptualQuestion && !hasCreateVerb) return null; // a question, not a draw request
+
   // ─── Disconnected / air-gapped variants FIRST so they win over the regular OCP/K8s match ───
   if (/\b(ocp|openshift)\b/.test(p) && /\b(disconnect(ed)?|air[-\s]?gap(ped)?|offline)\b/.test(p)) {
     const m = p.match(/(\d+)\s*[-\s]*node/);
