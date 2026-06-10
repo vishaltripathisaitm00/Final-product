@@ -1302,6 +1302,19 @@ _BFF_ENC_KEY="${INDRAJALA_ENCRYPTION_KEY:-${IJ_PASSPHRASE}-enc-v1}"
 if [ "${INDRAJALA_ENCRYPTION_KEY:-}" = "" ]; then
   warn "INDRAJALA_ENCRYPTION_KEY not set — using passphrase-derived key (set it explicitly for production)"
 fi
+# Auto-detect the local sovereign image model: if diffusers is importable in the
+# BrainCore venv, enable LOCAL_IMAGE_ENABLED so the BFF tries the on-device model
+# first. Otherwise it stays off and the BFF cleanly skips to the next provider.
+_LOCAL_IMG=0
+if [ -x "$REPO_ROOT/braincore/.venv/bin/python3" ]; then
+  if "$REPO_ROOT/braincore/.venv/bin/python3" -c "import diffusers, torch" >/dev/null 2>&1; then
+    _LOCAL_IMG=1
+  fi
+elif python3 -c "import diffusers, torch" >/dev/null 2>&1; then
+  _LOCAL_IMG=1
+fi
+[ "$_LOCAL_IMG" -eq 1 ] && step "Local sovereign image model detected → enabled" || true
+
 (
   cd "$UI_DIR/aether-server"
   ulimit -n 65536 2>/dev/null || true
