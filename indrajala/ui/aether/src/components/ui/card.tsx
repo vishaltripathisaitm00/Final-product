@@ -8,6 +8,8 @@ function Card({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="card"
       className={cn(
         "bg-card text-card-foreground flex flex-col gap-6 rounded-xl border py-6 shadow-sm",
+        // Sovereign Aurora: subtle backdrop blur + aurora hover glow (no layout shift)
+        "backdrop-blur-sm transition-[border-color,box-shadow] duration-300 hover:border-primary/30 hover:shadow-[0_4px_30px_-12px_color-mix(in_srgb,var(--primary)_50%,transparent)]",
         className
       )}
       {...props}
