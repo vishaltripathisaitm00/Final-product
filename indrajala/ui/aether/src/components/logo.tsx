@@ -90,33 +90,33 @@ export function Logo({
           {/* Indra's Net: Connected lines / Network topology graph */}
           <g style={{ animation: "aurora-spin 45s linear infinite" }} filter={`url(#${filterGId})`}>
             {/* Outer Hexagon connections */}
-            <polygon points="32,0 16,27.71 -16,27.71 -32,0 -16,-27.71 16,-27.71" fill="none" stroke={`url(#${linearGradId})`} strokeWidth="1.2" opacity={0.6} />
+            <polygon points="32,0 16,27.71 -16,27.71 -32,0 -16,-27.71 16,-27.71" fill="none" stroke={`url(#${linearGradId})`} strokeWidth="1.2" opacity={0.78} />
             
             {/* Inner diagonal connections (Net lattice) */}
-            <line x1="32" y1="0" x2="-32" y2="0" stroke={`url(#${linearGradId})`} strokeWidth="0.8" opacity={0.4} />
-            <line x1="16" y1="27.71" x2="-16" y2="-27.71" stroke={`url(#${linearGradId})`} strokeWidth="0.8" opacity={0.4} />
-            <line x1="-16" y1="27.71" x2="16" y2="-27.71" stroke={`url(#${linearGradId})`} strokeWidth="0.8" opacity={0.4} />
-            <line x1="32" y1="0" x2="-16" y2="27.71" stroke={`url(#${linearGradId})`} strokeWidth="0.6" opacity={0.35} />
-            <line x1="-32" y1="0" x2="16" y2="-27.71" stroke={`url(#${linearGradId})`} strokeWidth="0.6" opacity={0.35} />
-            <line x1="16" y1="27.71" x2="-32" y2="0" stroke={`url(#${linearGradId})`} strokeWidth="0.6" opacity={0.35} />
-            <line x1="-16" y1="27.71" x2="32" y2="0" stroke={`url(#${linearGradId})`} strokeWidth="0.6" opacity={0.35} />
+            <line x1="32" y1="0" x2="-32" y2="0" stroke={`url(#${linearGradId})`} strokeWidth="0.9" opacity={0.55} />
+            <line x1="16" y1="27.71" x2="-16" y2="-27.71" stroke={`url(#${linearGradId})`} strokeWidth="0.9" opacity={0.55} />
+            <line x1="-16" y1="27.71" x2="16" y2="-27.71" stroke={`url(#${linearGradId})`} strokeWidth="0.9" opacity={0.55} />
+            <line x1="32" y1="0" x2="-16" y2="27.71" stroke={`url(#${linearGradId})`} strokeWidth="0.7" opacity={0.5} />
+            <line x1="-32" y1="0" x2="16" y2="-27.71" stroke={`url(#${linearGradId})`} strokeWidth="0.7" opacity={0.5} />
+            <line x1="16" y1="27.71" x2="-32" y2="0" stroke={`url(#${linearGradId})`} strokeWidth="0.7" opacity={0.5} />
+            <line x1="-16" y1="27.71" x2="32" y2="0" stroke={`url(#${linearGradId})`} strokeWidth="0.7" opacity={0.5} />
             
             {/* Star mesh connections */}
-            <polygon points="32,0 -16,27.71 -16,-27.71" fill="none" stroke={`url(#${linearGradId})`} strokeWidth="0.6" opacity={0.3} />
-            <polygon points="-32,0 16,27.71 16,-27.71" fill="none" stroke={`url(#${linearGradId})`} strokeWidth="0.6" opacity={0.3} />
+            <polygon points="32,0 -16,27.71 -16,-27.71" fill="none" stroke={`url(#${linearGradId})`} strokeWidth="0.7" opacity={0.48} />
+            <polygon points="-32,0 16,27.71 16,-27.71" fill="none" stroke={`url(#${linearGradId})`} strokeWidth="0.7" opacity={0.48} />
 
             {/* Glowing vertices / Node points */}
-            <circle cx="32" cy="0" r="2.5" fill="#fff" />
-            <circle cx="16" cy="27.71" r="2.5" fill="var(--sigil-mint)" />
-            <circle cx="-16" cy="27.71" r="2.5" fill="var(--sigil-sky)" />
-            <circle cx="-32" cy="0" r="2.5" fill="#fff" />
-            <circle cx="-16" cy="-27.71" r="2.5" fill="var(--sigil-violet)" />
-            <circle cx="16" cy="-27.71" r="2.5" fill="var(--sigil-sky)" />
+            <circle cx="32" cy="0" r="2.9" fill="#fff" />
+            <circle cx="16" cy="27.71" r="2.9" fill="var(--sigil-mint)" />
+            <circle cx="-16" cy="27.71" r="2.9" fill="var(--sigil-sky)" />
+            <circle cx="-32" cy="0" r="2.9" fill="#fff" />
+            <circle cx="-16" cy="-27.71" r="2.9" fill="var(--sigil-violet)" />
+            <circle cx="16" cy="-27.71" r="2.9" fill="var(--sigil-sky)" />
           </g>
 
           {/* Core Hub Ring */}
           <g style={{ animation: "aurora-spin 25s linear infinite reverse" }}>
-            <circle r="12" fill="none" stroke={`url(#${linearGradId})`} strokeWidth="0.8" strokeDasharray="3 3" opacity={0.5} />
+            <circle r="12" fill="none" stroke={`url(#${linearGradId})`} strokeWidth="1" strokeDasharray="3 3" opacity={0.68} />
           </g>
         </g>
 
