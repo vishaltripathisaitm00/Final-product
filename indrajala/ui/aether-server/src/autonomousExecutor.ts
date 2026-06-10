@@ -112,8 +112,10 @@ const TOOLS: Record<string, ToolSpec> = {
   },
   "checkov": { bin: "checkov", url: () => "", archive: "raw" }, // pip-installed; handled specially
   "trivy": {
+    // Trivy release assets embed the version (trivy_<ver>_Linux-64bit.tar.gz),
+    // so the URL is resolved at fetch time — see the special case in ensureTool.
     bin: "trivy",
-    url: (p, a) => `https://github.com/aquasecurity/trivy/releases/latest/download/trivy_${p === "darwin" ? "macOS" : "Linux"}-${a === "arm64" ? "ARM64" : "64bit"}.tar.gz`,
+    url: () => "",
     archive: "tar.gz", inner: "trivy",
   },
 };
@@ -143,7 +145,17 @@ export async function ensureTool(name: string): Promise<{ path: string; note: st
 
   const platform = os.platform(); // 'linux' | 'darwin'
   const arch = os.arch() === "arm64" ? "arm64" : "amd64";
-  const url = spec.url(platform, arch);
+  let url = spec.url(platform, arch);
+
+  // trivy embeds its version in the asset name → resolve the latest tag first.
+  if (name === "trivy") {
+    const ver = await sh(`curl -fsSL https://api.github.com/repos/aquasecurity/trivy/releases/latest | grep -m1 '"tag_name"' | sed -E 's/.*"v?([^"]+)".*/\\1/'`, 20_000);
+    const v = ver.stdout.trim();
+    if (!v) throw new Error("trivy: could not resolve latest version");
+    const oss = platform === "darwin" ? "macOS" : "Linux";
+    const cpu = arch === "arm64" ? "ARM64" : "64bit";
+    url = `https://github.com/aquasecurity/trivy/releases/latest/download/trivy_${v}_${oss}-${cpu}.tar.gz`;
+  }
   if (!url) throw new Error(`${name}: no download URL for ${platform}/${arch}`);
 
   const dest = path.join(LOCAL_BIN, spec.bin);

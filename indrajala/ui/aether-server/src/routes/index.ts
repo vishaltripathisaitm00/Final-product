@@ -3734,8 +3734,15 @@ api.post("/ai/chat-stream", async (req, res, next) => {
         res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Grounding — fetching real cluster data via \`${_g.command}\` (no assumptions).` })}\n\n`);
         res.write(`data: ${JSON.stringify({ type: "tool_call", name: "execute_command", args: _g.command, status: "running" })}\n\n`);
         if (res.flush) res.flush();
-        const _exec = await executeSandboxCommand(_g.command, incomingSessionId);
-        res.write(`data: ${JSON.stringify({ type: "tool_call", name: "execute_command", args: _g.command, status: _exec.exit_code === 0 ? "success" : "error", result: { stdout: _exec.stdout.slice(0, 4000), stderr: _exec.stderr.slice(0, 800), exit_code: _exec.exit_code } })}\n\n`);
+        // Verify-and-heal: if the cluster is unreachable (e.g. CRC env not loaded),
+        // auto-heal the context via `crc oc-env` and retry — live-streamed.
+        const { executeWithHeal } = await import("../autonomousExecutor.js");
+        const _exec = await executeWithHeal(_g.command, {
+          timeoutMs: 60_000,
+          onLog: (line) => { res.write(`data: ${JSON.stringify({ type: "reasoning", token: line })}\n\n`); if (res.flush) res.flush(); },
+        });
+        res.write(`data: ${JSON.stringify({ type: "tool_call", name: "execute_command", args: _g.command, status: _exec.exit_code === 0 ? "success" : "error", result: { stdout: _exec.stdout.slice(0, 4000), stderr: _exec.stderr.slice(0, 800), exit_code: _exec.exit_code, healed: _exec.healed } })}\n\n`);
+        if (_exec.healed) res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Self-healed: ${_exec.healed}` })}\n\n`);
         const _answer = _g.intent.format(_exec, _g.matchArray);
         const CHUNK = 40;
         for (let i = 0; i < _answer.length; i += CHUNK) {
@@ -6321,6 +6328,27 @@ const sandboxCreateSessionBody = z.object({
 const sandboxCreateJobBody = z.object({
   session_id: z.string().min(1),
   command: z.string().min(1).max(2000),
+});
+
+// ── Self-managed tooling ──────────────────────────────────────────────────
+// The product fetches its own scanner binaries (kube-linter, checkov, trivy)
+// on demand — no manual "put the binary on PATH" step. Also exposes the
+// cluster-context self-heal so the UI can repair connectivity proactively.
+api.get("/tools/:name/ensure", async (req, res, next) => {
+  try {
+    const { ensureTool } = await import("../autonomousExecutor.js");
+    const result = await ensureTool(String(req.params.name));
+    res.json({ ok: true, tool: req.params.name, ...result });
+  } catch (err) {
+    res.status(200).json({ ok: false, tool: req.params.name, error: err instanceof Error ? err.message : String(err) });
+  }
+});
+api.post("/tools/heal-context", async (_req, res, next) => {
+  try {
+    const { ensureClusterContext } = await import("../autonomousExecutor.js");
+    const r = await ensureClusterContext(true);
+    res.json({ ok: Object.keys(r.env).length > 0, note: r.note, vars: Object.keys(r.env) });
+  } catch (err) { next(err); }
 });
 
 api.post("/sandbox/sessions", async (req, res, next) => {

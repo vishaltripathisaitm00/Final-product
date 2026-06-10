@@ -604,6 +604,7 @@ const REASONING_MODEL: Record<ProviderId, string> = {
   openai: "gpt-4o",
   anthropic: "claude-sonnet-4-6",
   google: "gemini-2.5-pro",
+  huggingface: "black-forest-labs/FLUX.1-schnell", // image-only; not used for chat reasoning
 };
 // Per-provider fast model for trivial single-call lookups.
 const FAST_MODEL: Record<ProviderId, string> = {
@@ -615,6 +616,7 @@ const FAST_MODEL: Record<ProviderId, string> = {
   openai: "gpt-4o-mini",
   anthropic: "claude-haiku-4-5-20251001",
   google: "gemini-2.0-flash",
+  huggingface: "black-forest-labs/FLUX.1-schnell", // image-only; not used for chat reasoning
 };
 
 export type TaskClass = "lookup" | "diagnosis" | "mutation" | "generation" | "multi_step";
