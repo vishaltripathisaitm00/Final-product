@@ -1034,6 +1034,52 @@ export async function setConnectedAiProviderModel(
   });
 }
 
+/** Validate an image/search provider key via a lightweight provider-specific
+ *  call (never a chat completion). Returns ok + a human-readable detail. */
+async function validateNonChatProvider(
+  provider: "huggingface" | "tavily" | "brave",
+  key: string,
+): Promise<{ ok: boolean; latencyMs: number; detail: string }> {
+  const t0 = Date.now();
+  const done = (ok: boolean, detail: string) => ({ ok, latencyMs: Date.now() - t0, detail });
+  try {
+    if (provider === "huggingface") {
+      // whoami-v2 confirms the token is valid without spending an inference call.
+      const r = await fetch("https://huggingface.co/api/whoami-v2", {
+        headers: { Authorization: `Bearer ${key}` },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (r.ok) {
+        const j = await r.json().catch(() => ({})) as { name?: string };
+        return done(true, `Token valid${j.name ? ` for ${j.name}` : ""} — FLUX/SDXL image generation ready.`);
+      }
+      if (r.status === 401) return done(false, "Invalid Hugging Face token (401). Create a free token at huggingface.co/settings/tokens.");
+      return done(false, `Hugging Face responded HTTP ${r.status}.`);
+    }
+    if (provider === "tavily") {
+      const r = await fetch("https://api.tavily.com/search", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ api_key: key, query: "indrajala health check", max_results: 1 }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (r.ok) return done(true, "Tavily key valid — agentic web search ready.");
+      if (r.status === 401 || r.status === 403) return done(false, "Invalid Tavily key. Get a free key at app.tavily.com.");
+      return done(false, `Tavily responded HTTP ${r.status}.`);
+    }
+    // brave
+    const r = await fetch("https://api.search.brave.com/res/v1/web/search?q=test&count=1", {
+      headers: { "X-Subscription-Token": key, Accept: "application/json" },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (r.ok) return done(true, "Brave Search key valid — web search ready.");
+    if (r.status === 401 || r.status === 403) return done(false, "Invalid Brave Search key. Get a free key at brave.com/search/api.");
+    return done(false, `Brave responded HTTP ${r.status}.`);
+  } catch (e) {
+    return done(false, `Validation failed: ${(e as Error).message}`);
+  }
+}
+
 export async function testConnectedAiProvider(providerValue: string, phaseValue: string): Promise<ConnectedAiProviderTest> {
   const provider = parseProvider(providerValue);
   const phase = parsePhase(phaseValue);
@@ -1041,6 +1087,24 @@ export async function testConnectedAiProvider(providerValue: string, phaseValue:
   const key = apiKeyFor(config, provider);
   if (!key) throw new AiEngineRequestError(400, `Missing API key for ${PROVIDERS[provider].label}.`);
   if (!enabledFor(config, provider)) throw new AiEngineRequestError(400, `${PROVIDERS[provider].label} is disabled.`);
+
+  // Non-chat providers (image / search) can't be validated with a chat
+  // completion — that hits the wrong endpoint and 502s. Validate the key the
+  // right way for each.
+  if (provider === "huggingface" || provider === "tavily" || provider === "brave") {
+    const nonChat = await validateNonChatProvider(provider, key);
+    return {
+      provider, label: PROVIDERS[provider].label, phase,
+      model: PROVIDERS[provider].defaults[phase],
+      ok: nonChat.ok,
+      latency_ms: nonChat.latencyMs,
+      response_preview: nonChat.detail.slice(0, 160),
+      attempted_models: [PROVIDERS[provider].defaults[phase]],
+      selected_fallback: false,
+      ...(nonChat.ok ? {} : { warning: nonChat.detail }),
+    };
+  }
+
   const result = await sendChatCompletionWithModelFallback(
     config,
     provider,
