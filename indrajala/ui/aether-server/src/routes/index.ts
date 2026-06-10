@@ -3199,7 +3199,23 @@ const chatStreamBody = z.object({
 // Patterns that indicate a direct command the agentic engine should execute
 const TOOL_CMD_RE = /^\s*(kubectl|helm|k9s|k|bash|sh|docker|podman|curl|wget|git|terraform|ansible|python3?|node)\s+/i;
 
+// Wrapper: records every command outcome into the agent-trust ledger so the
+// Governance dashboard reflects REAL earned trust (success/failure history),
+// not invented scores. Attributed to the Orchestrator agent.
 async function executeSandboxCommand(command: string, sessionId?: string): Promise<{ stdout: string; stderr: string; exit_code: number; session_id: string }> {
+  const r = await _execSandboxCommandCore(command, sessionId);
+  try {
+    const { recordAgentAction } = await import("../agentTrust.js");
+    void recordAgentAction({
+      agentId: "orchestrator", label: "Orchestrator", specialization: "Operations",
+      ok: r.exit_code === 0,
+      detail: r.exit_code !== 0 ? (r.stderr || "").slice(0, 100) : undefined,
+    });
+  } catch { /* trust ledger best-effort */ }
+  return r;
+}
+
+async function _execSandboxCommandCore(command: string, sessionId?: string): Promise<{ stdout: string; stderr: string; exit_code: number; session_id: string }> {
   // Reuse or create a sandbox session
   let sid = sessionId;
   if (!sid) {
@@ -6250,6 +6266,11 @@ api.get("/connectors/webhooks", async (_req, res, next) => {
 });
 api.get("/governance/controls", async (_req, res, next) => {
   try { res.json({ items: await listGovernanceControls() }); } catch (err) { next(err); }
+});
+// Real, earned agent-trust ledger (actions/outcomes → scores + policy events).
+api.get("/governance/agent-trust", async (_req, res, next) => {
+  try { const { getAgentTrust } = await import("../agentTrust.js"); res.json(await getAgentTrust()); }
+  catch (err) { next(err); }
 });
 api.get("/assets/inventory", async (req, res, next) => {
   try { await ensureClusterPanelsFresh(bearer(req)); res.json({ items: await listAssetsInventory() }); } catch (err) { next(err); }

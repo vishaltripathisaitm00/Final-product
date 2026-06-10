@@ -10,6 +10,9 @@ import { Shield } from "lucide-react";
 // ── Real backend shapes ────────────────────────────────────────────────────────
 interface SneAgent { id: string; label: string; allowed_tools: string[]; max_context_tokens: number }
 interface GovControl { id?: string; title?: string; status?: string; severity?: string; control?: string; description?: string }
+type Tier = "AUTONOMOUS" | "TRUSTED" | "SUPERVISED" | "RESTRICTED" | "UNTRUSTED";
+interface AgentTrustCard { agentId: string; displayName: string; tier: Tier; trustScore: number; actionsExecuted: number; successRate: number; specialization: string; lastSeen: string }
+interface TrustEvent { id: string; timestamp: string; type: "promotion" | "demotion" | "violation" | "approval" | "policy_change"; agentId: string; description: string; severity: "info" | "warning" | "critical" }
 
 async function getJson<T>(path: string): Promise<T> {
   const token = typeof window !== "undefined" ? localStorage.getItem("aether.token") ?? "" : "";
@@ -31,6 +34,12 @@ function tierFor(toolCount: number): { tier: "AUTONOMOUS" | "TRUSTED" | "SUPERVI
 export default function GovernancePage() {
   const agentsQ = useQuery({ queryKey: ["sne-agents"], queryFn: () => getJson<{ agents: SneAgent[] }>("/sne/agents") });
   const controlsQ = useQuery({ queryKey: ["gov-controls"], queryFn: () => getJson<{ items: GovControl[] }>("/governance/controls") });
+  // Real earned-trust ledger (refreshes as agents act).
+  const trustQ = useQuery({
+    queryKey: ["agent-trust"],
+    queryFn: () => getJson<{ agents: AgentTrustCard[]; events: TrustEvent[]; totals: { actions: number; successRate: number } }>("/governance/agent-trust"),
+    refetchInterval: 15_000,
+  });
 
   // Map REAL agents → trust cards (tier + score from actual permitted capabilities).
   const agents = React.useMemo(() => {
