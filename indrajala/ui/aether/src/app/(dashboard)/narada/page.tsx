@@ -2343,7 +2343,7 @@ const _BENTO_STARTERS_UNUSED = [
   },
 ] as const;
 
-function EmptyState({ onPick: _onPick }: { onPick: (prompt: string) => void }) {
+function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {
   const title = useTypewriter("NĀRADA", 85, 120);
   const typing = title.length < "NĀRADA".length;
 
@@ -2354,6 +2354,14 @@ function EmptyState({ onPick: _onPick }: { onPick: (prompt: string) => void }) {
     return "Good evening";
   }, []);
 
+  // Curated quick-starts that showcase the strongest capabilities.
+  const QUICK_STARTS: Array<{ icon: React.ReactNode; label: string; prompt: string; tint: string }> = [
+    { icon: <Activity className="size-3.5" />, label: "Diagnose crashlooping pods", prompt: "why are my pods crashlooping", tint: "text-rose-400" },
+    { icon: <Boxes className="size-3.5" />, label: "Cluster health", prompt: "how many namespaces and is the cluster healthy", tint: "text-cyan-400" },
+    { icon: <Sparkles className="size-3.5" />, label: "Generate an image", prompt: "create a picture of a lion", tint: "text-fuchsia-400" },
+    { icon: <Lightbulb className="size-3.5" />, label: "Design an architecture", prompt: "create a 3-node OpenShift architecture", tint: "text-amber-400" },
+  ];
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 10 }}
@@ -2361,17 +2369,16 @@ function EmptyState({ onPick: _onPick }: { onPick: (prompt: string) => void }) {
       transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
       className="flex flex-col items-center justify-center h-full py-12 px-4 select-none"
     >
-      {/* Neural orb */}
-      <div className="relative mb-6">
-        <div className="size-16 rounded-full bg-gradient-to-br from-primary/20 via-violet-500/12 to-cyan-500/8 border border-primary/15 flex items-center justify-center shadow-[0_0_40px_rgba(14,165,233,0.14)]">
-          <Brain className="size-7 text-primary/75" />
+      {/* Neural orb — aurora conic halo */}
+      <div className="aurora-halo rounded-full mb-7">
+        <div className="size-20 rounded-full bg-gradient-to-br from-primary/25 via-secondary/15 to-accent/10 border border-primary/20 flex items-center justify-center backdrop-blur-sm">
+          <Brain className="size-9 text-primary" />
         </div>
-        <span className="absolute inset-0 rounded-full animate-ping opacity-[0.07] bg-primary" />
       </div>
 
-      {/* Typewriter title */}
+      {/* Typewriter title — animated aurora gradient */}
       <h1
-        className="font-mono font-bold tracking-[0.3em] text-foreground text-center leading-none"
+        className="aurora-text font-mono font-bold tracking-[0.3em] text-center leading-none"
         style={{ fontSize: "clamp(2rem, 6vw, 3.4rem)" }}
       >
         {title}
@@ -2385,18 +2392,40 @@ function EmptyState({ onPick: _onPick }: { onPick: (prompt: string) => void }) {
         transition={{ duration: 0.6, delay: 0.5 }}
         className="mt-4 text-center space-y-1"
       >
-        <p className="text-base font-light text-foreground/80 tracking-wide">{greeting}.</p>
-        <p className="text-sm text-muted-foreground/55 font-light tracking-wide">
+        <p className="text-base font-light text-foreground/85 tracking-wide">{greeting}.</p>
+        <p className="text-sm text-muted-foreground/60 font-light tracking-wide">
           Sovereign intelligence, ready to act.
         </p>
+      </motion.div>
+
+      {/* Quick-start chips — now wired (showcase capabilities) */}
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, delay: 0.7 }}
+        className="mt-8 grid grid-cols-2 gap-2 w-full max-w-md"
+      >
+        {QUICK_STARTS.map((q, i) => (
+          <motion.button
+            key={q.label}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.75 + i * 0.06 }}
+            onClick={() => onPick(q.prompt)}
+            className="aurora-sheen group flex items-center gap-2 rounded-xl border border-border/60 bg-card/50 backdrop-blur-sm px-3 py-2.5 text-left transition-all hover:border-primary/40 hover:bg-card/80 hover:-translate-y-0.5"
+          >
+            <span className={cn("shrink-0 transition-transform group-hover:scale-110", q.tint)}>{q.icon}</span>
+            <span className="text-xs font-medium text-foreground/80 leading-tight">{q.label}</span>
+          </motion.button>
+        ))}
       </motion.div>
 
       {/* Hint line */}
       <motion.p
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        transition={{ delay: 0.9 }}
-        className="text-[10px] text-muted-foreground/30 mt-10 text-center"
+        transition={{ delay: 1.1 }}
+        className="text-[10px] text-muted-foreground/35 mt-8 text-center"
       >
         Type <kbd className="font-mono bg-muted/60 rounded px-1 text-muted-foreground/50">/</kbd> for commands &middot; Shift+Enter for new line
       </motion.p>
@@ -3388,8 +3417,8 @@ function Composer({
       )}
 
       <div className={cn(
-        "relative rounded-2xl border bg-background shadow-sm transition-all",
-        "focus-within:ring-2 focus-within:ring-primary/30 focus-within:border-primary/50",
+        "relative rounded-2xl border bg-background/70 backdrop-blur-md shadow-sm transition-all",
+        "focus-within:ring-2 focus-within:ring-primary/40 focus-within:border-primary/60 focus-within:shadow-[0_0_24px_-4px_color-mix(in_srgb,var(--primary)_45%,transparent)]",
         isDeepResearch && "border-primary/40 ring-2 ring-primary/20",
         isSlashCmd && !isDeepResearch && "border-primary/25"
       )}>
