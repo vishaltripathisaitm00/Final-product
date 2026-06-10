@@ -167,8 +167,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild>
               <Link href="/dashboard" className="gap-3">
-                <Logo size={34} />
-                <span className="truncate text-sm font-semibold tracking-[0.16em] optical">
+                <span className="aurora-halo rounded-full inline-flex">
+                  <Logo size={34} />
+                </span>
+                <span className="aurora-text truncate text-sm font-semibold tracking-[0.16em] optical">
                   INDRAJ<span className="font-normal">Ā</span>LA
                 </span>
               </Link>
