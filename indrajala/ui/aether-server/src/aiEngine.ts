@@ -1034,15 +1034,32 @@ export async function setConnectedAiProviderModel(
   });
 }
 
-/** Validate an image/search provider key via a lightweight provider-specific
- *  call (never a chat completion). Returns ok + a human-readable detail. */
+/** Validate a provider key via a lightweight provider-specific call (never a
+ *  chat completion — that burns quota and can 429/404/502). Returns ok + a
+ *  human-readable detail. Used for image/search providers AND Google (whose
+ *  models-list endpoint validates the key without spending chat quota). */
 async function validateNonChatProvider(
-  provider: "huggingface" | "tavily" | "brave",
+  provider: "huggingface" | "tavily" | "brave" | "google",
   key: string,
 ): Promise<{ ok: boolean; latencyMs: number; detail: string }> {
   const t0 = Date.now();
   const done = (ok: boolean, detail: string) => ({ ok, latencyMs: Date.now() - t0, detail });
   try {
+    if (provider === "google") {
+      // List models — confirms the key works for chat, image, and Google
+      // Search grounding, with zero chat-quota cost.
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`, {
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (r.ok) {
+        const j = await r.json().catch(() => ({})) as { models?: Array<{ name?: string }> };
+        const n = j.models?.length ?? 0;
+        return done(true, `Key valid — ${n} Gemini models available (chat + image + Google Search grounding ready).`);
+      }
+      if (r.status === 400 || r.status === 401 || r.status === 403) return done(false, "Invalid Gemini API key. Get one free at aistudio.google.com/apikey.");
+      if (r.status === 429) return done(false, "Gemini key valid but rate-limited right now (429) — try again shortly.");
+      return done(false, `Google responded HTTP ${r.status}.`);
+    }
     if (provider === "huggingface") {
       // whoami-v2 confirms the token is valid without spending an inference call.
       const r = await fetch("https://huggingface.co/api/whoami-v2", {
@@ -1091,7 +1108,7 @@ export async function testConnectedAiProvider(providerValue: string, phaseValue:
   // Non-chat providers (image / search) can't be validated with a chat
   // completion — that hits the wrong endpoint and 502s. Validate the key the
   // right way for each.
-  if (provider === "huggingface" || provider === "tavily" || provider === "brave") {
+  if (provider === "huggingface" || provider === "tavily" || provider === "brave" || provider === "google") {
     const nonChat = await validateNonChatProvider(provider, key);
     return {
       provider, label: PROVIDERS[provider].label, phase,
