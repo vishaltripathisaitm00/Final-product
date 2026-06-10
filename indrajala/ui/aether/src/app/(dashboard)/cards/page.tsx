@@ -216,7 +216,7 @@ function CardTile({ card, index }: { card: CardT; index: number }) {
     >
       <Link
         href={`/cards/${card.id}`}
-        className="block rounded-xl border bg-card/60 p-4 lift group relative overflow-hidden"
+        className="clay-panel block p-4 lift group relative overflow-hidden"
       >
         {/* Severity accent bar */}
         <div
