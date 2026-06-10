@@ -7546,11 +7546,13 @@ api.post("/grafana/ai/create-dashboard", async (req, res, next) => {
       if (ev.type === "token") fullResponse += ev.token;
     }
 
-    // Try to extract JSON from the response
-    const jsonMatch = fullResponse.match(/```(?:json)?\s*(\{[\s\S]+?\})\s*```/);
-    if (jsonMatch?.[1]) {
-      try { dashboardJson = JSON.parse(jsonMatch[1]) as Record<string, unknown>; } catch { /* not valid JSON */ }
-    }
+    // Robust structured-output extraction (handles fences, prose, trailing
+    // commas, unquoted keys — far more reliable than a single regex).
+    try {
+      const { parseStructured } = await import("../structuredOutput.js");
+      const sr = parseStructured<Record<string, unknown>>(fullResponse);
+      if (sr.ok && sr.data) dashboardJson = sr.data;
+    } catch { /* extraction best-effort */ }
 
     if (dashboardJson) {
       dashboardJson["title"] = body.title ?? dashboardJson["title"] ?? body.description.slice(0, 80);
