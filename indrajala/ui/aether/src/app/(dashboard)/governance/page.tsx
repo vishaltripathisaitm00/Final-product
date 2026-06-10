@@ -60,25 +60,45 @@ export default function GovernancePage() {
     });
   }, [agentsQ.data]);
 
+  // Merge: an agent's card uses its REAL earned-trust record (from action
+  // history) once it has acted; otherwise the capability-derived baseline.
+  const trustById = new Map((trustQ.data?.agents ?? []).map((t) => [t.agentId, t]));
+  const mergedAgents = React.useMemo(() => {
+    const base = [...agents];
+    const ledger = trustQ.data?.agents ?? [];
+    // Overlay real trust onto matching capability agents; add ledger-only agents.
+    const out = base.map((a) => {
+      const real = trustById.get(a.agentId);
+      return real ? { ...a, tier: real.tier, trustScore: real.trustScore, actionsExecuted: real.actionsExecuted, successRate: real.successRate, lastSeen: "live" } : a;
+    });
+    for (const real of ledger) {
+      if (!out.some((a) => a.agentId === real.agentId)) {
+        out.push({ agentId: real.agentId, displayName: real.displayName, tier: real.tier, trustScore: real.trustScore, actionsExecuted: real.actionsExecuted, successRate: real.successRate, specialization: real.specialization, lastSeen: "live" });
+      }
+    }
+    return out;
+  }, [agents, trustQ.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Real governance controls → compliance KPIs.
   const controls = controlsQ.data?.items ?? [];
   const failing = controls.filter((c) => /fail|violat|non.?compli|breach|critical/i.test(`${c.status} ${c.severity}`)).length;
-  const compliance = controls.length ? Math.round(((controls.length - failing) / controls.length) * 100) : 100;
+  const ledgerActions = trustQ.data?.totals?.actions ?? 0;
+  const compliance = controls.length ? Math.round(((controls.length - failing) / controls.length) * 100) : (trustQ.data?.totals?.successRate ?? 100);
 
   return (
     <div className="space-y-6 px-4 lg:px-6">
       <PageHeader
         title="Governance"
-        description="Agent trust tiers (derived from live permitted capabilities), policy compliance, and the autonomous-action audit trail."
+        description={`Agent trust earned from real action outcomes${ledgerActions ? ` (${ledgerActions} actions recorded)` : ""}, policy compliance, and the autonomous-action audit trail.`}
         icon={Shield}
       />
       <GovernanceDashboard
-        agents={agents.length > 0 ? agents : undefined}
-        events={[]}
+        agents={mergedAgents.length > 0 ? mergedAgents : undefined}
+        events={trustQ.data?.events ?? []}
         complianceScore={compliance}
-        policyViolations={failing}
+        policyViolations={failing || (trustQ.data?.events ?? []).filter((e) => e.type === "violation").length}
         pendingApprovals={controls.filter((c) => /pending|review|await/i.test(String(c.status))).length}
-        activeAgents={agents.length}
+        activeAgents={mergedAgents.length}
       />
       {(agentsQ.isError || controlsQ.isError) && (
         <p className="text-xs text-muted-foreground/60 text-center">
