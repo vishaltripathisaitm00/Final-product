@@ -2226,3 +2226,14 @@ header.material-chrome {
 @media (prefers-reduced-motion: reduce) {
   .holo-grid, .holo-border::before, .holo-scan::after, .live-dot { animation: none !important; }
 }
+
+/* Aurora bottom edge — a thin animated gradient hairline under bars/headers. */
+@keyframes aurora-edge-flow { 0%,100% { background-position: 0% 0; } 50% { background-position: 100% 0; } }
+.aurora-edge { position: relative; }
+.aurora-edge::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--primary) 55%, transparent), color-mix(in srgb, var(--accent) 45%, transparent), transparent);
+  background-size: 200% 100%;
+  animation: aurora-edge-flow 9s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) { .aurora-edge::after { animation: none; } }
