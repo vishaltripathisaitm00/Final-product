@@ -99,11 +99,11 @@
   --sidebar-ring:               #6D4AFF;
 
   /* Sigil palette — solid tones for light mode (Logo SVG uses these directly) */
-  --sigil-sky:    #0071E3;
+  --sigil-sky:    #22E3FF;
   --sigil-violet: #5856D6;
   --sigil-mint:   #34C759;
   --sigil-coral:  #FF3B30;
-  --sigil-amber:  #FF9500;
+  --sigil-amber:  #F5B544;
   --sigil-rose:   #BF5AF2;
 
   /* Sigil soft variants */
@@ -116,20 +116,20 @@
 }
 
 .dark {
-  /* ── gui-design Neon sigil tones for dark mode ───────────────── */
-  --sigil-coral:  #FF453F;
-  --sigil-sky:    #00B4FF;
-  --sigil-violet: #00B4FF;
-  --sigil-mint:   #00FF88;
-  --sigil-amber:  #FFB81C;
-  --sigil-rose:   #FF00FF;
+  /* ── SOVEREIGN AURORA sigil tones for dark mode ───────────────── */
+  --sigil-coral:  #FF4D6A;
+  --sigil-sky:    #22E3FF;
+  --sigil-violet: #7C5CFF;
+  --sigil-mint:   #2DE5A6;
+  --sigil-amber:  #F5B544;
+  --sigil-rose:   #FF4D9D;
 
-  --sigil-coral-soft:  rgba(0, 180, 255, 0.28);
-  --sigil-sky-soft:    rgba(0, 180, 255, 0.28);
-  --sigil-violet-soft: rgba(255, 0, 255, 0.22);
-  --sigil-mint-soft:   rgba(0, 255, 136, 0.18);
-  --sigil-amber-soft:  rgba(255, 184, 28, 0.22);
-  --sigil-rose-soft:   rgba(255, 0, 255, 0.20);
+  --sigil-coral-soft:  rgba(255, 77, 106, 0.26);
+  --sigil-sky-soft:    rgba(34, 227, 255, 0.26);
+  --sigil-violet-soft: rgba(124, 92, 255, 0.24);
+  --sigil-mint-soft:   rgba(45, 229, 166, 0.18);
+  --sigil-amber-soft:  rgba(245, 181, 68, 0.20);
+  --sigil-rose-soft:   rgba(255, 77, 157, 0.22);
 
   /* ─── DARK MODE — SOVEREIGN AURORA: deep violet base, electric cyan,
    *   magenta accent. Elite AI command-plane identity for Indrajāla. ── */
@@ -940,7 +940,7 @@ button:focus-visible,
   --apple-blue:   #007AFF;
   --apple-green:  #34C759;
   --apple-indigo: #5856D6;
-  --apple-orange: #FF9500;
+  --apple-orange: #F5B544;
   --apple-pink:   #FF2D55;
   --apple-purple: #AF52DE;
   --apple-red:    #FF3B30;
@@ -1069,8 +1069,8 @@ button:focus-visible,
 }
 .material-chrome {
   background: color-mix(in oklch, var(--card) 96%, transparent);
-  backdrop-filter: blur(48px) saturate(200%);
-  -webkit-backdrop-filter: blur(48px) saturate(200%);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
   border: 0.5px solid var(--separator);
   box-shadow: var(--shadow-md);
 }
