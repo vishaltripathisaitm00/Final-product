@@ -1003,8 +1003,16 @@ function buildFallbackResponse(
 ): string {
   const techTerms = entities.filter((e) => e.type === "tech").map((e) => e.text).join(", ");
 
-  if (intent.name === "code_debug") {
-    return `## Root Cause Analysis\n\nBased on the error pattern, the most likely causes are:\n\n${reasoning.slice(0, 3).map((r, i) => `${i + 1}. ${r.inference}`).join("\n")}\n\n## Recommended Action\n\nCheck application logs and recent changes. If memory-related: profile heap allocation. If concurrency-related: run with race detector enabled.`;
+  if (intent.name === "code_debug" || intent.name === "diagnose" || intent.name === "troubleshoot") {
+    // Never render an empty "causes" list. When forward-chaining produced
+    // concrete inferences, lead with them; otherwise give an honest, generic
+    // triage path rather than a blank section.
+    if (reasoning.length > 0) {
+      const causes = reasoning.slice(0, 5).map((r, i) => `${i + 1}. ${r.inference} _(confidence ${Math.round(r.confidence * 100)}%)_`).join("\n");
+      const top = reasoning[0]!;
+      return `## Root Cause Analysis\n\nFrom symbolic reasoning over your symptoms, the most likely causes (ranked by confidence):\n\n${causes}\n\n## Recommended Action\n\n**Primary:** ${top.inference}\n\nStart with the highest-confidence cause above, verify with logs/metrics, then work down the list. Each step is reversible and read-only first.`;
+    }
+    return `## Triage\n\nI couldn't match your symptoms to a known failure signature, so I won't guess at a root cause. Next concrete steps:\n\n1. Capture the exact error: \`kubectl describe <resource>\` and \`kubectl logs <pod> --previous\`\n2. Check recent changes (deploys, config, image tags)\n3. Re-ask with the specific error string — I have 55+ failure-signature rules and will pinpoint it.${techTerms ? `\n\n_Detected: ${techTerms}_` : ""}`;
   }
   if (intent.name === "make_plan") {
     return `## Action Plan: ${query.replace(/^\/plan\s+/i, "")}\n\n**Phase 1 — Preparation**\n- [ ] Define success criteria\n- [ ] Identify stakeholders\n- [ ] Gather requirements\n\n**Phase 2 — Execution**\n- [ ] Break into smallest testable units\n- [ ] Build, test, iterate\n\n**Phase 3 — Verification**\n- [ ] Validate against success criteria\n- [ ] Document outcomes\n\n${reasoning.length > 0 ? `**Neural insight:** ${reasoning[0]!.inference}` : ""}`;
@@ -1189,9 +1197,13 @@ function induceRuleFromPattern(query: string, successfulConclusion: string, conf
   });
 }
 
-function runForwardChainWithInduced(concepts: string[]): Array<{ rule: Rule; activated: boolean }> {
+function runForwardChainWithInduced(concepts: string[], query = ""): Array<{ rule: Rule; activated: boolean }> {
   const all = [...RULES, ..._inducedRules];
-  const wmStr = concepts.join(" ");
+  // Match premises against BOTH the activated concepts AND the raw query text.
+  // The rule regexes (e.g. /crash.*loop/, /oomkill/) are authored to match
+  // natural language, so testing only against extracted concept IDs misses
+  // symptoms the entity extractor didn't capture (e.g. "crashlooping").
+  const wmStr = `${query} ${concepts.join(" ")}`.toLowerCase();
   return all.map((r) => ({ rule: r, activated: r.premise.test(wmStr) })).filter((x) => x.activated);
 }
 
@@ -1398,7 +1410,7 @@ async function* _process(input: CognitionInput): AsyncGenerator<NeuralEvent> {
   wm.decay();
 
   // ── PHASE 3: Reasoning — forward chain + induced rules + Quantum Bayes ────
-  const activatedRules = runForwardChainWithInduced(wm.concepts());
+  const activatedRules = runForwardChainWithInduced(wm.concepts(), query);
   const reasoningSteps: Array<{ inference: string; confidence: number }> = [];
 
   for (const { rule } of activatedRules) {
