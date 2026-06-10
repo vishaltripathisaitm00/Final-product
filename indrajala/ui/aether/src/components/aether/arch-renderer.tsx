@@ -966,7 +966,7 @@ export function ArchDiagram({ dsl }: { dsl: string }) {
     <div className="my-3 rounded-xl overflow-hidden border border-white/8 shadow-xl" style={{ background: "#0d0d10" }}>
       <div className="flex items-center justify-between px-3.5 py-2 border-b border-white/8" style={{ background: "#1a1a1e" }}>
         <div className="flex items-center gap-1.5">
-          <span className="size-2 rounded-full bg-sky-400/70" />
+          <span className="size-2 rounded-full bg-primary/70" />
           <span className="text-[10px] font-mono tracking-widest uppercase" style={{ color: "#86868b" }}>Architecture · Live Render</span>
         </div>
         <div className="flex items-center gap-2">

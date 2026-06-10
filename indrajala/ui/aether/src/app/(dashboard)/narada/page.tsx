@@ -1410,16 +1410,16 @@ export default function NaradaPage() {
 
           {/* Kanban Cards */}
           <button type="button" onClick={() => quickAction("list all cards")} title={`Kanban Cards${openCardCount > 0 ? ` · ${openCardCount} open` : ""}`}
-            className="relative p-1.5 rounded-md text-muted-foreground/50 hover:text-violet-400 hover:bg-violet-500/10 transition-all duration-150">
+            className="relative p-1.5 rounded-md text-muted-foreground/50 hover:text-secondary hover:bg-secondary/10 transition-all duration-150">
             <Layers className="size-3.5" />
             {openCardCount > 0 && (
-              <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-violet-400" />
+              <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-secondary" />
             )}
           </button>
 
           {/* Quantum State */}
           <button type="button" onClick={() => quickAction("quantum state")} title="Quantum Anomaly Matrix"
-            className="p-1.5 rounded-md text-muted-foreground/50 hover:text-cyan-400 hover:bg-cyan-500/10 transition-all duration-150">
+            className="p-1.5 rounded-md text-muted-foreground/50 hover:text-primary hover:bg-primary/10 transition-all duration-150">
             <Zap className="size-3.5" />
           </button>
 
@@ -1443,7 +1443,7 @@ export default function NaradaPage() {
           {/* Image vision analyzer */}
           <button type="button" onClick={() => setVisionOpen(true)}
             title="Analyze image with vision-capable AI model"
-            className="p-1.5 rounded-md text-muted-foreground/50 hover:text-cyan-400 hover:bg-cyan-500/10 transition-all duration-150">
+            className="p-1.5 rounded-md text-muted-foreground/50 hover:text-primary hover:bg-primary/10 transition-all duration-150">
             <Eye className="size-3.5" />
           </button>
 
@@ -1454,12 +1454,12 @@ export default function NaradaPage() {
               className={cn(
                 "relative p-1.5 rounded-md transition-all duration-150",
                 active.systemPrompt
-                  ? "text-violet-400 bg-violet-500/15"
-                  : "text-muted-foreground/50 hover:text-violet-400 hover:bg-violet-500/10",
+                  ? "text-secondary bg-secondary/15"
+                  : "text-muted-foreground/50 hover:text-secondary hover:bg-secondary/10",
               )}>
               <Sparkles className="size-3.5" />
               {active.systemPrompt && (
-                <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-violet-400 animate-pulse" />
+                <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-secondary animate-pulse" />
               )}
             </button>
           )}
@@ -1469,11 +1469,11 @@ export default function NaradaPage() {
             title={artifacts.length > 0 ? `Artifacts (${artifacts.length})` : "No artifacts yet"}
             className={cn(
               "relative p-1.5 rounded-md transition-all duration-150",
-              artifactsOpen ? "text-sky-400 bg-sky-500/10" : "text-muted-foreground/50 hover:text-sky-400 hover:bg-sky-500/10"
+              artifactsOpen ? "text-primary bg-primary/10" : "text-muted-foreground/50 hover:text-primary hover:bg-primary/10"
             )}>
             <Boxes className="size-3.5" />
             {artifacts.length > 0 && (
-              <span className="absolute top-0.5 right-0.5 min-w-[14px] h-[14px] px-1 rounded-full bg-sky-500/90 text-[8px] font-bold text-white flex items-center justify-center leading-none">
+              <span className="absolute top-0.5 right-0.5 min-w-[14px] h-[14px] px-1 rounded-full bg-primary/90 text-[8px] font-bold text-white flex items-center justify-center leading-none">
                 {artifacts.length > 99 ? "99+" : artifacts.length}
               </span>
             )}
@@ -1626,7 +1626,7 @@ export default function NaradaPage() {
                       <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Tier I — Rapid Response</DropdownMenuLabel>
                       {vaultEnabled["openai"] && (
                         <DropdownMenuItem onClick={() => setSelectedModel("gpt-4o-mini")} className="gap-2">
-                          <Cpu className="size-3.5 text-blue-400" />
+                          <Cpu className="size-3.5 text-primary" />
                           <span className="text-xs font-mono">{_modelLabel("gpt-4o-mini")}</span>
                         </DropdownMenuItem>
                       )}
@@ -1638,7 +1638,7 @@ export default function NaradaPage() {
                       )}
                       {vaultEnabled["google"] && (
                         <DropdownMenuItem onClick={() => setSelectedModel("gemini-1.5-flash")} className="gap-2">
-                          <Cpu className="size-3.5 text-violet-400" />
+                          <Cpu className="size-3.5 text-secondary" />
                           <span className="text-xs font-mono">{_modelLabel("gemini-1.5-flash")}</span>
                         </DropdownMenuItem>
                       )}
@@ -1669,7 +1669,7 @@ export default function NaradaPage() {
                       <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Tier II — Deep Synthesis</DropdownMenuLabel>
                       {vaultEnabled["openai"] && (
                         <DropdownMenuItem onClick={() => setSelectedModel("gpt-4o")} className="gap-2">
-                          <Cpu className="size-3.5 text-blue-400" />
+                          <Cpu className="size-3.5 text-primary" />
                           <span className="text-xs font-mono">{_modelLabel("gpt-4o")}</span>
                         </DropdownMenuItem>
                       )}
@@ -1681,7 +1681,7 @@ export default function NaradaPage() {
                       )}
                       {vaultEnabled["google"] && (
                         <DropdownMenuItem onClick={() => setSelectedModel("gemini-1.5-pro")} className="gap-2">
-                          <Cpu className="size-3.5 text-violet-400" />
+                          <Cpu className="size-3.5 text-secondary" />
                           <span className="text-xs font-mono">{_modelLabel("gemini-1.5-pro")}</span>
                         </DropdownMenuItem>
                       )}
@@ -1718,7 +1718,7 @@ export default function NaradaPage() {
                       <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Tier III — Supreme Reasoning</DropdownMenuLabel>
                       {vaultEnabled["openai"] && ["o1-preview", "o1-mini"].map((m) => (
                         <DropdownMenuItem key={m} onClick={() => setSelectedModel(m)} className="gap-2">
-                          <Cpu className="size-3.5 text-blue-400" />
+                          <Cpu className="size-3.5 text-primary" />
                           <span className="text-xs font-mono">{_modelLabel(m)}</span>
                         </DropdownMenuItem>
                       ))}
@@ -1730,7 +1730,7 @@ export default function NaradaPage() {
                       )}
                       {vaultEnabled["google"] && (
                         <DropdownMenuItem onClick={() => setSelectedModel("gemini-2.0-flash-exp")} className="gap-2">
-                          <Cpu className="size-3.5 text-violet-400" />
+                          <Cpu className="size-3.5 text-secondary" />
                           <span className="text-xs font-mono">{_modelLabel("gemini-2.0-flash-exp")}</span>
                         </DropdownMenuItem>
                       )}
@@ -1759,8 +1759,8 @@ export default function NaradaPage() {
                   <DropdownMenuSeparator />
                   <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Neural Agentic Swarm</DropdownMenuLabel>
                   {[
-                    { id: "neural-react",     color: "text-violet-400", phase: "Phase 2", desc: "Autonomous ReAct Agent solver" },
-                    { id: "neural-reason",    color: "text-indigo-400", phase: "Phase 3", desc: "Meta-Reasoning strategy solver" },
+                    { id: "neural-react",     color: "text-secondary", phase: "Phase 2", desc: "Autonomous ReAct Agent solver" },
+                    { id: "neural-reason",    color: "text-secondary", phase: "Phase 3", desc: "Meta-Reasoning strategy solver" },
                     { id: "neural-society",   color: "text-pink-400",   phase: "Phase 4", desc: "Multi-Agent swarm debate" },
                     { id: "neural-self-heal", color: "text-red-400",    phase: "Phase 5", desc: "Autonomous SRE remediation" },
                   ].map((n) => (
@@ -1911,7 +1911,7 @@ export default function NaradaPage() {
                       </div>
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => setSelectedModel("neural")} className="gap-2">
-                      <Brain className="size-3.5 text-violet-400" />
+                      <Brain className="size-3.5 text-secondary" />
                       <div>
                         <p className="text-xs font-medium">{_modelLabel("neural")}</p>
                         <p className="text-[10px] text-muted-foreground">Sovereign AI — no external models</p>
@@ -1921,12 +1921,12 @@ export default function NaradaPage() {
                       <>
                         <DropdownMenuSeparator />
                         <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Connected Engines</DropdownMenuLabel>
-                        {vaultEnabled["openai"] && <DropdownMenuItem onClick={() => setSelectedModel("gpt-4o")} className="gap-2"><Cpu className="size-3.5 text-blue-400" /><span className="text-xs font-mono">{_modelLabel("gpt-4o")}</span></DropdownMenuItem>}
-                        {vaultEnabled["openai"] && <DropdownMenuItem onClick={() => setSelectedModel("gpt-4o-mini")} className="gap-2"><Cpu className="size-3.5 text-blue-400" /><span className="text-xs font-mono">{_modelLabel("gpt-4o-mini")}</span></DropdownMenuItem>}
+                        {vaultEnabled["openai"] && <DropdownMenuItem onClick={() => setSelectedModel("gpt-4o")} className="gap-2"><Cpu className="size-3.5 text-primary" /><span className="text-xs font-mono">{_modelLabel("gpt-4o")}</span></DropdownMenuItem>}
+                        {vaultEnabled["openai"] && <DropdownMenuItem onClick={() => setSelectedModel("gpt-4o-mini")} className="gap-2"><Cpu className="size-3.5 text-primary" /><span className="text-xs font-mono">{_modelLabel("gpt-4o-mini")}</span></DropdownMenuItem>}
                         {vaultEnabled["anthropic"] && <DropdownMenuItem onClick={() => setSelectedModel("claude-3-5-sonnet-latest")} className="gap-2"><Cpu className="size-3.5 text-orange-400" /><span className="text-xs font-mono">{_modelLabel("claude-3-5-sonnet-latest")}</span></DropdownMenuItem>}
                         {vaultEnabled["anthropic"] && <DropdownMenuItem onClick={() => setSelectedModel("claude-3-5-haiku-latest")} className="gap-2"><Cpu className="size-3.5 text-orange-400" /><span className="text-xs font-mono">{_modelLabel("claude-3-5-haiku-latest")}</span></DropdownMenuItem>}
-                        {vaultEnabled["google"] && <DropdownMenuItem onClick={() => setSelectedModel("gemini-1.5-pro")} className="gap-2"><Cpu className="size-3.5 text-violet-400" /><span className="text-xs font-mono">{_modelLabel("gemini-1.5-pro")}</span></DropdownMenuItem>}
-                        {vaultEnabled["google"] && <DropdownMenuItem onClick={() => setSelectedModel("gemini-1.5-flash")} className="gap-2"><Cpu className="size-3.5 text-violet-400" /><span className="text-xs font-mono">{_modelLabel("gemini-1.5-flash")}</span></DropdownMenuItem>}
+                        {vaultEnabled["google"] && <DropdownMenuItem onClick={() => setSelectedModel("gemini-1.5-pro")} className="gap-2"><Cpu className="size-3.5 text-secondary" /><span className="text-xs font-mono">{_modelLabel("gemini-1.5-pro")}</span></DropdownMenuItem>}
+                        {vaultEnabled["google"] && <DropdownMenuItem onClick={() => setSelectedModel("gemini-1.5-flash")} className="gap-2"><Cpu className="size-3.5 text-secondary" /><span className="text-xs font-mono">{_modelLabel("gemini-1.5-flash")}</span></DropdownMenuItem>}
                         {vaultEnabled["groq"] && <DropdownMenuItem onClick={() => setSelectedModel("llama-3.3-70b-versatile")} className="gap-2"><Cpu className="size-3.5 text-emerald-400" /><span className="text-xs font-mono">{_modelLabel("llama-3.3-70b-versatile")}</span></DropdownMenuItem>}
                         {vaultEnabled["cerebras"] && <DropdownMenuItem onClick={() => setSelectedModel("llama3.1-70b")} className="gap-2"><Cpu className="size-3.5 text-orange-400" /><span className="text-xs font-mono">{_modelLabel("llama3.1-70b")}</span></DropdownMenuItem>}
                         {vaultEnabled["sambanova"] && <DropdownMenuItem onClick={() => setSelectedModel("Meta-Llama-3.1-405B-Instruct")} className="gap-2"><Cpu className="size-3.5 text-rose-400" /><span className="text-xs font-mono">{_modelLabel("Meta-Llama-3.1-405B-Instruct")}</span></DropdownMenuItem>}
@@ -1936,11 +1936,11 @@ export default function NaradaPage() {
                     <DropdownMenuSeparator />
                     <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground">Agentic Modes</DropdownMenuLabel>
                     {[
-                      { id: "neural-react", color: "text-violet-400", desc: "ReAct agent" },
-                      { id: "neural-reason", color: "text-indigo-400", desc: "Reasoning" },
+                      { id: "neural-react", color: "text-secondary", desc: "ReAct agent" },
+                      { id: "neural-reason", color: "text-secondary", desc: "Reasoning" },
                       { id: "neural-society", color: "text-pink-400", desc: "Swarm debate" },
                       { id: "neural-self-heal", color: "text-red-400", desc: "SRE mode" },
-                      { id: "braincore-agent", color: "text-cyan-400", desc: "Full agentic loop w/ tools" },
+                      { id: "braincore-agent", color: "text-primary", desc: "Full agentic loop w/ tools" },
                     ].map((n) => (
                       <DropdownMenuItem key={n.id} onClick={() => setSelectedModel(n.id)} className="gap-2">
                         <Sparkles className={cn("size-3.5", n.color)} />
@@ -1986,7 +1986,7 @@ export default function NaradaPage() {
           <div className="w-[680px] max-w-[95vw] rounded-xl border border-border/40 shadow-2xl flex flex-col bg-popover text-popover-foreground" onClick={(e) => e.stopPropagation()}>
             <header className="flex items-center justify-between px-4 py-3 border-b border-border/40">
               <div className="flex items-center gap-2">
-                <Sparkles className="size-4 text-violet-400" />
+                <Sparkles className="size-4 text-secondary" />
                 <h2 className="text-sm font-mono font-semibold tracking-wider uppercase">Custom System Prompt</h2>
                 <span className="text-[10px] font-mono text-muted-foreground/50">· this conversation only</span>
               </div>
@@ -1999,14 +1999,14 @@ export default function NaradaPage() {
                 onChange={(e) => setSysPromptDraft(e.target.value)}
                 rows={10}
                 placeholder="You are a senior site reliability engineer. Respond in tight, structured prose. Always cite the file/line you reference."
-                className="w-full px-3 py-2 text-xs font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-violet-500/50 resize-y"
+                className="w-full px-3 py-2 text-xs font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-secondary/50 resize-y"
                 spellCheck={false}
               />
               <p className="text-[10px] text-muted-foreground/50 font-mono">{sysPromptDraft.length} chars · tip: use this to set tone, expertise, and output format</p>
             </div>
             <footer className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border/40">
               <button onClick={() => setSysPromptOpen(false)} className="px-3 py-1.5 rounded text-xs font-mono bg-muted/30 hover:bg-muted/50">Cancel</button>
-              <button onClick={saveSysPrompt} className="px-3 py-1.5 rounded text-xs font-mono bg-violet-500/90 text-white hover:bg-violet-500">Save</button>
+              <button onClick={saveSysPrompt} className="px-3 py-1.5 rounded text-xs font-mono bg-secondary/90 text-white hover:bg-secondary">Save</button>
             </footer>
           </div>
         </div>
@@ -2054,7 +2054,7 @@ export default function NaradaPage() {
             >
               <header className="flex items-center justify-between px-4 py-3 border-b border-border/40">
                 <div className="flex items-center gap-2">
-                  <Boxes className="size-4 text-sky-400" />
+                  <Boxes className="size-4 text-primary" />
                   <h2 className="text-sm font-mono font-semibold tracking-wider uppercase text-foreground/90">Artifacts</h2>
                   <span className="text-[10px] font-mono text-muted-foreground/60">{artifacts.length} captured</span>
                 </div>
@@ -2073,7 +2073,7 @@ export default function NaradaPage() {
                       <button
                         key={p}
                         onClick={() => { setArtifactsOpen(false); quickAction(p); }}
-                        className="px-2.5 py-1 rounded-md bg-sky-500/10 text-[10px] font-mono text-sky-400 hover:bg-sky-500/20 transition-colors"
+                        className="px-2.5 py-1 rounded-md bg-primary/10 text-[10px] font-mono text-primary hover:bg-primary/20 transition-colors"
                       >
                         {p}
                       </button>
@@ -2086,7 +2086,7 @@ export default function NaradaPage() {
                   <div className="w-[200px] border-r border-border/40 overflow-y-auto py-2">
                     {artifacts.map((a) => {
                       const isActive = focusedArtifact?.id === a.id;
-                      const dotColor = a.kind === "svg" ? "bg-emerald-400" : a.kind === "mermaid" ? "bg-violet-400" : "bg-amber-400";
+                      const dotColor = a.kind === "svg" ? "bg-emerald-400" : a.kind === "mermaid" ? "bg-secondary" : "bg-amber-400";
                       return (
                         <button
                           key={a.id}
@@ -2094,7 +2094,7 @@ export default function NaradaPage() {
                           className={cn(
                             "w-full text-left px-3 py-2 border-l-2 transition-colors",
                             isActive
-                              ? "bg-sky-500/10 border-sky-500/80"
+                              ? "bg-primary/10 border-primary/80"
                               : "border-transparent hover:bg-muted/30"
                           )}
                         >
@@ -2372,7 +2372,7 @@ function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {
   // Curated quick-starts that showcase the strongest capabilities.
   const QUICK_STARTS: Array<{ icon: React.ReactNode; label: string; prompt: string; tint: string }> = [
     { icon: <Activity className="size-3.5" />, label: "Diagnose crashlooping pods", prompt: "why are my pods crashlooping", tint: "text-rose-400" },
-    { icon: <Boxes className="size-3.5" />, label: "Cluster health", prompt: "how many namespaces and is the cluster healthy", tint: "text-cyan-400" },
+    { icon: <Boxes className="size-3.5" />, label: "Cluster health", prompt: "how many namespaces and is the cluster healthy", tint: "text-primary" },
     { icon: <Sparkles className="size-3.5" />, label: "Generate an image", prompt: "create a picture of a lion", tint: "text-fuchsia-400" },
     { icon: <Lightbulb className="size-3.5" />, label: "Design an architecture", prompt: "create a 3-node OpenShift architecture", tint: "text-amber-400" },
   ];
@@ -2452,11 +2452,11 @@ function EmptyState({ onPick }: { onPick: (prompt: string) => void }) {
 // ── Neural Thinking Panel ─────────────────────────────────────────────────────
 
 const NEURAL_STEP_ICONS: Record<string, React.ReactNode> = {
-  start:      <Zap        className="size-3 text-violet-400" />,
-  perception: <Brain      className="size-3 text-violet-400" />,
-  memory:     <BookOpen   className="size-3 text-blue-400" />,
+  start:      <Zap        className="size-3 text-secondary" />,
+  perception: <Brain      className="size-3 text-secondary" />,
+  memory:     <BookOpen   className="size-3 text-primary" />,
   reasoning:  <Lightbulb  className="size-3 text-yellow-400" />,
-  plan:       <ListChecks className="size-3 text-cyan-400" />,
+  plan:       <ListChecks className="size-3 text-primary" />,
   task:       <Loader2    className="size-3 text-orange-400 animate-spin" />,
   task_done:  <CheckCircle2 className="size-3 text-emerald-400" />,
   task_fail:  <XCircle    className="size-3 text-red-400" />,
@@ -2475,24 +2475,24 @@ function NeuralThinkingPanel({ steps, streaming }: { steps: NeuralStep[]; stream
   const avgConf = finalStep?.confidence ?? (steps.filter((s) => s.confidence).reduce((a, s) => a + (s.confidence ?? 0), 0) / Math.max(1, steps.filter((s) => s.confidence).length));
 
   return (
-    <div className="rounded-xl border border-violet-500/20 bg-violet-500/5 overflow-hidden">
+    <div className="rounded-xl border border-secondary/20 bg-secondary/5 overflow-hidden">
       {/* Header */}
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center gap-2 px-3 py-2 hover:bg-violet-500/10 transition-colors"
+        className="w-full flex items-center gap-2 px-3 py-2 hover:bg-secondary/10 transition-colors"
       >
-        <Brain className="size-3.5 text-violet-400 shrink-0" />
-        <span className="text-[10px] font-mono uppercase tracking-wider text-violet-400/80 flex-1 text-left">
+        <Brain className="size-3.5 text-secondary shrink-0" />
+        <span className="text-[10px] font-mono uppercase tracking-wider text-secondary/80 flex-1 text-left">
           Neural Cognition Engine · {done}/{total} steps
         </span>
         {avgConf > 0 && (
-          <span className="text-[10px] bg-violet-500/20 text-violet-300 px-1.5 rounded-full font-mono">
+          <span className="text-[10px] bg-secondary/20 text-secondary px-1.5 rounded-full font-mono">
             {Math.round(avgConf * 100)}% conf
           </span>
         )}
-        {streaming && <Loader2 className="size-3 text-violet-400 animate-spin shrink-0" />}
-        {!streaming && (open ? <ChevronDown className="size-3 text-violet-400/60 shrink-0" /> : <ChevronDown className="size-3 text-violet-400/60 shrink-0 -rotate-90" />)}
+        {streaming && <Loader2 className="size-3 text-secondary animate-spin shrink-0" />}
+        {!streaming && (open ? <ChevronDown className="size-3 text-secondary/60 shrink-0" /> : <ChevronDown className="size-3 text-secondary/60 shrink-0 -rotate-90" />)}
       </button>
 
       {/* Steps */}
@@ -2507,7 +2507,7 @@ function NeuralThinkingPanel({ steps, streaming }: { steps: NeuralStep[]; stream
           >
             <div className="px-3 pb-3 space-y-1 max-h-56 overflow-y-auto">
               {steps.map((step, i) => (
-                <div key={i} className={`flex items-start gap-2 text-[11px] py-0.5 ${step.type === "task_fail" ? "text-red-400/80" : step.done ? "text-foreground/70" : "text-violet-300"}`}>
+                <div key={i} className={`flex items-start gap-2 text-[11px] py-0.5 ${step.type === "task_fail" ? "text-red-400/80" : step.done ? "text-foreground/70" : "text-secondary"}`}>
                   <span className="shrink-0 mt-0.5">{NEURAL_STEP_ICONS[step.type] ?? <Activity className="size-3 text-muted-foreground" />}</span>
                   <div className="flex-1 min-w-0">
                     <span className="line-clamp-2">{step.label}</span>
@@ -2616,7 +2616,7 @@ const Message = React.memo(function Message({
       animate={{ opacity: 1, y: 0 }}
       className="flex gap-3 group"
     >
-      <div className="size-7 rounded-full bg-gradient-to-br from-primary/15 to-violet-500/15 border border-primary/25 flex items-center justify-center overflow-hidden shrink-0 shadow-[0_0_10px_rgba(14,165,233,0.18)] neon-active">
+      <div className="size-7 rounded-full bg-gradient-to-br from-primary/15 to-secondary/15 border border-primary/25 flex items-center justify-center overflow-hidden shrink-0 shadow-[0_0_10px_rgba(14,165,233,0.18)] neon-active">
         <Brain className="size-3.5 text-primary" />
       </div>
       <div className="flex-1 min-w-0 space-y-2">
@@ -2914,23 +2914,23 @@ const Message = React.memo(function Message({
               const nodes = issuesData ? ((issuesData.nodes as unknown[]) ?? []) : [];
               const created = (data.issueCreate as Record<string, unknown> | undefined);
               return (
-                <div key={i} className="rounded-xl border border-violet-500/20 bg-violet-500/5 overflow-hidden">
-                  <div className="flex items-center gap-2 px-3 py-2 border-b border-violet-500/15">
+                <div key={i} className="rounded-xl border border-secondary/20 bg-secondary/5 overflow-hidden">
+                  <div className="flex items-center gap-2 px-3 py-2 border-b border-secondary/15">
                     <span className="text-sm">🔷</span>
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-violet-400/70">Linear · {action}</span>
-                    {nodes.length > 0 && <span className="ml-auto text-[10px] bg-violet-500/20 text-violet-300 px-1.5 rounded-full">{nodes.length}</span>}
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-secondary/70">Linear · {action}</span>
+                    {nodes.length > 0 && <span className="ml-auto text-[10px] bg-secondary/20 text-secondary px-1.5 rounded-full">{nodes.length}</span>}
                   </div>
                   {created?.issue != null && (
                     <div className="px-3 py-2 flex items-center gap-2">
-                      <span className="text-[10px] bg-violet-500/20 text-violet-300 px-1.5 rounded font-mono">{String((created.issue as Record<string, unknown>).identifier ?? "")}</span>
+                      <span className="text-[10px] bg-secondary/20 text-secondary px-1.5 rounded font-mono">{String((created.issue as Record<string, unknown>).identifier ?? "")}</span>
                       <span className="text-[11px] text-foreground/80 truncate">{String((created.issue as Record<string, unknown>).title ?? "")}</span>
                     </div>
                   )}
                   {nodes.slice(0, 3).map((n, ni) => {
                     const node = n as Record<string, unknown>;
                     return (
-                      <div key={ni} className="px-3 py-2 border-b last:border-0 border-violet-500/10 flex items-center gap-2">
-                        <span className="text-[10px] bg-violet-500/15 text-violet-300 px-1 rounded font-mono shrink-0">{String(node.identifier ?? "")}</span>
+                      <div key={ni} className="px-3 py-2 border-b last:border-0 border-secondary/10 flex items-center gap-2">
+                        <span className="text-[10px] bg-secondary/15 text-secondary px-1 rounded font-mono shrink-0">{String(node.identifier ?? "")}</span>
                         <span className="text-[11px] text-foreground/80 truncate">{String(node.title ?? "")}</span>
                       </div>
                     );
@@ -2973,11 +2973,11 @@ const Message = React.memo(function Message({
               const action = tc.name.replace("jira_", "").replace(/_/g, " ");
               const issues = (parsed.issues as unknown[]) ?? (parsed.values as unknown[]) ?? [];
               return (
-                <div key={i} className="rounded-xl border border-blue-500/20 bg-blue-500/5 overflow-hidden">
-                  <div className="flex items-center gap-2 px-3 py-2 border-b border-blue-500/15">
+                <div key={i} className="rounded-xl border border-primary/20 bg-primary/5 overflow-hidden">
+                  <div className="flex items-center gap-2 px-3 py-2 border-b border-primary/15">
                     <span className="text-sm">🎯</span>
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-blue-400/70">Jira · {action}</span>
-                    {issues.length > 0 && <span className="ml-auto text-[10px] bg-blue-500/20 text-blue-300 px-1.5 rounded-full">{issues.length}</span>}
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-primary/70">Jira · {action}</span>
+                    {issues.length > 0 && <span className="ml-auto text-[10px] bg-primary/20 text-primary px-1.5 rounded-full">{issues.length}</span>}
                   </div>
                   {issues.slice(0, 3).map((iss, ii) => {
                     const issue = iss as Record<string, unknown>;
@@ -2985,8 +2985,8 @@ const Message = React.memo(function Message({
                     const key = issue.key as string | undefined;
                     const summary = (fields.summary as string | undefined) ?? (issue.name as string | undefined) ?? String(ii + 1);
                     return (
-                      <div key={ii} className="px-3 py-2 border-b last:border-0 border-blue-500/10 flex items-center gap-2">
-                        {key && <span className="text-[10px] bg-blue-500/15 text-blue-300 px-1 rounded font-mono shrink-0">{key}</span>}
+                      <div key={ii} className="px-3 py-2 border-b last:border-0 border-primary/10 flex items-center gap-2">
+                        {key && <span className="text-[10px] bg-primary/15 text-primary px-1 rounded font-mono shrink-0">{key}</span>}
                         <span className="text-[11px] text-foreground/80 truncate">{summary}</span>
                       </div>
                     );
@@ -3029,10 +3029,10 @@ const Message = React.memo(function Message({
               const isConfluence = tc.name.startsWith("confluence_");
               const action = tc.name.replace(isConfluence ? "confluence_" : "discord_", "").replace(/_/g, " ");
               return (
-                <div key={i} className={`rounded-xl border overflow-hidden ${isConfluence ? "border-cyan-500/20 bg-cyan-500/5" : "border-indigo-500/20 bg-indigo-500/5"}`}>
-                  <div className={`flex items-center gap-2 px-3 py-2 border-b ${isConfluence ? "border-cyan-500/15" : "border-indigo-500/15"}`}>
+                <div key={i} className={`rounded-xl border overflow-hidden ${isConfluence ? "border-primary/20 bg-primary/5" : "border-secondary/20 bg-secondary/5"}`}>
+                  <div className={`flex items-center gap-2 px-3 py-2 border-b ${isConfluence ? "border-primary/15" : "border-secondary/15"}`}>
                     <span className="text-sm">{isConfluence ? "📚" : "💬"}</span>
-                    <span className={`text-[10px] font-mono uppercase tracking-wider ${isConfluence ? "text-cyan-400/70" : "text-indigo-400/70"}`}>
+                    <span className={`text-[10px] font-mono uppercase tracking-wider ${isConfluence ? "text-primary/70" : "text-secondary/70"}`}>
                       {isConfluence ? "Confluence" : "Discord"} · {action}
                     </span>
                   </div>

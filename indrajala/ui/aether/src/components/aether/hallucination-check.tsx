@@ -27,7 +27,7 @@ const SEVERITY_LABELS: Record<Flag["severity"], string> = {
   high: "High",
 };
 const SEVERITY_COLORS: Record<Flag["severity"], string> = {
-  info: "text-cyan-400 bg-cyan-500/10 border-cyan-500/30",
+  info: "text-primary bg-primary/10 border-primary/30",
   warn: "text-amber-400 bg-amber-500/10 border-amber-500/30",
   high: "text-rose-400 bg-rose-500/10 border-rose-500/30",
 };

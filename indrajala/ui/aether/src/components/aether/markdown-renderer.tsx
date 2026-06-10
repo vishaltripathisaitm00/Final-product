@@ -420,7 +420,7 @@ function MermaidDiagram({ code }: { code: string }) {
       <div className="my-3 rounded-xl overflow-hidden border border-white/8 shadow-xl" style={{ background: "#0d0d10" }}>
         <div className="flex items-center justify-between px-3.5 py-2 border-b border-white/8" style={{ background: "#1a1a1e" }}>
           <div className="flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-violet-400/70" />
+            <span className="size-2 rounded-full bg-secondary/70" />
             <span className="text-[10px] font-mono tracking-widest uppercase" style={{ color: "#86868b" }}>Diagram · Mermaid</span>
           </div>
           <div className="flex items-center gap-2">
@@ -446,7 +446,7 @@ function MermaidDiagram({ code }: { code: string }) {
         <div className="flex items-center justify-center p-6 min-h-[120px]" style={{ background: "#0d0d10" }}>
           {!svg ? (
             <div className="flex items-center gap-2 text-[11px] text-muted-foreground/50 font-mono">
-              <span className="size-1.5 rounded-full bg-violet-400 animate-pulse" />
+              <span className="size-1.5 rounded-full bg-secondary animate-pulse" />
               Rendering diagram…
             </div>
           ) : (

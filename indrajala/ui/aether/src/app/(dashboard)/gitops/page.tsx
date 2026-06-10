@@ -44,7 +44,7 @@ const SYNC_CONFIG: Record<string, { color: string; label: string; badge: string 
 const HEALTH_CONFIG: Record<string, { colorClass: string; icon: React.ComponentType<{ className?: string }> }> = {
   Healthy:     { colorClass: "text-emerald-400", icon: CheckCircle2 },
   Degraded:    { colorClass: "text-red-400",     icon: AlertTriangle },
-  Progressing: { colorClass: "text-blue-400",    icon: Loader2 },
+  Progressing: { colorClass: "text-primary",    icon: Loader2 },
   Suspended:   { colorClass: "text-muted-foreground", icon: Clock },
   Unknown:     { colorClass: "text-muted-foreground", icon: CloudOff },
 };

@@ -26,8 +26,8 @@ const CATEGORY_LABELS: Record<DiagramCategory, string> = {
 };
 
 const CATEGORY_COLORS: Record<DiagramCategory, string> = {
-  kubernetes: "text-blue-400", openshift: "text-red-400", aws: "text-orange-400",
-  gcp: "text-sky-400", azure: "text-indigo-400", microservices: "text-violet-400",
+  kubernetes: "text-primary", openshift: "text-red-400", aws: "text-orange-400",
+  gcp: "text-primary", azure: "text-secondary", microservices: "text-secondary",
   "event-driven": "text-fuchsia-400", serverless: "text-rose-400",
   "data-platform": "text-amber-400", "ai-ml": "text-emerald-400", custom: "text-slate-400",
 };
@@ -487,14 +487,14 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
       <header className="flex items-center justify-between px-4 py-2.5 border-b border-border/40 shrink-0">
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2">
-            <Boxes className="size-4 text-sky-400" />
+            <Boxes className="size-4 text-primary" />
             <h1 className="text-sm font-mono font-semibold tracking-wider uppercase text-foreground/90">Citra · Architecture Studio</h1>
           </div>
           <div className="h-4 w-px bg-border/40 mx-2" />
           <input
             value={draftTitle}
             onChange={(e) => { setDraftTitle(e.target.value); setDirty(true); }}
-            className="bg-transparent text-sm font-medium text-foreground/90 focus:outline-none focus:ring-1 focus:ring-sky-500/40 rounded px-2 py-1 min-w-[280px]"
+            className="bg-transparent text-sm font-medium text-foreground/90 focus:outline-none focus:ring-1 focus:ring-primary/40 rounded px-2 py-1 min-w-[280px]"
             placeholder="Diagram title…"
           />
           {dirty && <span className="text-[10px] text-amber-400 font-mono">● unsaved</span>}
@@ -503,7 +503,7 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
           <button onClick={() => setShowAi((v) => !v)}
             className={cn(
               "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-mono transition-colors",
-              showAi ? "bg-violet-500/20 text-violet-300" : "bg-violet-500/10 text-violet-400 hover:bg-violet-500/20"
+              showAi ? "bg-secondary/20 text-secondary" : "bg-secondary/10 text-secondary hover:bg-secondary/20"
             )}>
             <Wand2 className="size-3.5" /> AI Generate
           </button>
@@ -519,7 +519,7 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
             <Plus className="size-3.5" /> New
           </button>
           <button onClick={onSave} disabled={!dirty || create.isPending || update.isPending}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-mono bg-sky-500/90 text-white hover:bg-sky-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-mono bg-primary/90 text-white hover:bg-primary disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
             {create.isPending || update.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
             Save
           </button>
@@ -587,14 +587,14 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search…"
-                className="w-full pl-7 pr-2 py-1.5 text-xs font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-sky-500/50"
+                className="w-full pl-7 pr-2 py-1.5 text-xs font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-primary/50"
               />
             </div>
             <div className="flex items-center gap-1">
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                className="flex-1 px-1.5 py-1 text-[10px] font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-sky-500/50"
+                className="flex-1 px-1.5 py-1 text-[10px] font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-primary/50"
               >
                 <option value="recent">↓ Recent</option>
                 <option value="oldest">↑ Oldest</option>
@@ -604,7 +604,7 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
               <select
                 value={filterCategory}
                 onChange={(e) => setFilterCategory(e.target.value as typeof filterCategory)}
-                className="flex-1 px-1.5 py-1 text-[10px] font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-sky-500/50"
+                className="flex-1 px-1.5 py-1 text-[10px] font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-primary/50"
               >
                 <option value="all">All</option>
                 {usedCategories.map((c) => <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>)}
@@ -618,7 +618,7 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
                     onClick={() => setFilterTag((cur) => cur === t ? null : t)}
                     className={cn(
                       "px-1.5 py-0.5 rounded text-[9px] font-mono transition-colors",
-                      filterTag === t ? "bg-sky-500/30 text-sky-200" : "bg-muted/20 text-muted-foreground/70 hover:bg-muted/40"
+                      filterTag === t ? "bg-primary/30 text-primary" : "bg-muted/20 text-muted-foreground/70 hover:bg-muted/40"
                     )}
                   >
                     #{t}
@@ -638,7 +638,7 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
               <button key={d.id} onClick={() => setSelectedId(d.id)}
                 className={cn(
                   "w-full text-left px-3 py-2 border-l-2 transition-colors",
-                  selectedId === d.id ? "bg-sky-500/10 border-sky-500" : "border-transparent hover:bg-muted/20"
+                  selectedId === d.id ? "bg-primary/10 border-primary" : "border-transparent hover:bg-muted/20"
                 )}>
                 <div className="flex items-center gap-1.5 mb-0.5">
                   <span className={cn("text-[9px] font-mono uppercase tracking-wider", CATEGORY_COLORS[d.category])}>
@@ -717,7 +717,7 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
           {showAi && (
             <div className="border-b border-border/40 p-3 space-y-2" style={{ background: "rgba(139,92,246,0.05)" }}>
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-violet-400 font-semibold">AI Generation</span>
+                <span className="text-[10px] font-mono uppercase tracking-wider text-secondary font-semibold">AI Generation</span>
                 <button onClick={() => setShowAi(false)} className="text-muted-foreground/50 hover:text-foreground"><X className="size-3.5" /></button>
               </div>
               <SmartRoutingIndicator />
@@ -728,7 +728,7 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
                   onChange={(e) => setAiPrompt(e.target.value)}
                   placeholder="Describe what to draw — e.g. 'a 3-tier web app on AWS with WAF, ALB, ECS Fargate, RDS Multi-AZ, and CloudWatch alerts'"
                   rows={4}
-                  className="w-full px-2 py-1.5 pr-9 text-xs font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-violet-500/50 resize-none"
+                  className="w-full px-2 py-1.5 pr-9 text-xs font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-secondary/50 resize-none"
                 />
                 <div className="absolute right-1.5 bottom-1.5">
                   <VoiceInputButton
@@ -740,7 +740,7 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
 
               {/* Attach docs to AI context */}
               <div className="flex items-center gap-1.5">
-                <label className="flex-1 flex items-center gap-1.5 px-2 py-1 rounded border border-dashed border-violet-500/30 cursor-pointer hover:bg-violet-500/10 transition-colors text-[10px] font-mono text-violet-400">
+                <label className="flex-1 flex items-center gap-1.5 px-2 py-1 rounded border border-dashed border-secondary/30 cursor-pointer hover:bg-secondary/10 transition-colors text-[10px] font-mono text-secondary">
                   <FileText className="size-3" />
                   {attachedDocName ? `📎 ${attachedDocName} (${(attachedDocText.length/1024).toFixed(1)}KB)` : "Attach doc (md/txt/pdf-text)"}
                   <input
@@ -766,12 +766,12 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
 
               {/* Generate HLD + LLD checkbox */}
               <label className="flex items-center gap-1.5 cursor-pointer text-[10px] font-mono text-foreground/80">
-                <input type="checkbox" checked={alsoGenerateLld} onChange={(e) => setAlsoGenerateLld(e.target.checked)} className="accent-violet-500" />
+                <input type="checkbox" checked={alsoGenerateLld} onChange={(e) => setAlsoGenerateLld(e.target.checked)} className="accent-secondary" />
                 Also generate a low-level (LLD) variant as a sibling diagram
               </label>
 
               <button onClick={onGenerate} disabled={!aiPrompt.trim() || generate.isPending}
-                className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-mono bg-violet-500/90 text-white hover:bg-violet-500 disabled:opacity-40 transition-colors">
+                className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-mono bg-secondary/90 text-white hover:bg-secondary disabled:opacity-40 transition-colors">
                 {generate.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
                 {alsoGenerateLld ? "Generate HLD + LLD" : "Generate DSL"}
               </button>
@@ -811,7 +811,7 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
                 value={draftDescription}
                 onChange={(e) => { setDraftDescription(e.target.value); setDirty(true); }}
                 rows={2}
-                className="w-full mt-0.5 px-2 py-1 text-xs bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-sky-500/50 resize-none"
+                className="w-full mt-0.5 px-2 py-1 text-xs bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-primary/50 resize-none"
                 placeholder="One-line description…"
               />
             </div>
@@ -821,7 +821,7 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
                 <select
                   value={draftCategory}
                   onChange={(e) => { setDraftCategory(e.target.value as DiagramCategory); setDirty(true); }}
-                  className="w-full mt-0.5 px-2 py-1 text-xs bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-sky-500/50">
+                  className="w-full mt-0.5 px-2 py-1 text-xs bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-primary/50">
                   {Object.entries(CATEGORY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
               </div>
@@ -831,7 +831,7 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
                   value={draftTags}
                   onChange={(e) => { setDraftTags(e.target.value); setDirty(true); }}
                   placeholder="comma, separated"
-                  className="w-full mt-0.5 px-2 py-1 text-xs bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-sky-500/50 font-mono"
+                  className="w-full mt-0.5 px-2 py-1 text-xs bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-primary/50 font-mono"
                 />
               </div>
             </div>
@@ -922,21 +922,21 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
                 <label className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground/60">Share URL (read-only)</label>
                 <div className="mt-1 flex gap-1">
                   <input readOnly value={`${typeof window !== "undefined" ? window.location.origin : ""}/diagrams/share/${selectedId}`} className="flex-1 px-2 py-1.5 text-xs font-mono bg-muted/20 border border-border/30 rounded" />
-                  <button onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/diagrams/share/${selectedId}`); toast.success("Copied"); }} className="px-2 py-1.5 rounded text-xs font-mono bg-sky-500/90 text-white hover:bg-sky-500">Copy</button>
+                  <button onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/diagrams/share/${selectedId}`); toast.success("Copied"); }} className="px-2 py-1.5 rounded text-xs font-mono bg-primary/90 text-white hover:bg-primary">Copy</button>
                 </div>
               </div>
               <div>
                 <label className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground/60">Embed iframe</label>
                 <div className="mt-1 flex gap-1">
                   <textarea readOnly value={`<iframe src="${typeof window !== "undefined" ? window.location.origin : ""}/diagrams/share/${selectedId}/embed" width="100%" height="600" frameborder="0" style="background:#0a0d14"></iframe>`} rows={3} className="flex-1 px-2 py-1.5 text-[11px] font-mono bg-muted/20 border border-border/30 rounded resize-none" />
-                  <button onClick={() => { navigator.clipboard.writeText(`<iframe src="${window.location.origin}/diagrams/share/${selectedId}/embed" width="100%" height="600" frameborder="0" style="background:#0a0d14"></iframe>`); toast.success("Copied"); }} className="self-start px-2 py-1.5 rounded text-xs font-mono bg-sky-500/90 text-white hover:bg-sky-500">Copy</button>
+                  <button onClick={() => { navigator.clipboard.writeText(`<iframe src="${window.location.origin}/diagrams/share/${selectedId}/embed" width="100%" height="600" frameborder="0" style="background:#0a0d14"></iframe>`); toast.success("Copied"); }} className="self-start px-2 py-1.5 rounded text-xs font-mono bg-primary/90 text-white hover:bg-primary">Copy</button>
                 </div>
               </div>
               <div>
                 <label className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground/60">JSON endpoint</label>
                 <div className="mt-1 flex gap-1">
                   <input readOnly value={`${typeof window !== "undefined" ? window.location.origin : ""}/api/v1/diagrams/public/${selectedId}`} className="flex-1 px-2 py-1.5 text-xs font-mono bg-muted/20 border border-border/30 rounded" />
-                  <button onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/api/v1/diagrams/public/${selectedId}`); toast.success("Copied"); }} className="px-2 py-1.5 rounded text-xs font-mono bg-sky-500/90 text-white hover:bg-sky-500">Copy</button>
+                  <button onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/api/v1/diagrams/public/${selectedId}`); toast.success("Copied"); }} className="px-2 py-1.5 rounded text-xs font-mono bg-primary/90 text-white hover:bg-primary">Copy</button>
                 </div>
               </div>
               <p className="text-[10px] text-muted-foreground/50 font-mono">Diagram must remain published for these links to work.</p>
@@ -951,7 +951,7 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
           <div className="w-[720px] max-w-[95vw] max-h-[85vh] rounded-xl border border-border/40 shadow-2xl flex flex-col" style={{ background: "var(--popover)" }} onClick={(e) => e.stopPropagation()}>
             <header className="flex items-center justify-between px-4 py-3 border-b border-border/40">
               <div className="flex items-center gap-2">
-                <Code2 className="size-4 text-violet-400" />
+                <Code2 className="size-4 text-secondary" />
                 <h2 className="text-sm font-mono font-semibold tracking-wider uppercase">Mermaid syntax</h2>
               </div>
               <button onClick={() => setMermaidOpen(false)} className="p-1.5 rounded text-muted-foreground/60 hover:text-foreground"><X className="size-4" /></button>
@@ -960,7 +960,7 @@ export function DiagramsStudio({ initialId }: DiagramsStudioProps = {}) {
               <pre className="text-[11px] font-mono p-3 rounded border border-border/30 overflow-auto" style={{ background: "var(--background)" }}>{mermaidText}</pre>
             </div>
             <footer className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border/40">
-              <button onClick={() => { navigator.clipboard.writeText(mermaidText); toast.success("Copied"); }} className="px-3 py-1.5 rounded text-xs font-mono bg-sky-500/90 text-white hover:bg-sky-500">Copy</button>
+              <button onClick={() => { navigator.clipboard.writeText(mermaidText); toast.success("Copied"); }} className="px-3 py-1.5 rounded text-xs font-mono bg-primary/90 text-white hover:bg-primary">Copy</button>
               <button onClick={() => { const blob = new Blob([mermaidText], { type: "text/plain" }); const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = `${draftTitle.replace(/[^\w]+/g, "_")}.mmd`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }} className="px-3 py-1.5 rounded text-xs font-mono bg-muted/30 hover:bg-muted/50 flex items-center gap-1.5"><Download className="size-3.5" />Download .mmd</button>
             </footer>
           </div>
@@ -1033,7 +1033,7 @@ function SmartRoutingIndicator() {
           if (!top) return null;
           return (
             <span key={p} className="px-1.5 py-0.5 rounded bg-muted/20 text-[9px] font-mono text-foreground/70" title={top.capabilities.join(" · ")}>
-              {p}: <span className="text-sky-300">{top.id}</span>
+              {p}: <span className="text-primary">{top.id}</span>
             </span>
           );
         })}
@@ -1054,7 +1054,7 @@ SmartRoutingIndicator.TaskHint = function TaskHint({ promptText }: { promptText:
   else if (/\b(quick|fast|short|summari[sz]e|tldr|one-liner)\b/.test(p)) task = "fast-chat";
   else if (/\b(extract|summari[sz]e|read|process)\b.{0,40}\b(pdf|document|paper|spec|rfc|contract|long)\b/.test(p)) task = "long-doc";
   return (
-    <div className="text-[10px] font-mono text-violet-300/80">
+    <div className="text-[10px] font-mono text-secondary/80">
       {TASK_HINTS[task] ?? TASK_HINTS.default} → auto-route to best model
     </div>
   );

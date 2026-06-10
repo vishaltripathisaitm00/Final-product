@@ -17,9 +17,9 @@ const CATEGORY_LABELS: Record<PromptCategory, string> = {
   data: "Data", creative: "Creative", custom: "Custom",
 };
 const CATEGORY_COLORS: Record<PromptCategory, string> = {
-  general: "text-slate-400", coding: "text-blue-400", diagram: "text-violet-400",
+  general: "text-slate-400", coding: "text-primary", diagram: "text-secondary",
   writing: "text-rose-400", analysis: "text-amber-400", research: "text-emerald-400",
-  devops: "text-orange-400", security: "text-red-400", data: "text-cyan-400",
+  devops: "text-orange-400", security: "text-red-400", data: "text-primary",
   creative: "text-fuchsia-400", custom: "text-zinc-400",
 };
 
@@ -129,12 +129,12 @@ export default function PromptsPage() {
     <div className="flex flex-col h-screen overflow-hidden" style={{ background: "var(--background)" }}>
       <header className="flex items-center justify-between px-4 py-2.5 border-b border-border/40 shrink-0">
         <div className="flex items-center gap-2">
-          <Library className="size-4 text-violet-400" />
+          <Library className="size-4 text-secondary" />
           <h1 className="text-sm font-mono font-semibold tracking-wider uppercase text-foreground/90">Prompt Library</h1>
           <span className="text-[10px] font-mono text-muted-foreground/60 ml-2">{items.length} saved</span>
         </div>
         <button onClick={onNew}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-mono bg-violet-500/90 text-white hover:bg-violet-500 transition-colors">
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-mono bg-secondary/90 text-white hover:bg-secondary transition-colors">
           <Plus className="size-3.5" /> New Prompt
         </button>
       </header>
@@ -146,10 +146,10 @@ export default function PromptsPage() {
             <div className="relative">
               <Search className="absolute left-2 top-1/2 -translate-y-1/2 size-3 text-muted-foreground/50" />
               <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search prompts…"
-                className="w-full pl-7 pr-2 py-1.5 text-xs font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-violet-500/50" />
+                className="w-full pl-7 pr-2 py-1.5 text-xs font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-secondary/50" />
             </div>
             <select value={filterCategory} onChange={(e) => setFilterCategory(e.target.value as typeof filterCategory)}
-              className="w-full px-1.5 py-1 text-[10px] font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-violet-500/50">
+              className="w-full px-1.5 py-1 text-[10px] font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-secondary/50">
               <option value="all">All categories</option>
               {Object.entries(CATEGORY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
@@ -160,7 +160,7 @@ export default function PromptsPage() {
               <button key={p.id} onClick={() => setSelectedId(p.id)}
                 className={cn(
                   "w-full text-left px-3 py-2 border-l-2 transition-colors",
-                  selectedId === p.id ? "bg-violet-500/10 border-violet-500" : "border-transparent hover:bg-muted/20"
+                  selectedId === p.id ? "bg-secondary/10 border-secondary" : "border-transparent hover:bg-muted/20"
                 )}>
                 <div className="flex items-center gap-1.5 mb-0.5">
                   {p.pinned && <Pin className="size-2.5 text-amber-400" />}
@@ -187,7 +187,7 @@ export default function PromptsPage() {
             <div className="flex flex-col items-center justify-center h-full text-center px-8 gap-3">
               <Library className="size-12 text-muted-foreground/30" />
               <h2 className="text-sm font-mono text-foreground/70">Select a prompt or create a new one</h2>
-              <p className="text-[11px] text-muted-foreground/60 font-mono max-w-md">Prompts can include <code className="text-violet-300">{`{{variable}}`}</code> placeholders. Fill them in, then send to Nārada.</p>
+              <p className="text-[11px] text-muted-foreground/60 font-mono max-w-md">Prompts can include <code className="text-secondary">{`{{variable}}`}</code> placeholders. Fill them in, then send to Nārada.</p>
             </div>
           ) : (
             <div className="max-w-3xl space-y-4">
@@ -196,7 +196,7 @@ export default function PromptsPage() {
                   value={draft.title}
                   onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
                   disabled={!editing}
-                  className="flex-1 bg-transparent text-lg font-semibold text-foreground/95 focus:outline-none focus:ring-1 focus:ring-violet-500/40 rounded px-2 py-1 disabled:opacity-100"
+                  className="flex-1 bg-transparent text-lg font-semibold text-foreground/95 focus:outline-none focus:ring-1 focus:ring-secondary/40 rounded px-2 py-1 disabled:opacity-100"
                 />
                 <select
                   value={draft.category}
@@ -214,7 +214,7 @@ export default function PromptsPage() {
                 )}
                 {editing ? (
                   <button onClick={onSave} disabled={create.isPending || update.isPending}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-mono bg-violet-500/90 text-white hover:bg-violet-500 disabled:opacity-50">
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-mono bg-secondary/90 text-white hover:bg-secondary disabled:opacity-50">
                     {(create.isPending || update.isPending) ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
                     Save
                   </button>
@@ -237,7 +237,7 @@ export default function PromptsPage() {
                   value={draft.description || ""}
                   onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
                   placeholder="One-line description…"
-                  className="w-full bg-muted/20 border border-border/30 rounded px-3 py-1.5 text-xs font-mono focus:outline-none focus:border-violet-500/50"
+                  className="w-full bg-muted/20 border border-border/30 rounded px-3 py-1.5 text-xs font-mono focus:outline-none focus:border-secondary/50"
                 />
               )}
               {!editing && draft.description && <p className="text-xs text-muted-foreground/80">{draft.description}</p>}
@@ -247,13 +247,13 @@ export default function PromptsPage() {
                   value={draft.tags.join(", ")}
                   onChange={(e) => setDraft((d) => ({ ...d, tags: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) }))}
                   placeholder="tags, comma, separated"
-                  className="w-full bg-muted/20 border border-border/30 rounded px-3 py-1.5 text-xs font-mono focus:outline-none focus:border-violet-500/50"
+                  className="w-full bg-muted/20 border border-border/30 rounded px-3 py-1.5 text-xs font-mono focus:outline-none focus:border-secondary/50"
                 />
               )}
               {!editing && draft.tags.length > 0 && (
                 <div className="flex flex-wrap gap-1">
                   {draft.tags.map((t) => (
-                    <span key={t} className="px-2 py-0.5 rounded text-[10px] font-mono bg-violet-500/10 text-violet-300">#{t}</span>
+                    <span key={t} className="px-2 py-0.5 rounded text-[10px] font-mono bg-secondary/10 text-secondary">#{t}</span>
                   ))}
                 </div>
               )}
@@ -273,22 +273,22 @@ export default function PromptsPage() {
                   onChange={(e) => setDraft((d) => ({ ...d, prompt: e.target.value }))}
                   disabled={!editing}
                   rows={10}
-                  className="w-full px-3 py-2 text-xs font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-violet-500/50 resize-y disabled:opacity-95"
+                  className="w-full px-3 py-2 text-xs font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-secondary/50 resize-y disabled:opacity-95"
                   style={{ tabSize: 2 }}
                 />
               </div>
 
               {selected && !editing && selected.variables.length > 0 && (
-                <div className="space-y-2 rounded-md border border-violet-500/30 p-3" style={{ background: "rgba(139,92,246,0.05)" }}>
-                  <label className="text-[10px] font-mono uppercase tracking-wider text-violet-300">Fill variables</label>
+                <div className="space-y-2 rounded-md border border-secondary/30 p-3" style={{ background: "rgba(139,92,246,0.05)" }}>
+                  <label className="text-[10px] font-mono uppercase tracking-wider text-secondary">Fill variables</label>
                   {selected.variables.map((v) => (
                     <div key={v} className="flex items-center gap-2">
-                      <span className="text-[10px] font-mono text-violet-300 min-w-[100px]">{`{{${v}}}`}</span>
+                      <span className="text-[10px] font-mono text-secondary min-w-[100px]">{`{{${v}}}`}</span>
                       <input
                         value={varValues[v] || ""}
                         onChange={(e) => setVarValues((m) => ({ ...m, [v]: e.target.value }))}
                         placeholder={`value for ${v}`}
-                        className="flex-1 px-2 py-1 text-xs font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-violet-500/50"
+                        className="flex-1 px-2 py-1 text-xs font-mono bg-muted/20 border border-border/30 rounded focus:outline-none focus:border-secondary/50"
                       />
                     </div>
                   ))}
@@ -305,7 +305,7 @@ export default function PromptsPage() {
                       <Copy className="size-3.5" /> Copy
                     </button>
                     <button onClick={onSendToNarada}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-mono bg-violet-500/90 text-white hover:bg-violet-500">
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-mono bg-secondary/90 text-white hover:bg-secondary">
                       <Send className="size-3.5" /> Send to Nārada
                     </button>
                     {selected.lastUsedAt && (

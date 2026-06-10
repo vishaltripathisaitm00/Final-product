@@ -149,7 +149,7 @@ export default function AiAnalyticsPage() {
                         <p className="text-xs font-medium truncate">{p.title}</p>
                         <p className="text-[10px] text-muted-foreground/50 font-mono">{p.category}</p>
                       </div>
-                      <span className="text-[11px] font-mono font-bold text-cyan-400 shrink-0">×{p.useCount ?? 0}</span>
+                      <span className="text-[11px] font-mono font-bold text-primary shrink-0">×{p.useCount ?? 0}</span>
                     </div>
                   ))}
                 </div>
@@ -168,7 +168,7 @@ export default function AiAnalyticsPage() {
                       <div key={cat} className="flex items-center gap-2">
                         <span className="text-[10px] font-mono uppercase tracking-wider w-20 text-muted-foreground/80">{cat}</span>
                         <div className="flex-1 h-3 bg-muted/20 rounded-full overflow-hidden">
-                          <div className="h-full bg-violet-500/70 rounded-full" style={{ width: `${(st.uses / maxUses) * 100}%` }} />
+                          <div className="h-full bg-secondary/70 rounded-full" style={{ width: `${(st.uses / maxUses) * 100}%` }} />
                         </div>
                         <span className="text-[10px] font-mono text-muted-foreground/70 w-12 text-right">{st.uses}×</span>
                       </div>
@@ -215,8 +215,8 @@ function KpiCard({ icon, label, value, sub, accent }: { icon: React.ReactNode; l
   const colors: Record<string, string> = {
     emerald: "text-emerald-400 border-emerald-500/30",
     amber:   "text-amber-400   border-amber-500/30",
-    violet:  "text-violet-400  border-violet-500/30",
-    cyan:    "text-cyan-400    border-cyan-500/30",
+    violet:  "text-secondary  border-secondary/30",
+    cyan:    "text-primary    border-primary/30",
   };
   return (
     <div className={cn("rounded-xl border p-3", colors[accent])} style={{ background: "var(--card)" }}>

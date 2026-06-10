@@ -134,16 +134,16 @@ export default function LearningPage() {
             {
               label: "Avg confidence",
               value: isLoading ? "…" : `${Math.round((data?.avg_confidence ?? 0) * 100)}%`,
-              icon: <Brain className="size-5 text-violet-500/40" />,
-              color: "from-violet-500/5 to-violet-500/0",
-              border: "border-violet-500/10",
+              icon: <Brain className="size-5 text-secondary/40" />,
+              color: "from-secondary/5 to-secondary/0",
+              border: "border-secondary/10",
             },
             {
               label: "Active agents",
               value: isLoading ? "…" : String(activeAgents),
-              icon: <Bot className="size-5 text-sky-500/40" />,
-              color: "from-sky-500/5 to-sky-500/0",
-              border: "border-sky-500/10",
+              icon: <Bot className="size-5 text-primary/40" />,
+              color: "from-primary/5 to-primary/0",
+              border: "border-primary/10",
               sub: `${activeProviders} AI providers`,
             },
           ].map((kpi) => (
@@ -193,7 +193,7 @@ export default function LearningPage() {
                     {(data?.patterns ?? []).map((p, i) => {
                       const conf = p.confidence;
                       const confPct = Math.round(conf * 100);
-                      const confColor = conf > 0.9 ? "text-emerald-500" : conf > 0.7 ? "text-sky-500" : "text-amber-500";
+                      const confColor = conf > 0.9 ? "text-emerald-500" : conf > 0.7 ? "text-primary" : "text-amber-500";
                       return (
                         <motion.li
                           key={p.pattern_name + i}
@@ -317,7 +317,7 @@ export default function LearningPage() {
               <Card>
                 <CardHeader className="pb-3">
                   <CardTitle className="text-sm flex items-center gap-2">
-                    <Activity className="size-4 text-sky-500" />
+                    <Activity className="size-4 text-primary" />
                     Platform Healing Activity
                   </CardTitle>
                 </CardHeader>
@@ -342,7 +342,7 @@ export default function LearningPage() {
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm flex items-center gap-2">
-                  <Cpu className="size-4 text-violet-500" />
+                  <Cpu className="size-4 text-secondary" />
                   Intelligence Capability Matrix
                 </CardTitle>
                 <CardDescription className="text-xs">Which AI providers cover each reasoning phase.</CardDescription>

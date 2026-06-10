@@ -83,9 +83,9 @@ const PHASE_META = {
     icon: Brain,
     label: "Predict",
     description: "Root-cause reasoning, impact forecasting, pattern synthesis",
-    color: "text-violet-500",
-    bg: "bg-violet-500/10",
-    border: "border-violet-500/20",
+    color: "text-secondary",
+    bg: "bg-secondary/10",
+    border: "border-secondary/20",
   },
   heal: {
     icon: Wrench,

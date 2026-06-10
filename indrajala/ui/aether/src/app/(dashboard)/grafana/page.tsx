@@ -441,7 +441,7 @@ function CatalogPanel() {
               <p className="text-xs text-muted-foreground line-clamp-2">{item.description || "Community dashboard"}</p>
               <div className="flex items-center justify-between pt-1">
                 <span className="text-[10px] text-muted-foreground font-mono">{(item.downloads ?? 0).toLocaleString()} downloads</span>
-                <Button size="sm" variant="outline" className="h-7 text-xs border-violet-500/20 text-violet-300 hover:bg-violet-500/10"
+                <Button size="sm" variant="outline" className="h-7 text-xs border-secondary/20 text-secondary hover:bg-secondary/10"
                   onClick={() => importDash(item.id, item.name)} disabled={importing === item.id}>
                   {importing === item.id ? <Loader2 className="size-3 animate-spin mr-1" /> : <Download className="size-3 mr-1" />}
                   Import
@@ -505,7 +505,7 @@ function AiDashboardPanel() {
     <Card className="bg-white/3 border-white/10">
       <CardHeader className="pb-2">
         <CardTitle className="text-sm flex items-center gap-2">
-          <Sparkles className="size-4 text-violet-400" />Describe Your Dashboard
+          <Sparkles className="size-4 text-secondary" />Describe Your Dashboard
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -518,10 +518,10 @@ function AiDashboardPanel() {
           <Label className="text-xs text-muted-foreground">What do you want to monitor?</Label>
           <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)}
             placeholder="e.g. Show me CPU and memory usage, request rate, P95 latency, and error rate for all platforms. Use time series charts with 30s auto-refresh."
-            className="w-full min-h-[100px] rounded-lg border border-white/10 bg-white/5 p-3 text-sm resize-y focus:outline-none focus:ring-1 focus:ring-violet-500/40"
+            className="w-full min-h-[100px] rounded-lg border border-white/10 bg-white/5 p-3 text-sm resize-y focus:outline-none focus:ring-1 focus:ring-secondary/40"
           />
         </div>
-        <Button onClick={create} disabled={streaming || !prompt.trim()} className="bg-violet-600 hover:bg-violet-500 text-white">
+        <Button onClick={create} disabled={streaming || !prompt.trim()} className="bg-secondary hover:bg-secondary text-white">
           {streaming ? <><Loader2 className="size-4 mr-2 animate-spin" />Creating…</> : <><Brain className="size-4 mr-2" />Create with AI</>}
         </Button>
 
@@ -529,7 +529,7 @@ function AiDashboardPanel() {
           <div className="rounded-lg border border-white/10 bg-black/20 p-3 space-y-1 max-h-48 overflow-y-auto">
             {steps.map((s, i) => (
               <div key={i} className="flex items-start gap-2 text-xs text-muted-foreground">
-                <span className="text-violet-400 shrink-0">→</span>{s}
+                <span className="text-secondary shrink-0">→</span>{s}
               </div>
             ))}
           </div>
@@ -586,7 +586,7 @@ function MyDashboardsPanel({ onReload }: { onReload: () => void }) {
               <div className="flex items-center justify-between">
                 <div className="flex gap-1 flex-wrap">
                   {(d.tags ?? []).slice(0, 3).map((t) => (
-                    <Badge key={t} variant="outline" className="text-[9px] border-violet-500/20 text-violet-300">{t}</Badge>
+                    <Badge key={t} variant="outline" className="text-[9px] border-secondary/20 text-secondary">{t}</Badge>
                   ))}
                 </div>
                 <Button size="sm" variant="ghost" asChild className="h-7 text-xs">

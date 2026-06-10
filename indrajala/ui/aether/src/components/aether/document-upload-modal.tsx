@@ -99,7 +99,7 @@ export function DocumentUploadModal({ open, onClose, onUploaded }: Props) {
       <div className="w-[640px] max-w-[95vw] max-h-[85vh] rounded-xl border border-border/40 shadow-2xl flex flex-col bg-popover text-popover-foreground" onClick={(e) => e.stopPropagation()}>
         <header className="flex items-center justify-between px-4 py-3 border-b border-border/40">
           <div className="flex items-center gap-2">
-            <Upload className="size-4 text-sky-400" />
+            <Upload className="size-4 text-primary" />
             <h2 className="text-sm font-mono font-semibold tracking-wider uppercase text-foreground/90">Upload to Knowledge Base</h2>
           </div>
           <button onClick={onClose} className="p-1.5 rounded-md text-muted-foreground/60 hover:text-foreground hover:bg-muted/40 transition-colors">
@@ -119,7 +119,7 @@ export function DocumentUploadModal({ open, onClose, onUploaded }: Props) {
             onClick={() => inputRef.current?.click()}
             className={cn(
               "border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors",
-              dragOver ? "border-sky-500 bg-sky-500/10" : "border-border/40 hover:border-sky-500/50 hover:bg-muted/10"
+              dragOver ? "border-primary bg-primary/10" : "border-border/40 hover:border-primary/50 hover:bg-muted/10"
             )}
           >
             <Upload className="size-8 mx-auto text-muted-foreground/60 mb-2" />
@@ -149,7 +149,7 @@ export function DocumentUploadModal({ open, onClose, onUploaded }: Props) {
                     </div>
                     {it.status === "uploading" && (
                       <div className="mt-1.5 h-1 bg-muted/40 rounded-full overflow-hidden">
-                        <div className="h-full bg-sky-500 transition-all" style={{ width: `${it.progress}%` }} />
+                        <div className="h-full bg-primary transition-all" style={{ width: `${it.progress}%` }} />
                       </div>
                     )}
                     {it.status === "success" && (
@@ -159,7 +159,7 @@ export function DocumentUploadModal({ open, onClose, onUploaded }: Props) {
                     )}
                     {it.status === "error" && <p className="text-[10px] font-mono text-rose-400 mt-0.5">✗ {it.error}</p>}
                   </div>
-                  {it.status === "uploading" && <Loader2 className="size-3.5 text-sky-400 animate-spin shrink-0" />}
+                  {it.status === "uploading" && <Loader2 className="size-3.5 text-primary animate-spin shrink-0" />}
                   {it.status === "success" && <CheckCircle2 className="size-3.5 text-emerald-400 shrink-0" />}
                   {it.status === "error" && <AlertCircle className="size-3.5 text-rose-400 shrink-0" />}
                 </div>
@@ -175,7 +175,7 @@ export function DocumentUploadModal({ open, onClose, onUploaded }: Props) {
           <button
             onClick={uploadAll}
             disabled={items.length === 0 || items.every((x) => x.status !== "pending")}
-            className="px-3 py-1.5 rounded-md text-xs font-mono bg-sky-500/90 text-white hover:bg-sky-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5"
+            className="px-3 py-1.5 rounded-md text-xs font-mono bg-primary/90 text-white hover:bg-primary disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5"
           >
             <Upload className="size-3.5" />
             Ingest {items.filter((x) => x.status === "pending").length || ""}

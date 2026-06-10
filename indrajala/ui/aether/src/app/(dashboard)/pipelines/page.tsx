@@ -49,7 +49,7 @@ const STATUS_CONFIG: Record<string, {
   label: string;
 }> = {
   success:   { icon: CheckCircle2, badge: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20", label: "Passed" },
-  running:   { icon: Loader2,      badge: "bg-blue-500/10 text-blue-400 border-blue-500/20",          label: "Running" },
+  running:   { icon: Loader2,      badge: "bg-primary/10 text-primary border-primary/20",          label: "Running" },
   failed:    { icon: XCircle,      badge: "bg-red-500/10 text-red-400 border-red-500/20",             label: "Failed" },
   idle:      { icon: Clock,        badge: "bg-muted/60 text-muted-foreground border-border",           label: "Idle" },
   pending:   { icon: Clock,        badge: "bg-amber-500/10 text-amber-400 border-amber-500/20",       label: "Pending" },
@@ -73,11 +73,11 @@ const KIND_COLOR: Record<string, string> = {
   github:             "text-purple-400",
   gitlab:             "text-orange-400",
   circleci:           "text-teal-400",
-  "azure-devops":     "text-blue-400",
+  "azure-devops":     "text-primary",
   "gcp-cloudbuild":   "text-yellow-400",
   "aws-codepipeline": "text-amber-400",
-  tekton:             "text-blue-400",
-  spinnaker:          "text-sky-400",
+  tekton:             "text-primary",
+  spinnaker:          "text-primary",
 };
 
 // ── Normalizers ────────────────────────────────────────────────────────────
@@ -383,7 +383,7 @@ function RunRow({ run, connectorId, connectorKind }: {
       <StatusIcon className={`size-4 flex-shrink-0 ${
         run.status === "success" ? "text-emerald-400" :
         run.status === "failed"  ? "text-red-400" :
-        run.status === "running" ? "text-blue-400" :
+        run.status === "running" ? "text-primary" :
         "text-muted-foreground"
       } ${isRunning ? "animate-spin" : ""}`} />
 
@@ -520,7 +520,7 @@ function ConnectorPanel({
             <Badge variant="outline" className="text-[9px] font-mono px-1.5 h-4 uppercase">{connector.kind}</Badge>
           </div>
           <div className="flex items-center gap-3 text-[11px] font-mono">
-            {running > 0 && <span className="text-blue-400">{running} running</span>}
+            {running > 0 && <span className="text-primary">{running} running</span>}
             <span className="text-emerald-400">{passed} passed</span>
             {failed  > 0 && <span className="text-red-400">{failed} failed</span>}
           </div>
@@ -639,7 +639,7 @@ export default function PipelinesPage() {
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-wrap gap-2">
           {[
             { icon: CheckCircle2, text: "Passed",    cls: "text-emerald-400" },
-            { icon: Loader2,      text: "Running",   cls: "text-blue-400" },
+            { icon: Loader2,      text: "Running",   cls: "text-primary" },
             { icon: XCircle,      text: "Failed",    cls: "text-red-400" },
             { icon: Clock,        text: "Idle",      cls: "text-muted-foreground" },
           ].map(({ icon: Icon, text, cls }) => (

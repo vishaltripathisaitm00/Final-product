@@ -23,8 +23,8 @@ const KIND_LABELS: Record<MentionItem["kind"], string> = {
   card: "Card", diagram: "Diagram", prompt: "Prompt", file: "File",
 };
 const KIND_COLORS: Record<MentionItem["kind"], string> = {
-  card: "text-violet-400 bg-violet-500/10",
-  diagram: "text-sky-400 bg-sky-500/10",
+  card: "text-secondary bg-secondary/10",
+  diagram: "text-primary bg-primary/10",
   prompt: "text-rose-400 bg-rose-500/10",
   file: "text-amber-400 bg-amber-500/10",
 };
@@ -179,7 +179,7 @@ export function MentionAutocomplete({ text, cursorPos, onSelect, className }: Pr
             onMouseEnter={() => setSelectedIdx(i)}
             className={cn(
               "w-full text-left px-3 py-1.5 flex items-center gap-2 transition-colors",
-              selectedIdx === i ? "bg-violet-500/15" : "hover:bg-muted/30",
+              selectedIdx === i ? "bg-secondary/15" : "hover:bg-muted/30",
             )}
           >
             <span className={cn("flex items-center justify-center size-5 rounded shrink-0", KIND_COLORS[it.kind])}>
@@ -192,7 +192,7 @@ export function MentionAutocomplete({ text, cursorPos, onSelect, className }: Pr
               </div>
               {it.subtitle && <p className="text-[10px] text-muted-foreground/60 font-mono truncate">{it.subtitle}</p>}
             </div>
-            <span className="text-[10px] font-mono text-violet-300/70 shrink-0">{it.reference}</span>
+            <span className="text-[10px] font-mono text-secondary/70 shrink-0">{it.reference}</span>
           </button>
         ))}
       </div>

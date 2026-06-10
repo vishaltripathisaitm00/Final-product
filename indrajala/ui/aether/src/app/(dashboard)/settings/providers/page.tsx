@@ -74,7 +74,7 @@ const META: Record<string, {
   },
   sambanova: {
     icon: <Layers className="size-5 text-purple-400" />,
-    color: "from-purple-500/15 to-violet-500/15",
+    color: "from-purple-500/15 to-secondary/15",
     placeholder: "sapi_...",
     docUrl: "https://sambanova.ai/docs",
     description: "RDU-accelerated inference — 405B-class models at production latency for deep heal tasks.",
@@ -89,16 +89,16 @@ const META: Record<string, {
     needsKey: true,
   },
   anthropic: {
-    icon: <Bot className="size-5 text-sky-400" />,
-    color: "from-sky-500/15 to-cyan-500/15",
+    icon: <Bot className="size-5 text-primary" />,
+    color: "from-primary/15 to-primary/15",
     placeholder: "sk-ant-api03-...",
     docUrl: "https://docs.anthropic.com",
     description: "Claude family — elite safety alignment, constitutional AI, and long-context reasoning.",
     needsKey: true,
   },
   google: {
-    icon: <Globe className="size-5 text-blue-400" />,
-    color: "from-blue-500/15 to-indigo-500/15",
+    icon: <Globe className="size-5 text-primary" />,
+    color: "from-primary/15 to-secondary/15",
     placeholder: "AIzaSy...",
     docUrl: "https://ai.google.dev/docs",
     description: "Gemini family — 2M context window, multi-modal intelligence, and Google ecosystem integration.",
@@ -114,15 +114,15 @@ const META: Record<string, {
   },
   openrouter: {
     icon: <Server className="size-5 text-teal-400" />,
-    color: "from-teal-500/15 to-cyan-500/15",
+    color: "from-teal-500/15 to-primary/15",
     placeholder: "sk-or-v1-...",
     docUrl: "https://openrouter.ai/docs",
     description: "Unified gateway to 300+ models — free tier available. One key, every frontier model.",
     needsKey: true,
   },
   tavily: {
-    icon: <Globe className="size-5 text-cyan-400" />,
-    color: "from-cyan-500/15 to-sky-500/15",
+    icon: <Globe className="size-5 text-primary" />,
+    color: "from-primary/15 to-primary/15",
     placeholder: "tvly-... (FREE tier — reliable web search)",
     docUrl: "https://app.tavily.com",
     description: "Web search built for AI agents — clean, ranked, citable results. Free tier. Makes Nārada's research efficient and accurate.",
@@ -600,14 +600,14 @@ export default function ProvidersPage() {
               </div>
             </CardContent>
           </Card>
-          <Card className="border-sky-500/10 bg-gradient-to-br from-sky-500/5 to-sky-500/0">
+          <Card className="border-primary/10 bg-gradient-to-br from-primary/5 to-primary/0">
             <CardContent className="pt-5 pb-4">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-xs text-muted-foreground">Total models</p>
                   <p className="text-2xl font-bold mt-0.5">{totalModels}</p>
                 </div>
-                <Sparkles className="size-7 text-sky-500/30" />
+                <Sparkles className="size-7 text-primary/30" />
               </div>
             </CardContent>
           </Card>

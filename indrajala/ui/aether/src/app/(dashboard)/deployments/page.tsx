@@ -48,7 +48,7 @@ function deploymentStatus(app: ArgoCDApp): "deployed" | "deploying" | "failed" |
 
 const DEPLOY_CONFIG = {
   deployed:  { icon: CheckCircle2, colorClass: "text-emerald-400", label: "Live",      badge: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20" },
-  deploying: { icon: Loader2,      colorClass: "text-blue-400",    label: "Deploying", badge: "bg-blue-500/10 text-blue-400 border-blue-500/20" },
+  deploying: { icon: Loader2,      colorClass: "text-primary",    label: "Deploying", badge: "bg-primary/10 text-primary border-primary/20" },
   failed:    { icon: AlertTriangle, colorClass: "text-red-400",    label: "Failed",    badge: "bg-red-500/10 text-red-400 border-red-500/20" },
   pending:   { icon: Clock,        colorClass: "text-muted-foreground", label: "Pending", badge: "bg-muted/60 text-muted-foreground border-border" },
 };
@@ -64,8 +64,8 @@ function detectStrategy(app: ArgoCDApp): "canary" | "bluegreen" | "rolling" {
 }
 
 const STRATEGY_BADGE: Record<string, string> = {
-  canary:    "bg-violet-500/10 text-violet-400 border-violet-500/20",
-  bluegreen: "bg-sky-500/10 text-sky-400 border-sky-500/20",
+  canary:    "bg-secondary/10 text-secondary border-secondary/20",
+  bluegreen: "bg-primary/10 text-primary border-primary/20",
   rolling:   "bg-muted/40 text-muted-foreground border-border",
 };
 
@@ -121,7 +121,7 @@ function CanaryControls({ app, connectorId }: { app: ArgoCDApp; connectorId: str
   return (
     <div className="mt-3 pt-3 border-t border-border/60">
       <div className="flex items-center gap-2 flex-wrap">
-        <FlaskConical className="size-3.5 text-violet-400 flex-shrink-0" />
+        <FlaskConical className="size-3.5 text-secondary flex-shrink-0" />
         <span className="text-[11px] text-muted-foreground">Canary weight:</span>
         <div className="flex items-center gap-1">
           {[5, 10, 20, 50, 100].map((w) => (
@@ -130,8 +130,8 @@ function CanaryControls({ app, connectorId }: { app: ArgoCDApp; connectorId: str
               onClick={() => setWeight(w)}
               className={`px-2 py-0.5 rounded text-[10px] font-mono border transition-colors ${
                 weight === w
-                  ? "bg-violet-500/20 text-violet-400 border-violet-500/30"
-                  : "bg-muted/40 text-muted-foreground border-border hover:border-violet-500/20"
+                  ? "bg-secondary/20 text-secondary border-secondary/30"
+                  : "bg-muted/40 text-muted-foreground border-border hover:border-secondary/20"
               }`}
             >
               {w}%
@@ -139,7 +139,7 @@ function CanaryControls({ app, connectorId }: { app: ArgoCDApp; connectorId: str
           ))}
         </div>
         <div className="flex items-center gap-1 ml-auto">
-          <Button variant="outline" size="sm" className="h-6 px-2.5 text-[10px] gap-1 border-violet-500/30 text-violet-400" onClick={promote}>
+          <Button variant="outline" size="sm" className="h-6 px-2.5 text-[10px] gap-1 border-secondary/30 text-secondary" onClick={promote}>
             <ArrowRight className="size-3" />
             Promote
           </Button>
@@ -176,8 +176,8 @@ function BlueGreenControls({ app, connectorId }: { app: ArgoCDApp; connectorId: 
     <div className="mt-3 pt-3 border-t border-border/60">
       <div className="flex items-center gap-3 flex-wrap">
         <div className="flex items-center gap-2">
-          <div className={`size-2 rounded-full ${active === "blue" ? "bg-blue-400 shadow-[0_0_5px_var(--chart-3)]" : "bg-muted-foreground/40"}`} />
-          <span className={`text-[11px] font-mono ${active === "blue" ? "text-blue-400" : "text-muted-foreground"}`}>Blue (stable)</span>
+          <div className={`size-2 rounded-full ${active === "blue" ? "bg-primary shadow-[0_0_5px_var(--chart-3)]" : "bg-muted-foreground/40"}`} />
+          <span className={`text-[11px] font-mono ${active === "blue" ? "text-primary" : "text-muted-foreground"}`}>Blue (stable)</span>
         </div>
         <ArrowRight className="size-3 text-muted-foreground" />
         <div className="flex items-center gap-2">
@@ -295,10 +295,10 @@ function ConnectorPanel({ connector }: { connector: { id: string; name: string; 
           </div>
           <div className="flex items-center gap-3 text-[11px] font-mono">
             <span className="text-emerald-400">{deployed} live</span>
-            {deploying  > 0 && <span className="text-blue-400">{deploying} deploying</span>}
+            {deploying  > 0 && <span className="text-primary">{deploying} deploying</span>}
             {failed     > 0 && <span className="text-red-400">{failed} failed</span>}
-            {canaries   > 0 && <span className="text-violet-400">{canaries} canary</span>}
-            {blueGreen  > 0 && <span className="text-sky-400">{blueGreen} B/G</span>}
+            {canaries   > 0 && <span className="text-secondary">{canaries} canary</span>}
+            {blueGreen  > 0 && <span className="text-primary">{blueGreen} B/G</span>}
           </div>
         </div>
       </CardHeader>
@@ -335,19 +335,19 @@ function OrchestratorCard() {
   const status = orch.data as { running?: boolean; connectorCount?: number } | undefined;
 
   return (
-    <Card className="border-cyan-500/20 bg-cyan-500/5">
+    <Card className="border-primary/20 bg-primary/5">
       <CardContent className="py-4 px-4">
         <div className="flex items-center gap-3">
-          <div className={`size-2 rounded-full ${status?.running ? "bg-cyan-400 shadow-[0_0_6px_rgba(34,211,238,0.5)]" : "bg-muted-foreground"}`} />
+          <div className={`size-2 rounded-full ${status?.running ? "bg-primary shadow-[0_0_6px_rgba(34,211,238,0.5)]" : "bg-muted-foreground"}`} />
           <div className="flex-1">
-            <p className="text-xs font-semibold text-cyan-400">Autonomous DevOps Orchestrator</p>
+            <p className="text-xs font-semibold text-primary">Autonomous DevOps Orchestrator</p>
             <p className="text-[11px] text-muted-foreground mt-0.5">
               {status?.running
                 ? `Watching ${status.connectorCount ?? 0} connectors every 30s — auto-sync, auto-retry, canary gate enforcement`
                 : "Orchestrator not running — start with ./start.sh"}
             </p>
           </div>
-          <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-cyan-400">
+          <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-primary">
             <Activity className={`size-3 ${status?.running ? "animate-pulse" : ""}`} />
             {status?.running ? "active" : "offline"}
           </div>

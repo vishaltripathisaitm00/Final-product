@@ -60,13 +60,13 @@ const SEVERITY_CONFIG: Record<string, { color: string; bg: string; icon: React.C
   high:     { color: "text-orange-400", bg: "bg-orange-500/10 border-orange-500/20", icon: AlertTriangle },
   medium:   { color: "text-amber-400",  bg: "bg-amber-500/10 border-amber-500/20",   icon: AlertTriangle },
   low:      { color: "text-yellow-400", bg: "bg-yellow-500/10 border-yellow-500/20", icon: Info },
-  info:     { color: "text-blue-400",   bg: "bg-blue-500/10 border-blue-500/20",     icon: Info },
+  info:     { color: "text-primary",   bg: "bg-primary/10 border-primary/20",     icon: Info },
 };
 
 const MOUNT_TYPE_COLORS: Record<string, string> = {
   kv: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
   pki: "bg-purple-500/10 text-purple-400 border-purple-500/20",
-  transit: "bg-blue-500/10 text-blue-400 border-blue-500/20",
+  transit: "bg-primary/10 text-primary border-primary/20",
   database: "bg-orange-500/10 text-orange-400 border-orange-500/20",
   aws: "bg-amber-500/10 text-amber-400 border-amber-500/20",
   ssh: "bg-teal-500/10 text-teal-400 border-teal-500/20",
@@ -181,7 +181,7 @@ function SemgrepPanel() {
       <CardHeader className="pb-3 pt-4 px-4">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2">
-            <div className={`size-2 rounded-full ${status?.status === "complete" ? "bg-emerald-500" : status?.status === "running" ? "bg-blue-500 animate-pulse" : "bg-muted"}`} />
+            <div className={`size-2 rounded-full ${status?.status === "complete" ? "bg-emerald-500" : status?.status === "running" ? "bg-primary animate-pulse" : "bg-muted"}`} />
             <Code2 className="size-4 text-purple-400" />
             <CardTitle className="text-sm font-semibold">Semgrep SAST</CardTitle>
             <Badge variant="outline" className="text-[9px] font-mono px-1.5 h-4 bg-purple-500/10 text-purple-400 border-purple-500/20">built-in</Badge>
@@ -266,7 +266,7 @@ function ZapPanel() {
       <CardHeader className="pb-3 pt-4 px-4">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2">
-            <div className={`size-2 rounded-full ${status?.status === "complete" ? "bg-emerald-500" : status?.status === "running" ? "bg-blue-500 animate-pulse" : "bg-muted"}`} />
+            <div className={`size-2 rounded-full ${status?.status === "complete" ? "bg-emerald-500" : status?.status === "running" ? "bg-primary animate-pulse" : "bg-muted"}`} />
             <Zap className="size-4 text-red-400" />
             <CardTitle className="text-sm font-semibold">OWASP ZAP DAST</CardTitle>
             <Badge variant="outline" className="text-[9px] font-mono px-1.5 h-4 bg-red-500/10 text-red-400 border-red-500/20">built-in</Badge>

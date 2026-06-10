@@ -120,7 +120,7 @@ function HologramCanvas({
       ref={canvasRef}
       width={900}
       height={500}
-      className="w-full rounded-lg border border-cyan-500/20 bg-black/60"
+      className="w-full rounded-lg border border-primary/20 bg-black/60"
       style={{ imageRendering: "pixelated" }}
     />
   );
@@ -188,7 +188,7 @@ export default function XrPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <Glasses className="h-6 w-6 text-cyan-400" />
+          <Glasses className="h-6 w-6 text-primary" />
           <div>
             <h1 className="text-xl font-semibold tracking-tight">
               Holographic Cluster View
@@ -203,7 +203,7 @@ export default function XrPage() {
             variant={xrSupported ? "default" : "secondary"}
             className={
               xrSupported
-                ? "border-cyan-500/40 bg-cyan-500/10 text-cyan-300"
+                ? "border-primary/40 bg-primary/10 text-primary"
                 : ""
             }
           >
@@ -222,7 +222,7 @@ export default function XrPage() {
       </div>
 
       {/* Canvas */}
-      <Card className="overflow-hidden border-cyan-500/20 bg-black/40 p-4">
+      <Card className="overflow-hidden border-primary/20 bg-black/40 p-4">
         <HologramCanvas nodes={SAMPLE_NODES} rotation={rotation} />
       </Card>
 
@@ -232,7 +232,7 @@ export default function XrPage() {
           variant="outline"
           size="sm"
           onClick={() => setAutoRotate((v) => !v)}
-          className="border-cyan-500/30 text-cyan-300 hover:bg-cyan-500/10"
+          className="border-primary/30 text-primary hover:bg-primary/10"
         >
           <RotateCcw className="mr-2 h-4 w-4" />
           {autoRotate ? "Pause Rotation" : "Resume Rotation"}
@@ -243,7 +243,7 @@ export default function XrPage() {
           size="sm"
           onClick={launchXr}
           disabled={!xrSupported || session.active}
-          className="border-cyan-500/30 text-cyan-300 hover:bg-cyan-500/10 disabled:opacity-40"
+          className="border-primary/30 text-primary hover:bg-primary/10 disabled:opacity-40"
         >
           <Maximize2 className="mr-2 h-4 w-4" />
           Enter AR Mode

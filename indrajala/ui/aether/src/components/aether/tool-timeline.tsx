@@ -60,15 +60,15 @@ export function ToolTimeline({ toolCalls, defaultOpen }: Props) {
   );
 
   return (
-    <div className="my-2 rounded-lg border border-violet-500/20 overflow-hidden" style={{ background: "rgba(139,92,246,0.05)" }}>
+    <div className="my-2 rounded-lg border border-secondary/20 overflow-hidden" style={{ background: "rgba(139,92,246,0.05)" }}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center justify-between px-3 py-2 hover:bg-violet-500/8 transition-colors"
+        className="w-full flex items-center justify-between px-3 py-2 hover:bg-secondary/8 transition-colors"
       >
         <div className="flex items-center gap-2 text-xs">
-          {open ? <ChevronDown className="size-3 text-violet-400" /> : <ChevronRight className="size-3 text-violet-400" />}
-          <Wrench className="size-3.5 text-violet-400" />
+          {open ? <ChevronDown className="size-3 text-secondary" /> : <ChevronRight className="size-3 text-secondary" />}
+          <Wrench className="size-3.5 text-secondary" />
           <span className="text-foreground/85 font-mono font-semibold">Tool Execution Timeline</span>
           <span className="text-muted-foreground/70 font-mono">
             · {toolCalls.length} step{toolCalls.length !== 1 ? "s" : ""}
@@ -86,7 +86,7 @@ export function ToolTimeline({ toolCalls, defaultOpen }: Props) {
       </button>
 
       {open && (
-        <div className="px-2 pb-2 space-y-1 border-t border-violet-500/15">
+        <div className="px-2 pb-2 space-y-1 border-t border-secondary/15">
           {toolCalls.map((t, i) => {
             const status = t.status || (t.result ? "success" : "running");
             const dur = t.finishedAt && t.startedAt ? Math.max(0, t.finishedAt - t.startedAt) : undefined;
@@ -95,7 +95,7 @@ export function ToolTimeline({ toolCalls, defaultOpen }: Props) {
               <div key={i} className="relative pl-7">
                 {/* Vertical timeline rail */}
                 {i < toolCalls.length - 1 && (
-                  <div className="absolute left-3 top-7 bottom-0 w-px bg-violet-500/20" />
+                  <div className="absolute left-3 top-7 bottom-0 w-px bg-secondary/20" />
                 )}
                 {/* Step number / status dot */}
                 <div className="absolute left-1 top-2 size-4 rounded-full flex items-center justify-center"
@@ -109,10 +109,10 @@ export function ToolTimeline({ toolCalls, defaultOpen }: Props) {
                 {/* Row */}
                 <button
                   onClick={() => setExpandedIdx(isExpanded ? null : i)}
-                  className="w-full text-left rounded px-2 py-1.5 hover:bg-violet-500/8 transition-colors"
+                  className="w-full text-left rounded px-2 py-1.5 hover:bg-secondary/8 transition-colors"
                 >
                   <div className="flex items-center gap-2 text-[11px]">
-                    <span className="text-violet-300/80 font-mono">[{i + 1}]</span>
+                    <span className="text-secondary/80 font-mono">[{i + 1}]</span>
                     {iconFor(t.name)}
                     <span className="text-foreground/85 font-mono font-medium">{t.name}</span>
                     <span className="text-muted-foreground/60 font-mono truncate flex-1">{truncate(t.args, 70)}</span>
