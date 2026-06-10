@@ -729,6 +729,17 @@ async function _dispatch(name: string, args: Record<string, string>): Promise<un
     return _safeCalc(args.expression ?? "");
   }
 
+  if (name === "code_exec") {
+    const { runCode } = await import("./codeInterpreter.js");
+    const lang = (["python", "node", "bash"].includes(args.language ?? "") ? args.language : "python") as "python" | "node" | "bash";
+    const r = await runCode(lang, args.code ?? "");
+    // Compact result for the model: the output is what matters.
+    return {
+      ok: r.ok, language: r.language, exit_code: r.exit_code, elapsed_ms: r.elapsed_ms,
+      stdout: r.stdout, stderr: r.stderr, ...(r.error ? { error: r.error } : {}),
+    };
+  }
+
   if (name === "image_generate") {
     const prompt = encodeURIComponent(args.prompt ?? "");
     const model = args.model ?? "flux";
