@@ -41,7 +41,63 @@ interface SearchErr {
   detail?: string;
 }
 
-export function rankSearchResults(results: SearchResult[], limit: number): SearchResult[] {
+// ── Query refinement — turn a natural-language question into an effective
+// search query, the way a skilled researcher would. Removes conversational
+// filler, detects the technical domain, and appends disambiguating context so
+// "why are my pods crashlooping" no longer surfaces "PODS the moving company".
+const STOPWORDS = new Set(["the","a","an","is","are","am","do","does","did","my","your","our","i","we","you","why","how","what","when","where","which","please","help","me","to","of","in","on","for","and","or","with","that","this","it","its","be","can","could","should","would","get","got","getting","there","their"]);
+
+// Domain signatures → context terms appended to disambiguate the search.
+const DOMAIN_CONTEXT: Array<{ re: RegExp; add: string }> = [
+  { re: /\bpod(s)?\b|crashloop|kubelet|namespace|deployment|kubectl|helm|ingress|\bk8s\b|kubernetes|openshift|\bocp\b|node ?not ?ready|imagepull|oomkill/i, add: "kubernetes" },
+  { re: /\bcve\b|vulnerab|exploit|rce\b|sql ?inject|\bxss\b|\bssrf\b|privilege escal|security advisory/i, add: "security advisory CVE" },
+  { re: /terraform|\bhcl\b|provider block|tfstate/i, add: "terraform" },
+  { re: /docker|container image|dockerfile|registry/i, add: "docker container" },
+  { re: /prometheus|grafana|alertmanager|promql|metrics/i, add: "observability prometheus" },
+  { re: /postgres|mysql|mongodb|database|\bsql\b|query plan|index/i, add: "database" },
+];
+
+export function refineSearchQuery(raw: string): string {
+  const q = raw.trim();
+  if (!q) return q;
+  // If the user already wrote a tight keyword query, leave it alone.
+  const wordCount = q.split(/\s+/).length;
+  // Strip leading "why/how/what is ..." framing + trailing punctuation.
+  let core = q.replace(/^\s*(why|how|what|when|where|can|could|should|do|does|is|are)\b.*?\b(my|the|a|an|is|are|do|does|to)\b/i, "").trim() || q;
+  // Drop conversational filler words, keep technical tokens.
+  const tokens = core.split(/\s+/).filter((t) => {
+    const w = t.toLowerCase().replace(/[^a-z0-9+.\-/]/g, "");
+    return w.length > 1 && !STOPWORDS.has(w);
+  });
+  let refined = tokens.join(" ") || q;
+  // Append a domain context term if recognised and not already present.
+  for (const d of DOMAIN_CONTEXT) {
+    if (d.re.test(q) && !new RegExp(d.add.split(" ")[0]!, "i").test(refined)) {
+      refined = `${refined} ${d.add}`;
+      break;
+    }
+  }
+  // Very short queries: keep original (refinement adds little).
+  return wordCount <= 3 ? q : refined.slice(0, 180);
+}
+
+// Relevance: how well a result matches the query's meaningful terms (0..1).
+function relevanceScore(queryTerms: string[], r: SearchResult): number {
+  if (queryTerms.length === 0) return 0.5;
+  const hay = `${r.title ?? ""} ${r.snippet ?? ""}`.toLowerCase();
+  let hits = 0;
+  for (const t of queryTerms) if (hay.includes(t)) hits++;
+  return hits / queryTerms.length;
+}
+
+export function rankSearchResults(results: SearchResult[], limit: number, queryForRelevance = ""): SearchResult[] {
+  const qTerms = queryForRelevance.toLowerCase().split(/\s+/)
+    .map((t) => t.replace(/[^a-z0-9+.\-]/g, ""))
+    .filter((t) => t.length > 2 && !STOPWORDS.has(t));
+  return rankSearchResultsInner(results, limit, qTerms);
+}
+
+function rankSearchResultsInner(results: SearchResult[], limit: number, qTerms: string[]): SearchResult[] {
   const scored = results.map(r => {
     const url = (r.url ?? "").toLowerCase();
     const title = (r.title ?? "").toLowerCase();
@@ -89,12 +145,21 @@ export function rankSearchResults(results: SearchResult[], limit: number): Searc
     if (title.includes("status page") || snippet.includes("status page") || url.includes("status")) {
       score += 30;
     }
-    
-    return { result: r, score };
+
+    // Relevance: reward query-term overlap heavily, penalize off-topic results.
+    const rel = relevanceScore(qTerms, r);
+    score += rel * 120;            // strong pull toward on-topic results
+    if (qTerms.length >= 2 && rel === 0) score -= 80; // clearly off-topic ("moving company")
+
+    return { result: r, score, rel };
   });
 
   scored.sort((a, b) => b.score - a.score);
-  return scored.map(s => s.result).slice(0, limit);
+  // Drop results with zero query-term overlap when we have a meaningful query
+  // AND at least some relevant results survive — never return an empty set.
+  const relevant = scored.filter((s) => qTerms.length < 2 || s.rel > 0);
+  const pool = relevant.length > 0 ? relevant : scored;
+  return pool.map(s => s.result).slice(0, limit);
 }
 
 export async function webSearchTool(args: { query: string; limit?: number }): Promise<SearchOk | SearchErr> {
@@ -105,24 +170,30 @@ export async function webSearchTool(args: { query: string; limit?: number }): Pr
   }
   const limit = Math.max(1, Math.min(20, args.limit ?? 5));
 
-  // Retrieve raw search results using preferred backend
+  // Refine the natural-language question into an effective search query.
+  const refined = refineSearchQuery(query);
+  const searchQuery = refined || query;
+
+  // Retrieve raw search results using preferred backend (fetch extra to re-rank).
   let res: SearchOk | SearchErr;
   if (process.env.TAVILY_API_KEY) {
-    res = await searchViaTavily(query, limit * 2); // fetch slightly more to allow re-ranking room
+    res = await searchViaTavily(searchQuery, limit * 3);
   } else if (process.env.BRAVE_SEARCH_API_KEY) {
-    res = await searchViaBrave(query, limit * 2);
+    res = await searchViaBrave(searchQuery, limit * 3);
   } else {
-    const yahooRes = await searchViaYahoo(query, limit * 2);
+    const yahooRes = await searchViaYahoo(searchQuery, limit * 3);
     if (yahooRes.ok && yahooRes.results.length > 0) {
       res = yahooRes;
     } else {
-      res = await searchViaDuckDuckGo(query, limit * 2);
+      res = await searchViaDuckDuckGo(searchQuery, limit * 3);
     }
   }
 
   if (res.ok) {
-    res.results = rankSearchResults(res.results, limit);
+    // Rank + relevance-filter against the ORIGINAL query's intent.
+    res.results = rankSearchResults(res.results, limit, `${query} ${searchQuery}`);
     res.count = res.results.length;
+    res.query = query; // report the user's intent, not the refined string
   }
   return res;
 }
