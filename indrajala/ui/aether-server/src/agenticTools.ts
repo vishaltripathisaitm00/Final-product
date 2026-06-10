@@ -697,12 +697,21 @@ export async function executeAgenticTool(
   name: string,
   args: Record<string, string>,
 ): Promise<ToolResult> {
+  let ok = false; let detail: string | undefined;
   try {
     const result = await _dispatch(name, args);
+    ok = true;
     return { ok: true, data: result };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
+    detail = msg;
     return { ok: false, error: msg };
+  } finally {
+    // Record into the agent-trust ledger (real tool-execution outcome).
+    try {
+      const { recordAgentAction } = await import("./agentTrust.js");
+      void recordAgentAction({ agentId: "tool-agent", label: "Tool Agent", specialization: name.split("_")[0] || "Tools", ok, detail });
+    } catch { /* best-effort */ }
   }
 }
 
