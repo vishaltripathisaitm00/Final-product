@@ -94,7 +94,7 @@ export function KPICard({
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-          className="card-premium relative rounded-2xl border bg-card p-5 lift will-change-transform cursor-default group"
+          className="clay-panel relative p-5 lift will-change-transform cursor-default group"
         >
           <div
             className="absolute top-0 left-0 right-0 h-px"
