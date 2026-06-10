@@ -48,8 +48,8 @@ export default function DashboardLayout({
       <AuroraBackground />
       <AppSidebar variant="inset" collapsible="icon" />
       <SidebarInset className="relative isolate overflow-hidden">
-        {/* Sovereign Aurora — holographic grid backdrop across the whole shell */}
-        <div className="holo-grid" aria-hidden />
+        {/* Apple Liquid Glass — premium animated background across the whole shell */}
+        <div className="liquid-glass" aria-hidden />
         <SiteHeader />
         <div className="flex flex-1 flex-col">
           <div className="@container/main flex flex-1 flex-col gap-2">

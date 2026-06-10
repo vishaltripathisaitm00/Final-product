@@ -459,49 +459,49 @@ html { scroll-behavior: smooth; }
 /* ── BLOB COLOURS — DARK MODE (screen blend, neon glow) ─────────── */
 .wallpaper-blob-coral {
   background: radial-gradient(circle at 38% 38%, rgba(255, 69, 63, 0.90), transparent 62%);
-  filter: blur(88px);
+  filter: blur(60px);
   mix-blend-mode: screen;
   opacity: 0.80;
 }
 .wallpaper-blob-sky {
   background: radial-gradient(circle at 62% 35%, rgba(0, 180, 255, 0.88), transparent 62%);
-  filter: blur(96px);
+  filter: blur(60px);
   mix-blend-mode: screen;
   opacity: 0.72;
 }
 .wallpaper-blob-violet {
   background: radial-gradient(circle at 50% 50%, rgba(0, 180, 255, 0.92), transparent 58%);
-  filter: blur(80px);
+  filter: blur(60px);
   mix-blend-mode: screen;
   opacity: 0.78;
 }
 .wallpaper-blob-mint {
   background: radial-gradient(circle at 42% 58%, rgba(0, 255, 136, 0.85), transparent 60%);
-  filter: blur(90px);
+  filter: blur(60px);
   mix-blend-mode: screen;
   opacity: 0.68;
 }
 .wallpaper-blob-amber {
   background: radial-gradient(circle at 52% 48%, rgba(255, 184, 28, 0.78), transparent 58%);
-  filter: blur(100px);
+  filter: blur(60px);
   mix-blend-mode: screen;
   opacity: 0.60;
 }
 .wallpaper-blob-rose {
   background: radial-gradient(circle at 46% 54%, rgba(255, 0, 255, 0.82), transparent 60%);
-  filter: blur(84px);
+  filter: blur(60px);
   mix-blend-mode: screen;
   opacity: 0.65;
 }
 .wallpaper-blob-primary {
   background: radial-gradient(circle at 30% 30%, rgba(0, 180, 255, 0.80), transparent 58%);
-  filter: blur(80px);
+  filter: blur(60px);
   mix-blend-mode: screen;
   opacity: 0.70;
 }
 .wallpaper-blob-secondary {
   background: radial-gradient(circle at 60% 62%, rgba(255, 0, 255, 0.75), transparent 60%);
-  filter: blur(86px);
+  filter: blur(60px);
   mix-blend-mode: screen;
   opacity: 0.65;
 }
@@ -515,55 +515,55 @@ html { scroll-behavior: smooth; }
 /* ── BLOB COLOURS — LIGHT MODE (multiply blend, watercolour) ──────── */
 :root:not(.dark) .wallpaper-blob-coral {
   background: radial-gradient(circle at 38% 38%, rgba(255, 149, 0, 0.80), transparent 62%);
-  filter: blur(110px);
+  filter: blur(60px);
   mix-blend-mode: multiply;
   opacity: 0.65;
 }
 :root:not(.dark) .wallpaper-blob-sky {
   background: radial-gradient(circle at 62% 35%, rgba(0, 113, 227, 0.75), transparent 62%);
-  filter: blur(120px);
+  filter: blur(60px);
   mix-blend-mode: multiply;
   opacity: 0.58;
 }
 :root:not(.dark) .wallpaper-blob-violet {
   background: radial-gradient(circle at 50% 50%, rgba(0, 113, 227, 0.72), transparent 58%);
-  filter: blur(100px);
+  filter: blur(60px);
   mix-blend-mode: multiply;
   opacity: 0.55;
 }
 :root:not(.dark) .wallpaper-blob-mint {
   background: radial-gradient(circle at 42% 58%, rgba(52, 199, 89, 0.68), transparent 60%);
-  filter: blur(115px);
+  filter: blur(60px);
   mix-blend-mode: multiply;
   opacity: 0.50;
 }
 :root:not(.dark) .wallpaper-blob-amber {
   background: radial-gradient(circle at 52% 48%, rgba(255, 149, 0, 0.65), transparent 58%);
-  filter: blur(125px);
+  filter: blur(60px);
   mix-blend-mode: multiply;
   opacity: 0.45;
 }
 :root:not(.dark) .wallpaper-blob-rose {
   background: radial-gradient(circle at 46% 54%, rgba(162, 132, 93, 0.68), transparent 60%);
-  filter: blur(105px);
+  filter: blur(60px);
   mix-blend-mode: multiply;
   opacity: 0.48;
 }
 :root:not(.dark) .wallpaper-blob-primary {
   background: radial-gradient(circle at 30% 30%, rgba(0, 113, 227, 0.65), transparent 58%);
-  filter: blur(110px);
+  filter: blur(60px);
   mix-blend-mode: multiply;
   opacity: 0.52;
 }
 :root:not(.dark) .wallpaper-blob-secondary {
   background: radial-gradient(circle at 60% 62%, rgba(162, 132, 93, 0.60), transparent 60%);
-  filter: blur(120px);
+  filter: blur(60px);
   mix-blend-mode: multiply;
   opacity: 0.45;
 }
 :root:not(.dark) .wallpaper-highlight {
   background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.85), transparent 55%);
-  filter: blur(90px);
+  filter: blur(60px);
   mix-blend-mode: soft-light;
   opacity: 0.75;
 }
@@ -684,9 +684,9 @@ button:focus-visible,
 }
 .dark [data-sidebar="menu-button"][data-active="true"] {
   background: linear-gradient(135deg, rgba(0,180,255,0.14) 0%, rgba(0,180,255,0.06) 100%) !important;
-  border-left: 2px solid #00B4FF;
+  border-left: 2px solid #22E3FF;
   box-shadow: 0 0 20px -4px rgba(0,180,255,0.25), inset 0 0 12px -6px rgba(0,180,255,0.12);
-  color: #00B4FF !important;
+  color: #22E3FF !important;
 }
 /* Sidebar group label — premium style */
 [data-sidebar="group-label"] {
@@ -1862,7 +1862,7 @@ main[class*="bg-background"] {
   color: transparent;
 }
 .dark .hero-heading {
-  background: linear-gradient(135deg, #ffffff 0%, #00B4FF 100%);
+  background: linear-gradient(135deg, #ffffff 0%, #22E3FF 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -2356,4 +2356,60 @@ header.material-chrome {
 
 @media (prefers-reduced-motion: reduce) {
   .liquid-bg::before, .liquid-bg::after, .skeuo-btn { animation: none !important; transition: none !important; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * APPLE LIQUID GLASS BACKGROUND (2026-06-10)
+ * Inspired by Apple's Liquid Glass material language (iOS 26 / macOS Tahoe):
+ * a deep, premium animated mesh of refractive light behind frosted panels.
+ * Performant: layered radial gradients (cheap) + ONE moderate blur, GPU-composited.
+ * ═══════════════════════════════════════════════════════════════════════════ */
+@keyframes liquidGlassDrift {
+  0%   { transform: translate3d(0,0,0) scale(1); }
+  33%  { transform: translate3d(2%, -3%, 0) scale(1.06); }
+  66%  { transform: translate3d(-2%, 2%, 0) scale(1.03); }
+  100% { transform: translate3d(0,0,0) scale(1); }
+}
+@keyframes liquidGlassHue { to { filter: hue-rotate(360deg); } }
+
+.liquid-glass {
+  position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
+  background:
+    radial-gradient(42% 50% at 18% 22%, color-mix(in srgb, var(--chart-1) 42%, transparent), transparent 60%),
+    radial-gradient(46% 52% at 82% 18%, color-mix(in srgb, var(--chart-3) 38%, transparent), transparent 62%),
+    radial-gradient(50% 55% at 72% 82%, color-mix(in srgb, var(--chart-2) 40%, transparent), transparent 60%),
+    radial-gradient(44% 48% at 28% 80%, color-mix(in srgb, var(--chart-4) 30%, transparent), transparent 60%);
+  background-color: var(--background);
+}
+.liquid-glass::before {
+  content: ""; position: absolute; inset: -15%;
+  background: inherit; filter: blur(60px) saturate(1.5);
+  transform: translateZ(0);
+  animation: liquidGlassDrift 30s ease-in-out infinite, liquidGlassHue 60s linear infinite;
+  will-change: transform, filter;
+}
+/* Specular sheen — the signature Apple glass top-light highlight. */
+.liquid-glass::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(180deg, color-mix(in srgb, #fff 10%, transparent) 0%, transparent 22%);
+}
+.dark .liquid-glass { background-color: #07060F; }
+.dark .liquid-glass::after { background: linear-gradient(180deg, color-mix(in srgb, #fff 5%, transparent) 0%, transparent 20%); }
+
+/* Frosted glass card to sit on the liquid background (the Apple panel look). */
+.liquid-card {
+  background: color-mix(in srgb, var(--card) 55%, transparent);
+  backdrop-filter: blur(24px) saturate(1.8);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  border: 1px solid color-mix(in srgb, #fff 14%, transparent);
+  border-radius: 20px;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 30%, transparent),
+    inset 0 -1px 1px color-mix(in srgb, #000 10%, transparent),
+    0 12px 40px -16px color-mix(in srgb, #000 55%, transparent);
+}
+.dark .liquid-card { border-color: color-mix(in srgb, #fff 9%, transparent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .liquid-glass::before { animation: none; }
 }
