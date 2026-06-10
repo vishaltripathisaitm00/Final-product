@@ -1373,18 +1373,37 @@ if [ ! -f "$UI_DIR/aether/node_modules/next/package.json" ] || \
     >"$LOG_DIR/npm-aether-install.log" 2>&1 \
     || warn "AETHER UI npm install had warnings — see $LOG_DIR/npm-aether-install.log"
 fi
-step "Starting AETHER UI on http://localhost:$UI_PORT…"
+# UI run mode. PRODUCTION (default) = `next build` once → `next start`: minified,
+# optimized, 5-10x faster than dev mode. Set INDRAJALA_UI_DEV=1 for hot-reload
+# development (slower). This is the single biggest GUI performance lever.
+_UI_PROD=1
+[ "${INDRAJALA_UI_DEV:-0}" = "1" ] && _UI_PROD=0
+if [ "$_UI_PROD" = "1" ]; then
+  step "Building AETHER UI for production (one-time, fast runtime)…"
+  ( cd "$UI_DIR/aether"
+    NEXT_PUBLIC_API_BASE_URL="http://127.0.0.1:$BFF_PORT/api/v1" \
+    NEXT_PUBLIC_BFF_URL="http://127.0.0.1:$BFF_PORT" \
+    NEXT_PUBLIC_GRAFANA_URL="http://127.0.0.1:$GRAFANA_PORT" \
+    "${UI_DIR}/aether/node_modules/.bin/next" build
+  ) >"$UI_LOG" 2>&1 || { warn "UI production build failed — falling back to dev mode (see $UI_LOG)"; _UI_PROD=0; }
+fi
+
+step "Starting AETHER UI on http://localhost:$UI_PORT ($([ "$_UI_PROD" = "1" ] && echo production || echo dev))…"
 (
   cd "$UI_DIR/aether"
   ulimit -n 65536 2>/dev/null || true
   # Use local next binary — avoids relying on broken workspace root hoisting.
   _NEXT_BIN="$UI_DIR/aether/node_modules/.bin/next"
   [ -f "$_NEXT_BIN" ] || _NEXT_BIN="$UI_DIR/node_modules/.bin/next"
-  NEXT_PUBLIC_API_BASE_URL="http://127.0.0.1:$BFF_PORT/api/v1" \
-  NEXT_PUBLIC_BFF_URL="http://127.0.0.1:$BFF_PORT" \
-  NEXT_PUBLIC_GRAFANA_URL="http://127.0.0.1:$GRAFANA_PORT" \
-  "$_NEXT_BIN" dev --turbopack --hostname 0.0.0.0 --port "$UI_PORT"
-) > "$UI_LOG" 2>&1 &
+  export NEXT_PUBLIC_API_BASE_URL="http://127.0.0.1:$BFF_PORT/api/v1"
+  export NEXT_PUBLIC_BFF_URL="http://127.0.0.1:$BFF_PORT"
+  export NEXT_PUBLIC_GRAFANA_URL="http://127.0.0.1:$GRAFANA_PORT"
+  if [ "$_UI_PROD" = "1" ]; then
+    NODE_ENV=production "$_NEXT_BIN" start --hostname 0.0.0.0 --port "$UI_PORT"
+  else
+    "$_NEXT_BIN" dev --turbopack --hostname 0.0.0.0 --port "$UI_PORT"
+  fi
+) >> "$UI_LOG" 2>&1 &
 UI_PID=$!
 record_pid "$UI_PID"
 
