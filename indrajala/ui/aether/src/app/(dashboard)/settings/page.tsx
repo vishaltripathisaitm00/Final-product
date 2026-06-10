@@ -125,6 +125,33 @@ const PROVIDERS_CATALOG = [
     placeholderKey: "sk-or-v1-...",
   },
   {
+    id: "huggingface",
+    name: "Hugging Face (Images)",
+    description: "Image generation — FLUX.1 & SDXL via a FREE token (no billing). Powers Nārada's photorealistic image creation.",
+    models: [
+      { id: "black-forest-labs/FLUX.1-schnell", name: "FLUX.1-schnell (Free · fast photoreal)" },
+      { id: "stabilityai/stable-diffusion-xl-base-1.0", name: "SDXL 1.0 (Free · high detail)" },
+    ],
+    defaultUrl: "https://router.huggingface.co/hf-inference",
+    placeholderKey: "hf_... (FREE token — real FLUX images)",
+  },
+  {
+    id: "tavily",
+    name: "Tavily (Web Search)",
+    description: "Web search built for AI agents — clean, ranked, citable results. Free tier. Makes Nārada's research efficient and accurate.",
+    models: [{ id: "search", name: "Tavily Search API" }],
+    defaultUrl: "https://api.tavily.com/search",
+    placeholderKey: "tvly-... (FREE tier)",
+  },
+  {
+    id: "brave",
+    name: "Brave (Web Search)",
+    description: "Independent, privacy-first web search index. Free tier. Fallback search provider for Nārada.",
+    models: [{ id: "search", name: "Brave Search API" }],
+    defaultUrl: "https://api.search.brave.com/res/v1/web/search",
+    placeholderKey: "BSA... (FREE tier)",
+  },
+  {
     id: "ollama",
     name: "Ollama (Local LLM)",
     description: "Fully disconnected local inference hosting, 100% private.",
@@ -220,7 +247,7 @@ export default function SettingsPage() {
       // vault so other operator sessions and headless agents share the same
       // configuration. Best-effort: a backend that's offline shouldn't block
       // the local-only mirror.
-      const eligibleProviders = ["groq", "cerebras", "sambanova", "openrouter"] as const;
+      const eligibleProviders = ["groq", "cerebras", "sambanova", "openrouter", "google", "huggingface", "tavily", "brave"] as const;
       const mirrored: string[] = [];
       const failed: string[] = [];
       for (const id of eligibleProviders) {
@@ -285,7 +312,7 @@ export default function SettingsPage() {
     // For backend-managed providers, push the key first and ask the BFF to
     // run a real connectivity check. For the rest, fall back to a heuristic
     // since browser-side CORS would block direct provider hits anyway.
-    const backendManaged = new Set(["groq", "cerebras", "sambanova", "openrouter"]);
+    const backendManaged = new Set(["groq", "cerebras", "sambanova", "openrouter", "google", "huggingface", "tavily", "brave"]);
 
     try {
       if (backendManaged.has(id)) {
