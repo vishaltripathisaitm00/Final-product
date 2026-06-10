@@ -61,11 +61,11 @@ const PROVIDERS_CATALOG = [
   {
     id: "google",
     name: "Google Gemini",
-    description: "Massive 2M context window with powerful multi-modal intelligence.",
+    description: "Massive 2M context window, multi-modal intelligence, and FREE Google Search grounding.",
     models: [
-      { id: "gemini-1.5-pro", name: "Gemini 1.5 Pro (Large-context operations)" },
-      { id: "gemini-1.5-flash", name: "Gemini 1.5 Flash (Sub-second response)" },
-      { id: "gemini-2.0-flash-exp", name: "Gemini 2.0 Flash (Experimental Agentic)" },
+      { id: "gemini-2.5-flash", name: "Gemini 2.5 Flash (Fast agentic + Search)" },
+      { id: "gemini-2.5-pro", name: "Gemini 2.5 Pro (Deep reasoning, 2M ctx)" },
+      { id: "gemini-2.0-flash", name: "Gemini 2.0 Flash (Sub-second response)" },
     ],
     defaultUrl: "https://generativelanguage.googleapis.com/v1beta/models/",
     placeholderKey: "AIzaSy...",
