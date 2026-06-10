@@ -95,13 +95,23 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import dynamic from "next/dynamic";
 import { MarkdownRenderer } from "@/components/aether/markdown-renderer";
-import { DocumentUploadModal } from "@/components/aether/document-upload-modal";
 import { VoiceInputButton } from "@/components/aether/voice-input-button";
 import { ToolTimeline } from "@/components/aether/tool-timeline";
 import { MentionAutocomplete, type MentionItem } from "@/components/aether/mention-autocomplete";
-import { VisionModal } from "@/components/aether/vision-modal";
 import { HallucinationCheck } from "@/components/aether/hallucination-check";
+
+// Heavy, on-demand panels — code-split so they never weigh down first paint.
+// The chunk downloads only when the user actually opens them.
+const DocumentUploadModal = dynamic(
+  () => import("@/components/aether/document-upload-modal").then((m) => m.DocumentUploadModal),
+  { ssr: false },
+);
+const VisionModal = dynamic(
+  () => import("@/components/aether/vision-modal").then((m) => m.VisionModal),
+  { ssr: false },
+);
 import { useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
 import {
@@ -2002,21 +2012,25 @@ export default function NaradaPage() {
         </div>
       )}
 
-      {/* Image vision analyzer */}
-      <VisionModal
-        open={visionOpen}
-        onClose={() => setVisionOpen(false)}
-        onResult={(text) => { setInput((p) => (p ? p + "\n\n" : "") + `[Image analysis]\n${text}`); }}
-      />
+      {/* Image vision analyzer — lazy: chunk loads only when opened */}
+      {visionOpen && (
+        <VisionModal
+          open={visionOpen}
+          onClose={() => setVisionOpen(false)}
+          onResult={(text) => { setInput((p) => (p ? p + "\n\n" : "") + `[Image analysis]\n${text}`); }}
+        />
+      )}
 
-      {/* Knowledge base document upload modal */}
-      <DocumentUploadModal
-        open={kbUploadOpen}
-        onClose={() => setKbUploadOpen(false)}
-        onUploaded={(n) => {
-          if (n > 0) toast.success(`${n} document${n === 1 ? "" : "s"} ingested into knowledge base`);
-        }}
-      />
+      {/* Knowledge base document upload modal — lazy */}
+      {kbUploadOpen && (
+        <DocumentUploadModal
+          open={kbUploadOpen}
+          onClose={() => setKbUploadOpen(false)}
+          onUploaded={(n) => {
+            if (n > 0) toast.success(`${n} document${n === 1 ? "" : "s"} ingested into knowledge base`);
+          }}
+        />
+      )}
 
       {/* Artifacts slide-over — captures every SVG / Mermaid / code block */}
       <AnimatePresence>
