@@ -5466,6 +5466,31 @@ Do NOT mention technical details, URLs, or the service used.`;
             args: searchQuery,
             result: results
           })}\n\n`);
+
+          // ── CITED SYNTHESIS (sovereign) ──────────────────────────────────
+          // When the search backend returns a grounded answer (Gemini Google
+          // Search), present a clean cited briefing directly — answer with
+          // inline [N] citations + a numbered Sources list of real links — with
+          // no extra LLM round-trip. This is the "clean meaningful outcome".
+          const grounded = (searchResult as { answer?: string }).answer?.trim();
+          if (grounded && grounded.length > 40) {
+            res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Grounded via Google Search — composing a cited briefing.` })}\n\n`);
+            if (res.flush) res.flush();
+            const sourceList = results
+              .map((r, i) => `${i + 1}. [${r.title || r.url}](${r.url})`)
+              .join("\n");
+            const briefing =
+              `${grounded}\n\n---\n\n**Sources**\n${sourceList}\n\n_Grounded in live Google Search results._`;
+            const CH = 48;
+            for (let i = 0; i < briefing.length; i += CH) {
+              res.write(`data: ${JSON.stringify({ type: "token", token: briefing.slice(i, i + CH) })}\n\n`);
+            }
+            res.write(`data: ${JSON.stringify({ type: "suggestions", items: ["Go deeper on one source", "Summarize the key takeaways", "What changed most recently?"] })}\n\n`);
+            res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
+            res.end();
+            return;
+          }
+
           res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Found ${results.length} sources — synthesizing answer…` })}\n\n`);
           if (res.flush) res.flush();
 
@@ -5473,8 +5498,9 @@ Do NOT mention technical details, URLs, or the service used.`;
             .map((r, i) => `[Source ${i + 1}]\nTitle: ${r.title}\nURL: ${r.url}\nSnippet: ${r.snippet}`)
             .join("\n\n---\n\n");
 
-          // Use standardised tag so hasWebContext reliably triggers
-          prompt = `[WEB SEARCH RESULTS]\nQuery: ${searchQuery}\n\n${formattedResults}\n[END WEB SEARCH RESULTS]\n\nUser question: ${isRedirectCommand ? searchTopic : rawPrompt}`;
+          // Use standardised tag so hasWebContext reliably triggers. Instruct
+          // the model to cite inline [N] and end with a Sources section.
+          prompt = `[WEB SEARCH RESULTS]\nQuery: ${searchQuery}\n\n${formattedResults}\n[END WEB SEARCH RESULTS]\n\nAnswer the user's question using ONLY these results. Cite sources inline as [1], [2], etc. End with a "**Sources**" section listing each as a numbered markdown link. Be precise and meaningful — no filler.\n\nUser question: ${isRedirectCommand ? searchTopic : rawPrompt}`;
         } else {
           const detail = !searchResult.ok ? ((searchResult as unknown as Record<string, unknown>).detail ?? (searchResult as unknown as Record<string, unknown>).error) : "No results returned.";
           res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Web search returned no results (${String(detail)}). Answering from knowledge…` })}\n\n`);
