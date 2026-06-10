@@ -2365,7 +2365,10 @@ api.post("/rbac/roles", requireApiPermission("rbac_manage"), (req, res, next) =>
   try { res.status(201).json(createCustomRole(bearer(req), customRoleBody.parse(req.body))); } catch (err) { next(err); }
 });
 
-api.get("/metrics", async (_req, res, next) => {
+// JSON snapshot (internal/debug). The bare `/metrics` path is reserved for the
+// Prometheus exposition-format endpoint below so scrapers get real text/plain
+// metrics — previously this JSON handler shadowed it (dead Prometheus endpoint).
+api.get("/metrics/json", async (_req, res, next) => {
   try { res.json(await metricsSnapshot()); } catch (err) { next(err); }
 });
 
