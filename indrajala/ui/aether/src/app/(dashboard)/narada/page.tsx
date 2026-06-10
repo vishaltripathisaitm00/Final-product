@@ -3517,7 +3517,11 @@ function Composer({
           ) : (
             <Button
               size="icon"
-              className={cn("size-8 rounded-full disabled:opacity-30", isDeepResearch && "bg-primary/90 ring-2 ring-primary/30")}
+              className={cn(
+                "size-8 rounded-full disabled:opacity-30 transition-all",
+                value.trim() && "aurora-glow",
+                isDeepResearch && "bg-primary/90 ring-2 ring-primary/30",
+              )}
               disabled={!value.trim()}
               onClick={onSend}
               title="Send"
