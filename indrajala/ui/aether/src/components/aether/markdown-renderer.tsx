@@ -18,7 +18,18 @@ interface MarkdownRendererProps {
   className?: string;
 }
 
+// Strip the model's internal <think>…</think> scratchpad from the visible
+// answer (it's shown separately in the collapsible reasoning panel). Also
+// removes orphan tags that appear mid-stream so the output never flashes raw.
+function stripThink(raw: string): string {
+  return raw
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/<\/?think>/gi, "")
+    .replace(/^\s*\n+/, "");
+}
+
 export function MarkdownRenderer({ content, className }: MarkdownRendererProps) {
+  const clean = stripThink(content);
   return (
     <div className={cn("narada-prose", className)}>
       <ReactMarkdown
@@ -118,7 +129,7 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
           img: SafeImage,
         }}
       >
-        {content}
+        {clean}
       </ReactMarkdown>
     </div>
   );
