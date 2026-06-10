@@ -59,7 +59,7 @@ export const GROUNDING_INTENTS: GroundingIntent[] = [
   },
   {
     name: "namespace_list",
-    match: /\b(list|show|what(?:'s| are| is)?|display|get)\s+(?:the\s+|all\s+|my\s+)?(namespaces?|ns)\b/i,
+    match: /\b(list|show|what(?:'s| are| is)?|display|get)\s+(?:me\s+|us\s+)?(?:the\s+|all\s+(?:the\s+)?|my\s+)?(namespaces?|ns)\b/i,
     command: () => "kubectl get ns",
     format: (o) => o.exit_code !== 0
       ? `⚠️ Could not list namespaces — I will not guess.\n\n\`\`\`\n${(o.stderr || o.stdout).trim().slice(0, 400)}\n\`\`\``
@@ -90,7 +90,7 @@ export const GROUNDING_INTENTS: GroundingIntent[] = [
   },
   {
     name: "pod_list",
-    match: /\b(list|show|get|display)\s+(?:the\s+|all\s+|my\s+|running\s+)?pods?\b/i,
+    match: /\b(list|show|get|display)\s+(?:me\s+|us\s+)?(?:the\s+|all\s+(?:the\s+)?|my\s+|running\s+)?pods?\b/i,
     command: (m) => { const ns = nsFrom(m.input || ""); return ns ? `kubectl get pods -n ${ns}` : "kubectl get pods -A"; },
     format: (o, m) => {
       if (o.exit_code !== 0) return `⚠️ Could not list pods — I will not guess.\n\n\`\`\`\n${(o.stderr || o.stdout).trim().slice(0, 400)}\n\`\`\``;
@@ -109,7 +109,7 @@ export const GROUNDING_INTENTS: GroundingIntent[] = [
   },
   {
     name: "node_list",
-    match: /\b(list|show|get|display)\s+(?:the\s+|all\s+|my\s+)?(nodes?|workers?)\b/i,
+    match: /\b(list|show|get|display)\s+(?:me\s+|us\s+)?(?:the\s+|all\s+(?:the\s+)?|my\s+)?(nodes?|workers?)\b/i,
     command: () => "kubectl get nodes -o wide",
     format: (o) => o.exit_code !== 0
       ? `⚠️ Could not list nodes — I will not guess.\n\n\`\`\`\n${(o.stderr || o.stdout).trim().slice(0, 400)}\n\`\`\``
