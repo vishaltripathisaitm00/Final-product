@@ -35,7 +35,8 @@ const MAX_OUTPUT = 200_000; // chars returned to the model
 const DEFAULT_TIMEOUT = 25_000;
 
 // Block the most obviously destructive shell — code-interpreter, not a root shell.
-const BASH_DENY = /\b(rm\s+-rf\s+\/(?!tmp)|mkfs|dd\s+if=|:\(\)\s*\{|shutdown|reboot|init\s+0|>\s*\/dev\/sd|chmod\s+-R\s+777\s+\/|curl[^|]*\|\s*(sudo\s+)?(bash|sh))\b/i;
+// No trailing \b — many destructive patterns end in non-word chars (e.g. "/").
+const BASH_DENY = /(rm\s+-rf\s+\/(?!tmp)|mkfs|dd\s+if=|:\(\)\s*\{\s*:|shutdown|reboot|init\s+0|>\s*\/dev\/sd|chmod\s+-R\s+777\s+\/|\|\s*(sudo\s+)?(bash|sh)\b)/i;
 
 function langCmd(lang: CodeLang, file: string): { bin: string; args: string[] } {
   switch (lang) {

@@ -88,6 +88,19 @@ export const ALL_TOOLS: ToolDef[] = [
     _featureVec: [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0],
   },
   {
+    name: "code_exec",
+    description: "Run code and get the real result. Use for data analysis, calculations beyond a calculator, parsing/transforming text, simulations, charts (print results), and any task where executing code is more reliable than reasoning it out. Returns stdout/stderr. Prefer python.",
+    parameters: {
+      type: "object",
+      properties: {
+        code: { type: "string", description: "The complete program to run. Print() what you want back." },
+        language: { type: "string", description: "python (default), node, or bash", enum: ["python", "node", "bash"] },
+      },
+      required: ["code"],
+    },
+    _featureVec: [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0, 0],
+  },
+  {
     name: "image_generate",
     description: "Generate an image from a text description using AI image synthesis.",
     parameters: {
