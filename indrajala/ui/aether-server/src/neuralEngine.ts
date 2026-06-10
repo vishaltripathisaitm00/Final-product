@@ -1502,14 +1502,27 @@ function decomposeGoal(intent: IntentDef, query: string, entities: Entity[]): Go
   const techList = entities.filter((e) => e.type === "tech").map((e) => e.text).slice(0, 3);
   const subGoals: string[] = [];
 
-  subGoals.push("Retrieve relevant context and knowledge");
+  // Symptom-aware diagnostic plan — a real SRE runbook, not generic steps.
+  const symptoms = SYMPTOM_KEYWORDS.filter((s) => s.re.test(query)).map((s) => s.concept);
+  if (symptoms.length > 0) {
+    const primary = CONCEPTS.find((c) => c.id === symptoms[0]);
+    subGoals.push(
+      `Match symptom signature${primary ? ` (${primary.label})` : ""}`,
+      "Activate failure-signature rules + causal graph",
+      "Rank candidate root causes by confidence",
+      "Build differential (alternative causes to rule out)",
+      "Recommend the safest reversible remediation first",
+    );
+    return { goal: query.slice(0, 100), subGoals, completedSubGoals: [] };
+  }
 
-  if (intent.tools.includes("web_search")) subGoals.push("Search for current information");
-  if (intent.name === "research") subGoals.push("Synthesize research from multiple sources", "Identify key findings and trends");
-  if (intent.name === "code_debug") subGoals.push("Identify error pattern", "Find root cause", "Suggest fix");
+  subGoals.push("Retrieve relevant context and knowledge");
+  if (intent.tools.includes("web_search")) subGoals.push("Run grounded Google search", "Filter to relevant, authoritative sources", "Compose a cited briefing");
+  if (intent.name === "research") subGoals.push("Search multiple angles", "Cross-reference findings", "Synthesize with citations");
+  if (intent.name === "code_debug") subGoals.push("Identify error pattern", "Find root cause", "Suggest reversible fix");
   if (intent.name === "project_status") subGoals.push("Fetch current issues", "Summarize status by priority");
-  if (intent.name === "math_compute") subGoals.push("Parse mathematical expression", "Compute result exactly");
-  if (intent.name === "image_generate") subGoals.push("Formulate image prompt", "Generate and return image URL");
+  if (intent.name === "math_compute") subGoals.push("Parse expression", "Compute exactly");
+  if (intent.name === "image_generate") subGoals.push("Formulate image prompt", "Generate via best available provider");
   if (techList.length > 0) subGoals.push(`Contextualize for: ${techList.join(", ")}`);
   subGoals.push("Synthesize evidence-grounded response");
 
