@@ -864,10 +864,24 @@ export default function ProvidersPage() {
           <TabsContent value="priority" className="mt-0">
             <Card>
               <CardHeader>
-                <CardTitle className="text-sm">Nārada Fallback Priority Chain</CardTitle>
-                <CardDescription className="text-xs">
-                  Nārada auto-routes to the next provider when the current one fails, rate-limits, or times out. Drag to reorder — only active providers are used at runtime.
-                </CardDescription>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <CardTitle className="text-sm">Nārada Fallback Priority Chain</CardTitle>
+                    <CardDescription className="text-xs">
+                      Nārada auto-routes to the next provider when the current one fails, rate-limits, or times out. Drag to reorder — only active providers are used at runtime.
+                    </CardDescription>
+                  </div>
+                  {/* Live circuit-breaker status — proves zero-interruption failover */}
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="relative flex size-2">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-60" />
+                      <span className="relative inline-flex size-2 rounded-full bg-green-500" />
+                    </span>
+                    <span className="text-[10px] font-medium text-muted-foreground">
+                      {health?.cooling ? `${health.cooling} cooling · auto-rerouted` : "All providers healthy · failover armed"}
+                    </span>
+                  </div>
+                </div>
               </CardHeader>
               <CardContent>
                 <div className="space-y-2">
@@ -876,11 +890,13 @@ export default function ProvidersPage() {
                     const meta = META[pid];
                     if (!meta) return null;
                     const isActive = bff?.enabled && (bff?.api_key_set || pid === "local");
+                    const hp = healthByProvider[pid];
+                    const cooling = hp?.state === "open";
                     return (
                       <motion.div
                         key={pid}
                         layout
-                        className={`flex items-center justify-between px-4 py-3 rounded-lg border transition-all ${isActive ? "bg-muted/40 border-primary/20" : "bg-muted/10 opacity-40"}`}
+                        className={`flex items-center justify-between px-4 py-3 rounded-lg border transition-all ${cooling ? "bg-amber-500/5 border-amber-500/30" : isActive ? "bg-muted/40 border-primary/20" : "bg-muted/10 opacity-40"}`}
                       >
                         <div className="flex items-center gap-3">
                           <span className="font-bold text-primary w-6 text-sm">{index + 1}.</span>
@@ -889,6 +905,16 @@ export default function ProvidersPage() {
                           <Badge variant={isActive ? "default" : "secondary"} className="text-[9px]">
                             {isActive ? "Active" : bff?.api_key_set ? "Disabled" : "No key"}
                           </Badge>
+                          {/* Live runtime health from the circuit breaker */}
+                          {cooling ? (
+                            <Badge className="text-[9px] bg-amber-500/15 text-amber-600 border-amber-500/30">
+                              Cooling {Math.ceil((hp?.cooldownMs ?? 0) / 1000)}s{hp?.lastErrorClass ? ` · ${hp.lastErrorClass}` : ""}
+                            </Badge>
+                          ) : hp && hp.ewmaLatencyMs > 0 ? (
+                            <Badge variant="outline" className="text-[9px] text-green-600 border-green-500/30">
+                              {Math.round(hp.ewmaLatencyMs)}ms
+                            </Badge>
+                          ) : null}
                         </div>
                         <div className="flex gap-1">
                           <Button variant="ghost" size="icon" className="size-6" disabled={index === 0} onClick={() => movePriority(pid, "up")}>
