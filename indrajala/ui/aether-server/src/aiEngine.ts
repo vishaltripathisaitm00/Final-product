@@ -740,10 +740,20 @@ function providerOrderForQuestion(question: string, preferred?: string): Provide
     default:
       base = QUICK_ORDER;
   }
-  if (preferred && preferred !== "auto" && preferred !== "braincore") {
-    return uniqueProviders([parseProvider(preferred), ...base]);
-  }
-  return base;
+  const ordered = (preferred && preferred !== "auto" && preferred !== "braincore")
+    ? uniqueProviders([parseProvider(preferred), ...base])
+    : base;
+  // Circuit-breaker reordering: providers in cooldown (recent 429/5xx) sink to
+  // the back so the very next request routes straight to a healthy provider —
+  // zero-interruption failover, no wasted round-trip. Never drops a provider.
+  return reorderProvidersByHealth(ordered);
+}
+
+// Sync wrapper over the providerHealth breaker (module is cached after first use).
+let _healthMod: typeof import("./providerHealth.js") | null = null;
+void import("./providerHealth.js").then((m) => { _healthMod = m; }).catch(() => {});
+function reorderProvidersByHealth(providers: ProviderId[]): ProviderId[] {
+  return _healthMod ? _healthMod.reorderByHealth(providers) : providers;
 }
 
 function maxTokensForHostedQuestion(question: string, phase: Phase): number {
@@ -813,6 +823,9 @@ function canRetryWithAnotherModel(error: unknown): boolean {
     if (error.status === 401) return false;
     if (error.status === 429 || error.status >= 500) return true;
     if (![400, 403, 404].includes(error.status)) return false;
+    // Context/token-limit: cascade to the next provider/model (which may have a
+    // larger context window) instead of hard-failing the turn.
+    if (/context.?length|maximum context|token.?limit|too many tokens|reduce the length/i.test(`${error.message} ${error.body}`)) return true;
     return /model|deprecat|retir|shutdown|not found|not_found|unavailable|available|permission|enable|access|denied/i.test(`${error.message} ${error.body}`);
   }
   return false;
@@ -931,6 +944,8 @@ async function sendChatCompletionWithModelFallback(
   for (const model of candidates) {
     try {
       const result = await sendChatCompletion(provider, apiKey, model, messages, timeoutMs, maxTokens);
+      // Healthy completion closes the breaker (and feeds latency for routing).
+      try { _healthMod?.recordProviderResult(provider, { ok: true, latencyMs: result.latencyMs }); } catch { /* best-effort */ }
       return {
         ...result,
         model,
@@ -941,6 +956,11 @@ async function sendChatCompletionWithModelFallback(
     } catch (error) {
       lastError = error;
       attempts.push({ model, error: providerErrorSummary(error) });
+      // Trip the breaker so this provider sinks in the next request's ordering.
+      try {
+        if (error instanceof ProviderHttpError) _healthMod?.recordProviderResult(provider, { ok: false, status: error.status, body: error.body, retryAfterMs: error.retryAfterMs });
+        else _healthMod?.recordProviderResult(provider, { ok: false, body: error instanceof Error ? error.message : String(error) });
+      } catch { /* best-effort */ }
       if (!canRetryWithAnotherModel(error)) break;
     }
   }
@@ -2340,6 +2360,8 @@ export async function askHostedAiAgentic(
             duration_ms: step.latencyMs,
           });
           emit?.({ type: "final", answer, iterations: iterations + 1, latency_ms: totalLatency });
+          // Healthy completion closes this provider's circuit breaker.
+          try { const { recordProviderResult } = await import("./providerHealth.js"); recordProviderResult(provider, { ok: true, latencyMs: totalLatency }); } catch { /* best-effort */ }
           return {
             answer,
             provider,
