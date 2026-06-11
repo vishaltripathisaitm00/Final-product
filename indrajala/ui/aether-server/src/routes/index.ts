@@ -3199,11 +3199,36 @@ const chatStreamBody = z.object({
 // Patterns that indicate a direct command the agentic engine should execute
 const TOOL_CMD_RE = /^\s*(kubectl|helm|k9s|k|bash|sh|docker|podman|curl|wget|git|terraform|ansible|python3?|node)\s+/i;
 
-// Wrapper: records every command outcome into the agent-trust ledger so the
-// Governance dashboard reflects REAL earned trust (success/failure history),
-// not invented scores. Attributed to the Orchestrator agent.
+// Learned once from a `version` command — makes deprecation checks version-exact
+// for THIS production cluster (e.g. "PSP removed in 1.25, your v1.27 WILL fail").
+let _detectedClusterVersion: string | undefined;
+
+// Wrapper: validates every command against authoritative version-aware K8s/OCP
+// knowledge BEFORE execution (no incorrect executions on production), then
+// records the outcome into the agent-trust ledger so the Governance dashboard
+// reflects REAL earned trust — not invented scores.
 async function executeSandboxCommand(command: string, sessionId?: string): Promise<{ stdout: string; stderr: string; exit_code: number; session_id: string }> {
+  // PRODUCTION SAFETY: a version-removed command (e.g. `--export`, PSP on ≥1.25)
+  // WILL fail — return the correct form instead of running a known-bad command.
+  try {
+    const { validateCommand } = await import("../k8sKnowledge.js");
+    const v = validateCommand(command, _detectedClusterVersion);
+    const blocking = v.issues.find((i) => i.severity === "error");
+    if (blocking) {
+      return {
+        stdout: "",
+        stderr: `COMMAND_NOT_RUN (validated incorrect for this cluster): ${blocking.message}${blocking.fix ? `\nCORRECT FORM → ${blocking.fix}` : ""}\nRe-issue the corrected command.`,
+        exit_code: 1,
+        session_id: sessionId ?? "validation",
+      };
+    }
+  } catch { /* validation best-effort */ }
   const r = await _execSandboxCommandCore(command, sessionId);
+  // Opportunistically learn the cluster version so future checks are exact.
+  if (!_detectedClusterVersion && r.exit_code === 0 && /\bversion\b/.test(command)) {
+    const vm = (r.stdout || "").match(/(?:server|gitVersion)["\s:v]+(\d+\.\d+(?:\.\d+)?)/i) || (r.stdout || "").match(/\bv?(\d+\.\d+\.\d+)\b/);
+    if (vm) _detectedClusterVersion = vm[1];
+  }
   try {
     const { recordAgentAction } = await import("../agentTrust.js");
     void recordAgentAction({
