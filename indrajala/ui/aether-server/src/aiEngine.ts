@@ -487,6 +487,20 @@ class ProviderHttpError extends Error {
   }
 }
 
+// A request that aborted on our client-side timeout. Distinct from an HTTP
+// error so the fallback chain knows it's worth retrying the NEXT (often faster)
+// model/provider instead of giving up after one slow model.
+class ProviderTimeoutError extends Error {
+  provider: ProviderId;
+  timeoutMs: number;
+  constructor(provider: ProviderId, timeoutMs: number) {
+    super(`${PROVIDERS[provider].label} timed out after ${timeoutMs}ms`);
+    this.name = "ProviderTimeoutError";
+    this.provider = provider;
+    this.timeoutMs = timeoutMs;
+  }
+}
+
 function isProvider(value: string): value is ProviderId {
   return (
     value === "groq" ||
@@ -919,7 +933,7 @@ async function sendChatCompletion(
     return { content: content.trim(), latencyMs: Date.now() - started };
   } catch (err) {
     if (err instanceof Error && err.name === "AbortError") {
-      throw new Error(`${PROVIDERS[provider].label} timed out after ${timeoutMs}ms`);
+      throw new ProviderTimeoutError(provider, timeoutMs);
     }
     throw err;
   } finally {
@@ -1707,7 +1721,7 @@ async function sendChatCompletionWithTools(
     return { content, toolCalls, latencyMs: Date.now() - started };
   } catch (err) {
     if (err instanceof Error && err.name === "AbortError") {
-      throw new Error(`${PROVIDERS[provider].label} timed out after ${timeoutMs}ms`);
+      throw new ProviderTimeoutError(provider, timeoutMs);
     }
     throw err;
   } finally {
