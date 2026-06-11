@@ -115,6 +115,28 @@ async def neural_add_fact(req: FactRequest) -> JSONResponse:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
+@router.get("/facts")
+async def neural_query_facts(subject: str = "", depth: int = 2, limit: int = 12) -> JSONResponse:
+    """Recall temporal-KG facts about a subject (direct + multi-hop). Lets the
+    BFF inject the operator's living infra graph into chat context (graphiti recall)."""
+    engine = _get_engine()
+    try:
+        tkg = getattr(engine, "tkg", None)
+        if tkg is None or not subject:
+            return JSONResponse({"subject": subject, "facts": [], "related": []})
+        direct = [
+            {"subject": f.subject, "predicate": f.predicate, "object": f.object_, "confidence": f.confidence}
+            for f in tkg.query(subject=subject)[:limit]
+        ]
+        related = []
+        for path, f in tkg.multi_hop(subject, depth=depth)[:limit]:
+            related.append({"path": path, "predicate": f.predicate, "object": f.object_})
+        return JSONResponse({"subject": subject, "facts": direct, "related": related})
+    except Exception as exc:
+        logger.exception("neural_query_facts failed: %s", exc)
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
 @router.get("/status")
 async def neural_status() -> JSONResponse:
     """Return diagnostic stats for all neural engine subsystems."""

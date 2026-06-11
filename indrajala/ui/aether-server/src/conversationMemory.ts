@@ -98,6 +98,35 @@ async function feedGraphiti(triples: Array<[string, string, string]>, sessionId?
   return ok;
 }
 
+// Candidate entities to recall facts about (hostnames, services, k8s names…).
+function entitiesIn(prompt: string): string[] {
+  const toks = (prompt.match(/\b[a-zA-Z][\w.\-/]{2,40}\b/g) || [])
+    .filter((t) => !TRIPLE_STOP.has(t.toLowerCase()) && /[a-z]/i.test(t) && /[-_0-9.]|[A-Z].*[A-Z]/.test(t) === false ? false : true);
+  // Prefer tokens that look like identifiers (have a digit, dash, dot, or are 4+ chars).
+  return [...new Set((prompt.match(/\b[a-zA-Z][\w.\-/]{2,40}\b/g) || [])
+    .filter((t) => !TRIPLE_STOP.has(t.toLowerCase()))
+    .filter((t) => /[-_.0-9/]/.test(t) || t.length >= 5))].slice(0, 6);
+}
+
+/** RECALL the operator's living infra graph (graphiti) for entities in the
+ *  prompt — completes the learn↔recall loop. Returns a compact context string. */
+export async function recallGraphiti(prompt: string): Promise<string> {
+  const base = process.env.BRAINCORE_URL || "http://127.0.0.1:8000";
+  const ents = entitiesIn(prompt);
+  if (ents.length === 0) return "";
+  const lines: string[] = [];
+  await Promise.all(ents.map(async (subj) => {
+    try {
+      const r = await fetch(`${base}/api/v1/v2/neural/facts?subject=${encodeURIComponent(subj)}&depth=2`, { signal: AbortSignal.timeout(3500) });
+      if (!r.ok) return;
+      const j = await r.json() as { facts?: Array<{ subject: string; predicate: string; object: string }>; related?: Array<{ path: string[]; predicate: string; object: string }> };
+      for (const f of (j.facts ?? []).slice(0, 3)) lines.push(`${f.subject} ${f.predicate} ${f.object}`);
+      for (const rel of (j.related ?? []).slice(0, 2)) lines.push(`${rel.path.join(" → ")} → ${rel.object}`);
+    } catch { /* offline / no facts */ }
+  }));
+  return [...new Set(lines)].slice(0, 8).join("; ");
+}
+
 /** Learn from a user turn — store durable facts into long-term memory AND build
  *  the bitemporal infra graph. Best-effort + async; never blocks the response. */
 export async function learnFromUserTurn(message: string, sessionId?: string): Promise<number> {
