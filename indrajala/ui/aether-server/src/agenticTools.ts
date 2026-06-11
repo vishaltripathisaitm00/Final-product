@@ -88,6 +88,22 @@ export const ALL_TOOLS: ToolDef[] = [
     _featureVec: [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0],
   },
   {
+    name: "quantum_optimize",
+    description: "Quantum-annealing optimizer (QUBO/Simulated Quantum Annealing — the D-Wave method) for NP-hard ops decisions. problem='placement': optimally bin-pack workloads onto nodes with capacity + HA spread. problem='remediation': pick the best subset of fix actions maximizing benefit under a risk budget. Use when the user asks where to place/schedule workloads or which remediation actions to take under constraints.",
+    parameters: {
+      type: "object",
+      properties: {
+        problem: { type: "string", description: "'placement' (default) or 'remediation'", enum: ["placement", "remediation"] },
+        workloads: { type: "string", description: "JSON array [{name,cpu,mem}] (for placement)" },
+        nodes: { type: "string", description: "JSON array [{name,cpu,mem}] of node capacities (for placement)" },
+        actions: { type: "string", description: "JSON array [{name,benefit,risk}] (for remediation)" },
+        risk_budget: { type: "string", description: "max total risk (for remediation)" },
+      },
+      required: ["problem"],
+    },
+    _featureVec: [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0, 1],
+  },
+  {
     name: "code_exec",
     description: "Run code and get the real result. Use for data analysis, calculations beyond a calculator, parsing/transforming text, simulations, charts (print results), and any task where executing code is more reliable than reasoning it out. Returns stdout/stderr. Prefer python.",
     parameters: {
@@ -740,6 +756,22 @@ async function _dispatch(name: string, args: Record<string, string>): Promise<un
 
   if (name === "calculator") {
     return _safeCalc(args.expression ?? "");
+  }
+
+  if (name === "quantum_optimize") {
+    // Quantum-annealing (QUBO/SQA) optimizer for NP-hard ops decisions.
+    const { optimizePlacement, optimizeRemediation } = await import("./quantumAnneal.js");
+    const parse = <T>(s: string | undefined, d: T): T => { try { return s ? JSON.parse(s) as T : d; } catch { return d; } };
+    if ((args.problem ?? "placement") === "remediation") {
+      const actions = parse<Array<{ name: string; benefit: number; risk: number }>>(args.actions, []);
+      const budget = Number(args.risk_budget ?? 5);
+      if (!actions.length) return { error: "provide actions:[{name,benefit,risk}] and risk_budget" };
+      return optimizeRemediation(actions, budget);
+    }
+    const workloads = parse<Array<{ name: string; cpu: number; mem: number }>>(args.workloads, []);
+    const nodes = parse<Array<{ name: string; cpu: number; mem: number }>>(args.nodes, []);
+    if (!workloads.length || !nodes.length) return { error: "provide workloads:[{name,cpu,mem}] and nodes:[{name,cpu,mem}]" };
+    return optimizePlacement(workloads, nodes);
   }
 
   if (name === "code_exec") {
