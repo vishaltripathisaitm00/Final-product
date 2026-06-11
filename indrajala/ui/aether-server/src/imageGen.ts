@@ -290,31 +290,51 @@ async function tryHuggingFace(prompt: string, key: string): Promise<string | nul
   const models = ["black-forest-labs/FLUX.1-schnell", "stabilityai/stable-diffusion-xl-base-1.0"];
   let lastDetail = "";
   for (const model of models) {
-    const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), 90_000);
-    try {
-      const resp = await fetch(`https://router.huggingface.co/hf-inference/models/${model}`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", Accept: "image/png" },
-        body: JSON.stringify({ inputs: ENHANCE(prompt), parameters: { num_inference_steps: model.includes("schnell") ? 4 : 25 } }),
-        signal: ac.signal,
-      });
-      const ct = resp.headers.get("content-type") || "";
-      if (resp.ok && ct.startsWith("image/")) {
-        const buf = Buffer.from(await resp.arrayBuffer());
-        if (buf.length > 512) return `data:${ct};base64,${buf.toString("base64")}`;
-        lastDetail = `${model}: empty image`;
-        continue;
-      }
-      // Non-image → JSON error (model loading / rate limit / invalid token)
-      const body = (await resp.text().catch(() => "")).slice(0, 160);
-      lastDetail = resp.status === 401 ? "invalid Hugging Face token"
-        : resp.status === 503 ? `${model} loading — retry in ~20s`
-        : resp.status === 429 ? "HF rate-limited (free tier)"
-        : `${model}: HTTP ${resp.status} ${body}`;
-    } catch (e) {
-      lastDetail = `${model} → ${(e as Error).message}`;
-    } finally { clearTimeout(timer); }
+    // PRODUCTION-GRADE cold-start handling: serverless models unload when idle
+    // and return 503 "loading". `x-wait-for-model: true` makes HF HOLD the
+    // request until the model is ready instead of 503ing. We still retry once
+    // on an explicit 503 (honoring estimated_time) as a belt-and-suspenders.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const ac = new AbortController();
+      const timer = setTimeout(() => ac.abort(), 120_000);
+      try {
+        const resp = await fetch(`https://router.huggingface.co/hf-inference/models/${model}`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${key}`,
+            "Content-Type": "application/json",
+            Accept: "image/png",
+            "x-wait-for-model": "true",  // block until loaded — kills cold-start 503s
+            "x-use-cache": "false",      // fresh generation each time
+          },
+          body: JSON.stringify({ inputs: ENHANCE(prompt), parameters: { num_inference_steps: model.includes("schnell") ? 4 : 25 } }),
+          signal: ac.signal,
+        });
+        const ct = resp.headers.get("content-type") || "";
+        if (resp.ok && ct.startsWith("image/")) {
+          const buf = Buffer.from(await resp.arrayBuffer());
+          if (buf.length > 512) return `data:${ct};base64,${buf.toString("base64")}`;
+          lastDetail = `${model}: empty image`;
+          break; // try next model
+        }
+        const body = (await resp.text().catch(() => "")).slice(0, 200);
+        if (resp.status === 503 && attempt === 0) {
+          // Cold start despite the wait header — honor estimated_time and retry.
+          let waitMs = 15_000;
+          try { const j = JSON.parse(body) as { estimated_time?: number }; if (j.estimated_time) waitMs = Math.min(Math.ceil(j.estimated_time * 1000), 60_000); } catch { /* default */ }
+          await new Promise((r) => setTimeout(r, waitMs));
+          continue; // retry same model
+        }
+        lastDetail = resp.status === 401 ? "invalid Hugging Face token"
+          : resp.status === 503 ? `${model} still loading after retry`
+          : resp.status === 429 ? "HF rate-limited (free tier) — add a paid HF plan or another image key"
+          : `${model}: HTTP ${resp.status} ${body}`;
+        break; // non-retryable → next model
+      } catch (e) {
+        lastDetail = `${model} → ${(e as Error).message}`;
+        break;
+      } finally { clearTimeout(timer); }
+    }
   }
   throw new Error(lastDetail || "Hugging Face: no image");
 }
