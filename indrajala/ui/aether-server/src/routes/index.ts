@@ -4299,20 +4299,36 @@ api.post("/ai/chat-stream", async (req, res, next) => {
         ? (imagineSlashMatch[1]?.trim() ?? rawPrompt)
         : rawPrompt.trim();
 
-      // Enhance the prompt for better image quality
-      const enhancedPrompt = `${imagePromptText}, ultra detailed, cinematic lighting, professional photography, 8k resolution, masterpiece`;
-      const encodedPrompt = encodeURIComponent(enhancedPrompt);
-      const imageUrl = `https://image.pollinations.ai/prompt/${encodedPrompt}?width=1024&height=1024&model=flux&nologo=true&enhance=true&seed=${Math.floor(Math.random() * 999999)}`;
-
       res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Generating image for: "${imagePromptText}"…` })}\n\n`);
       if (res.flush) res.flush();
+
+      // Generate SERVER-SIDE (fetch real bytes, validate content-type) so the
+      // browser never receives a flaky Pollinations URL that 402-paywalls or
+      // renders a broken image. Falls back to a local vector artwork that
+      // ALWAYS succeeds — never a broken image.
+      let _natUrl: string;
+      let _natProvider = "ai image";
+      try {
+        const { generateImageServerSide } = await import("../imageGen.js");
+        const _nr = await generateImageServerSide(imagePromptText, effectiveVaultKeys as Record<string, string>);
+        if (_nr.ok && _nr.dataUrl) { _natUrl = _nr.dataUrl; _natProvider = _nr.provider || "ai image"; }
+        else {
+          const { generateLocalSvg, svgToDataUrl } = await import("../svgArtGenerator.js");
+          _natUrl = svgToDataUrl(generateLocalSvg(imagePromptText).svg);
+          _natProvider = "local vector engine";
+        }
+      } catch {
+        const { generateLocalSvg, svgToDataUrl } = await import("../svgArtGenerator.js");
+        _natUrl = svgToDataUrl(generateLocalSvg(imagePromptText).svg);
+        _natProvider = "local vector engine";
+      }
 
       // Stream the image as a tool_call event so the UI can render it
       res.write(`data: ${JSON.stringify({
         type: "tool_call",
         name: "image_generate",
         args: imagePromptText,
-        result: { url: imageUrl, prompt: imagePromptText },
+        result: { url: _natUrl, prompt: imagePromptText, provider: _natProvider },
       })}\n\n`);
       if (res.flush) res.flush();
 
@@ -4915,12 +4931,26 @@ Do NOT mention technical details, URLs, or the service used.`;
           // No Gemini key — let the existing /imagine Pollinations path handle it via slash
           // Convert "create image of X" → "/imagine X" so the existing handler picks it up
           if (!geminiKey && !rawPrompt.startsWith("/")) {
-            // Synthesize a Pollinations URL inline as a graceful fallback
-            const pollinatorsUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(_imgPrompt)}?nologo=true&width=1024&height=1024`;
+            // Generate SERVER-SIDE through the full provider cascade (HF, Imagen,
+            // Together, etc.), and if none succeed, a local vector artwork that
+            // ALWAYS renders — never a browser-side Pollinations URL that 402s.
+            let _fbUrl: string; let _fbProvider: string;
+            try {
+              const { generateImageServerSide } = await import("../imageGen.js");
+              const _fr = await generateImageServerSide(_imgPrompt, effectiveVaultKeys as Record<string, string>);
+              if (_fr.ok && _fr.dataUrl) { _fbUrl = _fr.dataUrl; _fbProvider = _fr.provider || "ai image"; }
+              else {
+                const { generateLocalSvg, svgToDataUrl } = await import("../svgArtGenerator.js");
+                _fbUrl = svgToDataUrl(generateLocalSvg(_imgPrompt).svg); _fbProvider = "local vector engine";
+              }
+            } catch {
+              const { generateLocalSvg, svgToDataUrl } = await import("../svgArtGenerator.js");
+              _fbUrl = svgToDataUrl(generateLocalSvg(_imgPrompt).svg); _fbProvider = "local vector engine";
+            }
             _streamText(
-              `<think>\nNo Gemini key — falling back to Pollinations.\n</think>\n\n` +
-              `🎨 *${_imgPrompt}*\n\n![${_imgPrompt}](${pollinatorsUrl})\n\n` +
-              `_Generated via Pollinations (free fallback). Set a Gemini API key in Settings → Vault to use Nano Banana for higher quality._`
+              `<think>\nServer-side image for "${_imgPrompt}" via ${_fbProvider}.\n</think>\n\n` +
+              `🎨 *${_imgPrompt}*\n\n![${_imgPrompt}](${_fbUrl})\n\n` +
+              `_Rendered via ${_fbProvider}. Add a Gemini / Hugging Face key in Settings → Vault for higher-fidelity photoreal output._`
             );
             _finalizeSse([
               "Generate another variation",
