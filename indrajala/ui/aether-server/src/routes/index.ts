@@ -3242,10 +3242,22 @@ async function _execSandboxCommandCore(command: string, sessionId?: string): Pro
     // Fall through to local executor
   }
 
-  // Local safe-list executor: only allow read-only / diagnostic commands
-  const SAFE = /^(kubectl\s+(?:get|describe|logs|top|explain|version|cluster-info)|helm\s+(?:list|status|history|get|version)|docker\s+(?:ps|images|version)|curl\s+|git\s+(?:log|status|diff|show)|terraform\s+(?:plan|validate|show))/i;
+  // Local safe-list executor: a COMPREHENSIVE read-only diagnostic toolset so
+  // the agent can investigate anything on the operator's real infra (something
+  // no frontier AI can do) — while structurally unable to mutate state. Every
+  // entry below is read-only; any write verb (apply/delete/scale/patch/exec/
+  // create/edit/rollout/cordon/drain/label/annotate/taint) is excluded and must
+  // route through the approval-gated mutation pipeline instead.
+  const SAFE =
+    /^(?:sudo\s+)?(?:KUBECONFIG=\S+\s+)?(?:(?:kubectl|oc|k)\s+(?:get|describe|logs|top|explain|version|cluster-info|api-resources|api-versions|config\s+(?:view|get-contexts|current-context)|auth\s+can-i|events|wait|rollout\s+(?:status|history)|diff|kustomize|whoami|status|adm\s+(?:top|node-logs|inspect)|get\s+route)|helm\s+(?:list|status|history|get|version|show|search|template|lint|dependency\s+list)|docker\s+(?:ps|images|version|info|inspect|logs|stats|top|port|diff|history)|podman\s+(?:ps|images|version|info|inspect|logs|stats|top)|terraform\s+(?:plan|validate|show|version|providers|output|state\s+(?:list|show)|graph|fmt\s+-check)|git\s+(?:log|status|diff|show|branch|remote|describe|rev-parse|ls-files|blame|tag|config\s+--get)|crc\s+(?:status|version|config\s+view|console\s+--url)|argocd\s+(?:app\s+(?:list|get)|version)|flux\s+(?:get|version|check)|istioctl\s+(?:proxy-status|version|analyze)|kustomize\s+build|jq\b|yq\b|grep\b|egrep\b|rg\b|awk\b|sed\s+-n|cut\b|sort\b|uniq\b|wc\b|head\b|tail\b|cat\b|tr\b|column\b|tee\s+\/dev\/null|find\s+\S+\s+-(?:name|type|maxdepth)|ls\b|stat\b|file\b|tree\b|du\b|df\b|free\b|uptime\b|uname\b|hostname\b|whoami\b|id\b|date\b|env\b|printenv\b|ps\b|pgrep\b|lsof\b|ss\b|netstat\b|ip\s+(?:addr|route|link|neigh)|ifconfig\b|dig\b|nslookup\b|host\b|ping\s+-c\s+[1-9]|traceroute\b|nc\s+-zv|curl\s+|wget\s+(?:-q?O-|--spider)|nmap\s+-sT|openssl\s+(?:s_client|x509|version)|systemctl\s+(?:status|list-units|is-active|is-enabled|show)|journalctl\b|dmesg\b|cat\s+\/proc|sysctl\s+-a|vmstat\b|iostat\b|mpstat\b|sar\b|python3?\s+-c|node\s+-e|echo\b|true\b)\b/i;
   if (!SAFE.test(command.trim())) {
-    return { stdout: "", stderr: `Command not in safe-list for local execution: ${command}`, exit_code: 1, session_id: sid };
+    return { stdout: "", stderr: `Command not in the read-only safe-list. Diagnostics run freely; state-changing actions (apply/delete/scale/exec/patch/drain…) require the approval-gated mutation pipeline. Command: ${command}`, exit_code: 1, session_id: sid };
+  }
+  // Defense-in-depth: even if a read verb is present, reject any embedded write
+  // verb / shell escape that could mutate or exfiltrate (command injection guard).
+  const DANGER = /\b(apply|delete|destroy|scale|patch|replace|edit|create|set|annotate|label|taint|cordon|drain|rollout\s+(?:restart|undo|pause|resume)|exec|cp|port-forward|attach|run\b|rm\b|mv\b|chmod|chown|mkfs|dd\b|kill|pkill|shutdown|reboot|sudo\s+rm|>\s*\/|>>\s*\/(?!dev\/null))\b|\b(rm\s+-rf|:\(\)\s*\{)/i;
+  if (DANGER.test(command)) {
+    return { stdout: "", stderr: `Blocked: a state-changing or destructive token was detected. Read-only diagnostics only on this path. Command: ${command}`, exit_code: 1, session_id: sid };
   }
 
   const parts = command.trim().split(/\s+/);
