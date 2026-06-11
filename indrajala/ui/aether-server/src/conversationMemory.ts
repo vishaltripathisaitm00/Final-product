@@ -42,9 +42,68 @@ export function extractDurableFacts(message: string): Array<{ text: string; impo
   return out;
 }
 
-/** Learn from a user turn — store durable facts into long-term memory.
- *  Best-effort + async; never blocks the response. */
+// ── Triple extraction → graphiti temporal KG ────────────────────────────────
+// Pulls subject-predicate-object relations out of natural-language infra facts
+// so they build a LIVING bitemporal graph of the operator's environment in
+// BrainCore's TemporalKnowledgeGraph (the graphiti port). Future contradictions
+// (e.g. "node-3 no longer runs X") can then be queried across time.
+const TRIPLE_PATTERNS: Array<{ re: RegExp; map: (m: RegExpMatchArray) => [string, string, string] | null }> = [
+  { re: /\b([\w][\w.\-/]*)\s+(runs?|hosts?|serves?|executes?)\s+([\w][\w.\-/]*)/i, map: (m) => [m[1]!, m[2]!.toLowerCase().replace(/s$/, ""), m[3]!] },
+  { re: /\b([\w][\w.\-/]*)\s+depends?\s+on\s+([\w][\w.\-/]*)/i, map: (m) => [m[1]!, "depends_on", m[2]!] },
+  { re: /\b(we|i|my\s+[\w-]+|[\w][\w.\-/]*)\s+uses?\s+([\w][\w.\-/]*)/i, map: (m) => [m[1]!.toLowerCase().replace(/\s+/g, "_"), "uses", m[2]!] },
+  { re: /\bmy\s+([\w-]+)\s+(?:is\s+)?(?:named|called)\s+([\w][\w.\-/]*)/i, map: (m) => [`my_${m[1]!}`, "named", m[2]!] },
+  { re: /\b([\w][\w.\-/]*)\s+(?:is\s+)?(?:in|on)\s+(?:the\s+)?namespace\s+([\w][\w.\-/]*)/i, map: (m) => [m[1]!, "in_namespace", m[2]!] },
+  { re: /\b(we|i)\s+deploys?\s+(?:with|using|via)\s+([\w][\w.\-/]*)/i, map: (m) => ["we", "deploys_with", m[2]!] },
+  { re: /\b([\w][\w.\-/]*)\s+connects?\s+to\s+([\w][\w.\-/]*)/i, map: (m) => [m[1]!, "connects_to", m[2]!] },
+  { re: /\b([\w][\w.\-/]*)\s+(?:is\s+)?(?:our|the)\s+(primary|main|backup|standby)\s+([\w][\w.\-/]*)/i, map: (m) => [m[1]!, `is_${m[2]!.toLowerCase()}`, m[3]!] },
+];
+const TRIPLE_STOP = new Set(["the", "a", "an", "it", "is", "are", "was", "this", "that", "and", "or", "to", "of", "in", "on", "for", "with", "we", "i", "my", "our", "you"]);
+
+export function extractTriples(message: string): Array<[string, string, string]> {
+  const out: Array<[string, string, string]> = [];
+  const seen = new Set<string>();
+  for (const s of message.split(/(?<=[.!?])\s+|\n+|,\s+and\s+/)) {
+    for (const p of TRIPLE_PATTERNS) {
+      const m = s.match(p.re);
+      if (!m) continue;
+      const t = p.map(m);
+      if (!t) continue;
+      const strip = (x: string) => x.replace(/[.,;:!?)]+$/, "").replace(/^[("']+/, "");
+      const [subj, pred, obj] = [strip(t[0]), t[1], strip(t[2])];
+      // Reject pure stopword subjects/objects (avoids "the depends_on the").
+      if (TRIPLE_STOP.has(subj.toLowerCase()) || TRIPLE_STOP.has(obj.toLowerCase()) || subj.length < 2 || obj.length < 2) continue;
+      const key = `${subj}|${pred}|${obj}`.toLowerCase();
+      if (!seen.has(key)) { seen.add(key); out.push([subj, pred, obj]); }
+    }
+  }
+  return out.slice(0, 8);
+}
+
+/** Feed extracted triples into BrainCore's graphiti temporal KG (best-effort). */
+async function feedGraphiti(triples: Array<[string, string, string]>, sessionId?: string): Promise<number> {
+  if (triples.length === 0) return 0;
+  const base = process.env.BRAINCORE_URL || "http://127.0.0.1:8000";
+  let ok = 0;
+  await Promise.all(triples.map(async ([subject, predicate, object]) => {
+    try {
+      const r = await fetch(`${base}/api/v1/v2/neural/facts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subject, predicate, object, confidence: 0.85, source: `chat${sessionId ? `:${sessionId}` : ""}` }),
+        signal: AbortSignal.timeout(4000),
+      });
+      if (r.ok) ok++;
+    } catch { /* BrainCore optional / offline */ }
+  }));
+  return ok;
+}
+
+/** Learn from a user turn — store durable facts into long-term memory AND build
+ *  the bitemporal infra graph. Best-effort + async; never blocks the response. */
 export async function learnFromUserTurn(message: string, sessionId?: string): Promise<number> {
+  // Fire-and-forget: extract S-P-O triples → graphiti temporal KG.
+  void feedGraphiti(extractTriples(message), sessionId);
+
   try {
     const facts = extractDurableFacts(message);
     if (facts.length === 0) return 0;
