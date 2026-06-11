@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 
 export function LoginForm1({ className, ...props }: React.ComponentProps<"div">) {
   const router = useRouter();
-  const [username, setUsername] = React.useState("superadmin");
+  const [username, setUsername] = React.useState("admin@indrajala.dev");
   const [password, setPassword] = React.useState("");
   const [pending, setPending] = React.useState(false);
   const [ssoConfig, setSsoConfig] = React.useState<{ enabled: boolean; label: string | null } | null>(null);
