@@ -833,6 +833,8 @@ function providerErrorSummary(error: unknown): string {
 }
 
 function canRetryWithAnotherModel(error: unknown): boolean {
+  // A timeout on one model is worth retrying the next (often faster) candidate.
+  if (error instanceof ProviderTimeoutError) return true;
   if (error instanceof ProviderHttpError) {
     if (error.status === 401) return false;
     if (error.status === 429 || error.status >= 500) return true;
@@ -846,6 +848,7 @@ function canRetryWithAnotherModel(error: unknown): boolean {
 }
 
 function failureStatus(error: unknown): number {
+  if (error instanceof ProviderTimeoutError) return 504; // Gateway Timeout — accurate
   if (error instanceof ProviderHttpError) {
     if (error.status === 401 || error.status === 403 || error.status === 429) return error.status;
   }
@@ -1169,8 +1172,11 @@ export async function testConnectedAiProvider(providerValue: string, phaseValue:
       { role: "system", content: "Reply with a short health check for the Indrajala AI engine." },
       { role: "user", content: `Test the ${phase.toUpperCase()} phase connection. Keep it under 20 words.` },
     ],
-    Math.min(timeoutFor(phase), 10_000),
-    512,
+    // A connection handshake is a one-off — be patient. Large models (SambaNova
+    // gpt-oss-120b / 405B, etc.) can take >10s cold; a tight 6s timeout produced
+    // false "502" failures. Generous floor + retry across models on timeout.
+    Math.max(timeoutFor(phase), 25_000),
+    256,
   );
   if (result.selectedFallback) {
     await setConnectedAiProviderModel(provider, phase, result.model);

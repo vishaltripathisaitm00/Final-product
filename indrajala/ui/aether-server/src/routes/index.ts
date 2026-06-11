@@ -3971,10 +3971,15 @@ api.post("/ai/chat-stream", async (req, res, next) => {
       // "create" / "make" / "generate" need an image keyword (so "create card" doesn't match)
       const _GENERAL_RE = /^(?:create|generate|make|design|produce|show\s+me|gimme|give\s+me|do\s+(?:create|make|draw|paint))\s+(.+)/i;
       const _SLASH_DRAW = /^\/(?:draw|imagine|nano(?:[-_]banana)?|art|paint|sketch)\s+(.+)/i;
+      // Strip polite / question lead-ins so "can you create a cat picture",
+      // "please draw a dog", "i want you to make a logo image" still route to
+      // image gen — the action verb no longer has to be the literal first word.
+      const _LEADIN = /^\s*(?:(?:hey|hi|hello|yo|ok(?:ay)?|so|well|please|pls|kindly|just|now)[\s,]+)*(?:(?:can|could|would|will|do)\s+you\s+|i\s+(?:want|need|would\s+like|wanna|'?d\s+like)\s+(?:you\s+)?to\s+|i\s+(?:want|need)\s+|please\s+|pls\s+|kindly\s+)*/i;
+      const _imgScan = rawPrompt.replace(_LEADIN, "").trim();
       const _slashMatch = rawPrompt.match(_SLASH_DRAW);
-      const _unambig    = !_slashMatch ? rawPrompt.match(_UNAMBIG_RE) : null;
-      const _general    = !_slashMatch && !_unambig ? rawPrompt.match(_GENERAL_RE) : null;
-      const _hasImgKeyword = _IMG_WORDS.test(rawPrompt);
+      const _unambig    = !_slashMatch ? _imgScan.match(_UNAMBIG_RE) : null;
+      const _general    = !_slashMatch && !_unambig ? _imgScan.match(_GENERAL_RE) : null;
+      const _hasImgKeyword = _IMG_WORDS.test(_imgScan);
       let _subject: string | undefined;
       if (_slashMatch) {
         _subject = _slashMatch[1]!.trim();
