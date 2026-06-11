@@ -192,10 +192,22 @@ const seedRbacUsers: AuthUserDoc[] = [
     last_login: null,
     force_password_change: true,
   },
+  {
+    id: "u_admin",
+    username: "admin",
+    role: "super_admin",
+    email: "admin@indrajala.dev",
+    display_name: "Administrator",
+    active: true,
+    created_at: ago(30 * 86_400_000),
+    last_login: null,
+    force_password_change: false,
+  },
 ];
 
 const localPasswords = new Map<string, string>([
   ["superadmin", _hashPassword(process.env.INDRAJALA_BOOTSTRAP_PASSWORD ?? "Admin@Indrajala2026!")],
+  ["admin", _hashPassword(process.env.INDRAJALA_ADMIN_PASSWORD ?? "Admin!2026")],
 ]);
 
 const seedCustomRoles: CustomRoleDoc[] = [];
