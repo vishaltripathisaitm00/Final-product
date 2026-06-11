@@ -5744,11 +5744,20 @@ Do NOT mention technical details, URLs, or the service used.`;
         const critCards = openCards.filter(c => c.severity === "critical" || c.severity === "high");
         const topTitle = critCards[0]?.title ?? openCards[0]?.title;
         const activeAgents = agentControls.filter(a => a.status === "online" || a.status === "guarded");
-        return [
+        const parts = [
           `Open incidents: ${openCards.length} (${critCards.length} critical/high)`,
           `Agents: ${activeAgents.length}/${agentControls.length} active`,
           topTitle ? `Top priority: ${topTitle}` : "No active critical incidents",
-        ].join(" | ");
+        ];
+        // RECALL the operator's living infra graph (graphiti) for entities in
+        // this prompt — completes the learn↔recall loop so the LLM answers with
+        // knowledge of THEIR environment ("node-3 runs workload-A → postgres").
+        try {
+          const { recallGraphiti } = await import("../conversationMemory.js");
+          const facts = await recallGraphiti(rawPrompt);
+          if (facts) parts.push(`Known about your environment: ${facts}`);
+        } catch { /* graphiti recall best-effort */ }
+        return parts.join(" | ");
       } catch { return "All systems nominal"; }
     })();
 

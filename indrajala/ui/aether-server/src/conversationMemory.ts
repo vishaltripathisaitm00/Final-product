@@ -99,13 +99,12 @@ async function feedGraphiti(triples: Array<[string, string, string]>, sessionId?
 }
 
 // Candidate entities to recall facts about (hostnames, services, k8s names…).
+// Prefer identifier-looking tokens (have a digit/dash/dot/slash, or are 5+ chars).
 function entitiesIn(prompt: string): string[] {
-  const toks = (prompt.match(/\b[a-zA-Z][\w.\-/]{2,40}\b/g) || [])
-    .filter((t) => !TRIPLE_STOP.has(t.toLowerCase()) && /[a-z]/i.test(t) && /[-_0-9.]|[A-Z].*[A-Z]/.test(t) === false ? false : true);
-  // Prefer tokens that look like identifiers (have a digit, dash, dot, or are 4+ chars).
-  return [...new Set((prompt.match(/\b[a-zA-Z][\w.\-/]{2,40}\b/g) || [])
-    .filter((t) => !TRIPLE_STOP.has(t.toLowerCase()))
-    .filter((t) => /[-_.0-9/]/.test(t) || t.length >= 5))].slice(0, 6);
+  const toks = prompt.match(/\b[a-zA-Z][\w.\-/]{2,40}\b/g) || [];
+  return [...new Set(
+    toks.filter((t) => !TRIPLE_STOP.has(t.toLowerCase()) && (/[-_.0-9/]/.test(t) || t.length >= 5)),
+  )].slice(0, 6);
 }
 
 /** RECALL the operator's living infra graph (graphiti) for entities in the
