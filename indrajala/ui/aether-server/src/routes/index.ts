@@ -3829,6 +3829,43 @@ api.post("/ai/chat-stream", async (req, res, next) => {
     } catch (e) { console.warn(`[temporal] skipped: ${(e as Error).message}`); }
 
     // ═════════════════════════════════════════════════════════════════════
+    // ║  AUTONOMOUS INVESTIGATION — run a real diagnostic playbook         ║
+    // ║  "investigate why pods are failing" → executes a curated sequence  ║
+    // ║  of read-only commands against the LIVE cluster (frontier AIs      ║
+    // ║  can't), collects evidence, returns a structured report.          ║
+    // ═════════════════════════════════════════════════════════════════════
+    try {
+      const { detectPlaybook, renderInvestigation } = await import("../investigationPlaybooks.js");
+      const _pb = detectPlaybook(rawPrompt);
+      if (_pb && /\b(investigate|diagnose|debug|why|what'?s\s+wrong|check|assess|audit|troubleshoot|look\s+into)\b/i.test(rawPrompt)) {
+        const steps = _pb.steps(rawPrompt);
+        res.write(`data: ${JSON.stringify({ type: "reasoning", token: `Autonomous investigation — running ${steps.length} read-only diagnostics for: ${_pb.title}.` })}\n\n`);
+        if (res.flush) res.flush();
+        const { executeWithHeal } = await import("../autonomousExecutor.js");
+        const results: Array<{ label: string; command: string; ok: boolean; output: string }> = [];
+        for (const st of steps) {
+          res.write(`data: ${JSON.stringify({ type: "tool_call", name: "execute_command", args: st.command, status: "running" })}\n\n`);
+          if (res.flush) res.flush();
+          const ex = await executeWithHeal(st.command, { timeoutMs: 45_000 });
+          const output = (ex.stdout || "") + (ex.exit_code !== 0 && ex.stderr ? `\n${ex.stderr}` : "");
+          results.push({ label: st.label, command: st.command, ok: ex.exit_code === 0, output });
+          res.write(`data: ${JSON.stringify({ type: "tool_call", name: "execute_command", args: st.command, status: ex.exit_code === 0 ? "success" : "error", result: { stdout: (ex.stdout || "").slice(0, 2000), exit_code: ex.exit_code } })}\n\n`);
+          if (res.flush) res.flush();
+          try { const { recordAgentAction } = await import("../agentTrust.js"); void recordAgentAction({ agentId: "investigator", label: "Investigator", specialization: "Diagnostics", ok: ex.exit_code === 0 }); } catch { /* trust best-effort */ }
+        }
+        const answer = renderInvestigation(_pb.title, results);
+        const CH = 48;
+        for (let i = 0; i < answer.length; i += CH) {
+          res.write(`data: ${JSON.stringify({ type: "token", token: answer.slice(i, i + CH) })}\n\n`);
+        }
+        res.write(`data: ${JSON.stringify({ type: "suggestions", items: ["Propose an approval-gated fix", "Show the full logs for the worst pod", "What's the root cause?"] })}\n\n`);
+        res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
+        res.end();
+        return;
+      }
+    } catch (e) { console.warn(`[investigation] skipped: ${(e as Error).message}`); }
+
+    // ═════════════════════════════════════════════════════════════════════
     // ║  GROUNDING GATE — 100% accurate, no-assumption infra answers       ║
     // ║                                                                     ║
     // ║  Natural-language questions about LIVE cluster state ("how many    ║
