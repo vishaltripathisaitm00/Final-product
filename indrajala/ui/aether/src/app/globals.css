@@ -59,47 +59,48 @@
   /* ── gui-design Premium · Apple-Inspired Light Mode ─────────────────────── */
   --radius: 1.25rem;
 
-  /* SOVEREIGN AURORA · light — violet/cyan/magenta identity, readable on white */
-  --background:             #F6F5FD;
-  --foreground:             #16151F;
-  --card:                   rgba(255, 255, 255, 0.78);
-  --card-foreground:        #16151F;
-  --popover:                rgba(255, 255, 255, 0.96);
-  --popover-foreground:     #16151F;
-  --primary:                #6D4AFF;
+  /* APPLE · light — iconic system blue on Apple's signature #F5F5F7 gray,
+   * neutral-dominant for eye comfort, restrained semantic accents. */
+  --background:             #F5F5F7;
+  --foreground:             #1D1D1F;
+  --card:                   rgba(255, 255, 255, 0.80);
+  --card-foreground:        #1D1D1F;
+  --popover:                rgba(255, 255, 255, 0.98);
+  --popover-foreground:     #1D1D1F;
+  --primary:                #0071E3;
   --primary-foreground:     #ffffff;
-  --secondary:              #0FB5CE;
-  --secondary-foreground:   #07232a;
-  --muted:                  #EEECF9;
-  --muted-foreground:       #615C7E;
-  --accent:                 #E0388F;
+  --secondary:              #E8E8ED;
+  --secondary-foreground:   #1D1D1F;
+  --muted:                  #EFEFF2;
+  --muted-foreground:       #6E6E73;
+  --accent:                 #0071E3;
   --accent-foreground:      #ffffff;
-  --destructive:            #E5384D;
+  --destructive:            #FF3B30;
   --destructive-foreground: #ffffff;
-  --success:                #12B886;
-  --warning:                #E8920C;
-  --info:                   #6D4AFF;
-  --border:                 rgba(109, 74, 255, 0.12);
-  --input:                  rgba(109, 74, 255, 0.07);
-  --ring:                   #6D4AFF;
+  --success:                #34C759;
+  --warning:                #FF9500;
+  --info:                   #0071E3;
+  --border:                 rgba(0, 0, 0, 0.10);
+  --input:                  rgba(0, 0, 0, 0.06);
+  --ring:                   #0071E3;
 
-  --chart-1: #6D4AFF;
-  --chart-2: #0FB5CE;
-  --chart-3: #E0388F;
-  --chart-4: #12B886;
-  --chart-5: #E8920C;
+  --chart-1: #0071E3;
+  --chart-2: #5856D6;
+  --chart-3: #34C759;
+  --chart-4: #FF9500;
+  --chart-5: #FF2D55;
 
-  --sidebar:                    rgba(255, 255, 255, 0.66);
-  --sidebar-foreground:         #16151F;
-  --sidebar-primary:            #6D4AFF;
+  --sidebar:                    rgba(255, 255, 255, 0.72);
+  --sidebar-foreground:         #1D1D1F;
+  --sidebar-primary:            #0071E3;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent:             rgba(109, 74, 255, 0.07);
-  --sidebar-accent-foreground:  #16151F;
-  --sidebar-border:             rgba(109, 74, 255, 0.10);
-  --sidebar-ring:               #6D4AFF;
+  --sidebar-accent:             rgba(0, 113, 227, 0.08);
+  --sidebar-accent-foreground:  #1D1D1F;
+  --sidebar-border:             rgba(0, 0, 0, 0.08);
+  --sidebar-ring:               #0071E3;
 
   /* Sigil palette — solid tones for light mode (Logo SVG uses these directly) */
-  --sigil-sky:    #22E3FF;
+  --sigil-sky:    #5AC8FA;
   --sigil-violet: #5856D6;
   --sigil-mint:   #34C759;
   --sigil-coral:  #FF3B30;
@@ -116,61 +117,61 @@
 }
 
 .dark {
-  /* ── SOVEREIGN AURORA sigil tones for dark mode ───────────────── */
-  --sigil-coral:  #FF4D6A;
-  --sigil-sky:    #22E3FF;
-  --sigil-violet: #7C5CFF;
-  --sigil-mint:   #2DE5A6;
-  --sigil-amber:  #F5B544;
-  --sigil-rose:   #FF4D9D;
+  /* ── APPLE system sigil tones for dark mode (iOS dynamic colors) ──── */
+  --sigil-coral:  #FF453A;
+  --sigil-sky:    #64D2FF;
+  --sigil-violet: #5E5CE6;
+  --sigil-mint:   #30D158;
+  --sigil-amber:  #FF9F0A;
+  --sigil-rose:   #BF5AF2;
 
-  --sigil-coral-soft:  rgba(255, 77, 106, 0.26);
-  --sigil-sky-soft:    rgba(34, 227, 255, 0.26);
-  --sigil-violet-soft: rgba(124, 92, 255, 0.24);
-  --sigil-mint-soft:   rgba(45, 229, 166, 0.18);
-  --sigil-amber-soft:  rgba(245, 181, 68, 0.20);
-  --sigil-rose-soft:   rgba(255, 77, 157, 0.22);
+  --sigil-coral-soft:  rgba(255, 69, 58, 0.22);
+  --sigil-sky-soft:    rgba(100, 210, 255, 0.22);
+  --sigil-violet-soft: rgba(94, 92, 230, 0.22);
+  --sigil-mint-soft:   rgba(48, 209, 88, 0.18);
+  --sigil-amber-soft:  rgba(255, 159, 10, 0.20);
+  --sigil-rose-soft:   rgba(191, 90, 242, 0.20);
 
-  /* ─── DARK MODE — SOVEREIGN AURORA: deep violet base, electric cyan,
-   *   magenta accent. Elite AI command-plane identity for Indrajāla. ── */
-  --background:             #0B0A1A;
-  --foreground:             #ECEAFF;
-  --card:                   rgba(23, 21, 48, 0.60);
-  --card-foreground:        #ECEAFF;
-  --popover:                rgba(18, 16, 38, 0.95);
-  --popover-foreground:     #ECEAFF;
-  --primary:                #22E3FF;
-  --primary-foreground:     #07060F;
-  --secondary:              #7C5CFF;
-  --secondary-foreground:   #ECEAFF;
-  --muted:                  #2A2750;
-  --muted-foreground:       #9D98D6;
-  --accent:                 #FF4D9D;
-  --accent-foreground:      #07060F;
-  --destructive:            #FF4D6A;
-  --destructive-foreground: #ECEAFF;
-  --success:                #2DE5A6;
-  --warning:                #F5B544;
-  --info:                   #22E3FF;
-  --border:                 rgba(124, 92, 255, 0.16);
-  --input:                  rgba(124, 92, 255, 0.12);
-  --ring:                   #22E3FF;
+  /* ─── DARK MODE — APPLE: near-black base (eye-comfortable, not pure
+   *   #000), iconic system blue, elevated #1C1C1E surfaces. ── */
+  --background:             #0B0B0F;
+  --foreground:             #F5F5F7;
+  --card:                   rgba(28, 28, 30, 0.72);
+  --card-foreground:        #F5F5F7;
+  --popover:                rgba(28, 28, 30, 0.97);
+  --popover-foreground:     #F5F5F7;
+  --primary:                #0A84FF;
+  --primary-foreground:     #ffffff;
+  --secondary:              #2C2C2E;
+  --secondary-foreground:   #F5F5F7;
+  --muted:                  #2C2C2E;
+  --muted-foreground:       #98989D;
+  --accent:                 #0A84FF;
+  --accent-foreground:      #ffffff;
+  --destructive:            #FF453A;
+  --destructive-foreground: #ffffff;
+  --success:                #30D158;
+  --warning:                #FF9F0A;
+  --info:                   #0A84FF;
+  --border:                 rgba(255, 255, 255, 0.12);
+  --input:                  rgba(255, 255, 255, 0.10);
+  --ring:                   #0A84FF;
 
-  /* Chart — aurora spectrum */
-  --chart-1: #22E3FF;
-  --chart-2: #7C5CFF;
-  --chart-3: #FF4D9D;
-  --chart-4: #2DE5A6;
-  --chart-5: #F5B544;
+  /* Chart — Apple system spectrum */
+  --chart-1: #0A84FF;
+  --chart-2: #5E5CE6;
+  --chart-3: #30D158;
+  --chart-4: #FF9F0A;
+  --chart-5: #FF375F;
 
-  --sidebar:                    rgba(16, 14, 34, 0.62);
-  --sidebar-foreground:         #ECEAFF;
-  --sidebar-primary:            #22E3FF;
-  --sidebar-primary-foreground: #07060F;
-  --sidebar-accent:             rgba(124, 92, 255, 0.12);
-  --sidebar-accent-foreground:  #ECEAFF;
-  --sidebar-border:             rgba(124, 92, 255, 0.14);
-  --sidebar-ring:               #22E3FF;
+  --sidebar:                    rgba(20, 20, 22, 0.72);
+  --sidebar-foreground:         #F5F5F7;
+  --sidebar-primary:            #0A84FF;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent:             rgba(10, 132, 255, 0.14);
+  --sidebar-accent-foreground:  #F5F5F7;
+  --sidebar-border:             rgba(255, 255, 255, 0.08);
+  --sidebar-ring:               #0A84FF;
 }
 
 @layer base {
@@ -683,10 +684,10 @@ button:focus-visible,
   color: var(--sidebar-primary) !important;
 }
 .dark [data-sidebar="menu-button"][data-active="true"] {
-  background: linear-gradient(135deg, rgba(0,180,255,0.14) 0%, rgba(0,180,255,0.06) 100%) !important;
-  border-left: 2px solid #22E3FF;
-  box-shadow: 0 0 20px -4px rgba(0,180,255,0.25), inset 0 0 12px -6px rgba(0,180,255,0.12);
-  color: #22E3FF !important;
+  background: linear-gradient(135deg, rgba(10,132,255,0.16) 0%, rgba(10,132,255,0.06) 100%) !important;
+  border-left: 2px solid #0A84FF;
+  box-shadow: 0 0 20px -4px rgba(10,132,255,0.25), inset 0 0 12px -6px rgba(10,132,255,0.12);
+  color: #0A84FF !important;
 }
 /* Sidebar group label — premium style */
 [data-sidebar="group-label"] {
@@ -1862,7 +1863,7 @@ main[class*="bg-background"] {
   color: transparent;
 }
 .dark .hero-heading {
-  background: linear-gradient(135deg, #ffffff 0%, #22E3FF 100%);
+  background: linear-gradient(135deg, #ffffff 0%, #0A84FF 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
