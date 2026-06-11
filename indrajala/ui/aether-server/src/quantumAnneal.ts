@@ -54,7 +54,7 @@ export function solveQUBO(Q: number[][], opts: AnnealOpts = {}): QuboResult {
   const P = opts.replicas ?? 12;
   const gamma0 = opts.gamma0 ?? 2.5;
   const tMax = opts.tMax ?? 3.0, tMin = opts.tMin ?? 0.05;
-  const rng = mulberry32(opts.seed ?? 0x1ND3A);
+  const rng = mulberry32(opts.seed ?? 0x13D7A1);
 
   // P Trotter replicas, each a candidate bit-string. Random init.
   const reps: number[][] = Array.from({ length: P }, () => Array.from({ length: n }, () => (rng() < 0.5 ? 0 : 1)));
