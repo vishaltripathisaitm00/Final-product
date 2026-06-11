@@ -2371,7 +2371,6 @@ header.material-chrome {
   66%  { transform: translate3d(-2%, 2%, 0) scale(1.03); }
   100% { transform: translate3d(0,0,0) scale(1); }
 }
-@keyframes liquidGlassHue { to { filter: hue-rotate(360deg); } }
 
 .liquid-glass {
   position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
