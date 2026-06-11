@@ -13,7 +13,8 @@ export interface Playbook { id: string; title: string; match: RegExp; steps: (su
 
 // Extract a likely resource name / namespace from the prompt.
 export function targetFrom(prompt: string): { name?: string; ns?: string } {
-  const nsM = prompt.match(/\b(?:namespace|ns|in)\s+["']?([a-z0-9][a-z0-9-]{1,40})["']?/i);
+  const nsM = prompt.match(/\b(?:in\s+(?:the\s+)?)?namespace\s+["']?([a-z0-9][a-z0-9-]{1,40})["']?/i)
+    || prompt.match(/\bns\s+["']?([a-z0-9][a-z0-9-]{1,40})["']?/i);
   const nameM = prompt.match(/\b(pod|deployment|deploy|node|service|svc|pvc|statefulset)\s+["']?([a-z0-9][a-z0-9.-]{1,60})["']?/i)
     || prompt.match(/\b([a-z0-9][a-z0-9-]*-[a-z0-9]{4,10}(?:-[a-z0-9]{4,6})?)\b/);
   return { name: nameM?.[2] ?? nameM?.[1], ns: nsM?.[1] };
