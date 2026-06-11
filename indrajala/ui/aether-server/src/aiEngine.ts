@@ -473,13 +473,17 @@ class ProviderHttpError extends Error {
   status: number;
   body: string;
   model: string;
+  provider: ProviderId;
+  retryAfterMs?: number;
 
-  constructor(provider: ProviderId, status: number, model: string, body: string) {
+  constructor(provider: ProviderId, status: number, model: string, body: string, retryAfterMs?: number) {
     super(`${PROVIDERS[provider].label} HTTP ${status} for ${model}: ${providerErrorMessage(body)}`);
     this.name = "ProviderHttpError";
     this.status = status;
     this.body = body;
     this.model = model;
+    this.provider = provider;
+    this.retryAfterMs = retryAfterMs;
   }
 }
 
@@ -1564,7 +1568,9 @@ async function sendChatCompletionWithTools(
 
     if (!response.ok) {
       const errText = await response.text();
-      throw new ProviderHttpError(provider, response.status, model, errText.slice(0, 2_000));
+      const { parseRetryAfter } = await import("./providerHealth.js");
+      const retryAfterMs = parseRetryAfter(response.headers.get("retry-after"));
+      throw new ProviderHttpError(provider, response.status, model, errText.slice(0, 2_000), retryAfterMs);
     }
 
     if (!useStream || !response.body) {
@@ -2374,6 +2380,17 @@ export async function askHostedAiAgentic(
         };
       } catch (err) {
         errors.push(err instanceof Error ? err.message : String(err));
+        // Trip the circuit breaker so the NEXT request skips this cooling-down
+        // provider instantly (zero-interruption failover) instead of paying a
+        // full round-trip + timeout to rediscover it's rate-limited.
+        try {
+          const { recordProviderResult } = await import("./providerHealth.js");
+          if (err instanceof ProviderHttpError) {
+            recordProviderResult(provider, { ok: false, status: err.status, body: err.body, retryAfterMs: err.retryAfterMs });
+          } else {
+            recordProviderResult(provider, { ok: false, body: err instanceof Error ? err.message : String(err) });
+          }
+        } catch { /* breaker best-effort */ }
       }
     }
   }
