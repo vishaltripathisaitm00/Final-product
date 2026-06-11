@@ -7446,6 +7446,21 @@ api.get("/ai/orchestrator/status", (_req, res) => {
   });
 });
 
+// Provider health / circuit-breaker snapshot — powers a "failover live" panel
+// and lets the operator SEE that routing auto-avoids rate-limited providers.
+api.get("/ai/provider-health", async (_req, res, next) => {
+  try {
+    const { providerHealthSnapshot } = await import("../providerHealth.js");
+    const providers = providerHealthSnapshot();
+    res.json({
+      providers,
+      healthy: providers.filter((p) => p.state === "closed").length,
+      cooling: providers.filter((p) => p.state === "open").length,
+      failover_enabled: true,
+    });
+  } catch (e) { next(e); }
+});
+
 api.get("/ai/orchestrator/feed", (req, res) => {
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
