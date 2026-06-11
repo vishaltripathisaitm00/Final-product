@@ -2376,25 +2376,25 @@ header.material-chrome {
 .liquid-glass {
   position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
   background:
-    radial-gradient(42% 50% at 18% 22%, color-mix(in srgb, var(--chart-1) 42%, transparent), transparent 60%),
-    radial-gradient(46% 52% at 82% 18%, color-mix(in srgb, var(--chart-3) 38%, transparent), transparent 62%),
-    radial-gradient(50% 55% at 72% 82%, color-mix(in srgb, var(--chart-2) 40%, transparent), transparent 60%),
-    radial-gradient(44% 48% at 28% 80%, color-mix(in srgb, var(--chart-4) 30%, transparent), transparent 60%);
+    radial-gradient(42% 50% at 18% 22%, color-mix(in srgb, var(--chart-1) 16%, transparent), transparent 62%),
+    radial-gradient(46% 52% at 82% 18%, color-mix(in srgb, var(--chart-2) 13%, transparent), transparent 64%),
+    radial-gradient(50% 55% at 72% 82%, color-mix(in srgb, var(--chart-1) 12%, transparent), transparent 62%);
   background-color: var(--background);
 }
 .liquid-glass::before {
   content: ""; position: absolute; inset: -15%;
-  background: inherit; filter: blur(60px) saturate(1.5);
+  background: inherit; filter: blur(64px) saturate(1.04);
   transform: translateZ(0);
-  animation: liquidGlassDrift 30s ease-in-out infinite, liquidGlassHue 60s linear infinite;
-  will-change: transform, filter;
+  /* Apple-calm: gentle drift only — NO rainbow hue cycling. */
+  animation: liquidGlassDrift 40s ease-in-out infinite;
+  will-change: transform;
 }
 /* Specular sheen — the signature Apple glass top-light highlight. */
 .liquid-glass::after {
   content: ""; position: absolute; inset: 0;
   background: linear-gradient(180deg, color-mix(in srgb, #fff 10%, transparent) 0%, transparent 22%);
 }
-.dark .liquid-glass { background-color: #07060F; }
+.dark .liquid-glass { background-color: #0B0B0F; }
 .dark .liquid-glass::after { background: linear-gradient(180deg, color-mix(in srgb, #fff 5%, transparent) 0%, transparent 20%); }
 
 /* Frosted glass card to sit on the liquid background (the Apple panel look). */
