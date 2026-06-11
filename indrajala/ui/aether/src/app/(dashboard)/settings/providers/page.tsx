@@ -47,6 +47,21 @@ interface CustomProviderStatus {
   heal_model: string;
 }
 
+interface ProviderHealthEntry {
+  provider: string;
+  state: "closed" | "open" | "half_open";
+  cooldownMs: number;
+  consecutiveFailures: number;
+  lastErrorClass?: string;
+  ewmaLatencyMs: number;
+}
+interface ProviderHealth {
+  providers: ProviderHealthEntry[];
+  healthy: number;
+  cooling: number;
+  failover_enabled: boolean;
+}
+
 // ── Static metadata (icon, colour, placeholder key) per provider ──────────────
 const META: Record<string, {
   icon: React.ReactNode;
@@ -292,6 +307,24 @@ export default function ProvidersPage() {
     refetchInterval: 30_000,
     staleTime: 15_000,
   });
+
+  // Live runtime failover health — the circuit-breaker snapshot. Polls so the
+  // operator SEES routing auto-avoid a rate-limited provider in real time.
+  const { data: health } = useQuery<ProviderHealth>({
+    queryKey: ["ai-provider-health"],
+    queryFn: async () => {
+      const res = await fetch("/api/v1/ai/provider-health", { headers: authHeaders() });
+      if (!res.ok) return { providers: [], healthy: 0, cooling: 0, failover_enabled: true };
+      return res.json() as Promise<ProviderHealth>;
+    },
+    refetchInterval: 5_000,
+    staleTime: 2_000,
+  });
+  const healthByProvider = React.useMemo(() => {
+    const m: Record<string, ProviderHealthEntry> = {};
+    for (const p of health?.providers ?? []) m[p.provider] = p;
+    return m;
+  }, [health]);
 
   // Initialise drafts whenever BFF data arrives
   React.useEffect(() => {
