@@ -3677,6 +3677,9 @@ api.post("/ai/chat-stream", async (req, res, next) => {
         brave: _real(effectiveVaultKeys["brave"]),
         gemini: _real(effectiveVaultKeys["gemini"]) || _real(effectiveVaultKeys["google"]),
       });
+      // Give the agentic image_generate tool the operator's real provider keys.
+      const { setImageKeys } = await import("../agenticTools.js");
+      setImageKeys(effectiveVaultKeys as Record<string, string>);
     } catch { /* web tools optional */ }
 
     // LEARNING LOOP — store durable facts the user states into long-term memory

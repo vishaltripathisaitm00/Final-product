@@ -25,6 +25,12 @@ import {
 } from "./integrations.js";
 import { webSearchTool, webFetchTool } from "./webTools.js";
 
+// Vault keys for the image_generate tool — set per request from the chat path
+// so the agentic image tool uses the operator's configured providers (HF /
+// Gemini / Together…) instead of only keyless fallbacks.
+let _imageKeys: Record<string, string> = {};
+export function setImageKeys(keys: Record<string, string>): void { _imageKeys = keys || {}; }
+
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 export interface ToolDef {
@@ -786,10 +792,17 @@ async function _dispatch(name: string, args: Record<string, string>): Promise<un
   }
 
   if (name === "image_generate") {
-    const prompt = encodeURIComponent(args.prompt ?? "");
-    const model = args.model ?? "flux";
-    const url = `https://image.pollinations.ai/prompt/${prompt}?model=${model}&nologo=true&enhance=true`;
-    return { url, prompt: args.prompt };
+    const prompt = (args.prompt ?? "").trim();
+    // Generate server-side (real bytes via the provider cascade) and fall back
+    // to a local vector artwork — never a raw Pollinations URL that 402-paywalls
+    // or renders broken in the browser.
+    try {
+      const { generateImageServerSide } = await import("./imageGen.js");
+      const r = await generateImageServerSide(prompt, _imageKeys ?? {});
+      if (r.ok && r.dataUrl) return { url: r.dataUrl, prompt, provider: r.provider || "ai image" };
+    } catch { /* fall through to local */ }
+    const { generateLocalSvg, svgToDataUrl } = await import("./svgArtGenerator.js");
+    return { url: svgToDataUrl(generateLocalSvg(prompt).svg), prompt, provider: "local vector engine" };
   }
 
   // ── Notion ─────────────────────────────────────────────────────────────────
