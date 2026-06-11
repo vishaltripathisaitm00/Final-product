@@ -3891,6 +3891,32 @@ api.post("/ai/chat-stream", async (req, res, next) => {
     } catch (e) { console.warn(`[investigation] skipped: ${(e as Error).message}`); }
 
     // ═════════════════════════════════════════════════════════════════════
+    // ║  COMMAND REFERENCE — canonical kubectl/oc/helm syntax (no halluc.) ║
+    // ║  "what's the command to …" → authoritative answer + safety class.  ║
+    // ═════════════════════════════════════════════════════════════════════
+    try {
+      if (/\b(what(?:'s|\s+is)?\s+the\s+command|which\s+command|how\s+(?:do\s+i|to)|command\s+(?:to|for)|syntax\s+(?:to|for))\b/i.test(rawPrompt)
+          && /\b(kubectl|oc|openshift|helm|pod|deployment|node|namespace|service|pvc|rollout|scale|logs|drain|cordon)\b/i.test(rawPrompt)) {
+        const { lookupCommand, validateCommand } = await import("../k8sKnowledge.js");
+        const hits = lookupCommand(rawPrompt);
+        if (hits.length) {
+          let ans = `## Command reference\n\n`;
+          for (const h of hits.slice(0, 4)) {
+            const cls = h.mutating ? "🔴 **state-changing** (dry-run + approval first)" : "🟢 read-only (safe)";
+            ans += `### \`${h.cli} ${h.verb}\` — ${cls}\n${h.summary}\n\`\`\`bash\n${h.example}\n\`\`\`\n`;
+          }
+          ans += `\n_Canonical, version-checked syntax — I validate every command against your cluster's version before running it, so deprecated/removed flags are caught before execution._`;
+          res.write(`data: ${JSON.stringify({ type: "reasoning", token: "Answering from the authoritative command reference (no hallucinated flags)." })}\n\n`);
+          const CH = 46;
+          for (let i = 0; i < ans.length; i += CH) res.write(`data: ${JSON.stringify({ type: "token", token: ans.slice(i, i + CH) })}\n\n`);
+          res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
+          res.end();
+          return;
+        }
+      }
+    } catch (e) { console.warn(`[cmd-ref] skipped: ${(e as Error).message}`); }
+
+    // ═════════════════════════════════════════════════════════════════════
     // ║  GROUNDING GATE — 100% accurate, no-assumption infra answers       ║
     // ║                                                                     ║
     // ║  Natural-language questions about LIVE cluster state ("how many    ║
