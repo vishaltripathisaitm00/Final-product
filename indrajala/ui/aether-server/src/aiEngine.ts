@@ -925,12 +925,16 @@ async function sendChatCompletion(
     }
 
     const parsed = JSON.parse(raw) as {
-      choices?: Array<{ message?: { content?: unknown } }>;
+      choices?: Array<{ message?: { content?: unknown; reasoning?: unknown; reasoning_content?: unknown } }>;
     };
-    const val = parsed.choices?.[0]?.message?.content;
-    const content = typeof val === "string" ? val : undefined;
+    const msg = parsed.choices?.[0]?.message;
+    // Reasoning models (Cerebras zai-glm-4.7, DeepSeek-R1, etc.) put their answer
+    // in `reasoning` / `reasoning_content`, leaving `content` empty. Fall back to
+    // those so we don't false-fail with "empty completion".
+    const pick = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v : undefined);
+    const content = pick(msg?.content) ?? pick(msg?.reasoning) ?? pick(msg?.reasoning_content);
 
-    if (typeof content !== "string" || !content.trim()) {
+    if (!content) {
       throw new Error(`${PROVIDERS[provider].label} returned an empty completion`);
     }
     return { content: content.trim(), latencyMs: Date.now() - started };
@@ -1176,7 +1180,9 @@ export async function testConnectedAiProvider(providerValue: string, phaseValue:
     // gpt-oss-120b / 405B, etc.) can take >10s cold; a tight 6s timeout produced
     // false "502" failures. Generous floor + retry across models on timeout.
     Math.max(timeoutFor(phase), 25_000),
-    256,
+    // Reasoning models (Cerebras zai-glm-4.7) spend tokens THINKING before any
+    // visible content — 256 hit finish_reason:length mid-thought. Give headroom.
+    1_024,
   );
   if (result.selectedFallback) {
     await setConnectedAiProviderModel(provider, phase, result.model);
@@ -1617,10 +1623,12 @@ async function sendChatCompletionWithTools(
       // Non-streaming path (unchanged).
       const raw = await response.text();
       const parsed = JSON.parse(raw) as {
-        choices?: Array<{ message?: { content?: unknown; tool_calls?: ChatMessage["tool_calls"] } }>;
+        choices?: Array<{ message?: { content?: unknown; reasoning?: unknown; reasoning_content?: unknown; tool_calls?: ChatMessage["tool_calls"] } }>;
       };
       const message = parsed.choices?.[0]?.message;
-      const content = typeof message?.content === "string" && message.content.trim() ? message.content.trim() : null;
+      const _pick = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+      // Reasoning models surface text in reasoning / reasoning_content, not content.
+      const content = _pick(message?.content) ?? _pick(message?.reasoning) ?? _pick(message?.reasoning_content);
       const toolCalls = Array.isArray(message?.tool_calls) && message!.tool_calls!.length > 0 ? message!.tool_calls : undefined;
       return { content, toolCalls, latencyMs: Date.now() - started };
     }
