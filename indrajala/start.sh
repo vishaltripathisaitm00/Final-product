@@ -1476,9 +1476,31 @@ which_died() {
   echo "unknown /dev/null"
 }
 
-wait -n "$BACKEND_PID" ${BRAINCORE_PID:+"$BRAINCORE_PID"} "$BFF_PID" "$UI_PID" 2>/dev/null
-rc=$?
-read -r dead_name dead_log <<<"$(which_died)"
-err "Service '${dead_name}' exited (rc=${rc}). Last 30 lines of ${dead_log}:"
-[ -r "$dead_log" ] && tail -n 30 "$dead_log" | sed 's/^/  /'
-cleanup
+# Supervise: wait for any child to exit. BrainCore is an OPTIONAL inference
+# sidecar — if it dies (commonly rc=137 = OOM-killed loading the local GGUF
+# model on low-RAM hosts) the platform must KEEP RUNNING; the BFF degrades
+# gracefully (hosted models + local fallbacks). Only a REQUIRED service
+# (backend / BFF / UI) dying tears the stack down.
+while :; do
+  wait -n "$BACKEND_PID" ${BRAINCORE_PID:+"$BRAINCORE_PID"} "$BFF_PID" "$UI_PID" 2>/dev/null
+  rc=$?
+  read -r dead_name dead_log <<<"$(which_died)"
+
+  if [ "$dead_name" = "braincore" ]; then
+    if [ "$rc" -eq 137 ]; then
+      warn "BrainCore was OOM-killed (rc=137) — host is low on RAM. Continuing WITHOUT the local inference sidecar; hosted models + local fallbacks remain fully available."
+      warn "To re-enable it, free RAM or use a smaller model (set BRAINCORE_MODEL to a Q4/2B GGUF), then restart."
+    else
+      warn "BrainCore exited (rc=${rc}) — optional sidecar. Platform continues. Last 20 lines of ${dead_log}:"
+      [ -r "$dead_log" ] && tail -n 20 "$dead_log" | sed 's/^/  /'
+    fi
+    BRAINCORE_PID=""            # stop supervising it; don't tear down the stack
+    continue
+  fi
+
+  # A required service died — surface its log and tear the rest down.
+  err "Service '${dead_name}' exited (rc=${rc}). Last 30 lines of ${dead_log}:"
+  [ -r "$dead_log" ] && tail -n 30 "$dead_log" | sed 's/^/  /'
+  cleanup
+  break
+done
