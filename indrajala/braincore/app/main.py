@@ -250,7 +250,12 @@ MODEL_SHA256 = os.getenv("MODEL_SHA256", DEFAULT_MODEL_SHA256)
 FALLBACK_MODEL_SHA256 = os.getenv("FALLBACK_MODEL_SHA256", "")
 MODEL_DOWNLOAD_RETRIES = int(os.getenv("MODEL_DOWNLOAD_RETRIES", "3"))
 N_THREADS = int(os.getenv("N_THREADS", "4"))
-N_CTX = int(os.getenv("N_CTX", "4096"))
+N_CTX = int(os.getenv("N_CTX", "2048"))
+# In embedding mode llama.cpp sets n_seq_max = min(n_batch, max_parallel) and
+# allocates a KV cache that scales with it — an unbounded n_batch (default 512)
+# blew the cache up to 65536 tokens and OOM-killed BrainCore (rc=137) on
+# low-RAM hosts. Capping n_batch bounds that allocation. Both are env-tunable.
+N_BATCH = int(os.getenv("N_BATCH", "256"))
 MAX_TOKENS = int(os.getenv("MAX_TOKENS", "512"))
 TEMPERATURE = float(os.getenv("TEMPERATURE", "0.7"))
 TOP_P = float(os.getenv("TOP_P", "0.95"))
@@ -788,6 +793,7 @@ def load_language_model(model_path: str) -> float:
     loaded = Llama(
         model_path=model_path,
         n_ctx=N_CTX,
+        n_batch=N_BATCH,
         n_threads=N_THREADS,
         n_gpu_layers=effective_gpu_layers(),
         embedding=True,
@@ -800,6 +806,7 @@ def load_language_model(model_path: str) -> float:
         embed_llm = Llama(
             model_path=EMBED_MODEL_PATH,
             n_ctx=256,
+            n_batch=N_BATCH,
             n_threads=N_THREADS,
             n_gpu_layers=effective_gpu_layers(),
             embedding=True,
